@@ -60,10 +60,19 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 ## How the pieces connect
 
 - **Database access uses peer authentication.** The Linux user `zill_<id>` connects over the unix socket as the Postgres role of the same name. There is no database password anywhere. The role owns its one database and can neither create databases nor connect to another instance's: every instance database revokes `CONNECT` from `PUBLIC`.
-- **Odoo config** sets the database name, a database filter matching only that database, the database manager disabled, proxy mode on, threaded mode (`workers = 0`), both ports on 127.0.0.1, `data_dir`, and the addons path: shared Odoo addons, enterprise if present, then every folder in `repo/` that directly holds modules (hidden folders, symbolic links and folders inside modules are not searched).
+- **Odoo config** sets the database name, a database filter matching only that database, the database manager disabled (and a random `admin_passwd`, made on the first deploy and kept), proxy mode on, threaded mode (`workers = 0`), both ports on 127.0.0.1, `data_dir`, and the addons path: shared Odoo addons, enterprise if present, then every folder in `repo/` that directly holds modules (hidden folders, symbolic links and folders inside modules are not searched).
 - **Nginx** sends every request to the HTTP port, websockets (`/websocket`) included: threaded Odoo serves both on one port (open decision 19). Uploads may be as large as Odoo's own limit, 128 MB. Odoo is never reachable except through Nginx. With Let's Encrypt, port 80 redirects to HTTPS.
 - **systemd** runs Odoo as `zill_<id>` from the template unit, with a memory limit per instance.
 - **Mail** of development and staging instances goes to Mailpit: `odoo.conf` sends it to 127.0.0.1:1025 as the SMTP user `zill_<id>`, so each message is tagged `zill_<id>`. Production instances use Odoo's own outgoing mail settings. Outgoing mail servers set up in an instance's database take precedence over `odoo.conf`.
+
+## Copying an instance
+
+A staging instance's database is a copy of the production instance's on the same server (open decision 23). The copy is made while production keeps running, and production is only read:
+
+1. The target's database is dropped and created empty, owned by the target's role. Production's database is streamed into it with `pg_dump` and `pg_restore`, every object owned by the target's role, without production's grants.
+2. Production's `data/filestore/zill_<production id>/` is copied to the target's `data/filestore/zill_<target id>/`, owned by the target's user. Sessions are not copied.
+3. Odoo's own `neutralize` runs on the copy: mail servers disabled and their credentials removed, scheduled actions stopped, webhooks cut, `database.is_neutralized` set. When the copy's mail is caught, the mail server neutralizing adds at host `invalid` is removed, so `odoo.conf`'s Mailpit applies.
+4. The copy gets its own `database.secret`, `database.uuid` and `web.base.url`, as Odoo's own database duplication does, so tokens signed on the copy are worthless in production.
 
 ## The unit template
 

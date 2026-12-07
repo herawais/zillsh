@@ -45,8 +45,11 @@
             {{ zill_tls | default('') in ['none', 'letsencrypt'] }}
           zill_tls_email must be an email address when zill_tls is letsencrypt: >-
             {{ zill_tls | default('') != 'letsencrypt' or zill_tls_email | default('') is match('^[^@\s]+@[^@\s]+\.[^@\s]+$') }}
-          zill_database must be fresh or keep: >-
-            {{ zill_database | default('') in ['fresh', 'keep'] }}
+          zill_database must be fresh, keep or copy: >-
+            {{ zill_database | default('') in ['fresh', 'keep', 'copy'] }}
+          zill_copy_from must be another instance's id when zill_database is copy: >-
+            {{ zill_database | default('') != 'copy'
+               or (zill_copy_from | default('') is match('^[a-z0-9]{8}$') and zill_copy_from != zill_instance_id | default('')) }}
           zill_demo must be true or false: >-
             {{ zill_demo | default(none) is boolean }}
           zill_mail_catcher must be true or false: >-
@@ -69,6 +72,7 @@
           commit_message: "{{ odoo_instance_commit_message.stdout }}"
           url: "{{ ('https://' if zill_tls == 'letsencrypt' else 'http://') ~ zill_hostname }}"
           modules: "{{ odoo_instance_modules }}"
+          database: "{{ odoo_instance_database_action }}"
       delegate_to: localhost
       become: false
       changed_when: false # reports to the engine; changes nothing on the server

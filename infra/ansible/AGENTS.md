@@ -70,9 +70,10 @@ Timings on the test server (arm64, home network): a fresh bootstrap takes about 
 
 | Call | Does | Prints |
 |---|---|---|
-| `sample-addons.sh publish` | Creates the `git` user if needed and recreates the repository with one commit, always the same: `c523b2815122a0d4a111e7fd033b1a567903192c`, "Add the sample module" | The commit at the head of `main` |
-| `sample-addons.sh authorize '<public key>'` | Lets that OpenSSH public key (a project's deploy key) fetch the repository. Keys stay authorized across `publish` | Nothing |
+| `sample-addons.sh publish` | Creates the `git` user if needed and recreates the repository with only `main` and one commit, always the same: `c523b2815122a0d4a111e7fd033b1a567903192c`, "Add the sample module" | The commit at the head of `main` |
+| `sample-addons.sh authorize '<public key>'` | Lets that OpenSSH public key (a project's deploy key) fetch the repository, every branch. Keys stay authorized across `publish` | Nothing |
 | `sample-addons.sh commit ['<message>']` | Pushes a new commit to `main` (a line added to `CHANGES.md`; the modules do not change) | The new commit |
+| `sample-addons.sh branch <name>` | Creates branch `<name>`, or resets it, at the head of `main`. For a staging branch in the same project as production: `branch staging` | The commit at the head of `<name>` |
 
 The script runs in the `dev` and the `e2e` service alike: it needs only `sh`, `ssh`, `tar`, `base64` and `sed`, and reaches the test server as `ubuntu` with the dev key (`ZILL_TESTSERVER_KEY`, `/keys/known_hosts`). It exits non-zero on failure. The test server needs nothing beforehand, not even a bootstrap.
 

@@ -87,7 +87,8 @@ Variables:
 | `zill_hostname` | `main-addons.zill.test` | The instance's host name, lowercase |
 | `zill_tls` | `none` or `letsencrypt` | |
 | `zill_tls_email` | `ops@acme.test` | Required for `letsencrypt`; may be `""` otherwise |
-| `zill_database` | `fresh` or `keep` | `fresh`: drop and create the database, then install. `keep`: update. M2 always sends `fresh` |
+| `zill_database` | `fresh`, `keep` or `copy` | `fresh`: drop and create the database, then install. `keep`: update. `copy`: a neutralized copy of another instance's database and files, then update |
+| `zill_copy_from` | `p7r2c4zt` | With `copy`: the instance to copy, on the same server and the same Odoo version. Not needed otherwise |
 | `zill_demo` | `true` | Demo data when the database is created |
 | `zill_mail_catcher` | `true` | `true` for development and staging: Odoo sends its mail to the server's Mailpit, tagged `zill_<id>`. `false` for production: Odoo's own outgoing mail settings apply |
 
@@ -96,7 +97,7 @@ What it does with them:
 - **Repository:** cloned, or fetched, as the instance user, then checked out at `zill_repo_commit` or the branch head, discarding local changes, with submodules. With a deploy key, it is stored in the instance's home and used for SSH; the git host's key is accepted on first contact. An empty key removes a stored one.
 - **Python packages:** Odoo's `requirements.txt`, plus the repository's `requirements.txt` if it has one, installed together by pip into the instance's venv as the instance user; a conflict between the two fails the deploy. Packages without a wheel are built on the server. For Odoo 16.0 and 17.0 those builds use Cython 3.0.0rc2, the only kind of Cython that builds their gevent 21.8.0, so a repository package that must be built with another Cython fails there.
 - **Modules:** every folder of the repository that holds a `__manifest__.py`, except folders inside modules, hidden folders and symbolic links.
-- **Database:** `fresh`, or `keep` when the database does not exist yet, creates it and installs `base` and the repository's modules, with demo data if `zill_demo`. `keep` on an existing database installs modules new to the repository and updates the others; its data stays. Either way the deploy fails if a module is not installed afterwards.
+- **Database:** `fresh`, or `keep` when the database does not exist yet, creates it and installs `base` and the repository's modules, with demo data if `zill_demo`. `keep` on an existing database installs modules new to the repository and updates the others; its data stays. `copy` drops the database, copies in `zill_copy_from`'s database (owned by this instance's role) and filestore (renamed for this database), runs Odoo's `neutralize` on it, gives it its own database secret and UUID, then installs new modules and updates the others like `keep`. With `zill_mail_catcher`, the copy's mail goes to Mailpit; its copied mail servers stay disabled. The source keeps running and is only read. A source that does not exist, or runs another Odoo version, fails the deploy before anything changes. Either way the deploy fails if a module is not installed afterwards.
 - **Start:** the unit is restarted, and the deploy waits until `/web/login` answers on the HTTP port (up to 3 minutes). If it never does, the deploy fails with Odoo's last 40 log lines.
 - **TLS:** with `letsencrypt`, the first deploy asks Let's Encrypt for a certificate for `zill_hostname`, which must already resolve to the server with port 80 reachable. certbot renews it.
 
@@ -108,6 +109,7 @@ Result:
 | `commit_message` | `"Add the sample module"`: its first line |
 | `url` | `"http://main-addons.zill.test"`, or `https://` with `letsencrypt` |
 | `modules` | `["zill_sample"]`: the repository's modules, sorted |
+| `database` | `"fresh"`, `"kept"` or `"copied"`: what the deploy did to the database. `keep` on a missing database reports `"fresh"` |
 
 A deploy with a wrong deploy key fails at "Get the project's repository"; the key never appears in the output.
 

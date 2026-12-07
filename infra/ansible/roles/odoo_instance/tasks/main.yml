@@ -1,6 +1,50 @@
 # Deploys one Odoo instance: its user, repository, venv, configuration, database,
 # unit and Nginx site (docs/architecture/server-layout.md, Per instance).
 
+# Where Ansible keeps temporary files for tasks run as postgres (its home on Ubuntu).
+- name: Prepare Postgres's home for Zill's tasks
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0700"
+  loop: [/var/lib/postgresql/.ansible, /var/lib/postgresql/.ansible/tmp]
+
+# Before anything changes, so a copy that cannot be made leaves this instance as it was.
+- name: Check the instance to copy from
+  when: zill_database == 'copy'
+  block:
+    - name: Look for instance {{ zill_copy_from }}
+      ansible.builtin.slurp:
+        src: /opt/zill/instances/{{ zill_copy_from }}/instance.env
+      register: odoo_instance_source_env
+      failed_when: false
+
+    - name: Look for the database of instance {{ zill_copy_from }}
+      become: true
+      become_user: postgres
+      ansible.builtin.command:
+        argv: [psql, -tAc, "SELECT 1 FROM pg_database WHERE datname = 'zill_{{ zill_copy_from }}'"]
+      register: odoo_instance_source_database
+      changed_when: false
+
+    - name: Check the copy can be made
+      ansible.builtin.assert:
+        that:
+          - odoo_instance_source_env.content is defined
+          - odoo_instance_source_database.stdout == '1'
+        fail_msg: There is no instance {{ zill_copy_from }} on this server to copy from.
+        quiet: true
+
+    - name: Check both instances run the same Odoo version
+      ansible.builtin.assert:
+        that: (odoo_instance_source_env.content | b64decode | trim) == 'ZILL_ODOO_SOURCE=' ~ odoo_instance_source
+        fail_msg: >-
+          Instance {{ zill_copy_from }} does not run Odoo {{ zill_odoo_version }}
+          ({{ odoo_instance_source_env.content | b64decode | trim }}); a copy needs the same version.
+        quiet: true
+
 - name: Create the instance's group
   ansible.builtin.group:
     name: "{{ odoo_instance_user }}"
@@ -136,6 +180,22 @@
     odoo_instance_modules: "{{ (odoo_instance_found.stdout | from_json).modules }}"
     odoo_instance_addons_paths: "{{ (odoo_instance_found.stdout | from_json).addons_paths }}"
 
+# The database manager password is random, made on the first deploy and kept in
+# odoo.conf. Nobody needs it: list_db = False already disables the manager.
+- name: Read the instance's configuration from its last deploy
+  ansible.builtin.slurp:
+    src: "{{ odoo_instance_home }}/odoo.conf"
+  register: odoo_instance_last_conf
+  failed_when: false
+  no_log: true
+
+- name: Keep the instance's database manager password
+  ansible.builtin.set_fact:
+    odoo_instance_admin_passwd: >-
+      {{ (odoo_instance_last_conf.content | default('') | b64decode | regex_findall('(?m)^admin_passwd = (\S+)$')
+          + [lookup('ansible.builtin.password', '/dev/null', length=40, chars=['ascii_letters', 'digits'])]) | first }}
+  no_log: true
+
 - name: Write the instance's Odoo configuration
   ansible.builtin.template:
     src: odoo.conf.j2
@@ -143,6 +203,7 @@
     owner: "{{ odoo_instance_user }}"
     group: "{{ odoo_instance_user }}"
     mode: "0600"
+  no_log: true
 
 - name: Write the instance's unit environment
   ansible.builtin.copy:
@@ -151,16 +212,6 @@
     owner: root
     group: root
     mode: "0644"
-
-# Where Ansible keeps temporary files for tasks run as postgres (its home on Ubuntu).
-- name: Prepare Postgres's home for Zill's tasks
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-    owner: postgres
-    group: postgres
-    mode: "0700"
-  loop: [/var/lib/postgresql/.ansible, /var/lib/postgresql/.ansible/tmp]
 
 - name: Create the instance's Postgres role
   become: true
@@ -187,6 +238,14 @@
   register: odoo_instance_database_found
   changed_when: false
 
+# fresh, kept or copied: keep on a missing database makes a fresh one.
+- name: Decide what happens to the database
+  ansible.builtin.set_fact:
+    odoo_instance_database_action: >-
+      {{ 'copied' if zill_database == 'copy'
+         else 'kept' if zill_database == 'keep' and odoo_instance_database_found.stdout == '1'
+         else 'fresh' }}
+
 - name: Stop the instance
   ansible.builtin.systemd_service:
     name: "{{ odoo_instance_unit }}"
@@ -194,7 +253,6 @@
 
 - name: Set up the database
   vars:
-    odoo_instance_new_database: "{{ zill_database == 'fresh' or odoo_instance_database_found.stdout != '1' }}"
     odoo_instance_odoo:
       - "{{ odoo_instance_home }}/venv/bin/python"
       - "{{ odoo_instance_source }}/odoo-bin"
@@ -208,8 +266,8 @@
          else ([] if zill_demo else ['--without-demo=all']) }}
   block:
     # The role owns its database, and no other role may connect to it.
-    - name: Create a fresh database
-      when: odoo_instance_new_database
+    - name: Create the instance's database, empty
+      when: odoo_instance_database_action in ['fresh', 'copied']
       become: true
       become_user: postgres
       ansible.builtin.command:
@@ -225,8 +283,12 @@
           - REVOKE ALL ON DATABASE {{ odoo_instance_database }} FROM PUBLIC
       changed_when: true
 
+    - name: Copy the database and files of instance {{ zill_copy_from | default('') }}
+      when: odoo_instance_database_action == 'copied'
+      ansible.builtin.include_tasks: copy.yml
+
     - name: Install base and the repository's modules (takes a few minutes)
-      when: odoo_instance_new_database
+      when: odoo_instance_database_action == 'fresh'
       become: true
       become_user: "{{ odoo_instance_user }}"
       ansible.builtin.command:
@@ -236,7 +298,7 @@
 
     # -i installs modules new to the repository; -u updates the installed ones.
     - name: Update the repository's modules
-      when: not odoo_instance_new_database and odoo_instance_modules | length > 0
+      when: odoo_instance_database_action in ['kept', 'copied'] and odoo_instance_modules | length > 0
       become: true
       become_user: "{{ odoo_instance_user }}"
       ansible.builtin.command:

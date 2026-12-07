@@ -1,0 +1,103 @@
+# Makes this instance's empty database and data folder a neutralized copy of
+# instance zill_copy_from's, as Odoo's own database duplication does. The source
+# keeps running and is only read.
+
+- name: Copy the database of instance {{ zill_copy_from }}
+  become: true
+  become_user: postgres
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      pg_dump --format=custom zill_{{ zill_copy_from }}
+      | pg_restore --no-owner --no-privileges --exit-on-error
+      --role={{ odoo_instance_database }} --dbname={{ odoo_instance_database }}
+    executable: /bin/bash
+  changed_when: true
+
+- name: Check for the files of instance {{ zill_copy_from }}
+  ansible.builtin.stat:
+    path: /opt/zill/instances/{{ zill_copy_from }}/data/filestore/zill_{{ zill_copy_from }}
+  register: odoo_instance_source_files
+
+- name: Remove this instance's old files
+  ansible.builtin.file:
+    path: "{{ odoo_instance_home }}/data/filestore/{{ odoo_instance_database }}"
+    state: absent
+
+- name: Copy the files of instance {{ zill_copy_from }}
+  when: odoo_instance_source_files.stat.exists
+  block:
+    - name: Create the instance's filestore folder
+      ansible.builtin.file:
+        path: "{{ odoo_instance_home }}/data/filestore"
+        state: directory
+        owner: "{{ odoo_instance_user }}"
+        group: "{{ odoo_instance_user }}"
+        mode: "0750"
+
+    - name: Copy the files, renamed for this instance's database
+      ansible.builtin.command:
+        argv:
+          - cp
+          - --recursive
+          - --preserve=mode,timestamps
+          - "{{ odoo_instance_source_files.stat.path }}"
+          - "{{ odoo_instance_home }}/data/filestore/{{ odoo_instance_database }}"
+      changed_when: true
+
+    - name: Give the copied files to the instance's user
+      ansible.builtin.file:
+        path: "{{ odoo_instance_home }}/data/filestore/{{ odoo_instance_database }}"
+        owner: "{{ odoo_instance_user }}"
+        group: "{{ odoo_instance_user }}"
+        recurse: true
+
+# Before anything else runs on the copy: no mail, no scheduled actions, no webhooks.
+- name: Neutralize the copy with Odoo's own neutralize
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ odoo_instance_home }}/venv/bin/python"
+      - "{{ odoo_instance_source }}/odoo-bin"
+      - neutralize
+      - --config={{ odoo_instance_home }}/odoo.conf
+      - --database={{ odoo_instance_database }}
+      - --log-level=warn
+    chdir: "{{ odoo_instance_home }}"
+  changed_when: true
+
+# Neutralizing adds an active mail server at host "invalid" so that no mail leaves.
+# With the mail catcher, mail may leave Odoo: it stops at Mailpit.
+- name: Send the copy's mail to the mail catcher
+  when: zill_mail_catcher
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.command:
+    argv:
+      - psql
+      - --dbname={{ odoo_instance_database }}
+      - -c
+      - DELETE FROM ir_mail_server WHERE name = 'neutralization - disable emails' AND smtp_host = 'invalid'
+  register: odoo_instance_dummy_server
+  changed_when: "'DELETE 0' not in odoo_instance_dummy_server.stdout"
+
+# A copied database.secret would let whoever runs the copy sign tokens the
+# source accepts.
+- name: Give the copy its own database secret and UUID
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ odoo_instance_home }}/venv/bin/python"
+      - "{{ odoo_instance_source }}/odoo-bin"
+      - shell
+      - --config={{ odoo_instance_home }}/odoo.conf
+      - --database={{ odoo_instance_database }}
+      - --no-http
+      - --log-level=warn
+    chdir: "{{ odoo_instance_home }}"
+    stdin: |
+      env['ir.config_parameter'].init(force=True)
+      env.cr.commit()
+  changed_when: true
