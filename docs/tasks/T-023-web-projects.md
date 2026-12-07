@@ -15,7 +15,7 @@ From the dashboard, a team connects a repository, sees every branch with its ins
 ## Context
 
 - [apps/web/AGENTS.md](../../apps/web/AGENTS.md)
-- T-020's endpoints and [docs/api/logs.md](../api/logs.md)
+- T-020's endpoints and `docs/api/logs.md` (written by T-020)
 
 ## Deliverables
 
