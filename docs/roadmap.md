@@ -12,9 +12,11 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M5 Developer tools** | Open a web shell on an instance. Read mail caught from non-production instances. Tail the Odoo log |
 | **M6 Monitoring and alerts** | See CPU, memory and disk per server and instance. Get notified when a build fails or a server runs low |
 
-## Current milestone: M0
+## Current milestone: M1
 
-Tasks: [T-001](tasks/T-001-dev-compose.md), [T-002](tasks/T-002-api-bootstrap.md), [T-003](tasks/T-003-web-bootstrap.md), [T-004](tasks/T-004-ansible-bootstrap.md), [T-005](tasks/T-005-engine-runner.md), [T-006](tasks/T-006-production-compose.md).
+Tasks T-007 to T-016, listed with their dependencies in [tasks/](tasks/README.md). M1 is done when T-016's end-to-end test passes: from a fresh install, set up the first account, create a team, invite a member, add the test server and see it become ready.
+
+M0 is done: T-001 to T-006.
 
 ## Not in v1
 

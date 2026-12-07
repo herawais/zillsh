@@ -12,7 +12,7 @@ When the owner decides an item, it is deleted here and recorded as a new file in
 | 2 | Postgres version on managed servers | The Postgres package Ubuntu ships | M0 (T-004) |
 | 3 | The proposals in [domain-model.md](../architecture/domain-model.md), [server-layout.md](../architecture/server-layout.md) and [playbook-contract.md](../architecture/playbook-contract.md) | Build to them as written | M0 onwards |
 | 4 | Login and sessions | Local accounts with email and password; server-side sessions in a secure, HTTP-only cookie; no OAuth in v1 | M1 |
-| 5 | Team roles and what each may do | Three roles: owner, admin, developer | M1 |
+| 5 | Team roles and what each may do | Three roles: owner, admin, developer, with the permissions in [T-008](../tasks/T-008-teams.md) | M1 |
 | 6 | Exact list of supported Odoo versions | 16.0, 17.0, 18.0, 19.0, plus any newer version Odoo supports when M2 starts | M2 |
 | 7 | Odoo Enterprise source | Optional. The server's operator supplies a key or token that can read the enterprise repository; Zill stores it encrypted and checks enterprise out next to the shared Odoo checkout | M2 |
 | 8 | Instance URLs and certificates | Each team sets a base domain with wildcard DNS pointing at the server. An instance gets `<branch>-<project>.<base domain>`. Certificates per hostname from Let's Encrypt with certbot | M2 |
@@ -21,4 +21,8 @@ When the owner decides an item, it is deleted here and recorded as a new file in
 | 11 | Mail catcher | One Mailpit per server as a systemd service. Every non-production instance sends its mail there | M5 |
 | 12 | How monitoring data is collected | systemd's per-unit CPU and memory accounting plus server totals, pulled over SSH on a schedule. No Prometheus in v1 | M6 |
 | 13 | When the repo gets a remote and CI | Neither until the owner creates a remote | When the owner chooses |
-| 14 | How the Zill dashboard itself gets HTTPS | The operator puts their own reverse proxy in front. The production compose file publishes plain HTTP on one port | First real install |
+| 14 | How the Zill dashboard itself gets HTTPS | The operator puts their own reverse proxy in front. The dashboard forwards `/api/*` to the API, so the production compose file publishes one port: the dashboard's, plain HTTP on 127.0.0.1 | M1 |
+| 15 | How the first account is created | A setup page creates the first account while no account exists. There is no public sign-up | M1 |
+| 16 | How people join a team | Single-use invite links for one role, valid 7 days, copied and shared by hand. Zill sends no email | M1 |
+| 17 | How Zill gets SSH access to a server | Zill generates an Ed25519 key per server and shows its public key; the user adds it to the server. On first contact the user confirms the server's host key fingerprint | M1 |
+| 18 | How secrets are stored | AES-256-GCM with `ZILL_SECRET_KEY` from the environment. Losing the key makes stored secrets unreadable. Rotating it is not designed yet | M1 |

@@ -41,13 +41,15 @@ In `docs/tasks/`, an agent edits only its own task file, and in it only `status`
 
 ## Contracts
 
-Areas meet only through these files. Each has one writer. If you read a contract and need a change, the change is a task for the writer's area: say so in your Notes instead of editing it.
+Areas meet only through these files and exports. Each has one writer. If you read a contract and need a change, the change is a task for the writer's area: say so in your Notes instead of editing it.
 
 | Contract | Writer | Reader |
 |---|---|---|
 | [docs/api/openapi.json](docs/api/README.md) | api | web |
 | [docs/architecture/playbook-contract.md](docs/architecture/playbook-contract.md) | ansible | engine |
 | `apps/api/src/engine/jobs.ts`: job names and payload types | engine | api |
+| What `EngineModule` exports: `AnsibleRunner` and, from T-010, the SSH tools | engine | api |
+| The api's entities, and from T-009 the secret encryption provider | api | engine |
 | Live log and web shell stream format, a doc under `docs/api/` from M2 | engine | web |
 
 ## Docker Compose only

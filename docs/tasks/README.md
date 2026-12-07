@@ -1,8 +1,25 @@
 # Tasks
 
-The backlog. One file per task. Only the current milestone has task files; see [roadmap.md](../roadmap.md).
+The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
-## M0
+## M1: accounts and servers
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-007 Accounts and sessions](T-007-accounts.md) | api | none |
+| [T-008 Teams, roles and invites](T-008-teams.md) | api | T-007 |
+| [T-009 Servers, stored secrets and runs](T-009-servers.md) | api | T-008, T-010, T-012 |
+| [T-010 SSH tools and the bootstrap job contract](T-010-ssh-tools.md) | engine | none |
+| [T-011 Server bootstrap job](T-011-bootstrap-job.md) | engine | T-009 |
+| [T-012 Compose changes for M1](T-012-compose-m1.md) | platform | none |
+| [T-013 API client, forwarding and end-to-end tests](T-013-web-api-client.md) | web | T-012 |
+| [T-014 Setup, login and logout pages](T-014-web-auth.md) | web | T-007, T-013 |
+| [T-015 Teams, members and invites pages](T-015-web-teams.md) | web | T-008, T-014 |
+| [T-016 Servers pages](T-016-web-servers.md) | web | T-011, T-015 |
+
+T-007, T-010 and T-012 can start at once, and T-013 as soon as T-012 is merged. The ansible area has no M1 task. M1 is done when T-016's end-to-end test passes.
+
+## M0: bootstrap (done)
 
 | Task | Area | Depends on |
 |---|---|---|
