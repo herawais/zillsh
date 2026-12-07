@@ -3,9 +3,7 @@ import type { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
-import { execFileSync } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
-import { readFileSync } from 'node:fs';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import {
@@ -13,6 +11,11 @@ import {
   resetDatabase,
   sessionCookie,
 } from '../../../test/app.js';
+import {
+  fixture,
+  testServer as target,
+  viaNginx,
+} from '../../../test/testserver.js';
 import { loadConfig } from '../../config/config.js';
 import { databaseOptions } from '../../config/database.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
@@ -26,21 +29,7 @@ import { EngineWorkersModule } from './engine-workers.module.js';
 //   docker compose -f compose.dev.yml up -d --wait testserver
 // A first deploy of Odoo 17.0 on a fresh test server takes about 10 minutes.
 const MINUTE = 60_000;
-const FIXTURE = '/workspace/infra/ansible/tests/sample-addons.sh';
 const FIRST_COMMIT = 'c523b2815122a0d4a111e7fd033b1a567903192c';
-const env = process.env as Record<string, string>;
-const target = {
-  host: 'testserver',
-  port: 22,
-  user: 'ubuntu',
-  privateKey: readFileSync(env.ZILL_TESTSERVER_KEY, 'utf8'),
-  hostKey: readFileSync(env.ZILL_TESTSERVER_HOST_KEY, 'utf8')
-    .split(' ')
-    .slice(0, 2)
-    .join(' '),
-};
-const fixture = (...args: string[]) =>
-  execFileSync(FIXTURE, args, { encoding: 'utf8' }).trim();
 const password = 'a long enough password';
 
 type RunRow = {
@@ -223,11 +212,9 @@ describe('instance deploy and remove jobs', () => {
         current_build_id: first.id,
       });
       expect(first.hostname).toBe('main-sample-addons.zill.test');
-      const login = await fetch('http://testserver/web/login', {
-        headers: { Host: first.hostname },
-      });
+      const login = await viaNginx(first.hostname);
       expect(login.status).toBe(200);
-      expect(await login.text()).toContain('name="login"');
+      expect(login.body).toContain('name="login"');
 
       // Criterion 2: a new commit, deployed again.
       const second = fixture('commit', 'Second build');
