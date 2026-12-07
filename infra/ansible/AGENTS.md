@@ -42,21 +42,53 @@ infra/ansible/
 ├─ .ansible-lint         production profile
 ├─ run-on-testserver.sh  runs a playbook against the test server the way the engine does
 ├─ playbooks/            one file per entry in the playbook contract
-└─ roles/
-   ├─ common/            supported release, zill group, /opt/zill
-   ├─ postgres/
-   ├─ nginx/
-   ├─ uv/
-   └─ odoo_deps/         what every Odoo version needs: packages, wkhtmltopdf, certbot, Python, the unit template
+├─ roles/
+│  ├─ common/            supported release, zill group, /opt/zill
+│  ├─ postgres/
+│  ├─ nginx/
+│  ├─ uv/
+│  ├─ odoo_deps/         what every Odoo version needs: packages, wkhtmltopdf, certbot, Python, the unit template
+│  ├─ odoo_source/       the shared Odoo source of a version, cloned by its first deploy
+│  └─ odoo_instance/     one instance: deploy (tasks/main.yml) and remove (tasks/remove.yml)
+└─ tests/
+   ├─ fixtures/sample_addons/   the test repository: one module, zill_sample
+   └─ sample-addons.sh          publishes it on the test server
 ```
 
 Only `ansible.builtin` modules are used so far, so there is no `requirements.yml`. Add one, with pinned versions, when a role first needs a collection.
 
 ## Testing
 
-Run playbooks against the `testserver` service from `compose.dev.yml`: an Ubuntu container with systemd and SSH, logged into as `ubuntu`. Its state lives in the container, so `dc down` then `dc up -d --wait testserver` gives a fresh server. Avoid `dc down -v`: it also tries to delete the `zill-pnpm-store` volume every checkout shares. Run every playbook twice to prove it is idempotent.
+Run playbooks against the `testserver` service from `compose.dev.yml`: an Ubuntu container with systemd and SSH, logged into as `ubuntu`. Its state lives in the container, so `dc down` then `dc up -d --wait testserver` gives a fresh server. Run every playbook twice to prove it is idempotent; `instance_deploy` is the exception, since every deploy installs or updates modules and restarts Odoo.
 
-A fresh bootstrap takes about 3 minutes on the test server, most of it packages, wkhtmltopdf and the two Pythons.
+Timings on the test server (arm64, home network): a fresh bootstrap takes about 3 minutes. The first deploy of an Odoo version takes about 10 minutes: cloning Odoo takes about half, and building the packages that have no wheel (gevent, psycopg2, python-ldap and others) most of the rest. Deploying another instance of that version takes 4 to 5 minutes, since every instance builds its own packages. A redeploy with `keep` takes about 15 seconds, a removal about 5.
+
+## Test fixture
+
+`tests/fixtures/sample_addons/` is a small repository with one module, `zill_sample` (it depends on `base` and needs the Python package `tabulate`, listed in the repository's `requirements.txt`). `tests/sample-addons.sh` publishes it on the test server as **`git@testserver:/srv/git/sample_addons.git`**, branch **`main`**, served by a `git` user whose shell is `git-shell`. Engine and web tests deploy it at Odoo **17.0**.
+
+| Call | Does | Prints |
+|---|---|---|
+| `sample-addons.sh publish` | Creates the `git` user if needed and recreates the repository with one commit, always the same: `c523b2815122a0d4a111e7fd033b1a567903192c`, "Add the sample module" | The commit at the head of `main` |
+| `sample-addons.sh authorize '<public key>'` | Lets that OpenSSH public key (a project's deploy key) fetch the repository. Keys stay authorized across `publish` | Nothing |
+| `sample-addons.sh commit ['<message>']` | Pushes a new commit to `main` (a line added to `CHANGES.md`; the modules do not change) | The new commit |
+
+The script runs in the `dev` and the `e2e` service alike: it needs only `sh`, `ssh`, `tar`, `base64` and `sed`, and reaches the test server as `ubuntu` with the dev key (`ZILL_TESTSERVER_KEY`, `/keys/known_hosts`). It exits non-zero on failure. The test server needs nothing beforehand, not even a bootstrap.
+
+```sh
+dc run --rm dev infra/ansible/tests/sample-addons.sh publish          # by hand
+```
+
+From a test, call it by path, without a shell, with the public key as one argument:
+
+```ts
+// dev service (engine tests): the repository is at /workspace
+execFileSync('/workspace/infra/ansible/tests/sample-addons.sh', ['authorize', publicKey]);
+// e2e service (Playwright): the working directory is /workspace/apps/web
+execFileSync('../../infra/ansible/tests/sample-addons.sh', ['commit', 'Second build']);
+```
+
+The deployed instance answers through the test server's Nginx under its host name, for example `curl -H 'Host: main-sample-addons.zill.test' http://testserver/web/login` from the `e2e` service.
 
 The test server is a container only because developers run nothing natively. Real managed servers are never containers.
 
@@ -69,7 +101,8 @@ dc up -d --wait testserver                                            # start, o
 dc run --rm dev ansible-lint infra/ansible                            # lint
 dc run --rm dev infra/ansible/run-on-testserver.sh server_bootstrap   # run a playbook, print result.json
 dc run --rm dev infra/ansible/run-on-testserver.sh server_bootstrap -v --check   # extra options go to ansible-playbook
+dc run --rm -T dev infra/ansible/run-on-testserver.sh instance_deploy - <vars.json   # the playbook's variables from standard input
 dc exec testserver bash                                               # inspect the server as root
 ```
 
-`run-on-testserver.sh` exits with the playbook's exit code, so a failed run is visible to scripts.
+`run-on-testserver.sh` exits with the playbook's exit code, so a failed run is visible to scripts. With `-`, keep the variables file outside the repository when it holds a deploy key: it is a private key.

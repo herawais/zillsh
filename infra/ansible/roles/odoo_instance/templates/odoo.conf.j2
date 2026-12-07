@@ -1,0 +1,12 @@
+; Managed by Zill: rewritten on every deploy.
+[options]
+db_name = {{ odoo_instance_database }}
+dbfilter = ^{{ odoo_instance_database }}$
+list_db = False
+proxy_mode = True
+workers = 0
+http_interface = 127.0.0.1
+http_port = {{ zill_http_port }}
+gevent_port = {{ zill_gevent_port }}
+data_dir = {{ odoo_instance_home }}/data
+addons_path = {{ ([odoo_instance_source ~ '/odoo/addons', odoo_instance_source ~ '/addons'] + odoo_instance_addons_paths) | join(',') }}

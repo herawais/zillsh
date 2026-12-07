@@ -1,0 +1,33 @@
+# The shared Odoo source of one version, used by every instance of that version.
+# A deploy only adds a missing checkout: updating it changes every instance of the
+# version at once, so it is an explicit action of its own (server layout).
+- name: Check for the shared source of Odoo {{ zill_odoo_version }}
+  ansible.builtin.stat:
+    path: "{{ odoo_source_dir }}"
+  register: odoo_source_checkout
+
+- name: Download the shared Odoo source
+  when: not odoo_source_checkout.stat.exists
+  block:
+    - name: Create the folder for Odoo {{ zill_odoo_version }}
+      ansible.builtin.file:
+        path: "{{ odoo_source_dir | dirname }}"
+        state: directory
+        owner: root
+        group: zill
+        mode: "0750"
+
+    # Into a side folder first, so an interrupted download is never taken for a
+    # checkout; the next deploy resumes it.
+    - name: Clone Odoo from GitHub, once per server (takes a few minutes)
+      ansible.builtin.git:
+        repo: "{{ odoo_source_repo }}"
+        dest: "{{ odoo_source_dir }}.partial"
+        version: "{{ zill_odoo_version }}"
+        depth: 1
+        single_branch: true
+
+    - name: Put the shared Odoo source in place
+      ansible.builtin.command:
+        argv: [mv, "{{ odoo_source_dir }}.partial", "{{ odoo_source_dir }}"]
+        creates: "{{ odoo_source_dir }}"

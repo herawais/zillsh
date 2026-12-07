@@ -1,0 +1,26 @@
+# Names from docs/architecture/server-layout.md, Per instance.
+odoo_instance_user: "zill_{{ zill_instance_id }}"
+odoo_instance_home: "/opt/zill/instances/{{ zill_instance_id }}"
+odoo_instance_database: "zill_{{ zill_instance_id }}"
+odoo_instance_unit: "zill-odoo@{{ zill_instance_id }}"
+odoo_instance_vhost: "zill-{{ zill_instance_id }}.conf"
+odoo_instance_source: "/opt/zill/src/{{ zill_odoo_version }}/odoo"
+
+# The Python of the instance's Odoo version, from odoo_deps (the playbook loads its defaults).
+odoo_instance_python: "{{ odoo_deps_python_versions[zill_odoo_version] }}"
+
+# uv as the instance user: only the interpreters the bootstrap put in /opt/zill/python.
+odoo_instance_uv_env:
+  UV_PYTHON_INSTALL_DIR: "{{ odoo_deps_python_dir }}"
+  UV_PYTHON_DOWNLOADS: never
+  UV_MANAGED_PYTHON: "1"
+
+# Build dependencies pip must use, per Odoo version, when it builds a package that has
+# no wheel. gevent 21.8.0, Odoo 16.0's and 17.0's pin for Python 3.10, has no Linux
+# wheel and builds only with a Cython 3.0 pre-release.
+odoo_instance_build_constraints:
+  "16.0": ["Cython==3.0.0rc2"]
+  "17.0": ["Cython==3.0.0rc2"]
+
+# Seconds Odoo may take to listen after a start.
+odoo_instance_start_timeout: 180

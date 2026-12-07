@@ -68,6 +68,60 @@ Result:
 | `python_versions` | `["3.10.22", "3.12.16"]`: every Python installed for Odoo, full versions, sorted |
 | `wkhtmltopdf_version` | `"0.12.6.1"` |
 
+### `instance_deploy`
+
+Deploys a commit of a project's branch as a native Odoo instance on a bootstrapped server: the instance's Linux user, repository, venv, `odoo.conf`, database, unit and Nginx site, following [server-layout.md](server-layout.md). The first deploy of an Odoo version on a server also clones that version's shared source. Running it again for the same instance redeploys it.
+
+Variables:
+
+| Variable | Example | Meaning |
+|---|---|---|
+| `zill_instance_id` | `k3x9m2pa` | 8 lowercase letters and digits; every name derives from it |
+| `zill_odoo_version` | `17.0` | One of the supported versions: `16.0`, `17.0`, `18.0`, `19.0` |
+| `zill_http_port`, `zill_gevent_port` | `8100`, `8101` | Two different numbers from 1024 to 65535, chosen by the api, unique per server |
+| `zill_repo_url` | `git@github.com:acme/addons.git` | SSH (`user@host:path` or `ssh://`) or HTTPS |
+| `zill_repo_branch` | `main` | |
+| `zill_repo_commit` | `""` or a SHA | Empty: the branch's current head. Otherwise 7 to 40 lowercase hex digits |
+| `zill_deploy_key` | private key or `""` | The OpenSSH private key text. Empty for a public HTTPS repository. Secret: `no_log` |
+| `zill_hostname` | `main-addons.zill.test` | The instance's host name, lowercase |
+| `zill_tls` | `none` or `letsencrypt` | |
+| `zill_tls_email` | `ops@acme.test` | Required for `letsencrypt`; may be `""` otherwise |
+| `zill_database` | `fresh` or `keep` | `fresh`: drop and create the database, then install. `keep`: update. M2 always sends `fresh` |
+| `zill_demo` | `true` | Demo data when the database is created |
+
+What it does with them:
+
+- **Repository:** cloned, or fetched, as the instance user, then checked out at `zill_repo_commit` or the branch head, discarding local changes, with submodules. With a deploy key, it is stored in the instance's home and used for SSH; the git host's key is accepted on first contact. An empty key removes a stored one.
+- **Python packages:** Odoo's `requirements.txt`, plus the repository's `requirements.txt` if it has one, installed together by pip into the instance's venv as the instance user; a conflict between the two fails the deploy. Packages without a wheel are built on the server. For Odoo 16.0 and 17.0 those builds use Cython 3.0.0rc2, the only kind of Cython that builds their gevent 21.8.0, so a repository package that must be built with another Cython fails there.
+- **Modules:** every folder of the repository that holds a `__manifest__.py`, except folders inside modules, hidden folders and symbolic links.
+- **Database:** `fresh`, or `keep` when the database does not exist yet, creates it and installs `base` and the repository's modules, with demo data if `zill_demo`. `keep` on an existing database installs modules new to the repository and updates the others; its data stays. Either way the deploy fails if a module is not installed afterwards.
+- **Start:** the unit is restarted, and the deploy waits until `/web/login` answers on the HTTP port (up to 3 minutes). If it never does, the deploy fails with Odoo's last 40 log lines.
+- **TLS:** with `letsencrypt`, the first deploy asks Let's Encrypt for a certificate for `zill_hostname`, which must already resolve to the server with port 80 reachable. certbot renews it.
+
+Result:
+
+| Field | Example |
+|---|---|
+| `commit` | `"c523b2815122a0d4a111e7fd033b1a567903192c"`: the full SHA deployed |
+| `commit_message` | `"Add the sample module"`: its first line |
+| `url` | `"http://main-addons.zill.test"`, or `https://` with `letsencrypt` |
+| `modules` | `["zill_sample"]`: the repository's modules, sorted |
+
+A deploy with a wrong deploy key fails at "Get the project's repository"; the key never appears in the output.
+
+### `instance_remove`
+
+Removes an instance without a trace, as "Removing an instance" in [server-layout.md](server-layout.md) lists. Removing an instance that does not exist succeeds.
+
+Variables:
+
+| Variable | Example | Meaning |
+|---|---|---|
+| `zill_instance_id` | `k3x9m2pa` | The instance to remove |
+| `zill_hostname` | `main-addons.zill.test` | Its host name, to delete its certificate if it has one |
+
+Result: `{}`.
+
 ### Later playbooks
 
-Playbooks for instances, database clones and backups are added here by the tasks that introduce them, starting in M2.
+Playbooks for database clones and backups are added here by the tasks that introduce them.

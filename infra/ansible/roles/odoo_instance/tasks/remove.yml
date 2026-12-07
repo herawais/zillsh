@@ -1,0 +1,100 @@
+# Removes one instance without a trace (docs/architecture/server-layout.md,
+# Removing an instance). Every step also succeeds when there is nothing to remove.
+
+- name: Stop and disable the instance
+  ansible.builtin.systemd_service:
+    name: "{{ odoo_instance_unit }}"
+    state: stopped
+    enabled: false
+
+- name: Remove the instance's unit settings
+  ansible.builtin.file:
+    path: /etc/systemd/system/{{ odoo_instance_unit }}.service.d
+    state: absent
+
+- name: Remove the instance's Nginx site
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/nginx/sites-enabled/{{ odoo_instance_vhost }}
+    - /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+  notify: Reload Nginx
+
+- name: Remove the instance's certificate
+  ansible.builtin.command:
+    argv: [certbot, delete, --non-interactive, "--cert-name={{ zill_hostname }}"]
+    removes: /etc/letsencrypt/renewal/{{ zill_hostname }}.conf
+
+- name: Stop serving the instance
+  ansible.builtin.meta: flush_handlers
+
+- name: Check for the instance's database and role
+  become: true
+  become_user: postgres
+  ansible.builtin.command:
+    argv:
+      - psql
+      - -tAc
+      - >-
+        SELECT (SELECT count(*) FROM pg_database WHERE datname = '{{ odoo_instance_database }}')
+        + (SELECT count(*) FROM pg_roles WHERE rolname = '{{ odoo_instance_database }}')
+  register: odoo_instance_database_found
+  changed_when: false
+
+- name: Drop the instance's database and role
+  when: odoo_instance_database_found.stdout != '0'
+  become: true
+  become_user: postgres
+  ansible.builtin.command:
+    argv:
+      - psql
+      - -v
+      - ON_ERROR_STOP=1
+      - -c
+      - DROP DATABASE IF EXISTS {{ odoo_instance_database }} WITH (FORCE)
+      - -c
+      - DROP ROLE IF EXISTS {{ odoo_instance_database }}
+  changed_when: true
+
+- name: Look for the instance's user
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ odoo_instance_user }}"
+    fail_key: false
+
+# Web shell sessions, for example; the user cannot be deleted while they run.
+- name: Stop the instance user's processes
+  when: ansible_facts.getent_passwd[odoo_instance_user] is not none
+  ansible.builtin.command:
+    argv: [pkill, --signal=KILL, "--uid={{ odoo_instance_user }}"]
+  register: odoo_instance_pkill
+  changed_when: odoo_instance_pkill.rc == 0
+  failed_when: odoo_instance_pkill.rc > 1 # 1: no process
+
+# The user's files outside its home: temporary files, a crontab from the web shell.
+# A folder that does not exist on this server is no reason to stop the removal.
+- name: Delete the instance user's files outside its home
+  when: ansible_facts.getent_passwd[odoo_instance_user] is not none
+  ansible.builtin.command:
+    argv: [find, /tmp, /var/tmp, /dev/shm, /var/spool/cron/crontabs, -xdev, -user, "{{ odoo_instance_user }}", -print, -delete]
+  register: odoo_instance_leftovers
+  changed_when: odoo_instance_leftovers.stdout | length > 0
+  failed_when: false
+
+- name: Delete the instance's user and home
+  ansible.builtin.user:
+    name: "{{ odoo_instance_user }}"
+    state: absent
+    remove: true
+    force: true
+
+- name: Delete the instance's group
+  ansible.builtin.group:
+    name: "{{ odoo_instance_user }}"
+    state: absent
+
+- name: Delete what is left of the instance's home
+  ansible.builtin.file:
+    path: "{{ odoo_instance_home }}"
+    state: absent

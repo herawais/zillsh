@@ -1,0 +1,359 @@
+# Deploys one Odoo instance: its user, repository, venv, configuration, database,
+# unit and Nginx site (docs/architecture/server-layout.md, Per instance).
+
+- name: Create the instance's group
+  ansible.builtin.group:
+    name: "{{ odoo_instance_user }}"
+    system: true
+
+# No password and no sudo rights; bash for Zill's web shell.
+- name: Create the instance's user
+  ansible.builtin.user:
+    name: "{{ odoo_instance_user }}"
+    group: "{{ odoo_instance_user }}"
+    groups: [zill]
+    home: "{{ odoo_instance_home }}"
+    shell: /bin/bash
+    system: true
+
+- name: Create the instance's folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ odoo_instance_user }}"
+    group: "{{ odoo_instance_user }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ odoo_instance_home }}", mode: "0750" }
+    - { path: "{{ odoo_instance_home }}/data", mode: "0750" }
+    - { path: "{{ odoo_instance_home }}/.ssh", mode: "0700" }
+    - { path: "{{ odoo_instance_home }}/.ansible", mode: "0700" } # for tasks run as the instance user
+    - { path: "{{ odoo_instance_home }}/.ansible/tmp", mode: "0700" }
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Store the project's deploy key
+  ansible.builtin.copy:
+    content: "{{ zill_deploy_key | trim }}\n"
+    dest: "{{ odoo_instance_home }}/.ssh/deploy_key"
+    owner: "{{ odoo_instance_user }}"
+    group: "{{ odoo_instance_user }}"
+    mode: "0600"
+  when: zill_deploy_key | length > 0
+  no_log: true
+
+- name: Remove the deploy key of an earlier deploy
+  ansible.builtin.file:
+    path: "{{ odoo_instance_home }}/.ssh/deploy_key"
+    state: absent
+  when: zill_deploy_key | length == 0
+  no_log: true
+
+# As the instance user, who accepts the git host's key on first contact in its own
+# known_hosts (open decision 21).
+- name: Get the project's repository at {{ zill_repo_commit or zill_repo_branch }}
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.git:
+    repo: "{{ zill_repo_url }}"
+    dest: "{{ odoo_instance_home }}/repo"
+    version: "{{ zill_repo_commit or zill_repo_branch }}"
+    key_file: "{{ (odoo_instance_home ~ '/.ssh/deploy_key') if zill_deploy_key | length > 0 else omit }}"
+    accept_newhostkey: true
+    force: true
+    recursive: true
+  environment:
+    GIT_TERMINAL_PROMPT: "0" # fail instead of asking for a password
+  register: odoo_instance_git
+
+- name: Read the commit's message
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.command:
+    argv: [git, -C, "{{ odoo_instance_home }}/repo", log, -1, --format=%s]
+  register: odoo_instance_commit_message
+  changed_when: false
+
+# Prints nothing when the venv is missing, broken or has no pip.
+- name: Check the instance's Python version
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.command:
+    argv: ["{{ odoo_instance_home }}/venv/bin/python", -c, "import sys, pip; print('%d.%d' % sys.version_info[:2])"]
+  register: odoo_instance_venv_python
+  changed_when: false
+  failed_when: false
+
+# --seed adds pip, which installs the requirements below.
+- name: Create the instance's Python environment with Python {{ odoo_instance_python }}
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.command:
+    argv: [uv, venv, --clear, --seed, --python, "{{ odoo_instance_python }}", venv]
+    chdir: "{{ odoo_instance_home }}"
+  environment: "{{ odoo_instance_uv_env }}"
+  when: odoo_instance_venv_python.stdout != odoo_instance_python
+  changed_when: true
+
+- name: Check for the repository's requirements.txt
+  ansible.builtin.stat:
+    path: "{{ odoo_instance_home }}/repo/requirements.txt"
+  register: odoo_instance_repo_requirements
+
+- name: Write the build constraints of Odoo {{ zill_odoo_version }}
+  ansible.builtin.copy:
+    content: "{{ (odoo_instance_build_constraints[zill_odoo_version] | default([]) + ['']) | join('\n') }}"
+    dest: "{{ odoo_instance_home }}/build-constraints.txt"
+    owner: root
+    group: root
+    mode: "0644"
+
+# pip, not uv: Odoo 16.0 and 17.0 pin sdists (PyPDF2 1.26.0) in an old tar format
+# that uv cannot unpack.
+- name: Install the Python packages of Odoo and the repository (the first time takes minutes)
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ ['venv/bin/python', '-m', 'pip', 'install', '--disable-pip-version-check', '--no-input',
+          '--build-constraint', 'build-constraints.txt', '-r', odoo_instance_source ~ '/requirements.txt']
+         + (['-r', 'repo/requirements.txt'] if odoo_instance_repo_requirements.stat.exists else []) }}
+    chdir: "{{ odoo_instance_home }}"
+  register: odoo_instance_pip
+  changed_when: "'Successfully installed' in odoo_instance_pip.stdout"
+
+- name: Find the repository's modules
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.script:
+    cmd: find_modules.py {{ odoo_instance_home }}/repo
+    executable: python3
+  register: odoo_instance_found
+  changed_when: false
+
+- name: Note the modules and their folders
+  ansible.builtin.set_fact:
+    odoo_instance_modules: "{{ (odoo_instance_found.stdout | from_json).modules }}"
+    odoo_instance_addons_paths: "{{ (odoo_instance_found.stdout | from_json).addons_paths }}"
+
+- name: Write the instance's Odoo configuration
+  ansible.builtin.template:
+    src: odoo.conf.j2
+    dest: "{{ odoo_instance_home }}/odoo.conf"
+    owner: "{{ odoo_instance_user }}"
+    group: "{{ odoo_instance_user }}"
+    mode: "0600"
+
+- name: Write the instance's unit environment
+  ansible.builtin.copy:
+    content: "ZILL_ODOO_SOURCE={{ odoo_instance_source }}\n"
+    dest: "{{ odoo_instance_home }}/instance.env"
+    owner: root
+    group: root
+    mode: "0644"
+
+# Where Ansible keeps temporary files for tasks run as postgres (its home on Ubuntu).
+- name: Prepare Postgres's home for Zill's tasks
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0700"
+  loop: [/var/lib/postgresql/.ansible, /var/lib/postgresql/.ansible/tmp]
+
+- name: Create the instance's Postgres role
+  become: true
+  become_user: postgres
+  ansible.builtin.command:
+    argv:
+      - psql
+      - -v
+      - ON_ERROR_STOP=1
+      - -c
+      - >-
+        DO $$ BEGIN
+        IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{{ odoo_instance_database }}') THEN
+        CREATE ROLE {{ odoo_instance_database }} LOGIN; RAISE NOTICE 'role created';
+        END IF; END $$
+  register: odoo_instance_role
+  changed_when: "'role created' in odoo_instance_role.stderr"
+
+- name: Check for the instance's database
+  become: true
+  become_user: postgres
+  ansible.builtin.command:
+    argv: [psql, -tAc, "SELECT 1 FROM pg_database WHERE datname = '{{ odoo_instance_database }}'"]
+  register: odoo_instance_database_found
+  changed_when: false
+
+- name: Stop the instance
+  ansible.builtin.systemd_service:
+    name: "{{ odoo_instance_unit }}"
+    state: stopped
+
+- name: Set up the database
+  vars:
+    odoo_instance_new_database: "{{ zill_database == 'fresh' or odoo_instance_database_found.stdout != '1' }}"
+    odoo_instance_odoo:
+      - "{{ odoo_instance_home }}/venv/bin/python"
+      - "{{ odoo_instance_source }}/odoo-bin"
+      - --config={{ odoo_instance_home }}/odoo.conf
+      - --stop-after-init
+      - --no-http
+      - --log-level=warn
+    # Odoo 19 loads demo data only when asked; earlier versions unless told not to.
+    odoo_instance_demo: >-
+      {{ (['--with-demo'] if zill_demo else []) if zill_odoo_version is version('19.0', '>=')
+         else ([] if zill_demo else ['--without-demo=all']) }}
+  block:
+    # The role owns its database, and no other role may connect to it.
+    - name: Create a fresh database
+      when: odoo_instance_new_database
+      become: true
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -v
+          - ON_ERROR_STOP=1
+          - -c
+          - DROP DATABASE IF EXISTS {{ odoo_instance_database }} WITH (FORCE)
+          - -c
+          - CREATE DATABASE {{ odoo_instance_database }} OWNER {{ odoo_instance_database }} TEMPLATE template0 ENCODING 'UTF8'
+          - -c
+          - REVOKE ALL ON DATABASE {{ odoo_instance_database }} FROM PUBLIC
+      changed_when: true
+
+    - name: Install base and the repository's modules (takes a few minutes)
+      when: odoo_instance_new_database
+      become: true
+      become_user: "{{ odoo_instance_user }}"
+      ansible.builtin.command:
+        argv: "{{ odoo_instance_odoo + ['--init=' ~ (['base'] + odoo_instance_modules) | join(',')] + odoo_instance_demo }}"
+        chdir: "{{ odoo_instance_home }}"
+      changed_when: true
+
+    # -i installs modules new to the repository; -u updates the installed ones.
+    - name: Update the repository's modules
+      when: not odoo_instance_new_database and odoo_instance_modules | length > 0
+      become: true
+      become_user: "{{ odoo_instance_user }}"
+      ansible.builtin.command:
+        argv: "{{ odoo_instance_odoo + ['--init=' ~ odoo_instance_modules | join(','), '--update=' ~ odoo_instance_modules | join(',')] }}"
+        chdir: "{{ odoo_instance_home }}"
+      changed_when: true
+
+# Odoo can end without an error when it skipped a module. Prints those not installed.
+- name: Check the repository's modules are installed
+  when: odoo_instance_modules | length > 0
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.command:
+    argv:
+      - psql
+      - --dbname={{ odoo_instance_database }}
+      - -tAc
+      - >-
+        SELECT m FROM unnest(ARRAY['{{ odoo_instance_modules | join("', '") }}']) AS m
+        WHERE m NOT IN (SELECT name FROM ir_module_module WHERE state = 'installed')
+  register: odoo_instance_not_installed
+  changed_when: false
+  failed_when: odoo_instance_not_installed.rc != 0 or odoo_instance_not_installed.stdout | length > 0
+
+- name: Start Odoo
+  block:
+    - name: Start the instance
+      ansible.builtin.systemd_service:
+        name: "{{ odoo_instance_unit }}"
+        state: restarted
+        enabled: true
+
+    - name: Wait for Odoo to listen
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ zill_http_port }}"
+        timeout: "{{ odoo_instance_start_timeout }}"
+
+    - name: Check Odoo's login page answers
+      ansible.builtin.uri:
+        url: http://127.0.0.1:{{ zill_http_port }}/web/login
+      register: odoo_instance_login
+      until: odoo_instance_login.status == 200
+      retries: 10
+      delay: 3
+  rescue:
+    - name: Read Odoo's last log lines
+      ansible.builtin.command:
+        argv: [journalctl, "--unit={{ odoo_instance_unit }}", --lines=40, --no-pager, --output=cat]
+      register: odoo_instance_journal
+      changed_when: false
+
+    - name: Report that Odoo did not start
+      ansible.builtin.fail:
+        msg: "{{ ['Odoo did not answer on port ' ~ zill_http_port ~ '. Its last log lines:'] + odoo_instance_journal.stdout_lines }}"
+
+- name: Check for the instance's certificate
+  ansible.builtin.stat:
+    path: /etc/letsencrypt/live/{{ zill_hostname }}/fullchain.pem
+  register: odoo_instance_certificate
+
+# certbot proves the host name over plain HTTP, so the site must answer first.
+- name: Get a Let's Encrypt certificate for {{ zill_hostname }}
+  when: zill_tls == 'letsencrypt' and not odoo_instance_certificate.stat.exists
+  block:
+    - name: Serve the instance over HTTP for certbot
+      ansible.builtin.template:
+        src: nginx.conf.j2
+        dest: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+        mode: "0644"
+      vars:
+        odoo_instance_https: false
+
+    - name: Enable the instance's Nginx site
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+        dest: /etc/nginx/sites-enabled/{{ odoo_instance_vhost }}
+        state: link
+
+    - name: Check the Nginx configuration before certbot
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Load the Nginx configuration before certbot
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+
+    - name: Ask Let's Encrypt for the certificate
+      ansible.builtin.command:
+        argv:
+          - certbot
+          - certonly
+          - --nginx
+          - --non-interactive
+          - --agree-tos
+          - --email={{ zill_tls_email }}
+          - --cert-name={{ zill_hostname }}
+          - --domains={{ zill_hostname }}
+          - --deploy-hook=systemctl reload nginx
+        creates: /etc/letsencrypt/live/{{ zill_hostname }}/fullchain.pem
+
+- name: Configure the instance's Nginx site
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+    mode: "0644"
+  vars:
+    odoo_instance_https: "{{ zill_tls == 'letsencrypt' }}"
+  notify: Reload Nginx
+
+- name: Enable the instance's Nginx site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+    dest: /etc/nginx/sites-enabled/{{ odoo_instance_vhost }}
+    state: link
+  notify: Reload Nginx
+
+- name: Load the instance's Nginx site
+  ansible.builtin.meta: flush_handlers

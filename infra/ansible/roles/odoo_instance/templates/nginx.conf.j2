@@ -1,0 +1,50 @@
+# Managed by Zill: the site of instance {{ zill_instance_id }}, rewritten on every deploy.
+# Threaded Odoo serves pages and websockets on one port (open decision 19).
+{% macro proxy() %}
+    client_max_body_size 128m; # Odoo's own upload limit
+    proxy_read_timeout 720s;
+    proxy_connect_timeout 720s;
+    proxy_send_timeout 720s;
+    gzip on;
+    gzip_types text/css text/plain text/xml application/xml application/json application/javascript;
+
+    location /websocket {
+        proxy_pass http://127.0.0.1:{{ zill_http_port }};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:{{ zill_http_port }};
+        proxy_redirect off;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+{% endmacro %}
+server {
+    listen 80;
+    listen [::]:80;
+    server_name {{ zill_hostname }};
+{% if odoo_instance_https %}
+
+    # A location, not a server-wide return, so certbot can answer its challenge here.
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name {{ zill_hostname }};
+    ssl_certificate /etc/letsencrypt/live/{{ zill_hostname }}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{ zill_hostname }}/privkey.pem;
+{% endif %}
+{{ proxy() }}}

@@ -1,0 +1,2 @@
+odoo_source_repo: https://github.com/odoo/odoo.git
+odoo_source_dir: "/opt/zill/src/{{ zill_odoo_version }}/odoo"

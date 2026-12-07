@@ -1,0 +1,42 @@
+# Removes an Odoo instance without a trace. Removing one that does not exist succeeds.
+# Contract: docs/architecture/playbook-contract.md, section instance_remove.
+- name: Remove an Odoo instance
+  hosts: target
+  become: true
+  gather_facts: false
+
+  pre_tasks:
+    - name: Check the engine passed a result file
+      ansible.builtin.assert:
+        that: zill_result_file | default('') | length > 0
+        fail_msg: zill_result_file is required; the engine passes it in vars.json
+        quiet: true
+
+    - name: Check the removal's variables
+      ansible.builtin.assert:
+        that: instance_remove_problems | length == 0
+        fail_msg: "{{ instance_remove_problems | join('; ') }}"
+        quiet: true
+      vars:
+        instance_remove_checks:
+          zill_instance_id must be 8 lowercase letters and digits: >-
+            {{ zill_instance_id | default('') is match('^[a-z0-9]{8}$') }}
+          zill_hostname must be a lowercase host name: >-
+            {{ zill_hostname | default('') is match('^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$') }}
+        instance_remove_problems: "{{ instance_remove_checks | dict2items | rejectattr('value') | map(attribute='key') }}"
+
+  tasks:
+    - name: Remove the instance
+      ansible.builtin.import_role:
+        name: odoo_instance
+        tasks_from: remove
+
+  post_tasks:
+    - name: Write the result for the engine
+      ansible.builtin.copy:
+        dest: "{{ zill_result_file }}"
+        mode: "0600"
+        content: "{}\n"
+      delegate_to: localhost
+      become: false
+      changed_when: false # reports to the engine; changes nothing on the server

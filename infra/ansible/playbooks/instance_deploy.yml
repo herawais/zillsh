@@ -1,0 +1,72 @@
+# Deploys a commit of a project's branch as a native Odoo instance.
+# Contract: docs/architecture/playbook-contract.md, section instance_deploy.
+- name: Deploy an Odoo instance
+  hosts: target
+  become: true
+  gather_facts: false
+  vars_files:
+    - ../roles/odoo_deps/defaults/main.yml # the Python of each supported Odoo version
+
+  pre_tasks:
+    - name: Check the engine passed a result file
+      ansible.builtin.assert:
+        that: zill_result_file | default('') | length > 0
+        fail_msg: zill_result_file is required; the engine passes it in vars.json
+        quiet: true
+
+    # Each check names its variable; the message lists every one that fails.
+    # The deploy key is a secret: only its type is checked, and it is never shown.
+    - name: Check the deploy's variables
+      ansible.builtin.assert:
+        that: instance_deploy_problems | length == 0
+        fail_msg: "{{ instance_deploy_problems | join('; ') }}"
+        quiet: true
+      vars:
+        instance_deploy_checks:
+          zill_instance_id must be 8 lowercase letters and digits: >-
+            {{ zill_instance_id | default('') is match('^[a-z0-9]{8}$') }}
+          zill_odoo_version must be a supported Odoo version: >-
+            {{ zill_odoo_version | default('') in odoo_deps_python_versions }}
+          zill_http_port and zill_gevent_port must be two different ports from 1024 to 65535: >-
+            {{ zill_http_port | default('') is integer and zill_gevent_port | default('') is integer
+               and zill_http_port != zill_gevent_port
+               and [zill_http_port, zill_gevent_port] | min >= 1024 and [zill_http_port, zill_gevent_port] | max <= 65535 }}
+          zill_repo_url must be an SSH or HTTPS git URL: >-
+            {{ zill_repo_url | default('') is match('^(https://|ssh://|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:)[^\s]+$') }}
+          zill_repo_branch must be a branch name: >-
+            {{ zill_repo_branch | default('') is match('^[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}$') }}
+          zill_repo_commit must be empty or a commit SHA: >-
+            {{ zill_repo_commit | default(none) is string and zill_repo_commit is match('^([0-9a-f]{7,40})?$') }}
+          zill_deploy_key must be a private key or empty: >-
+            {{ zill_deploy_key | default(none) is string }}
+          zill_hostname must be a lowercase host name: >-
+            {{ zill_hostname | default('') is match('^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$') }}
+          zill_tls must be none or letsencrypt: >-
+            {{ zill_tls | default('') in ['none', 'letsencrypt'] }}
+          zill_tls_email must be an email address when zill_tls is letsencrypt: >-
+            {{ zill_tls | default('') != 'letsencrypt' or zill_tls_email | default('') is match('^[^@\s]+@[^@\s]+\.[^@\s]+$') }}
+          zill_database must be fresh or keep: >-
+            {{ zill_database | default('') in ['fresh', 'keep'] }}
+          zill_demo must be true or false: >-
+            {{ zill_demo | default(none) is boolean }}
+        instance_deploy_problems: "{{ instance_deploy_checks | dict2items | rejectattr('value') | map(attribute='key') }}"
+
+  roles:
+    - odoo_source
+    - odoo_instance
+
+  post_tasks:
+    - name: Write the result for the engine
+      ansible.builtin.copy:
+        dest: "{{ zill_result_file }}"
+        mode: "0600"
+        content: "{{ instance_deploy_result | to_nice_json }}\n"
+      vars:
+        instance_deploy_result:
+          commit: "{{ odoo_instance_git.after }}"
+          commit_message: "{{ odoo_instance_commit_message.stdout }}"
+          url: "{{ ('https://' if zill_tls == 'letsencrypt' else 'http://') ~ zill_hostname }}"
+          modules: "{{ odoo_instance_modules }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false # reports to the engine; changes nothing on the server
