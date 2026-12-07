@@ -6,7 +6,7 @@ ARG ANSIBLE_CORE_VERSION=2.22.1
 ARG ANSIBLE_LINT_VERSION=26.11.1
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git openssh-client python3-venv \
+ && apt-get install -y --no-install-recommends ca-certificates curl git openssh-client python3-venv \
  && rm -rf /var/lib/apt/lists/*
 
 RUN python3 -m venv /opt/ansible \

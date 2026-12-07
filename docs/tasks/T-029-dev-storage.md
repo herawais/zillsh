@@ -2,7 +2,7 @@
 id: T-029
 title: S3-compatible storage for development
 area: platform
-status: todo
+status: done
 depends_on: []
 ---
 
@@ -31,3 +31,14 @@ Developers and tests have an S3-compatible store in the dev stack, reachable fro
 Production storage: teams bring their own (T-030).
 
 ## Notes
+
+**Done.** Both acceptance criteria were run and pass. From the `dev` service, `curl --aws-sigv4` uploaded, listed, read and deleted an object in `zill-backups`, and a wrong secret got 403. The test server reaches `http://s3:7070`.
+
+**Choices made here:**
+
+- **versitygw v1.12.0** (Apache-2.0, published weekly) serving a volume in its posix mode, where each folder is a bucket, so the bucket is created with `mkdir` before it starts. MinIO's Docker Hub images are no longer published.
+- **Development credentials** are fixed (`zill-dev` / `zill-dev-secret-key`) and given to `dev`, `api` and `e2e` as `ZILL_DEV_S3_*`. They are for tests only; teams bring their own storage (T-030).
+- **The dev image gains `curl`,** which signs S3 requests itself (`--aws-sigv4`) and is generally useful in the tool container.
+
+**For the next agents:** start the service with `dc up -d --wait s3`. From Node, use the S3 SDK with `forcePathStyle: true` and the endpoint above.
+

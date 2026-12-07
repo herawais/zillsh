@@ -64,7 +64,7 @@ Nothing of Zill is installed or run on the host machine. Every command that inst
 `dc` is short for `docker compose -f compose.dev.yml`, run from the root of your checkout.
 
 ```sh
-dc up -d --wait postgres redis testserver   # start the services
+dc up -d --wait postgres redis testserver   # start the services (add s3 for backup work)
 dc run --rm dev <command>                   # run any tool: pnpm, node, ansible, ansible-lint
 dc run --rm dev pnpm install                # install dependencies
 dc up -d api web                            # run the apps, with reload
@@ -91,6 +91,7 @@ The `dev` service starts Postgres and Redis on its own. Start `testserver` yours
 | Secret key (dev only) | `ZILL_SECRET_KEY` in `dev` and `api` |
 | API, as the dashboard reaches it | `ZILL_API_URL` (`http://api:3000`) in `web` |
 | Zill's public address | `ZILL_PUBLIC_URL` (`http://localhost:<ZILL_WEB_PORT>`) in `dev` and `api`; webhook URLs are built from it |
+| S3 store for backups (dev only) | service `s3` at `http://s3:7070`, bucket `zill-backups`, region `us-east-1`, keys `zill-dev` / `zill-dev-secret-key`: `ZILL_DEV_S3_*` in `dev`, `api` and `e2e` |
 | pnpm's package store | `.pnpm-store/` in your checkout (git-ignored), so `dc down -v` never touches another checkout |
 
 **Browser tests** run in the `e2e` service: the official Playwright image **v1.65.2**, so `@playwright/test` in `apps/web` must be exactly `1.65.2`. Change both together. It runs as uid 1000 in `apps/web`, reaches the dashboard at `ZILL_E2E_BASE_URL` (`http://web:3000`), and has `ssh` and the dev key, so tests can add keys to the test server. Keys added to `/home/ubuntu/.ssh/authorized_keys` on the test server work as on a real server.
