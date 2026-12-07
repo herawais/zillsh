@@ -2,7 +2,7 @@
 id: T-017
 title: Odoo prerequisites on every server
 area: ansible
-status: todo
+status: done
 depends_on: []
 ---
 
@@ -48,3 +48,23 @@ A bootstrapped server can run any supported Odoo version natively: system librar
 Instances, Odoo source checkouts, Odoo Enterprise.
 
 ## Notes
+
+**Done.** All five acceptance criteria were run and pass. On a fresh test server (arm64) the bootstrap takes about 3 minutes and makes 22 changes; the second run takes 18 seconds with `changed=0`. Result: Python `["3.10.22", "3.12.16"]`, wkhtmltopdf `0.12.6.1`. As a user without sudo, `uv venv --python 3.12` with `UV_PYTHON_INSTALL_DIR=/opt/zill/python` and `UV_PYTHON_DOWNLOADS=never` made a working venv.
+
+**Open decisions:** used the defaults for 6 (Odoo 16.0 to 19.0) and 19 (Python 3.10 for 16.0 and 17.0, 3.12 for 18.0 and 19.0; 2 GB memory limit), as `odoo_deps_python_versions` and `odoo_deps_memory_max`.
+
+**Choices made here:**
+
+- **Packages:** Odoo's own list for installs from source (libpq, LDAP, SASL, XML and image headers) plus `build-essential`, `git`, `acl`, `fonts-dejavu-core` and `fonts-noto-cjk` (the CJK fonts Odoo's official image ships), `certbot` and `python3-certbot-nginx`. I checked by hand that psycopg2 and python-ldap compile against the uv Python as a non-root user.
+- **wkhtmltopdf:** the jammy package for the server's architecture (amd64 and arm64 hashes pinned; any other architecture stops with a message). It installs cleanly on 24.04 because `libssl3t64` provides `libssl3`. dpkg reports it as `1:0.12.6.1-3.jammy`, which is what the role checks to skip the download.
+- **Python:** `uv python install --no-bin`, so nothing lands on root's PATH. uv leaves its `.lock` world-writable; the role sets it to 0644, and a non-root `uv venv` still works. Venvs point at the minor-version link (`cpython-3.12-linux-…`), so a Python patch upgrade reaches them.
+- **`python_versions` reports full versions** (`3.10.22`), sorted, like the other version fields.
+- **The unit template** reads `ZILL_ODOO_SOURCE` from `instance.env`. It has no `Group=`, so systemd applies the user's groups, `zill` included, which the shared source needs. I tested it by hand with a fake instance: it runs as `zill_<id>` in groups `zill_<id>` and `zill`, only the home is writable, `/tmp` and `/var/tmp` are private, `MemoryMax` is 2 GiB, and the Postgres socket is reachable under `ProtectSystem=strict`.
+
+**Deviation from the task text:** systemd never reads resource limits such as `MemoryMax` from an `EnvironmentFile`, so "overridable per instance in `instance.env`" cannot work. A per-instance limit has to be a drop-in, `/etc/systemd/system/zill-odoo@<id>.service.d/`. The server layout now says so. The layout also said "memory and CPU limits"; no task or decision sets a CPU limit, so it now says memory only.
+
+**For T-018 and the owner:**
+
+- The test server image has no `curl`, which T-018's criterion 3 uses on the server. Either the platform area adds it to `infra/docker/testserver.Dockerfile` (Ubuntu cloud images ship it), or T-018 checks with Python.
+- The layout still says Nginx sends websocket traffic to the gevent port; with threaded mode (open decision 19) one port serves both. T-018 should correct it.
+- The root `AGENTS.md` suggests `dc down -v`, which also tries to delete the shared `zill-pnpm-store` volume. I changed the ansible brief to `dc down`; the root file is the owner's.
