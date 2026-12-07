@@ -28,7 +28,7 @@ Everything in `apps/web/`.
 - **Accessibility:** every control has a label, everything works with the keyboard, and status is never shown by color alone.
 - **Words:** UI text uses the terms from [domain-model.md](../../docs/architecture/domain-model.md). A Build is a build, an Instance is an instance.
 - **Secrets:** a stored secret is never shown again. The dashboard shows the public part or a placeholder.
-- **Tests:** component tests next to the component as `*.test.tsx`, run by Vitest in jsdom. jsdom lacks some browser APIs; stub them in the test file, as `app-shell.test.tsx` does for `matchMedia`.
+- **Tests:** component tests next to the component as `*.test.tsx`, run by Vitest in jsdom. jsdom lacks some browser APIs; stub them in the test file, as `app-shell.test.tsx` does for `matchMedia`. Other code is tested in `*.test.ts`; start the file with `// @vitest-environment node` when it needs Node rather than a browser, as `route.test.ts` does. Browser tests are Playwright specs in `e2e/`; see End-to-end tests.
 - **Versions:** Next.js 16, React 19, Tailwind 4, shadcn/ui 4 with the `base-nova` style. **These components are built on Base UI, not Radix.** Compose with the `render` prop, not `asChild`. Read a component's file before using it.
 - **Themes:** light, dark and system, through `next-themes`. Style with Tailwind's `dark:` variant and the CSS variables in `globals.css`; never hard-code colors.
 - **Imports** use the `@/` alias for `src/`.
@@ -40,15 +40,29 @@ Folders appear when they first hold a file.
 ```
 apps/web/
 ├─ components.json       shadcn/ui settings
+├─ playwright.config.ts  end-to-end test projects
+├─ e2e/                  Playwright specs: *.spec.ts, and *.setup.ts for the setup project
 └─ src/
    ├─ app/               routes (App Router); layout.tsx wraps every page in the shell
+   │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
    │  ├─ app-shell.tsx   sidebar, header and page area
    │  └─ ui/             shadcn/ui components
    ├─ hooks/
    └─ lib/
-      └─ api/            client generated from docs/api/openapi.json (from M1)
+      └─ api/            schema.d.ts, generated from docs/api/openapi.json, and client.ts
 ```
+
+## Talking to the API
+
+The browser only talks to the dashboard. `/api/<path>` is forwarded to `ZILL_API_URL` + `/<path>` with its method, query, body, status and headers, cookies included, so the session cookie belongs to the dashboard's origin. `ZILL_API_URL` is read at run time, never at build time.
+
+Call the API only through the typed client in `@/lib/api/client`:
+
+- **Server components:** `serverApi((await cookies()).toString())` calls the API directly with the visitor's cookies.
+- **Client components:** `api` calls the relative `/api`, so use it in effects and event handlers, not while rendering on the server.
+
+Both return `{ data, error, response }` from `openapi-fetch`. When `docs/api/openapi.json` changes, run `api:generate` and commit the new `schema.d.ts` with the work that needs it.
 
 ## Commands
 
@@ -60,8 +74,28 @@ dc logs -f web
 dc run --rm dev pnpm --filter @zill/web lint
 dc run --rm dev pnpm --filter @zill/web test
 dc run --rm dev pnpm --filter @zill/web build
+dc run --rm dev pnpm --filter @zill/web api:generate      # regenerate src/lib/api/schema.d.ts
 dc run --rm dev sh -c 'cd apps/web && pnpm dlx shadcn@latest add <component>'
 ```
+
+### End-to-end tests
+
+Playwright runs in the `e2e` service against `http://web:3000`. The suite always starts from a fresh stack, so every run sees the same state:
+
+```sh
+dc down -v                          # delete the database, queue and keys
+dc up -d --wait postgres redis      # add testserver when a spec needs a server
+dc up -d api web                    # the API migrates itself when it starts
+dc run --rm e2e sh -c 'until curl -sf http://web:3000/api/health; do sleep 1; done'
+dc run --rm e2e npx playwright test # or one file: npx playwright test e2e/<file>
+```
+
+The `until curl` line waits until the dashboard is up and reaches the API. A failed test keeps its trace in `test-results/`.
+
+Every spec follows this state convention:
+
+- **The `setup` project runs first.** Its spec, `e2e/*.setup.ts`, completes the setup page through the UI with fixed test credentials and saves the logged-in state in `e2e/.auth/` (git-ignored). T-014 writes it; until then the project is empty.
+- **Every other project depends on `setup`** and reuses that account through the saved state. Specs that need more users create them through invites.
 
 A new dependency with an install script stops `pnpm install` until it is approved or denied in `pnpm-workspace.yaml`. That file belongs to the platform area: say so in your Notes.
 
