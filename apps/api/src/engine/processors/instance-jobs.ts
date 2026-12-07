@@ -53,7 +53,10 @@ export class InstanceDeploy {
       runId,
       server,
       'instance_deploy',
-      () => this.vars(build, branch, instance, project),
+      async (log) => ({
+        ...this.vars(build, branch, instance, project),
+        ...(await this.database(branch, instance, log)),
+      }),
     );
     await this.runs.finish(runId, outcome);
 
@@ -98,8 +101,46 @@ export class InstanceDeploy {
       zill_tls_email: project.team.tlsEmail ?? '',
       // Production sends real mail; every other stage's is caught (T-033).
       zill_mail_catcher: branch.stage !== 'production',
-      zill_database: 'fresh',
-      zill_demo: true,
+    };
+  }
+
+  /**
+   * What happens to the database, by the branch's stage now (T-026): development is
+   * always fresh with demo data; production starts fresh without, then keeps its data;
+   * staging is a neutralized copy of production, or fresh when it cannot be.
+   */
+  private async database(
+    branch: Branch,
+    instance: Instance,
+    log: (line: string) => void,
+  ): Promise<Record<string, unknown>> {
+    if (branch.stage === 'development')
+      return { zill_database: 'fresh', zill_demo: true };
+    if (branch.stage === 'production')
+      return {
+        zill_database: instance.currentBuildId ? 'keep' : 'fresh',
+        zill_demo: false,
+      };
+    const production = await this.dataSource.manager.findOne(Instance, {
+      where: {
+        branch: { projectId: branch.projectId, stage: 'production' },
+      },
+    });
+    const why = !production
+      ? 'the project has no production branch'
+      : production.status !== 'running'
+        ? `the production instance is ${production.status}`
+        : production.serverId !== instance.serverId
+          ? 'the production instance is on another server'
+          : null;
+    if (!production || why) {
+      log(`Zill: building staging with a fresh database: ${why}.`);
+      return { zill_database: 'fresh', zill_demo: false };
+    }
+    return {
+      zill_database: 'copy',
+      zill_copy_from: production.id,
+      zill_demo: false,
     };
   }
 }
