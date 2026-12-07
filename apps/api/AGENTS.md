@@ -19,34 +19,48 @@ Read the root [AGENTS.md](../../AGENTS.md) first.
 - **Tests:** unit tests next to the code as `*.spec.ts`; end-to-end tests of the API in `test/`. The engine keeps all its tests, including ones that run real playbooks, inside `src/engine/`. Tests that need Postgres, Redis or the test server use the compose services.
 - **Commands:** see below. Everything runs in compose.
 
-## Target layout
+- **Modules:** ES modules. Relative imports end in `.js`, even from `.ts` files: `import { x } from './x.js'`.
+- **Style:** Prettier formats, oxlint lints with type information. Warnings fail the lint.
 
-Created by T-002 and filled in by later tasks. Folders appear when they first hold a file.
+## Layout
+
+Folders appear when they first hold a file.
 
 ```
 apps/api/
 ├─ src/
-│  ├─ main.ts
+│  ├─ main.ts            validates config, then starts the app
 │  ├─ app.module.ts
-│  ├─ config/            environment validation
-│  ├─ modules/           one folder per feature: health, auth, teams, servers,
+│  ├─ data-source.ts     TypeORM CLI only, for migrations
+│  ├─ openapi.ts         writes docs/api/openapi.json
+│  ├─ config/            config.ts (environment), database.ts (TypeORM options)
+│  ├─ modules/           one folder per feature: health, then auth, teams, servers,
 │  │                     projects, branches, builds, instances, backups,
 │  │                     monitoring, webhooks
 │  ├─ migrations/
 │  └─ engine/            the engine area, see its own AGENTS.md
-└─ test/                 end-to-end tests
+└─ test/                 end-to-end tests of the API (*.e2e-spec.ts)
 ```
+
+Entities are found by file name: anything named `*.entity.ts` under `src/` is loaded by the app and by the migration scripts.
 
 ## Commands
 
-T-002 fills in this section. Expected shape, with `dc` = `docker compose -f compose.dev.yml`:
+`dc` is `docker compose -f compose.dev.yml`. Run `dc run --rm dev pnpm install` once after cloning and whenever a lockfile changes.
 
 ```sh
-dc up -d api                                   # run with reload
+dc up -d api                                       # run on http://localhost:3001 with reload
+dc logs -f api
 dc run --rm dev pnpm --filter @zill/api lint
-dc run --rm dev pnpm --filter @zill/api test
-dc run --rm dev pnpm --filter @zill/api openapi    # regenerate docs/api/openapi.json
+dc run --rm dev pnpm --filter @zill/api exec prettier --write "src/**/*.ts" "test/**/*.ts"
+dc run --rm dev pnpm --filter @zill/api test       # unit and end-to-end tests; needs Postgres, which dev starts
+dc run --rm dev pnpm --filter @zill/api build
+dc run --rm dev pnpm --filter @zill/api openapi    # regenerate docs/api/openapi.json and commit it
+dc run --rm dev pnpm --filter @zill/api migration:generate src/migrations/<Name>
+dc run --rm dev pnpm --filter @zill/api migration:run
 ```
+
+`migration:generate` compares the entities with the database, so run `migration:run` first.
 
 ## The api area
 
