@@ -2,6 +2,7 @@ packages:
   - "apps/*"
 allowBuilds:
   "@scarf/scarf": false
+  msgpackr-extract: false
   sharp: false
   unrs-resolver: false
 minimumReleaseAgeExclude:

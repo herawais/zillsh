@@ -24,22 +24,29 @@ Everything in `apps/api/src/engine/`.
 
 **Writes**, from M2, the stream format doc under `docs/api/`: the events the dashboard receives for live logs and the web shell.
 
-## Target layout
+## Layout
 
-Created by T-005 and later tasks. Folders appear when they first hold a file.
+Folders appear when they first hold a file. Those marked *later* do not exist yet.
 
 ```
 src/engine/
-├─ engine.module.ts
+├─ engine.module.ts      BullMQ connection, the `engine` queue, the runner
 ├─ engine.config.ts      the engine's environment variables, validated at startup
-├─ jobs.ts               job names and payload types (contract)
-├─ ansible/              the runner: run directory, spawn, stream, clean up
-├─ processors/           one BullMQ processor per job
-├─ logs/                 storing and streaming build output
-└─ shell/                the web shell bridge (M5)
+├─ ansible/
+│  └─ ansible-runner.ts  AnsibleRunner.run(): run folder, spawn, stream, timeout, clean up
+├─ jobs.ts               later: job names and payload types (contract)
+├─ processors/           later: one BullMQ processor per job
+├─ logs/                 later: storing and streaming build output
+└─ shell/                later: the web shell bridge (M5)
 ```
 
 Tests live next to the code as `*.spec.ts`, including tests that run real playbooks against the test server. The `test/` folder belongs to the api area.
+
+**Start the test server before running the API's tests:** `dc up -d --wait testserver`. The runner's tests stop with that instruction if it is not running. A fresh test server makes the first run take about two minutes; later runs take seconds.
+
+## Using the runner
+
+Inject `AnsibleRunner` and call `run({ target, playbook, vars, onLine, timeoutMs })`. It resolves to `{ ok, exitCode, timedOut, result }` and never rejects for a failed playbook, an unreachable server or a timeout. It throws only for invalid input: a playbook name, host, user, port or host key that could change what Ansible runs. Ansible evaluates `{{ … }}` in inventory and variables, so **never pass user-supplied text in `vars` without checking it the same way.**
 
 ## Configuration
 
