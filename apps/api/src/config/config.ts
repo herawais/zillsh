@@ -4,6 +4,8 @@
 export interface ApiConfig {
   port: number;
   databaseUrl: string;
+  /** Session cookies get the Secure flag in production. */
+  secureCookies: boolean;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
@@ -21,5 +23,5 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
 
   if (errors.length)
     throw new Error(`Invalid configuration: ${errors.join('; ')}`);
-  return { port, databaseUrl };
+  return { port, databaseUrl, secureCookies: env.NODE_ENV === 'production' };
 }

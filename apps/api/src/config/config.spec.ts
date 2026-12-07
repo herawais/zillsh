@@ -7,7 +7,11 @@ describe('loadConfig', () => {
     expect(loadConfig({ DATABASE_URL: url, PORT: '4000' })).toEqual({
       port: 4000,
       databaseUrl: url,
+      secureCookies: false,
     });
+    expect(
+      loadConfig({ DATABASE_URL: url, NODE_ENV: 'production' }).secureCookies,
+    ).toBe(true);
   });
 
   it('defaults the port to 3000', () => {

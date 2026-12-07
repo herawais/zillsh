@@ -2,7 +2,7 @@
 id: T-007
 title: Accounts and sessions
 area: api
-status: todo
+status: done
 depends_on: []
 ---
 
@@ -65,3 +65,23 @@ End-to-end tests in `apps/api/test/` prove each of these, and `dc run --rm dev p
 Teams, password reset, email, OAuth, two-factor login.
 
 ## Notes
+
+**Done.** All ten acceptance criteria were run and pass; the API's suite has 30 tests. A wiped dev stack answered 401 on `/auth/me` with no manual step, and a test run left the dev database's one user untouched while writing to `zill_test`.
+
+**Choices made here:**
+
+- **Entities and migrations are listed in `src/config/database.ts`,** not found by file name. TypeORM would load such files with Node directly, which bypasses the TypeScript build in Vitest and fails on decorators. This replaces T-002's convention; the API brief says so.
+- **UUIDs come from Postgres's built-in `gen_random_uuid()`** (`uuidExtension: 'pgcrypto'`, `installExtensions: false`), so no extension needs installing.
+- **The app runs migrations when it starts** (`migrationsRun`). The production image's explicit migration step is now redundant but harmless.
+- **Global guards** instead of middleware: `JsonOnlyGuard` answers 415 to non-JSON bodies, then `AuthGuard` requires a session except on `@Public()` routes. Being module providers, they apply in tests too.
+- **Passwords:** scrypt with N=2^15, r=8, p=1 and the parameters stored with each hash. An unknown email is checked against a dummy hash, so both failures take as long.
+- **Setup takes a Postgres advisory lock,** so two simultaneous requests cannot both create a first account.
+- **The login throttle is in memory** (one API process), marked with a `ponytail:` comment naming the move to Redis.
+- **No cookie library:** the guard reads the one cookie it needs from the header.
+
+**For the next agents:**
+
+- **T-008:** `AuthService.createUser()` and `createSession()` are ready for accepting invites; extend `MeDto` and `toMe()` with teams.
+- **All api and engine tests:** use `createTestApp()`, `resetDatabase()` and `sessionCookie()` from `test/app.ts`. Test files run one at a time.
+- **Engine (T-011):** the test environment already sets `ZILL_ENGINE_WORKERS=false`.
+

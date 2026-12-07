@@ -12,11 +12,15 @@ Read the root [AGENTS.md](../../AGENTS.md) first.
 - **Package name:** `@zill/api`.
 - **One module per feature**, under `src/modules/<feature>/`. Nest's standard file names: `<feature>.module.ts`, `<feature>.controller.ts`, `<feature>.service.ts`, `<feature>.entity.ts`, `dto/`.
 - **Configuration** comes from environment variables, validated at startup. A missing or invalid value stops the app with a message naming the variable. `process.env` is read in exactly two places: `src/config/` (api) and `src/engine/engine.config.ts` (engine). Each area declares its own variables there.
-- **Database:** schema changes only through migrations in `src/migrations/`. `synchronize` stays off.
+- **Database:** schema changes only through migrations in `src/migrations/`. `synchronize` stays off. The app applies pending migrations when it starts. Ids are UUIDs from Postgres's built-in `gen_random_uuid()`.
 - **Validation:** every request body and query is a DTO checked with `class-validator`. Unknown fields are rejected.
 - **Errors:** throw Nest's HTTP exceptions. No stack traces or secrets in responses.
 - **Logging:** Nest's logger. Never log secrets, tokens, keys or full request bodies.
-- **Tests:** unit tests next to the code as `*.spec.ts`; end-to-end tests of the API in `test/`. The engine keeps all its tests, including ones that run real playbooks, inside `src/engine/`. Tests that need Postgres, Redis or the test server use the compose services.
+- **Tests:** unit tests next to the code as `*.spec.ts`; end-to-end tests of the API in `test/`. The engine keeps all its tests, including ones that run real playbooks, inside `src/engine/`.
+  - Tests use their own Postgres database, `zill_test`, and Redis database 1 (`test/test-env.ts`), never the dev stack's data. Test files run one at a time.
+  - End-to-end tests boot the API with `createTestApp()` from `test/app.ts`. Call `resetDatabase()` first when the test needs a fresh install, and use `sessionCookie()` to log in.
+  - `ZILL_ENGINE_WORKERS=false` in tests: app instances started by tests process no jobs.
+  - Every route needs a session unless marked `@Public()`. Request bodies must be JSON.
 - **Commands:** see below. Everything runs in compose.
 
 - **Modules:** ES modules. Relative imports end in `.js`, even from `.ts` files: `import { x } from './x.js'`.
@@ -42,7 +46,7 @@ apps/api/
 └─ test/                 end-to-end tests of the API (*.e2e-spec.ts)
 ```
 
-Entities are found by file name: anything named `*.entity.ts` under `src/` is loaded by the app and by the migration scripts.
+**Register every entity and migration in `src/config/database.ts`.** They are listed there, not found by file name, because TypeORM would load such files with Node directly and bypass the TypeScript build in tests.
 
 ## Commands
 
@@ -53,14 +57,15 @@ dc up -d api                                       # run on http://localhost:300
 dc logs -f api
 dc run --rm dev pnpm --filter @zill/api lint
 dc run --rm dev pnpm --filter @zill/api exec prettier --write "src/**/*.ts" "test/**/*.ts"
-dc run --rm dev pnpm --filter @zill/api test       # unit and end-to-end tests; needs Postgres, which dev starts
+dc up -d --wait testserver                         # the engine's tests need it
+dc run --rm dev pnpm --filter @zill/api test       # all tests, in the zill_test database
 dc run --rm dev pnpm --filter @zill/api build
 dc run --rm dev pnpm --filter @zill/api openapi    # regenerate docs/api/openapi.json and commit it
 dc run --rm dev pnpm --filter @zill/api migration:generate src/migrations/<Name>
 dc run --rm dev pnpm --filter @zill/api migration:run
 ```
 
-`migration:generate` compares the entities with the database, so run `migration:run` first.
+`migration:generate` compares the entities with the dev database, so run `migration:run` first. Then add the new migration to the list in `src/config/database.ts`.
 
 ## The api area
 

@@ -10,6 +10,7 @@ These are the words Zill uses. Use them exactly, in code, API paths, UI text and
 |---|---|
 | **Team** | The owner of everything else. Every server, project and backup belongs to exactly one team |
 | **User** | A person who logs in. Belongs to teams through memberships |
+| **Session** | One logged-in browser: a random token in the `zill_session` cookie, valid 30 days |
 | **Membership** | A user's role in one team |
 | **Server** | A machine Zill manages over SSH |
 | **Project** | One git repository of Odoo addons, deployed at one Odoo version |
@@ -39,7 +40,8 @@ erDiagram
 
 | Entity | Key fields |
 |---|---|
-| User | email, password hash, name |
+| User | email (stored lower-case, unique), password hash (scrypt), name |
+| Session | user, SHA-256 of the cookie's token, expires at |
 | Team | name |
 | Membership | user, team, role |
 | Server | team, name, host, SSH port, SSH user, private key (encrypted), host key, status (`new`, `bootstrapping`, `ready`, `unreachable`), facts reported by bootstrap |

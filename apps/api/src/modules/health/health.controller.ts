@@ -6,6 +6,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
+import { Public } from '../auth/guards.js';
 
 export class HealthStatus {
   @ApiProperty({ enum: ['ok'] })
@@ -17,6 +18,7 @@ export class HealthStatus {
 export class HealthController {
   constructor(private readonly dataSource: DataSource) {}
 
+  @Public()
   @Get()
   @ApiOkResponse({
     type: HealthStatus,

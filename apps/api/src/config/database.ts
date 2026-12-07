@@ -1,17 +1,26 @@
-import { join } from 'node:path';
 import type { DataSourceOptions } from 'typeorm';
+import { Accounts1796674874242 } from '../migrations/1796674874242-Accounts.js';
+import { Session } from '../modules/auth/session.entity.js';
+import { User } from '../modules/users/user.entity.js';
 
-// src/ when running from source (tests), dist/ when built.
-const root = join(import.meta.dirname, '..');
+// Every entity and migration is listed here, not found by file name: TypeORM
+// would load those files with Node directly, bypassing the TypeScript build in
+// tests. Add new ones to these lists.
+const entities = [User, Session];
+const migrations = [Accounts1796674874242];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).
 export function databaseOptions(databaseUrl: string): DataSourceOptions {
   return {
     type: 'postgres',
     url: databaseUrl,
-    entities: [join(root, '**/*.entity.{ts,js}')],
-    migrations: [join(root, 'migrations/*.{ts,js}')],
+    entities,
+    migrations,
+    migrationsRun: true, // the app applies pending migrations when it starts
     synchronize: false,
+    // UUIDs from Postgres's built-in gen_random_uuid(): no extension to install.
+    uuidExtension: 'pgcrypto',
+    installExtensions: false,
     // Fail fast instead of hanging when Postgres is unreachable.
     extra: { connectionTimeoutMillis: 3000 },
   };
