@@ -194,6 +194,30 @@ describe('metrics, alerts and notifications', () => {
           .send({ url })
           .expect(200)
       ).body;
+      // The team shows which URL is set (to owners and admins), never the secret.
+      const shown = await request(ctx.http)
+        .get('/teams')
+        .set('Cookie', owner)
+        .expect(200);
+      expect(
+        shown.body.find((t: { id: string }) => t.id === teamId).webhookUrl,
+      ).toBe(url);
+      expect(shown.text).not.toContain(secret);
+      const { token } = (
+        await request(ctx.http)
+          .post(team('/invites'))
+          .set('Cookie', owner)
+          .send({ role: 'developer' })
+      ).body;
+      const developer = sessionCookie(
+        await request(ctx.http)
+          .post(`/invites/${token}/accept`)
+          .send({ name: 'D', email: 'dev-hook@example.test', password }),
+      );
+      expect(
+        (await request(ctx.http).get('/teams').set('Cookie', developer)).body[0]
+          .webhookUrl,
+      ).toBeNull();
       const notification = await alerts.notify(
         teamId,
         'test',

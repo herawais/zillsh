@@ -197,6 +197,7 @@ describe('teams, roles and invites', () => {
       baseDomain: null,
       tls: 'none',
       tlsEmail: null,
+      webhookUrl: null,
     });
     const me = await request(ctx.http)
       .get('/auth/me')
@@ -210,6 +211,7 @@ describe('teams, roles and invites', () => {
         baseDomain: null,
         tls: 'none',
         tlsEmail: null,
+        webhookUrl: null,
       },
     ]);
 
@@ -286,6 +288,7 @@ describe('teams, roles and invites', () => {
         baseDomain: null,
         tls: 'none',
         tlsEmail: null,
+        webhookUrl: null,
       },
       {
         id: expect.any(String),
@@ -294,6 +297,7 @@ describe('teams, roles and invites', () => {
         baseDomain: null,
         tls: 'none',
         tlsEmail: null,
+        webhookUrl: null,
       },
     ]);
   });

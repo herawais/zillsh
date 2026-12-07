@@ -9,7 +9,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { ROLES, type Role } from './roles.js';
+import { MANAGERS, ROLES, type Role } from './roles.js';
 
 export class TeamNameDto {
   @ApiProperty({ minLength: 1, maxLength: 64 })
@@ -98,6 +98,14 @@ export class TeamDto {
 
   @ApiProperty({ type: String, nullable: true })
   tlsEmail: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Where notifications are sent. Shown to owners and admins only: a webhook URL is often a secret itself',
+  })
+  webhookUrl: string | null;
 }
 
 /** A team with my role in it, as every endpoint returns it. */
@@ -108,6 +116,7 @@ export const toTeam = (
     baseDomain: string | null;
     tls: 'none' | 'letsencrypt';
     tlsEmail: string | null;
+    webhookUrl?: string | null;
   },
   role: Role,
 ): TeamDto => ({
@@ -117,6 +126,7 @@ export const toTeam = (
   baseDomain: team.baseDomain,
   tls: team.tls,
   tlsEmail: team.tlsEmail,
+  webhookUrl: MANAGERS.includes(role) ? (team.webhookUrl ?? null) : null,
 });
 
 export class MemberDto {

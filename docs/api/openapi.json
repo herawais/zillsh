@@ -2792,6 +2792,11 @@
           "tlsEmail": {
             "type": "string",
             "nullable": true
+          },
+          "webhookUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "Where notifications are sent. Shown to owners and admins only: a webhook URL is often a secret itself"
           }
         },
         "required": [
@@ -2800,7 +2805,8 @@
           "role",
           "baseDomain",
           "tls",
-          "tlsEmail"
+          "tlsEmail",
+          "webhookUrl"
         ]
       },
       "TeamNameDto": {
