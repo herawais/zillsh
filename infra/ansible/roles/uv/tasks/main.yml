@@ -1,0 +1,44 @@
+# Each version gets its own folder; /usr/local/bin points at the current one,
+# so changing uv_version installs the new version and switches over.
+- name: Check for uv {{ uv_version }}
+  ansible.builtin.stat:
+    path: "{{ uv_dir }}/uv"
+  register: uv_binary
+
+- name: Install uv {{ uv_version }}
+  when: not uv_binary.stat.exists
+  vars:
+    uv_archive: "uv-{{ ansible_facts.architecture }}-unknown-linux-gnu.tar.gz"
+    uv_url: "https://github.com/astral-sh/uv/releases/download/{{ uv_version }}/{{ uv_archive }}"
+  block:
+    - name: Download uv {{ uv_version }}
+      ansible.builtin.get_url:
+        url: "{{ uv_url }}"
+        checksum: "sha256:{{ uv_url }}.sha256"
+        dest: "/tmp/{{ uv_archive }}"
+        mode: "0644"
+
+    - name: Create the folder for uv {{ uv_version }}
+      ansible.builtin.file:
+        path: "{{ uv_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Unpack uv {{ uv_version }}
+      ansible.builtin.unarchive:
+        src: "/tmp/{{ uv_archive }}"
+        dest: "{{ uv_dir }}"
+        remote_src: true
+        extra_opts: [--strip-components=1]
+
+    - name: Remove the uv download
+      ansible.builtin.file:
+        path: "/tmp/{{ uv_archive }}"
+        state: absent
+
+- name: Put uv on the PATH
+  ansible.builtin.file:
+    src: "{{ uv_dir }}/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+  loop: [uv, uvx]

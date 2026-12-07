@@ -1,0 +1,2 @@
+uv_version: "0.13.13"
+uv_dir: "/opt/zill/uv/{{ uv_version }}"

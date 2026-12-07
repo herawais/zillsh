@@ -82,14 +82,14 @@ The `dev` service starts Postgres and Redis on its own. Start `testserver` yours
 | Postgres | `DATABASE_URL` (`postgres:5432`, user, password and database `zill`) |
 | Redis | `REDIS_URL` (`redis:6379`) |
 | Ansible project | `ZILL_ANSIBLE_DIR` (`/workspace/infra/ansible`) |
-| Test server | host `testserver`, port 22, user `zill` with passwordless sudo |
+| Test server | host `testserver`, port 22, user `ubuntu` with passwordless sudo |
 | Test server login key | `ZILL_TESTSERVER_KEY` |
 | Test server host key | `ZILL_TESTSERVER_HOST_KEY`, and a ready `known_hosts` at `/keys/known_hosts` |
 
 Reach the test server from the `dev` service:
 
 ```sh
-dc run --rm dev ansible all -i testserver, -u zill --private-key /keys/id_ed25519 \
+dc run --rm dev ansible all -i testserver, -u ubuntu --private-key /keys/id_ed25519 \
   --ssh-common-args='-o UserKnownHostsFile=/keys/known_hosts -o StrictHostKeyChecking=yes' -m ping
 ```
 

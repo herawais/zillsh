@@ -1,0 +1,47 @@
+# Turns a fresh Ubuntu LTS server into a Zill-managed server.
+# Contract: docs/architecture/playbook-contract.md, section server_bootstrap.
+- name: Bootstrap a Zill-managed server
+  hosts: target
+  become: true
+  gather_facts: false
+
+  pre_tasks:
+    - name: Check the engine passed a result file
+      ansible.builtin.assert:
+        that: zill_result_file | default('') | length > 0
+        fail_msg: zill_result_file is required; the engine passes it in vars.json
+        quiet: true
+
+    - name: Gather facts about the server
+      ansible.builtin.setup:
+        gather_subset: [min]
+
+  roles:
+    - common
+    - postgres
+    - nginx
+    - uv
+
+  post_tasks:
+    - name: Read installed package versions
+      ansible.builtin.package_facts:
+
+    - name: Read the uv version
+      ansible.builtin.command: uv --version
+      register: server_bootstrap_uv
+      changed_when: false
+
+    - name: Write the result for the engine
+      ansible.builtin.copy:
+        dest: "{{ zill_result_file }}"
+        mode: "0600"
+        content: "{{ server_bootstrap_result | to_nice_json }}\n"
+      vars:
+        server_bootstrap_result:
+          ubuntu_version: "{{ ansible_facts.distribution_version }}"
+          postgres_version: "{{ ansible_facts.packages.postgresql[0].version | regex_replace('\\+.*$', '') }}"
+          nginx_version: "{{ ansible_facts.packages.nginx[0].version | regex_replace('-.*$', '') }}"
+          uv_version: "{{ server_bootstrap_uv.stdout.split()[1] }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false # reports to the engine; changes nothing on the server

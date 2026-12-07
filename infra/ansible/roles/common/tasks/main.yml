@@ -1,0 +1,50 @@
+- name: Check this is a supported Ubuntu release
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == "Ubuntu"
+      - ansible_facts.distribution_version in common_ubuntu_releases
+    fail_msg: >-
+      Zill supports Ubuntu {{ common_ubuntu_releases | join(', ') }}; this server runs
+      {{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }}.
+    quiet: true
+
+# A user named zill has a private group named zill, which would make every
+# instance a member of that user's group (docs/architecture/server-layout.md).
+- name: Look for a user named zill
+  ansible.builtin.getent:
+    database: passwd
+    key: zill
+    fail_key: false
+
+- name: Check no user is named zill
+  ansible.builtin.assert:
+    that: ansible_facts.getent_passwd.zill is none
+    fail_msg: >-
+      This server has a user named zill. Its private group would become the group
+      every Odoo instance joins. Rename that user, then run the bootstrap again.
+    quiet: true
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: [ca-certificates]
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the zill group shared by all instances
+  ansible.builtin.group:
+    name: zill
+    system: true
+
+- name: Create Zill's directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /opt/zill, group: root, mode: "0755" }
+    - { path: /opt/zill/src, group: zill, mode: "0750" }
+    - { path: /opt/zill/instances, group: root, mode: "0755" }
+  loop_control:
+    label: "{{ item.path }}"

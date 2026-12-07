@@ -1,0 +1,10 @@
+# Zill adds its own zill-* vhosts later and leaves every other site alone.
+- name: Install Nginx
+  ansible.builtin.apt:
+    name: nginx
+
+- name: Keep Nginx running
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: started
+    enabled: true

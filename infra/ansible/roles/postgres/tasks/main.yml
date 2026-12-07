@@ -1,0 +1,10 @@
+# The Postgres Ubuntu ships (open decision 2). One cluster serves every instance.
+- name: Install Postgres
+  ansible.builtin.apt:
+    name: postgresql
+
+- name: Keep Postgres running
+  ansible.builtin.systemd_service:
+    name: postgresql
+    state: started
+    enabled: true

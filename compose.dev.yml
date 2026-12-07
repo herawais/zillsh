@@ -75,7 +75,7 @@ services:
       timeout: 5s
       retries: 30
 
-  # Stand-in for a managed server: Ubuntu LTS with systemd and SSH, user zill with
+  # Stand-in for a managed server: Ubuntu LTS with systemd and SSH, user ubuntu with
   # passwordless sudo. Its state lives in the container, so any `down` resets it.
   testserver:
     build:

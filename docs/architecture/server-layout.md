@@ -8,6 +8,8 @@ What a server looks like once Zill manages it. The ansible roles create exactly 
 
 Zill connects over SSH as a user with passwordless sudo, or as root. Zill does not change the server's SSH or firewall settings.
 
+No user on the server may be named `zill`: that user's private group would be the shared group every instance joins. The bootstrap stops with an explanation if it finds one.
+
 ## Server-wide
 
 | Thing | Where |
@@ -18,6 +20,7 @@ Zill connects over SSH as a user with passwordless sudo, or as root. Zill does n
 | Shared group | `zill`. Every instance user is a member |
 | Postgres | One native cluster from the Ubuntu package |
 | Nginx | From the Ubuntu package. Zill's vhosts are named `zill-*` and Zill touches no others |
+| uv | `/opt/zill/uv/<version>/`, linked from `/usr/local/bin/uv` and `/usr/local/bin/uvx` |
 | Python | Installed by `uv`. No system Python is used for Odoo |
 
 The shared source belongs to root and is readable by the `zill` group. No instance can write to it.

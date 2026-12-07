@@ -38,27 +38,35 @@ Created by T-004. Folders appear when they first hold a file.
 
 ```
 infra/ansible/
-├─ ansible.cfg
-├─ requirements.yml
+├─ ansible.cfg           loaded because the engine runs Ansible from this folder
+├─ .ansible-lint         production profile
+├─ run-on-testserver.sh  runs a playbook against the test server the way the engine does
 ├─ playbooks/            one file per entry in the playbook contract
 └─ roles/
-   ├─ common/
+   ├─ common/            supported release, zill group, /opt/zill
    ├─ postgres/
    ├─ nginx/
    └─ uv/
 ```
 
+Only `ansible.builtin` modules are used so far, so there is no `requirements.yml`. Add one, with pinned versions, when a role first needs a collection.
+
 ## Testing
 
-Run playbooks against the `testserver` service from `compose.dev.yml`: an Ubuntu container with systemd and SSH. Reset it with `dc down -v` to test against a fresh server. Run every playbook twice to prove it is idempotent.
+Run playbooks against the `testserver` service from `compose.dev.yml`: an Ubuntu container with systemd and SSH, logged into as `ubuntu`. Reset it with `dc down -v` to test against a fresh server. Run every playbook twice to prove it is idempotent.
 
 The test server is a container only because developers run nothing natively. Real managed servers are never containers.
 
 ## Commands
 
-T-004 fills in this section. Expected shape, with `dc` = `docker compose -f compose.dev.yml`:
+`dc` is `docker compose -f compose.dev.yml`.
 
 ```sh
-dc up -d --wait testserver
-dc run --rm dev ansible-lint infra/ansible
+dc up -d --wait testserver                                            # start, or reset after dc down -v
+dc run --rm dev ansible-lint infra/ansible                            # lint
+dc run --rm dev infra/ansible/run-on-testserver.sh server_bootstrap   # run a playbook, print result.json
+dc run --rm dev infra/ansible/run-on-testserver.sh server_bootstrap -v --check   # extra options go to ansible-playbook
+dc exec testserver bash                                               # inspect the server as root
 ```
+
+`run-on-testserver.sh` exits with the playbook's exit code, so a failed run is visible to scripts.
