@@ -1,6 +1,7 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -33,7 +34,8 @@ import type {
   ProjectSummaryDto,
   RemovalDto,
 } from './dto.js';
-import { Branch, Build, Instance, Project } from './entities.js';
+import { Branch, Build, Instance, Project, type Stage } from './entities.js';
+import type { Role } from '../teams/roles.js';
 import { instanceHostname, isBranchName, projectSlug } from './git.js';
 import { readWebhook, verifyWebhook } from './webhook.js';
 
@@ -99,22 +101,8 @@ export class ProjectsService {
       order: { name: 'ASC' },
     });
     const branchDtos: BranchDto[] = [];
-    for (const branch of branches) {
-      const instance = await this.dataSource.manager.findOneBy(Instance, {
-        branchId: branch.id,
-      });
-      const latest = await this.builds.findOne({
-        where: { branchId: branch.id },
-        relations: { run: true },
-        order: { createdAt: 'DESC' },
-      });
-      branchDtos.push({
-        name: branch.name,
-        stage: branch.stage,
-        instance: instance && this.toInstance(instance, project.team),
-        latestBuild: latest && toBuild(latest, branch.name, latest.run),
-      });
-    }
+    for (const branch of branches)
+      branchDtos.push(await this.toBranch(branch, project.team));
     return {
       ...toSummary(project),
       deployKey: project.deployPublicKey,
@@ -234,6 +222,43 @@ export class ProjectsService {
     return toBuild(build, branchName, run);
   }
 
+  async setStage(
+    teamId: string,
+    projectId: string,
+    branchName: string,
+    stage: Stage,
+    role: Role,
+  ): Promise<BranchDto> {
+    const project = await this.find(teamId, projectId, { team: true });
+    const branch = await this.dataSource.manager.findOneBy(Branch, {
+      projectId,
+      name: branchName,
+    });
+    if (!branch) throw new NotFoundException('Branch not found');
+    if (
+      (stage === 'production' || branch.stage === 'production') &&
+      role !== 'owner'
+    )
+      throw new ForbiddenException('Only owners choose the production branch');
+    if (branch.stage !== stage) {
+      branch.stage = stage;
+      try {
+        await this.dataSource.manager.save(branch);
+      } catch (error) {
+        // UQ_branches_one_production (23505): another branch is production.
+        if (
+          (error as { driverError?: { code?: string } }).driverError?.code ===
+          '23505'
+        )
+          throw new ConflictException(
+            'This project already has a production branch',
+          );
+        throw error;
+      }
+    }
+    return this.toBranch(branch, project.team);
+  }
+
   async listBuilds(
     teamId: string,
     projectId: string,
@@ -270,12 +295,17 @@ export class ProjectsService {
   }
 
   /** Removes a branch: right away without an instance, or through instance.remove. */
+  /**
+   * `actor` is null for a webhook: a push deleting the production branch
+   * never removes its instance. By hand, only owners remove production.
+   */
   async removeBranch(
     teamId: string,
     projectId: string,
     branchName: string,
-    userId: string | null,
+    actor: { userId: string; role: Role } | null,
   ): Promise<RemovalDto> {
+    const userId = actor?.userId ?? null;
     const removal = await this.dataSource.transaction(async (manager) => {
       await this.find(teamId, projectId, {}, manager);
       const branch = await manager.findOneBy(Branch, {
@@ -283,6 +313,13 @@ export class ProjectsService {
         name: branchName,
       });
       if (!branch) throw new NotFoundException('Branch not found');
+      if (branch.stage === 'production') {
+        if (!actor) return 'kept' as const;
+        if (actor.role !== 'owner')
+          throw new ForbiddenException(
+            'Only owners remove the production branch',
+          );
+      }
       const instance = await manager.findOne(Instance, {
         where: { branchId: branch.id },
         lock: { mode: 'pessimistic_write' },
@@ -305,15 +342,22 @@ export class ProjectsService {
       );
       return { instanceId: instance.id, runId: run.id };
     });
-    if (!removal) return {};
+    if (!removal || removal === 'kept') return {};
     const job: InstanceRemoveJob = removal;
     await this.enqueue(INSTANCE_REMOVE, job, removal.runId);
     return { runId: removal.runId };
   }
 
-  async remove(teamId: string, projectId: string): Promise<void> {
+  async remove(teamId: string, projectId: string, role: Role): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
       await this.find(teamId, projectId, {}, manager);
+      if (
+        role !== 'owner' &&
+        (await manager.existsBy(Branch, { projectId, stage: 'production' }))
+      )
+        throw new ForbiddenException(
+          'Only owners delete a project with a production branch',
+        );
       const instances = await manager.count(Instance, {
         where: { branch: { projectId } },
       });
@@ -452,6 +496,23 @@ export class ProjectsService {
 
   private webhookUrl(projectId: string) {
     return `${this.publicUrl}/api/webhooks/git/${projectId}`;
+  }
+
+  private async toBranch(branch: Branch, team: Team): Promise<BranchDto> {
+    const instance = await this.dataSource.manager.findOneBy(Instance, {
+      branchId: branch.id,
+    });
+    const latest = await this.builds.findOne({
+      where: { branchId: branch.id },
+      relations: { run: true },
+      order: { createdAt: 'DESC' },
+    });
+    return {
+      name: branch.name,
+      stage: branch.stage,
+      instance: instance && this.toInstance(instance, team),
+      latestBuild: latest && toBuild(latest, branch.name, latest.run),
+    };
   }
 
   private toInstance(instance: Instance, team: Team): InstanceDto {

@@ -73,10 +73,11 @@ A team always keeps at least one owner. Anyone may leave a team, except its last
 
 ## Rules
 
-- A project has at most **one production branch**.
+- A project has at most **one production branch** (a partial unique index enforces it). Only owners choose it, change it, remove it, or delete a project that has one.
+- A branch's stage takes effect at its next build. Branches created by a push start as `development`.
 - A branch has at most **one instance**. A new build redeploys that instance; it does not create a second one.
 - A build belongs to one branch and never changes branch.
-- Deleting a branch in git stops and removes its instance. A production branch is never removed automatically.
+- Deleting a branch in git removes its instance. A push deleting the production branch is ignored: its instance stays.
 
 ## What a stage means
 

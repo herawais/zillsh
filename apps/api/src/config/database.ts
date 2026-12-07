@@ -3,6 +3,7 @@ import { Accounts1796674874242 } from '../migrations/1796674874242-Accounts.js';
 import { Teams1796675784719 } from '../migrations/1796675784719-Teams.js';
 import { Servers1796676313454 } from '../migrations/1796676313454-Servers.js';
 import { Projects1796678845151 } from '../migrations/1796678845151-Projects.js';
+import { Stages1796679518353 } from '../migrations/1796679518353-Stages.js';
 import { Session } from '../modules/auth/session.entity.js';
 import {
   Branch,
@@ -35,6 +36,7 @@ const migrations = [
   Teams1796675784719,
   Servers1796676313454,
   Projects1796678845151,
+  Stages1796679518353,
 ];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).

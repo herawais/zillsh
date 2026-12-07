@@ -2,7 +2,7 @@
 id: T-025
 title: Branch stages
 area: api
-status: todo
+status: done
 depends_on: [T-020]
 ---
 
@@ -42,3 +42,18 @@ End-to-end tests prove each of these, and the API's tests, lint and OpenAPI chec
 What a build does for each stage (T-026).
 
 ## Notes
+
+**Done.** All four acceptance criteria are proven by `test/stages.e2e-spec.ts`; the API's suite has 83 tests.
+
+**Choices made here:**
+
+- **One production branch per project is a partial unique index** (`UQ_branches_one_production`), so two simultaneous requests cannot both succeed; the API turns the violation into 409.
+- **`PATCH …/branches/:branch` `{ stage }`** is for owners and admins; production (choosing it, or changing the branch that has it) is owners only. It returns the branch as `GET` shows it.
+- **Production is protected:** a webhook deleting the production branch is ignored and its instance stays; by hand, only owners remove the production branch or delete a project that has one.
+- **Instances never move servers,** so a branch that becomes production keeps building on its instance's server; nothing new was needed for that rule.
+
+**For the next agents:**
+
+- **T-026:** read `Branch.stage` when the deploy job runs, not when the build is queued.
+- **T-027:** the endpoint answers 403 to admins for production choices; hide those options for them.
+

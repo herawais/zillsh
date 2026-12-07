@@ -70,6 +70,11 @@ export class Project {
 
 @Entity('branches')
 @Index(['projectId', 'name'], { unique: true })
+// At most one production branch per project, enforced by Postgres.
+@Index('UQ_branches_one_production', ['projectId'], {
+  unique: true,
+  where: "stage = 'production'",
+})
 export class Branch {
   @PrimaryGeneratedColumn('uuid')
   id: string;

@@ -1087,6 +1087,66 @@
       }
     },
     "/teams/{teamId}/projects/{projectId}/branches/{branch}": {
+      "patch": {
+        "operationId": "ProjectsController_setStage",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branch",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The branch; its new stage applies from its next build",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only owners choose the production branch"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "The project already has a production branch"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      },
       "delete": {
         "operationId": "ProjectsController_removeBranch",
         "parameters": [
@@ -2309,6 +2369,23 @@
           "deployKey",
           "webhookUrl",
           "branches"
+        ]
+      },
+      "StageDto": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "development",
+              "staging",
+              "production"
+            ],
+            "description": "Takes effect at the branch's next build"
+          }
+        },
+        "required": [
+          "stage"
         ]
       },
       "RemovalDto": {

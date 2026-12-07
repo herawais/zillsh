@@ -161,6 +161,15 @@ export class CreatedProjectDto extends ProjectDto {
   webhookSecret: string;
 }
 
+export class StageDto {
+  @ApiProperty({
+    enum: ['development', 'staging', 'production'],
+    description: "Takes effect at the branch's next build",
+  })
+  @IsIn(['development', 'staging', 'production'])
+  stage: Stage;
+}
+
 export class RemovalDto {
   @ApiPropertyOptional({
     format: 'uuid',

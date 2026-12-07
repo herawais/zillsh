@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   type RawBodyRequest,
@@ -36,6 +37,7 @@ import {
 } from '../teams/team.guard.js';
 import type { User } from '../users/user.entity.js';
 import {
+  BranchDto,
   BuildDto,
   BuildLogDto,
   CreatedProjectDto,
@@ -43,6 +45,7 @@ import {
   ProjectDto,
   ProjectSummaryDto,
   RemovalDto,
+  StageDto,
 } from './dto.js';
 import { ProjectsService } from './projects.service.js';
 
@@ -97,7 +100,7 @@ export class ProjectsController {
     @CurrentMembership() me: Membership,
     @Param('projectId') projectId: string,
   ): Promise<void> {
-    return this.projects.remove(me.teamId, projectId);
+    return this.projects.remove(me.teamId, projectId, me.role);
   }
 
   @Post(':projectId/branches/:branch/builds')
@@ -126,6 +129,33 @@ export class ProjectsController {
     );
   }
 
+  @Patch(':projectId/branches/:branch')
+  @TeamRoles(...MANAGERS)
+  @ApiOkResponse({
+    type: BranchDto,
+    description: 'The branch; its new stage applies from its next build',
+  })
+  @ApiForbiddenResponse({
+    description: 'Only owners choose the production branch',
+  })
+  @ApiConflictResponse({
+    description: 'The project already has a production branch',
+  })
+  setStage(
+    @CurrentMembership() me: Membership,
+    @Param('projectId') projectId: string,
+    @Param('branch') branch: string,
+    @Body() body: StageDto,
+  ): Promise<BranchDto> {
+    return this.projects.setStage(
+      me.teamId,
+      projectId,
+      branch,
+      body.stage,
+      me.role,
+    );
+  }
+
   @Delete(':projectId/branches/:branch')
   @HttpCode(202)
   @TeamRoles(...MANAGERS)
@@ -140,7 +170,10 @@ export class ProjectsController {
     @Param('projectId') projectId: string,
     @Param('branch') branch: string,
   ): Promise<RemovalDto> {
-    return this.projects.removeBranch(me.teamId, projectId, branch, user.id);
+    return this.projects.removeBranch(me.teamId, projectId, branch, {
+      userId: user.id,
+      role: me.role,
+    });
   }
 
   @Get(':projectId/builds')
