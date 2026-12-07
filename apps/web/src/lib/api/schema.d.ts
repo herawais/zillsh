@@ -292,6 +292,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProjectsController_list"];
+        put?: never;
+        post: operations["ProjectsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/projects/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProjectsController_get"];
+        put?: never;
+        post?: never;
+        delete: operations["ProjectsController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/projects/{projectId}/branches/{branch}/builds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProjectsController_build"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/projects/{projectId}/branches/{branch}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["ProjectsController_removeBranch"];
+        options?: never;
+        head?: never;
+        patch: operations["ProjectsController_setStage"];
+        trace?: never;
+    };
+    "/teams/{teamId}/projects/{projectId}/builds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProjectsController_builds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/projects/{projectId}/builds/{buildId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProjectsController_getBuild"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/git/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WebhooksController_receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -343,6 +455,10 @@ export interface components {
              * @enum {string}
              */
             role: "owner" | "admin" | "developer";
+            baseDomain: string | null;
+            /** @enum {string} */
+            tls: "none" | "letsencrypt";
+            tlsEmail: string | null;
         };
         MeWithTeamsDto: {
             /** Format: uuid */
@@ -355,6 +471,21 @@ export interface components {
         };
         TeamNameDto: {
             name: string;
+        };
+        UpdateTeamDto: {
+            name?: string;
+            /**
+             * @description Instances get <branch>-<project>.<baseDomain>
+             * @example zill.example.com
+             */
+            baseDomain?: string;
+            /** @enum {string} */
+            tls?: "none" | "letsencrypt";
+            /**
+             * Format: email
+             * @description Let's Encrypt account email
+             */
+            tlsEmail?: string;
         };
         MemberDto: {
             /** Format: uuid */
@@ -436,6 +567,15 @@ export interface components {
             nginxVersion?: string;
             /** @example 0.13.13 */
             uvVersion?: string;
+            /**
+             * @example [
+             *       "3.10.22",
+             *       "3.12.16"
+             *     ]
+             */
+            pythonVersions?: string[];
+            /** @example 0.12.6.1 */
+            wkhtmltopdfVersion?: string;
         };
         RunSummaryDto: {
             /** Format: uuid */
@@ -493,8 +633,157 @@ export interface components {
             startedAt: string | null;
             /** Format: date-time */
             finishedAt: string | null;
-            /** @description The playbook's output so far */
+            /** @description The playbook's output, from logOffset on */
             log: string;
+            /** @description The whole log's length, the next logOffset */
+            logLength: number;
+        };
+        ProjectSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            gitUrl: string;
+            /** @enum {string} */
+            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
+            /** Format: uuid */
+            serverId: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        NewProjectDto: {
+            name: string;
+            /**
+             * @description SSH (uses the deploy key) or HTTPS (public repositories)
+             * @example git@github.com:acme/addons.git
+             */
+            gitUrl: string;
+            /** @enum {string} */
+            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
+            /**
+             * Format: uuid
+             * @description The server new instances run on
+             */
+            serverId: string;
+        };
+        InstanceDto: {
+            /** @example k3x9m2pa */
+            id: string;
+            /** @example main-acme-addons.zill.test */
+            hostname: string;
+            /** @example https://main-acme-addons.zill.test */
+            url: string;
+            /** @enum {string} */
+            status: "deploying" | "running" | "failed" | "removing";
+            /** Format: uuid */
+            serverId: string;
+        };
+        BuildDto: {
+            /** Format: uuid */
+            id: string;
+            branch: string;
+            commit: string | null;
+            commitMessage: string | null;
+            /** @enum {string} */
+            trigger: "push" | "manual";
+            /**
+             * @description The build's run status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "success" | "failed";
+            /** Format: uuid */
+            runId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+        };
+        BranchDto: {
+            name: string;
+            /** @enum {string} */
+            stage: "development" | "staging" | "production";
+            instance: components["schemas"]["InstanceDto"] | null;
+            latestBuild: components["schemas"]["BuildDto"] | null;
+        };
+        CreatedProjectDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            gitUrl: string;
+            /** @enum {string} */
+            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
+            /** Format: uuid */
+            serverId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Add it to the repository as a read-only deploy key */
+            deployKey: string;
+            /** @description Add it to the repository's push webhooks (content type JSON) */
+            webhookUrl: string;
+            branches: components["schemas"]["BranchDto"][];
+            /** @description The webhook's secret. Shown only once. */
+            webhookSecret: string;
+        };
+        ProjectDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            gitUrl: string;
+            /** @enum {string} */
+            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
+            /** Format: uuid */
+            serverId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Add it to the repository as a read-only deploy key */
+            deployKey: string;
+            /** @description Add it to the repository's push webhooks (content type JSON) */
+            webhookUrl: string;
+            branches: components["schemas"]["BranchDto"][];
+        };
+        StageDto: {
+            /**
+             * @description Takes effect at the branch's next build
+             * @enum {string}
+             */
+            stage: "development" | "staging" | "production";
+        };
+        RemovalDto: {
+            /**
+             * Format: uuid
+             * @description The run removing the instance, if it had one
+             */
+            runId?: string;
+        };
+        BuildLogDto: {
+            /** Format: uuid */
+            id: string;
+            branch: string;
+            commit: string | null;
+            commitMessage: string | null;
+            /** @enum {string} */
+            trigger: "push" | "manual";
+            /**
+             * @description The build's run status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "success" | "failed";
+            /** Format: uuid */
+            runId: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** @description The log from logOffset on */
+            log: string;
+            /** @description The whole log's length, the next logOffset */
+            logLength: number;
         };
         HealthStatus: {
             /** @enum {string} */
@@ -720,7 +1009,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TeamNameDto"];
+                "application/json": components["schemas"]["UpdateTeamDto"];
             };
         };
         responses: {
@@ -1226,7 +1515,9 @@ export interface operations {
     };
     ServersController_getRun: {
         parameters: {
-            query?: never;
+            query?: {
+                logOffset?: string;
+            };
             header?: never;
             path: {
                 serverId: string;
@@ -1246,6 +1537,360 @@ export interface operations {
             };
             /** @description Not in your team */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProjectsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSummaryDto"][];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProjectsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProjectDto"];
+            };
+        };
+        responses: {
+            /** @description Includes the webhook secret, shown only here */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedProjectDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A project with that name exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProjectsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDto"];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProjectsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The project still has instances */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProjectsController_build: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                branch: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The queued build of the branch's head */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No base domain yet, or the instance is being removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProjectsController_removeBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                branch: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, or its instance is being removed */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovalDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProjectsController_setStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                branch: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StageDto"];
+            };
+        };
+        responses: {
+            /** @description The branch; its new stage applies from its next build */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchDto"];
+                };
+            };
+            /** @description Only owners choose the production branch */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The project already has a production branch */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProjectsController_builds: {
+        parameters: {
+            query?: {
+                branch?: string;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first, at most 100 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildDto"][];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProjectsController_getBuild: {
+        parameters: {
+            query?: {
+                /** @description Return the log from this character on */
+                logOffset?: string;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+                buildId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildLogDto"];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WebhooksController_receive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verified; a build was queued or the event ignored */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The signature is missing or not valid */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
