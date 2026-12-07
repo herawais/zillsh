@@ -5,7 +5,7 @@ WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install -g "$(node -p "require('./package.json').packageManager")"
 COPY apps/api/package.json apps/api/
-RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
+RUN --mount=type=cache,id=pnpm-store,target=/src/.pnpm-store \
     pnpm install --frozen-lockfile --filter @zill/api...
 COPY apps/api apps/api
 RUN pnpm --filter @zill/api build \

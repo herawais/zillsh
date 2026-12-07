@@ -72,7 +72,7 @@ dc logs -f api                              # follow an app's output
 dc exec testserver bash                     # a root shell on the test server
 dc run --rm e2e npx playwright test         # browser tests, with web and api running
 dc down                                     # stop everything; the test server is reset on the next up
-dc down -v                                  # also delete the database, queue and SSH keys
+dc down -v                                  # also delete the database, queue, SSH keys and test server
 ```
 
 The `dev` service starts Postgres and Redis on its own. Start `testserver` yourself when a task needs it.
@@ -90,8 +90,16 @@ The `dev` service starts Postgres and Redis on its own. Start `testserver` yours
 | Test server host key | `ZILL_TESTSERVER_HOST_KEY`, and a ready `known_hosts` at `/keys/known_hosts` |
 | Secret key (dev only) | `ZILL_SECRET_KEY` in `dev` and `api` |
 | API, as the dashboard reaches it | `ZILL_API_URL` (`http://api:3000`) in `web` |
+| Zill's public address | `ZILL_PUBLIC_URL` (`http://localhost:<ZILL_WEB_PORT>`) in `dev` and `api`; webhook URLs are built from it |
+| pnpm's package store | `.pnpm-store/` in your checkout (git-ignored), so `dc down -v` never touches another checkout |
 
 **Browser tests** run in the `e2e` service: the official Playwright image **v1.65.2**, so `@playwright/test` in `apps/web` must be exactly `1.65.2`. Change both together. It runs as uid 1000 in `apps/web`, reaches the dashboard at `ZILL_E2E_BASE_URL` (`http://web:3000`), and has `ssh` and the dev key, so tests can add keys to the test server. Keys added to `/home/ubuntu/.ssh/authorized_keys` on the test server work as on a real server.
+
+**Instances on the test server** answer through its Nginx under their host name. The development base domain is `zill.test`, which resolves nowhere, so send the name as a header, for example from the `e2e` service (it has `curl`):
+
+```sh
+dc run --rm e2e curl -s -H 'Host: main-sample-addons.zill.test' http://testserver/web/login
+```
 
 Reach the test server from the `dev` service:
 

@@ -19,3 +19,4 @@ __pycache__/
 # misc
 *.log
 .DS_Store
+.pnpm-store

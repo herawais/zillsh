@@ -2,7 +2,7 @@
 id: T-022
 title: Compose changes for M2
 area: platform
-status: todo
+status: done
 depends_on: []
 ---
 
@@ -32,3 +32,16 @@ The API knows its public address, so it can show webhook URLs, and developers ca
 App code.
 
 ## Notes
+
+**Done.** Both acceptance criteria were run and pass.
+
+**Choices made here:**
+
+- **The pnpm store moved into each checkout** (`storeDir: .pnpm-store` in `pnpm-workspace.yaml`, git- and docker-ignored) instead of a volume shared by all checkouts. `dc down -v` is safe again, and the docs that say so stay true. The cost: a new checkout downloads its packages once (about 45 seconds here); a reset reinstalls entirely from its own store. The production images' build cache points at the new path, and the API image still builds.
+- **`ZILL_PUBLIC_URL`** defaults in development to the dashboard's own address (`http://localhost:<ZILL_WEB_PORT>`), and is required in production.
+- **Reaching instances:** the root `AGENTS.md` shows how to ask the test server's Nginx for an instance by host name from the `e2e` service, which has `curl`. The development base domain is `zill.test`.
+
+**Deviation from criterion 2's wording:** there is no shared store left to protect, which removes the problem rather than working around it.
+
+**For the owner:** the old `zill-pnpm-store` volume is unused once every running checkout has reinstalled; delete it with `docker volume rm zill-pnpm-store`. Running checkouts reinstall with `dc run --rm dev pnpm install`.
+

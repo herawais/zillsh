@@ -19,8 +19,5 @@ COPY package.json /tmp/package.json
 RUN npm install -g "$(node -p "require('/tmp/package.json').packageManager")" \
  && rm /tmp/package.json
 
-# Mount point of the shared pnpm store, owned by node so the new volume is too.
-RUN mkdir -p /home/node/.local/share/pnpm && chown -R node:node /home/node/.local
-
 USER node
 WORKDIR /workspace

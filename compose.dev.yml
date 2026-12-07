@@ -13,7 +13,6 @@ x-backend: &backend
   <<: *node
   volumes:
     - .:/workspace
-    - pnpm-store:/home/node/.local/share/pnpm
     - keys:/keys:ro
   environment:
     DATABASE_URL: postgres://zill:zill@postgres:5432/zill
@@ -24,6 +23,8 @@ x-backend: &backend
     NEXT_TELEMETRY_DISABLED: "1" # Zill sends no telemetry from developer machines
     # Development only: encrypts stored secrets in the dev database. Never use it elsewhere.
     ZILL_SECRET_KEY: ZGV2LW9ubHktc2VjcmV0LWtleS1ub3QtZm9yLXByb2Q=
+    # How people and git providers reach Zill: webhook URLs are built from it.
+    ZILL_PUBLIC_URL: ${ZILL_PUBLIC_URL:-http://localhost:${ZILL_WEB_PORT:-3000}}
   depends_on:
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
@@ -46,7 +47,6 @@ services:
     <<: *node
     volumes:
       - .:/workspace
-      - pnpm-store:/home/node/.local/share/pnpm
     command: pnpm --filter @zill/web dev
     environment:
       NEXT_TELEMETRY_DISABLED: "1"
@@ -145,5 +145,3 @@ volumes:
   postgres:
   redis:
   keys:
-  pnpm-store:
-    name: zill-pnpm-store # shared by every checkout; pnpm's store is safe to share

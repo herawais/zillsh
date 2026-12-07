@@ -14,6 +14,7 @@ services:
       DATABASE_URL: postgres://zill:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required, see .env.example}@postgres:5432/zill
       REDIS_URL: redis://redis:6379
       ZILL_SECRET_KEY: ${ZILL_SECRET_KEY:?ZILL_SECRET_KEY is required, see .env.example}
+      ZILL_PUBLIC_URL: ${ZILL_PUBLIC_URL:?ZILL_PUBLIC_URL is required, see .env.example}
     # Reaps the SSH processes Ansible leaves behind.
     init: true
     restart: unless-stopped
