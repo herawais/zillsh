@@ -37,7 +37,10 @@ src/engine/
 │  └─ ansible-runner.ts  AnsibleRunner.run(): run folder, spawn, stream, timeout, clean up
 ├─ ssh/
 │  ├─ rules.ts           what a host, port, user and host key may look like (contract)
-│  └─ ssh-tools.ts       SshTools: generateKeyPair(), scanHostKey(); fingerprint()
+│  ├─ ssh-tools.ts       SshTools: generateKeyPair(), scanHostKey(); fingerprint()
+│  ├─ ssh-files.ts       a private folder with one server's key and host key, and ssh's options
+│  ├─ ssh-exec.ts        SshExec.run(target, command[]): one fixed command, its output
+│  └─ shell-sessions.ts  ShellSessions: interactive shells as an instance's user (web shell)
 ├─ processors/
 │  ├─ engine-workers.module.ts  loaded only when ZILL_ENGINE_WORKERS is not false
 │  ├─ engine.processor.ts       the queue's one processor; dispatches by job name
@@ -55,6 +58,13 @@ Tests live next to the code as `*.spec.ts`, including tests that run real playbo
 ## Using the runner
 
 Inject `AnsibleRunner` and call `run({ target, playbook, vars, onLine, timeoutMs })`. It resolves to `{ ok, exitCode, timedOut, result }` and never rejects for a failed playbook, an unreachable server or a timeout. It throws only for invalid input: a playbook name, host, user, port or host key that could change what Ansible runs. Ansible evaluates `{{ … }}` in inventory and variables, so **never pass user-supplied text in `vars` without checking it the same way.**
+
+## Running commands on servers
+
+Besides playbooks, `EngineModule` exports two ways to reach a server (contracts for the api):
+
+- **`SshExec.run(target, ['journalctl', '-u', 'zill-odoo@<id>', ...])`** runs one command as the management user and returns `{ exitCode, stdout, stderr }`. Each argument is quoted for the remote shell; build commands from constants and checked values only.
+- **`ShellSessions`** opens `sudo -iu zill_<id>` in a pseudo-terminal for the web shell: `open()`, `read(offset)` or `subscribe()`, `write()`, `close()`. Sessions belong to the user who opened them, end after 15 minutes idle or 2 hours, at most 20 at once, and all close when the API stops.
 
 ## Configuration
 

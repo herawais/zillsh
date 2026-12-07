@@ -57,7 +57,7 @@ dc up -d api                                       # run on http://localhost:300
 dc logs -f api
 dc run --rm dev pnpm --filter @zill/api lint
 dc run --rm dev pnpm --filter @zill/api exec prettier --write "src/**/*.ts" "test/**/*.ts"
-dc up -d --wait testserver                         # the engine's tests need it
+dc up -d --wait testserver s3                      # the engine's and backups' tests need them
 dc run --rm dev pnpm --filter @zill/api test       # all tests, in the zill_test database
 dc run --rm dev pnpm --filter @zill/api build
 dc run --rm dev pnpm --filter @zill/api openapi    # regenerate docs/api/openapi.json and commit it

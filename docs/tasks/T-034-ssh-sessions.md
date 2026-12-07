@@ -2,7 +2,7 @@
 id: T-034
 title: SSH commands and shell sessions
 area: engine
-status: todo
+status: done
 depends_on: []
 ---
 
@@ -39,3 +39,18 @@ Tests in `src/engine/` prove each of these against the test server, and the API'
 Endpoints (T-035), the dashboard (T-036).
 
 ## Notes
+
+**Done.** All five acceptance criteria are proven by `src/engine/ssh/ssh-sessions.spec.ts` against the test server; the API's suite has 93 tests.
+
+**Choices made here:**
+
+- **One helper builds every SSH connection** (`ssh-files.ts`): the key and trusted host key in a 0700 folder, strict host key checking, no agent keys, batch mode, a 10-second connect timeout. It uses the same input rules as the runner.
+- **Commands are argument arrays,** each argument single-quoted for the remote shell (a test proves `it's`, `$HOME` and `a b` arrive as single words).
+- **Shells run `stty cols C rows R; exec sudo -iu zill_<id>`** under `ssh -tt`. The size is fixed when the shell opens: without a local pseudo-terminal library, a running shell cannot be resized. Instance ids must be 8 lowercase letters and digits before anything starts.
+- **Output is kept per session** (the last 1 MB) and readable from an offset, or pushed to subscribers for an event stream. A closed session stays readable for a minute, so a reader sees that it ended.
+- **Sessions live in the API process's memory,** consistent with the one-engine-process assumption.
+
+**Outside my area:** the API brief's test command now starts `s3` as well, since T-030's tests need it.
+
+**For the next agents:** T-035 builds the endpoints on `SshExec` and `ShellSessions`; the server's target comes from `Server` plus `SecretBox`, as in `PlaybookRuns`.
+
