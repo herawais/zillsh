@@ -2,6 +2,27 @@
 
 The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
+## M6: monitoring and alerts
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-037 Metrics collection](T-037-metrics.md) | engine | T-034 |
+| [T-038 Metrics, alerts and notifications in the API](T-038-monitoring-api.md) | api | T-037 |
+| [T-039 Monitoring and notifications in the dashboard](T-039-web-monitoring.md) | web | T-036, T-038 |
+
+M6, and v1, are done when T-039's end-to-end test passes.
+
+## M5: developer tools
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-033 Mail catcher on every server](T-033-mail-catcher.md) | ansible | T-018 |
+| [T-034 SSH commands and shell sessions](T-034-ssh-sessions.md) | engine | none |
+| [T-035 Logs, caught mail and the web shell in the API](T-035-devtools-api.md) | api | T-033, T-034 |
+| [T-036 Logs, mail and shell in the dashboard](T-036-web-devtools.md) | web | T-023, T-035 |
+
+M5 is done when T-036's end-to-end test passes.
+
 ## M4: backups
 
 | Task | Area | Depends on |
