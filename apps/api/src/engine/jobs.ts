@@ -27,3 +27,20 @@ export interface InstanceRemoveJob {
   instanceId: string;
   runId: string;
 }
+
+/** Back up an instance's database and filestore to the team's storage. */
+export const INSTANCE_BACKUP = 'instance.backup';
+
+export interface InstanceBackupJob {
+  backupId: string;
+  runId: string;
+}
+
+/** Replace an instance's database and filestore with a backup's. */
+export const INSTANCE_RESTORE = 'instance.restore';
+
+export interface InstanceRestoreJob {
+  backupId: string;
+  instanceId: string;
+  runId: string;
+}

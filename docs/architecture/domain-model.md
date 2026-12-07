@@ -54,8 +54,8 @@ erDiagram
 | Build | branch, its run (which holds status, log and times), commit hash and message (from the push, or reported by the deploy), trigger (`push`, `manual`), created by |
 | Instance | id (8 lowercase letters and digits), branch (one at most), server, HTTP and gevent ports (unique per server, from 8100), host name, status (`deploying`, `running`, `failed`, `removing`), current build |
 | Domain | instance, hostname, certificate status |
-| BackupStorage | team, endpoint, bucket, credentials (encrypted) |
-| Backup | instance, storage, kind (`scheduled`, `manual`), status, size, location, created at, expires at |
+| BackupStorage | team (one each), endpoint, region, bucket, path prefix, access key, secret key (encrypted), retention: daily, weekly and monthly counts (7, 4, 3) |
+| Backup | team, instance (null once removed; its id and host name are kept), project, kind (`scheduled`, `manual`), object key (`<prefix>/<team>/<project>/<instance>/<UTC time>`, holding `database.dump` and `filestore.tar.gz`), status, run, sizes, created by and at |
 
 The instance's Linux user, database, Postgres role, systemd unit and vhost names are all derived from its id. See [server-layout.md](server-layout.md).
 

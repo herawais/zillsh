@@ -22,6 +22,7 @@ import {
   ApiQuery,
   ApiTags,
   ApiUnprocessableEntityResponse,
+  ApiParam,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/guards.js';
 import type { Membership } from '../teams/entities.js';
@@ -46,6 +47,7 @@ import { ServersService } from './servers.service.js';
 @ApiTags('servers')
 @ApiCookieAuth()
 @ApiNotFoundResponse({ description: 'Not in your team' })
+@ApiParam({ name: 'teamId', format: 'uuid' })
 @Controller('teams/:teamId/servers')
 @UseGuards(TeamGuard)
 export class ServersController {

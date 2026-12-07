@@ -2,7 +2,7 @@
 id: T-030
 title: Backup storage and backups
 area: api
-status: todo
+status: done
 depends_on: [T-029]
 ---
 
@@ -49,3 +49,22 @@ End-to-end tests against T-029's storage prove each of these (workers off), and 
 Running backups and the schedule (T-031).
 
 ## Notes
+
+**Done.** All five acceptance criteria are proven by `test/backups.e2e-spec.ts` against the development S3 store; the API's suite has 88 tests.
+
+**Choices made here:**
+
+- **The control plane talks to the storage with the AWS S3 SDK** (`src/modules/backups/storage.ts`): a test write and delete when storage is saved, pre-signed links (15 minutes) for downloads, and `deleteBackups()` for T-031's retention. Path-style addressing works with every S3-compatible server.
+- **Saving storage proves access.** A failure answers 422 with the storage's own error name and message. Leaving out `secretKey` on a later save keeps the stored one.
+- **Backups outlive their instance:** `instance_id` becomes null on removal, and the source instance's id and host name are kept for display. Deleting a team deletes its backup records, not its objects in storage.
+- **Roles:** storage settings and restores are owners only; backups and downloads are owners and admins; everyone reads.
+- **Restore** checks the backup finished, the typed host name, and that production only takes backups of its own project (409 otherwise).
+- **`jobs.ts`** gained `instance.backup` and `instance.restore` as a contract-only change, as the task asked.
+
+**Also fixed here:** every `/teams/{teamId}` operation in `openapi.json` now declares its `teamId` path parameter (31 operations). The web agent found it missing; the dashboard can drop its workaround after regenerating its client.
+
+**For the next agents:**
+
+- **T-031:** the backup's object prefix is `Backup.key`; storage credentials come from the team's `BackupStorage` (secret through `SecretBox`). Set `status`, `databaseBytes` and `filestoreBytes` from the playbook's result. Retention counts are on `BackupStorage`.
+- **T-032:** `PUT /backup-storage` without `secretKey` keeps the old one. Downloads answer `{ database, filestore, expiresInSeconds }`; in development those links point at `http://s3:7070`, reachable from the `e2e` service but not from the host.
+

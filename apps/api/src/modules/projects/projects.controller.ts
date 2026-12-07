@@ -25,6 +25,7 @@ import {
   ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiParam,
 } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser, Public } from '../auth/guards.js';
@@ -55,6 +56,7 @@ const offset = (value?: string) =>
 @ApiTags('projects')
 @ApiCookieAuth()
 @ApiNotFoundResponse({ description: 'Not in your team' })
+@ApiParam({ name: 'teamId', format: 'uuid' })
 @Controller('teams/:teamId/projects')
 @UseGuards(TeamGuard)
 export class ProjectsController {

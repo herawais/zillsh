@@ -1,0 +1,142 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiAcceptedResponse,
+  ApiConflictResponse,
+  ApiCookieAuth,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiQuery,
+  ApiTags,
+  ApiUnprocessableEntityResponse,
+  ApiParam,
+} from '@nestjs/swagger';
+import { CurrentUser } from '../auth/guards.js';
+import type { Membership } from '../teams/entities.js';
+import { MANAGERS } from '../teams/roles.js';
+import {
+  CurrentMembership,
+  TeamGuard,
+  TeamRoles,
+} from '../teams/team.guard.js';
+import type { User } from '../users/user.entity.js';
+import { BackupsService } from './backups.service.js';
+import {
+  BackupDto,
+  DownloadDto,
+  QueuedRunDto,
+  RestoreDto,
+  StorageDto,
+  StorageInputDto,
+} from './dto.js';
+
+@ApiTags('backups')
+@ApiCookieAuth()
+@ApiNotFoundResponse({ description: 'Not in your team' })
+@ApiParam({ name: 'teamId', format: 'uuid' })
+@Controller('teams/:teamId')
+@UseGuards(TeamGuard)
+export class BackupsController {
+  constructor(private readonly backups: BackupsService) {}
+
+  @Get('backup-storage')
+  @ApiOkResponse({
+    type: StorageDto,
+    description: 'Never includes the secret key',
+  })
+  getStorage(@CurrentMembership() me: Membership): Promise<StorageDto> {
+    return this.backups.getStorage(me.teamId);
+  }
+
+  @Put('backup-storage')
+  @TeamRoles('owner')
+  @ApiOkResponse({ type: StorageDto })
+  @ApiUnprocessableEntityResponse({
+    description: 'The storage refused a test write; the message says why',
+  })
+  @ApiForbiddenResponse()
+  setStorage(
+    @CurrentMembership() me: Membership,
+    @Body() body: StorageInputDto,
+  ): Promise<StorageDto> {
+    return this.backups.setStorage(me.teamId, body);
+  }
+
+  @Get('backups')
+  @ApiQuery({ name: 'instanceId', required: false })
+  @ApiOkResponse({
+    type: [BackupDto],
+    description: 'Newest first, at most 200',
+  })
+  list(
+    @CurrentMembership() me: Membership,
+    @Query('instanceId') instanceId?: string,
+  ): Promise<BackupDto[]> {
+    return this.backups.list(me.teamId, instanceId);
+  }
+
+  @Post('projects/:projectId/branches/:branch/backups')
+  @HttpCode(202)
+  @TeamRoles(...MANAGERS)
+  @ApiAcceptedResponse({ type: BackupDto, description: 'The queued backup' })
+  @ApiConflictResponse({
+    description: 'No storage yet, or the instance is not running',
+  })
+  @ApiForbiddenResponse()
+  backUp(
+    @CurrentMembership() me: Membership,
+    @CurrentUser() user: User,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('branch') branch: string,
+  ): Promise<BackupDto> {
+    return this.backups.backUp(me.teamId, projectId, branch, user.id);
+  }
+
+  @Post('backups/:backupId/restore')
+  @HttpCode(202)
+  @TeamRoles('owner')
+  @ApiAcceptedResponse({ type: QueuedRunDto })
+  @ApiConflictResponse({
+    description: "Not finished, or another project's backup into production",
+  })
+  @ApiForbiddenResponse()
+  restore(
+    @CurrentMembership() me: Membership,
+    @CurrentUser() user: User,
+    @Param('backupId', ParseUUIDPipe) backupId: string,
+    @Body() body: RestoreDto,
+  ): Promise<QueuedRunDto> {
+    return this.backups.restore(
+      me.teamId,
+      backupId,
+      body.instanceId,
+      body.confirm,
+      user.id,
+    );
+  }
+
+  @Get('backups/:backupId/download')
+  @TeamRoles(...MANAGERS)
+  @ApiOkResponse({
+    type: DownloadDto,
+    description: 'Pre-signed links, valid 15 minutes',
+  })
+  @ApiForbiddenResponse()
+  download(
+    @CurrentMembership() me: Membership,
+    @Param('backupId', ParseUUIDPipe) backupId: string,
+  ): Promise<DownloadDto> {
+    return this.backups.download(me.teamId, backupId);
+  }
+}

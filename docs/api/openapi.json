@@ -205,7 +205,16 @@
     "/teams/{teamId}": {
       "patch": {
         "operationId": "TeamsController_rename",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -245,7 +254,16 @@
       },
       "delete": {
         "operationId": "TeamsController_remove",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": ""
@@ -270,7 +288,16 @@
     "/teams/{teamId}/members": {
       "get": {
         "operationId": "MembersController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -309,6 +336,14 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
             }
           }
         ],
@@ -352,6 +387,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -378,7 +421,16 @@
     "/teams/{teamId}/invites": {
       "post": {
         "operationId": "InvitesController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -415,7 +467,16 @@
       },
       "get": {
         "operationId": "InvitesController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Pending invites, without their tokens",
@@ -451,6 +512,14 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
             }
           }
         ],
@@ -551,7 +620,16 @@
     "/teams/{teamId}/servers": {
       "get": {
         "operationId": "ServersController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -581,7 +659,16 @@
       },
       "post": {
         "operationId": "ServersController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -631,6 +718,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -666,6 +761,14 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
             }
           }
         ],
@@ -703,6 +806,14 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
             }
           }
         ],
@@ -747,6 +858,14 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
             }
           }
         ],
@@ -801,6 +920,14 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
             }
           }
         ],
@@ -859,6 +986,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -889,7 +1024,16 @@
     "/teams/{teamId}/projects": {
       "get": {
         "operationId": "ProjectsController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -919,7 +1063,16 @@
       },
       "post": {
         "operationId": "ProjectsController_create",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -972,6 +1125,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -1007,6 +1168,14 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
             }
           }
         ],
@@ -1052,6 +1221,14 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
             }
           }
         ],
@@ -1104,6 +1281,14 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
             }
           }
         ],
@@ -1165,6 +1350,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -1213,6 +1406,14 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
             }
           }
         ],
@@ -1272,6 +1473,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -1322,6 +1531,316 @@
         },
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/teams/{teamId}/backup-storage": {
+      "get": {
+        "operationId": "BackupsController_getStorage",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Never includes the secret key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      },
+      "put": {
+        "operationId": "BackupsController_setStorage",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "422": {
+            "description": "The storage refused a test write; the message says why"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/teams/{teamId}/backups": {
+      "get": {
+        "operationId": "BackupsController_list",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first, at most 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BackupDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/teams/{teamId}/projects/{projectId}/branches/{branch}/backups": {
+      "post": {
+        "operationId": "BackupsController_backUp",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branch",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The queued backup",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "No storage yet, or the instance is not running"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/teams/{teamId}/backups/{backupId}/restore": {
+      "post": {
+        "operationId": "BackupsController_restore",
+        "parameters": [
+          {
+            "name": "backupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueuedRunDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "Not finished, or another project's backup into production"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      }
+    },
+    "/teams/{teamId}/backups/{backupId}/download": {
+      "get": {
+        "operationId": "BackupsController_download",
+        "parameters": [
+          {
+            "name": "backupId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pre-signed links, valid 15 minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
         ]
       }
     },
@@ -2473,6 +2992,209 @@
           "finishedAt",
           "log",
           "logLength"
+        ]
+      },
+      "StorageDto": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "accessKey": {
+            "type": "string"
+          },
+          "keepDaily": {
+            "type": "number"
+          },
+          "keepWeekly": {
+            "type": "number"
+          },
+          "keepMonthly": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "endpoint",
+          "region",
+          "bucket",
+          "prefix",
+          "accessKey",
+          "keepDaily",
+          "keepWeekly",
+          "keepMonthly"
+        ]
+      },
+      "StorageInputDto": {
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "example": "https://s3.eu-central-1.amazonaws.com"
+          },
+          "region": {
+            "type": "string",
+            "example": "eu-central-1"
+          },
+          "bucket": {
+            "type": "string",
+            "example": "acme-backups"
+          },
+          "prefix": {
+            "type": "string",
+            "example": "zill",
+            "description": "Objects are stored under it"
+          },
+          "accessKey": {
+            "type": "string"
+          },
+          "secretKey": {
+            "type": "string",
+            "description": "Required the first time; omit it to keep the stored one"
+          },
+          "keepDaily": {
+            "type": "number",
+            "default": 7,
+            "minimum": 0,
+            "maximum": 365
+          },
+          "keepWeekly": {
+            "type": "number",
+            "default": 4,
+            "minimum": 0,
+            "maximum": 104
+          },
+          "keepMonthly": {
+            "type": "number",
+            "default": 3,
+            "minimum": 0,
+            "maximum": 120
+          }
+        },
+        "required": [
+          "endpoint",
+          "region",
+          "bucket",
+          "accessKey"
+        ]
+      },
+      "BackupDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "instanceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Null once the instance is removed"
+          },
+          "hostname": {
+            "type": "string",
+            "description": "The instance's host name when it was backed up"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "manual"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "success",
+              "failed"
+            ]
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "databaseBytes": {
+            "type": "number",
+            "nullable": true
+          },
+          "filestoreBytes": {
+            "type": "number",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "instanceId",
+          "hostname",
+          "kind",
+          "status",
+          "runId",
+          "databaseBytes",
+          "filestoreBytes",
+          "createdAt"
+        ]
+      },
+      "RestoreDto": {
+        "type": "object",
+        "properties": {
+          "instanceId": {
+            "type": "string",
+            "example": "k3x9m2pa",
+            "description": "The instance to restore into"
+          },
+          "confirm": {
+            "type": "string",
+            "description": "The target instance's host name, typed to confirm"
+          }
+        },
+        "required": [
+          "instanceId",
+          "confirm"
+        ]
+      },
+      "QueuedRunDto": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "runId"
+        ]
+      },
+      "DownloadDto": {
+        "type": "object",
+        "properties": {
+          "database": {
+            "type": "string"
+          },
+          "filestore": {
+            "type": "string"
+          },
+          "expiresInSeconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "database",
+          "filestore",
+          "expiresInSeconds"
         ]
       },
       "HealthStatus": {
