@@ -27,6 +27,11 @@ export function canManageProjects(me: Role): boolean {
   return me !== "developer";
 }
 
+/** Whether `me` may open a shell on the instance of a branch in `stage` (T-035). */
+export function canOpenShell(me: Role, stage: components["schemas"]["BranchDto"]["stage"]): boolean {
+  return me !== "developer" || stage !== "production";
+}
+
 /** "an admin", "a developer": for sentences like "You are invited as an admin". */
 export function withArticle(role: Role): string {
   return `${role === "owner" || role === "admin" ? "an" : "a"} ${role}`;

@@ -38,6 +38,9 @@ async function forward(request: Request) {
       headers: copyHeaders(request.headers, ["host", "content-length"]),
       body: hasBody ? await request.arrayBuffer() : undefined,
       redirect: "manual",
+      // When the browser goes away, so does the API's answer: closing an EventSource
+      // closes the API's event stream (docs/api/web-shell.md) instead of leaving it open.
+      signal: request.signal,
     });
   } catch {
     return Response.json(

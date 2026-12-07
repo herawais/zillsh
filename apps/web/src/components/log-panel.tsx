@@ -2,8 +2,17 @@
 
 import { useEffect, useRef } from "react";
 
-/** A run's log in a monospace panel that follows new lines, unless the reader scrolled up. */
-export function LogPanel({ log, label }: { log: string; label: string }) {
+/** A log in a monospace panel that follows new lines, unless the reader scrolled up. */
+export function LogPanel({
+  log,
+  label,
+  empty = "Waiting for output…",
+}: {
+  log: string;
+  label: string;
+  /** Shown while there is no log. */
+  empty?: string;
+}) {
   const panel = useRef<HTMLPreElement>(null);
   const follow = useRef(true);
 
@@ -22,7 +31,7 @@ export function LogPanel({ log, label }: { log: string; label: string }) {
       }}
       className="max-h-96 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap"
     >
-      {log || "Waiting for output…"}
+      {log || empty}
     </pre>
   );
 }

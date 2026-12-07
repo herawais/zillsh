@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { InstanceMetrics } from "@/components/metrics";
+import { InstanceTabs } from "@/components/instance-tabs";
 import { InstanceStatus } from "@/components/status";
 import { Skeleton } from "@/components/ui/skeleton";
 import { serverApi } from "@/lib/api/client";
@@ -16,8 +16,8 @@ type Params = Pick<
   "params"
 >;
 
-// A branch's instance. Its sections stack, so later ones (logs, mail, the web
-// shell) can be added below or grouped then.
+// A branch's instance: its log, caught mail, shell and metrics, one tab each
+// (instance-tabs.tsx).
 export default function InstancePage({ params }: Params) {
   return (
     <Suspense fallback={<Skeleton className="h-96 max-w-4xl" />}>
@@ -28,19 +28,20 @@ export default function InstancePage({ params }: Params) {
 
 async function Instance({ params }: Params) {
   const { teamId, projectId, instanceId } = await params;
-  await getTeam(teamId);
+  const team = await getTeam(teamId);
   const { data: project, response } = await serverApi((await cookies()).toString()).GET(
     "/teams/{teamId}/projects/{projectId}",
     { params: { path: { teamId, projectId } } },
   );
   if (!project && [400, 404].includes(response.status)) notFound();
   if (!project) throw new Error(`GET project answered ${response.status}`);
+  // The API has no call for one instance: it is found through its branch.
   const branch = project.branches.find((b) => b.instance?.id === instanceId);
   if (!branch?.instance) notFound();
   const { instance } = branch;
 
   return (
-    <div className="max-w-4xl space-y-8">
+    <div className="max-w-4xl space-y-6">
       <div className="space-y-2">
         <Link
           href={`/teams/${teamId}/projects/${projectId}`}
@@ -54,16 +55,19 @@ async function Instance({ params }: Params) {
           </h1>
           <InstanceStatus status={instance.status} />
         </div>
-        <a
-          href={instance.url}
-          target="_blank"
-          rel="noreferrer"
-          className="font-mono text-sm underline-offset-4 hover:underline"
-        >
-          {instance.hostname}
-        </a>
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <a
+            href={instance.url}
+            target="_blank"
+            rel="noreferrer"
+            className="font-mono underline-offset-4 hover:underline"
+          >
+            {instance.hostname}
+          </a>
+          <span className="text-muted-foreground">Stage: {branch.stage}</span>
+        </p>
       </div>
-      <InstanceMetrics teamId={teamId} instanceId={instance.id} />
+      <InstanceTabs teamId={teamId} instanceId={instance.id} stage={branch.stage} role={team.role} />
     </div>
   );
 }

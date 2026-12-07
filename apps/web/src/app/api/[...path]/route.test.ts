@@ -53,6 +53,31 @@ test("forwards Content-Type and Cookie, and passes every Set-Cookie back", async
   expect(await response.json()).toEqual({ ok: true });
 });
 
+test("closes the API's stream when the browser goes away", async () => {
+  // An event stream that never ends on its own, like a shell's output.
+  let closed!: () => void;
+  const streamClosed = new Promise<void>((resolve) => (closed = resolve));
+  const stream = createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    res.write("event: output\ndata: {}\n\n");
+    res.on("close", closed);
+  });
+  await new Promise<void>((resolve) => stream.listen(0, "127.0.0.1", resolve));
+  process.env.ZILL_API_URL = `http://127.0.0.1:${(stream.address() as AddressInfo).port}`;
+
+  const browser = new AbortController();
+  const response = await GET(
+    new Request("http://dashboard.test/api/stream", { signal: browser.signal }),
+  );
+  process.env.ZILL_API_URL = `http://${apiHost}`;
+  const reader = response.body!.getReader();
+  expect(new TextDecoder().decode((await reader.read()).value)).toContain("event: output");
+
+  browser.abort();
+  await streamClosed;
+  stream.close();
+});
+
 test("answers 502 when the API cannot be reached", async () => {
   process.env.ZILL_API_URL = "http://127.0.0.1:1";
   const response = await GET(new Request("http://dashboard.test/api/health"));
