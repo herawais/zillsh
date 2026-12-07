@@ -548,6 +548,336 @@
         ]
       }
     },
+    "/teams/{teamId}/servers": {
+      "get": {
+        "operationId": "ServersController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServerSummaryDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      },
+      "post": {
+        "operationId": "ServersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewServerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new server, with the public key to install on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      }
+    },
+    "/teams/{teamId}/servers/{serverId}": {
+      "get": {
+        "operationId": "ServersController_get",
+        "parameters": [
+          {
+            "name": "serverId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      },
+      "delete": {
+        "operationId": "ServersController_remove",
+        "parameters": [
+          {
+            "name": "serverId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "A run is queued or running"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      }
+    },
+    "/teams/{teamId}/servers/{serverId}/host-key/scan": {
+      "post": {
+        "operationId": "ServersController_scanHostKey",
+        "parameters": [
+          {
+            "name": "serverId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The fingerprint of the host key the server offers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScannedHostKeyDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "422": {
+            "description": "The server could not be reached; the message says why"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      }
+    },
+    "/teams/{teamId}/servers/{serverId}/bootstrap": {
+      "post": {
+        "operationId": "ServersController_bootstrap",
+        "parameters": [
+          {
+            "name": "serverId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BootstrapDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The queued run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "A run is active, or the fingerprint does not match"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      }
+    },
+    "/teams/{teamId}/servers/{serverId}/runs": {
+      "get": {
+        "operationId": "ServersController_listRuns",
+        "parameters": [
+          {
+            "name": "serverId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunSummaryDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      }
+    },
+    "/teams/{teamId}/servers/{serverId}/runs/{runId}": {
+      "get": {
+        "operationId": "ServersController_getRun",
+        "parameters": [
+          {
+            "name": "serverId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "runId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -893,6 +1223,292 @@
             "maxLength": 256
           }
         }
+      },
+      "ServerSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "number"
+          },
+          "user": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "bootstrapping",
+              "ready",
+              "unreachable",
+              "failed"
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "host",
+          "port",
+          "user",
+          "status",
+          "createdAt"
+        ]
+      },
+      "NewServerDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "host": {
+            "type": "string",
+            "description": "Host name or IP address",
+            "maxLength": 253
+          },
+          "port": {
+            "type": "number",
+            "default": 22,
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "user": {
+            "type": "string",
+            "description": "The Linux user Zill logs in as",
+            "maxLength": 32
+          }
+        },
+        "required": [
+          "name",
+          "host",
+          "user"
+        ]
+      },
+      "FactsDto": {
+        "type": "object",
+        "properties": {
+          "ubuntuVersion": {
+            "type": "string",
+            "example": "24.04"
+          },
+          "postgresVersion": {
+            "type": "string",
+            "example": "16"
+          },
+          "nginxVersion": {
+            "type": "string",
+            "example": "1.24.0"
+          },
+          "uvVersion": {
+            "type": "string",
+            "example": "0.13.13"
+          }
+        }
+      },
+      "RunSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "playbook": {
+            "type": "string",
+            "example": "server_bootstrap"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "success",
+              "failed"
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "playbook",
+          "status",
+          "createdAt",
+          "startedAt",
+          "finishedAt"
+        ]
+      },
+      "ServerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "number"
+          },
+          "user": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "bootstrapping",
+              "ready",
+              "unreachable",
+              "failed"
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "publicKey": {
+            "type": "string",
+            "description": "Zill's public key for this server: one authorized_keys line"
+          },
+          "hostKeyFingerprint": {
+            "type": "string",
+            "nullable": true,
+            "description": "The trusted host key's fingerprint"
+          },
+          "facts": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FactsDto"
+              }
+            ]
+          },
+          "latestRun": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunSummaryDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "host",
+          "port",
+          "user",
+          "status",
+          "createdAt",
+          "publicKey",
+          "hostKeyFingerprint",
+          "facts",
+          "latestRun"
+        ]
+      },
+      "ScannedHostKeyDto": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "example": "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU"
+          }
+        },
+        "required": [
+          "fingerprint"
+        ]
+      },
+      "BootstrapDto": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "description": "The host key fingerprint the user confirmed. Required until the server's host key is trusted.",
+            "example": "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU"
+          }
+        }
+      },
+      "RunDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "playbook": {
+            "type": "string",
+            "example": "server_bootstrap"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "success",
+              "failed"
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "log": {
+            "type": "string",
+            "description": "The playbook's output so far"
+          }
+        },
+        "required": [
+          "id",
+          "playbook",
+          "status",
+          "createdAt",
+          "startedAt",
+          "finishedAt",
+          "log"
+        ]
       },
       "HealthStatus": {
         "type": "object",

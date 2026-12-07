@@ -6,6 +6,8 @@ export interface ApiConfig {
   databaseUrl: string;
   /** Session cookies get the Secure flag in production. */
   secureCookies: boolean;
+  /** 32 bytes that encrypt stored secrets (ZILL_SECRET_KEY, base64). */
+  secretKey: Buffer;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
@@ -21,7 +23,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     errors.push('PORT must be a number from 1 to 65535');
 
+  // Never echo the value: it encrypts every stored secret.
+  const secretKey = Buffer.from(env.ZILL_SECRET_KEY ?? '', 'base64');
+  if (!env.ZILL_SECRET_KEY) errors.push('ZILL_SECRET_KEY is required');
+  else if (secretKey.length !== 32)
+    errors.push('ZILL_SECRET_KEY must be 32 bytes, base64-encoded');
+
   if (errors.length)
     throw new Error(`Invalid configuration: ${errors.join('; ')}`);
-  return { port, databaseUrl, secureCookies: env.NODE_ENV === 'production' };
+  return {
+    port,
+    databaseUrl,
+    secureCookies: env.NODE_ENV === 'production',
+    secretKey,
+  };
 }

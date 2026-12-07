@@ -5,6 +5,7 @@ import { databaseOptions } from './config/database.js';
 import { EngineModule } from './engine/engine.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { ServersModule } from './modules/servers/servers.module.js';
 import { TeamsModule } from './modules/teams/teams.module.js';
 
 @Module({
@@ -15,6 +16,7 @@ import { TeamsModule } from './modules/teams/teams.module.js';
     EngineModule,
     AuthModule,
     TeamsModule,
+    ServersModule,
     HealthModule,
   ],
 })

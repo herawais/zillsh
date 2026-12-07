@@ -17,6 +17,7 @@ These are the words Zill uses. Use them exactly, in code, API paths, UI text and
 | **Project** | One git repository of Odoo addons, deployed at one Odoo version |
 | **Branch** | A git branch of a project that Zill tracks. Has a stage |
 | **Stage** | `development`, `staging` or `production`. Decides how a branch's database is created and whether mail is real |
+| **Run** | One playbook execution against a server, such as a bootstrap. Has a status and a log |
 | **Build** | One attempt to deploy one commit of a branch. Has a status and a log |
 | **Instance** | The running Odoo process for a branch on a server |
 | **Backup** | A stored copy of an instance's database and filestore |
@@ -46,7 +47,8 @@ erDiagram
 | Team | name |
 | Membership | user, team, role; one per user and team |
 | Invite | team, role, SHA-256 of the link's token, created by, expires at, accepted at and by |
-| Server | team, name, host, SSH port, SSH user, private key (encrypted), host key, status (`new`, `bootstrapping`, `ready`, `unreachable`), facts reported by bootstrap |
+| Server | team, name, host, SSH port, SSH user, private key (encrypted), public key, host key (trusted), scanned host key (offered, not yet trusted), status (`new`, `bootstrapping`, `ready`, `unreachable`, `failed`), facts reported by bootstrap |
+| Run | server, playbook, status (`queued`, `running`, `success`, `failed`), log, result, created by, created, started and finished at |
 | Project | team, name, slug, git URL, deploy key (public part, and private part encrypted), webhook secret (encrypted), Odoo version, default server |
 | Branch | project, name, stage |
 | Build | branch, commit hash, commit message, trigger (`push`, `manual`), status (`queued`, `running`, `success`, `failed`), started at, finished at, log |

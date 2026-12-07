@@ -2,7 +2,7 @@
 id: T-009
 title: Servers, stored secrets and runs
 area: api
-status: todo
+status: done
 depends_on: [T-008, T-010, T-012]
 ---
 
@@ -61,3 +61,20 @@ End-to-end tests in `apps/api/test/` prove each of these, with the test server r
 Processing the job (T-011), live streaming of logs (M2), rotating `ZILL_SECRET_KEY`.
 
 ## Notes
+
+**Done.** All eight acceptance criteria were run and pass; the API's suite has 52 tests. With a 6-byte key, the API refuses to start: "Invalid configuration: ZILL_SECRET_KEY must be 32 bytes, base64-encoded".
+
+**Choices made here:**
+
+- **`SecretBox`** (`src/modules/secrets/`) is the encryption contract: `encrypt()` gives `v1.<nonce>.<tag>.<ciphertext>` (AES-256-GCM, 12-byte random nonce), and `decrypt()` throws on another key or any change. `SecretsModule` provides it from `ZILL_SECRET_KEY`, which is validated with the rest of the API config.
+- **A team with servers cannot be deleted:** `servers.team_id` is `ON DELETE RESTRICT`, so the database refuses even under simultaneous requests, and `TeamsService.remove()` turns that into 409. Deleting a server deletes its runs.
+- **Bootstrap locks the server row** while it checks for an active run and trusts the scanned host key. The job's id is the run's id, so it cannot be queued twice. If queuing fails after the run is saved, the run is marked failed with the reason, so nothing waits forever.
+- **A host that cannot be read answers 422** with `HostKeyScanError`'s message, which names the host and port.
+- **Facts are mapped** from the playbook's `snake_case` result to the typed `FactsDto`.
+- **Re-bootstrapping a server whose host key is already trusted** needs no fingerprint.
+
+**For the next agents:**
+
+- **T-011:** the processor must set `Run.status`, `startedAt`, `finishedAt`, `log` and `result`, and `Server.status` and `facts` (the raw playbook result). Inject `SecretBox` from `SecretsModule` to decrypt `Server.privateKey`; the trusted key is `Server.hostKey`.
+- **T-016:** `POST …/host-key/scan` returns `{ fingerprint }` or 422 with a message to show. `POST …/bootstrap` takes `{ fingerprint }` the first time and `{}` after that.
+

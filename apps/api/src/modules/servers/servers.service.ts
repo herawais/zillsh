@@ -1,0 +1,237 @@
+import { InjectQueue } from '@nestjs/bullmq';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import type { Queue } from 'bullmq';
+import { DataSource, In, Repository } from 'typeorm';
+import { ENGINE_QUEUE } from '../../engine/engine.module.js';
+import {
+  SERVER_BOOTSTRAP,
+  type ServerBootstrapJob,
+} from '../../engine/jobs.js';
+import {
+  fingerprint,
+  HostKeyScanError,
+  SshTools,
+} from '../../engine/ssh/ssh-tools.js';
+import { SecretBox } from '../secrets/secret-box.js';
+import type {
+  FactsDto,
+  NewServerDto,
+  RunDto,
+  RunSummaryDto,
+  ScannedHostKeyDto,
+  ServerDto,
+  ServerSummaryDto,
+} from './dto.js';
+import { ACTIVE_RUN, Run, Server } from './entities.js';
+
+const text = (value: unknown) =>
+  typeof value === 'string' ? value : undefined;
+
+const toFacts = (raw: Record<string, unknown> | null): FactsDto | null =>
+  raw && {
+    ubuntuVersion: text(raw.ubuntu_version),
+    postgresVersion: text(raw.postgres_version),
+    nginxVersion: text(raw.nginx_version),
+    uvVersion: text(raw.uv_version),
+  };
+
+// Plain objects, not DTO instances, so they can be spread into larger ones.
+const toSummary = (s: Server) => ({
+  id: s.id,
+  name: s.name,
+  host: s.host,
+  port: s.port,
+  user: s.sshUser,
+  status: s.status,
+  createdAt: s.createdAt,
+});
+
+const toRunSummary = (r: Run) => ({
+  id: r.id,
+  playbook: r.playbook,
+  status: r.status,
+  createdAt: r.createdAt,
+  startedAt: r.startedAt,
+  finishedAt: r.finishedAt,
+});
+
+@Injectable()
+export class ServersService {
+  constructor(
+    @InjectRepository(Server) private readonly servers: Repository<Server>,
+    @InjectRepository(Run) private readonly runs: Repository<Run>,
+    @InjectQueue(ENGINE_QUEUE) private readonly queue: Queue,
+    private readonly dataSource: DataSource,
+    private readonly secrets: SecretBox,
+    private readonly ssh: SshTools,
+  ) {}
+
+  async list(teamId: string): Promise<ServerSummaryDto[]> {
+    const rows = await this.servers.find({
+      where: { teamId },
+      order: { name: 'ASC' },
+    });
+    return rows.map(toSummary);
+  }
+
+  async create(teamId: string, input: NewServerDto): Promise<ServerDto> {
+    const { privateKey, publicKey } = await this.ssh.generateKeyPair();
+    const server = await this.servers.save(
+      this.servers.create({
+        teamId,
+        name: input.name.trim(),
+        host: input.host,
+        port: input.port ?? 22,
+        sshUser: input.user,
+        privateKey: this.secrets.encrypt(privateKey),
+        publicKey,
+      }),
+    );
+    return this.toDto(server, null);
+  }
+
+  async get(teamId: string, serverId: string): Promise<ServerDto> {
+    const server = await this.find(teamId, serverId);
+    const latest = await this.runs.findOne({
+      where: { serverId },
+      order: { createdAt: 'DESC' },
+    });
+    return this.toDto(server, latest);
+  }
+
+  async scanHostKey(
+    teamId: string,
+    serverId: string,
+  ): Promise<ScannedHostKeyDto> {
+    const server = await this.find(teamId, serverId);
+    try {
+      const scanned = await this.ssh.scanHostKey(server.host, server.port);
+      await this.servers.update(server.id, { scannedHostKey: scanned.hostKey });
+      return { fingerprint: scanned.fingerprint };
+    } catch (error) {
+      if (error instanceof HostKeyScanError)
+        throw new UnprocessableEntityException(error.message);
+      throw error;
+    }
+  }
+
+  async bootstrap(
+    teamId: string,
+    serverId: string,
+    userId: string,
+    confirmedFingerprint?: string,
+  ): Promise<RunDto> {
+    const run = await this.dataSource.transaction(async (manager) => {
+      const server = await manager.findOne(Server, {
+        where: { id: serverId, teamId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!server) throw new NotFoundException('Server not found');
+      if (await manager.existsBy(Run, { serverId, status: In(ACTIVE_RUN) }))
+        throw new ConflictException(
+          'A run is already queued or running for this server',
+        );
+
+      if (!server.hostKey) {
+        if (!server.scannedHostKey)
+          throw new ConflictException(
+            "Check the connection first, to read the server's host key",
+          );
+        if (fingerprint(server.scannedHostKey) !== confirmedFingerprint)
+          throw new ConflictException(
+            'The fingerprint does not match the host key the server offered. Check the connection again.',
+          );
+        server.hostKey = server.scannedHostKey;
+      }
+      server.status = 'bootstrapping';
+      await manager.save(server);
+      return manager.save(
+        manager.create(Run, {
+          serverId,
+          playbook: 'server_bootstrap',
+          status: 'queued',
+          createdBy: userId,
+        }),
+      );
+    });
+
+    const job: ServerBootstrapJob = { serverId, runId: run.id };
+    try {
+      await this.queue.add(SERVER_BOOTSTRAP, job, {
+        jobId: run.id,
+        attempts: 1,
+        removeOnComplete: 1000,
+        removeOnFail: 5000,
+      });
+    } catch {
+      // Without a job the run would wait forever: record why it failed instead.
+      await this.runs.update(run.id, {
+        status: 'failed',
+        log: 'Could not queue the job. Is Redis running?',
+      });
+      await this.servers.update(serverId, { status: 'failed' });
+      throw new ServiceUnavailableException(
+        'Could not queue the bootstrap. Try again.',
+      );
+    }
+    return { ...toRunSummary(run), log: run.log };
+  }
+
+  async listRuns(teamId: string, serverId: string): Promise<RunSummaryDto[]> {
+    await this.find(teamId, serverId);
+    const rows = await this.runs.find({
+      where: { serverId },
+      order: { createdAt: 'DESC' },
+    });
+    return rows.map(toRunSummary);
+  }
+
+  async getRun(
+    teamId: string,
+    serverId: string,
+    runId: string,
+  ): Promise<RunDto> {
+    await this.find(teamId, serverId);
+    const run = await this.runs.findOneBy({ id: runId, serverId });
+    if (!run) throw new NotFoundException('Run not found');
+    return { ...toRunSummary(run), log: run.log };
+  }
+
+  async remove(teamId: string, serverId: string): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const server = await manager.findOne(Server, {
+        where: { id: serverId, teamId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!server) throw new NotFoundException('Server not found');
+      if (await manager.existsBy(Run, { serverId, status: In(ACTIVE_RUN) }))
+        throw new ConflictException(
+          'Wait for the current run to finish before deleting this server',
+        );
+      await manager.delete(Server, server.id);
+    });
+  }
+
+  private async find(teamId: string, serverId: string): Promise<Server> {
+    const server = await this.servers.findOneBy({ id: serverId, teamId });
+    if (!server) throw new NotFoundException('Server not found');
+    return server;
+  }
+
+  private toDto(server: Server, latest: Run | null): ServerDto {
+    return {
+      ...toSummary(server),
+      publicKey: server.publicKey,
+      hostKeyFingerprint: server.hostKey ? fingerprint(server.hostKey) : null,
+      facts: toFacts(server.facts),
+      latestRun: latest && toRunSummary(latest),
+    };
+  }
+}

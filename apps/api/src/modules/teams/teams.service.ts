@@ -84,7 +84,17 @@ export class TeamsService {
   }
 
   async remove(teamId: string): Promise<void> {
-    await this.dataSource.manager.delete(Team, teamId);
+    try {
+      await this.dataSource.manager.delete(Team, teamId);
+    } catch (error) {
+      // servers.team_id is ON DELETE RESTRICT (Postgres 23001): the team
+      // still has servers.
+      const code = (error as { driverError?: { code?: string } }).driverError
+        ?.code;
+      if (code === '23001' || code === '23503')
+        throw new ConflictException("Delete the team's servers first");
+      throw error;
+    }
   }
 
   async members(teamId: string): Promise<MemberDto[]> {
