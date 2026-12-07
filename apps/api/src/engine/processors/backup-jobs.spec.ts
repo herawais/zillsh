@@ -8,9 +8,7 @@ import type { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
-import { execFileSync } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
-import { readFileSync } from 'node:fs';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import {
@@ -18,6 +16,11 @@ import {
   resetDatabase,
   sessionCookie,
 } from '../../../test/app.js';
+import {
+  fixture,
+  testServer as target,
+  viaNginx,
+} from '../../../test/testserver.js';
 import { loadConfig } from '../../config/config.js';
 import { databaseOptions } from '../../config/database.js';
 import { BackupStorage } from '../../modules/backups/entities.js';
@@ -31,18 +34,7 @@ import { EngineWorkersModule } from './engine-workers.module.js';
 //   docker compose -f compose.dev.yml up -d --wait testserver s3
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-const FIXTURE = '/workspace/infra/ansible/tests/sample-addons.sh';
 const env = process.env as Record<string, string>;
-const target = {
-  host: 'testserver',
-  port: 22,
-  user: 'ubuntu',
-  privateKey: readFileSync(env.ZILL_TESTSERVER_KEY, 'utf8'),
-  hostKey: readFileSync(env.ZILL_TESTSERVER_HOST_KEY, 'utf8')
-    .split(' ')
-    .slice(0, 2)
-    .join(' '),
-};
 const storage = {
   endpoint: env.ZILL_DEV_S3_ENDPOINT,
   region: env.ZILL_DEV_S3_REGION,
@@ -82,13 +74,16 @@ describe('backup and restore jobs', () => {
 
   const team = (path: string) => `/teams/${teamId}${path}`;
   const settled = async (runId: string, minutes: number) => {
-    const deadline = Date.now() + minutes * MINUTE;
+    const deadline = performance.now() + minutes * MINUTE;
     for (;;) {
       const [row] = await db.query(
         'SELECT status, log FROM runs WHERE id = $1',
         [runId],
       );
-      if (!['queued', 'running'].includes(row.status) || Date.now() > deadline)
+      if (
+        !['queued', 'running'].includes(row.status) ||
+        performance.now() > deadline
+      )
         return row as { status: string; log: string };
       await sleep(1000);
     }
@@ -300,8 +295,8 @@ describe('backup and restore jobs', () => {
     async () => {
       // The production instance of the fixture, deployed for real (T-021).
       const shop = await project('Shop');
-      execFileSync(FIXTURE, ['publish']);
-      execFileSync(FIXTURE, ['authorize', shop.deployKey]);
+      fixture('publish');
+      fixture('authorize', shop.deployKey);
       // Only Shop's deploy runs: the earlier tests' jobs are dropped, their runs forgotten.
       const [{ run_id: keep }] = await db.query(
         `SELECT b.run_id FROM builds b JOIN branches br ON br.id = b.branch_id WHERE br.project_id = $1`,
@@ -387,9 +382,7 @@ describe('backup and restore jobs', () => {
         (await db.query('SELECT status FROM instances WHERE id = $1', [id]))[0]
           .status,
       ).toBe('running');
-      const login = await fetch('http://testserver/web/login', {
-        headers: { Host: hostname },
-      });
+      const login = await viaNginx(hostname);
       expect(login.status).toBe(200);
 
       await request(ctx.http)
