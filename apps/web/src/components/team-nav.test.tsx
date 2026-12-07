@@ -37,8 +37,8 @@ test("inside a team: the switcher names it and the pages link within it", () => 
   renderNav();
 
   expect(screen.getByRole("button", { name: "Team Ops" })).toBeDefined();
-  expect(screen.getByRole("button", { name: "Projects" })).toHaveProperty("disabled", true);
   for (const [name, href] of [
+    ["Projects", "/teams/t1/projects"],
     ["Servers", "/teams/t1/servers"],
     ["Members", "/teams/t1/members"],
     ["Settings", "/teams/t1/settings"],

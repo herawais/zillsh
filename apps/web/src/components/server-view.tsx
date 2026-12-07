@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { LogPanel } from "@/components/log-panel";
 import { ConnectServer, InstallKey, type Run } from "@/components/connect-server";
-import { ServerStatus } from "@/components/server-status";
+import { ServerStatus } from "@/components/status";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -58,8 +59,6 @@ export function ServerView({
   const [run, setRun] = useState(initialRun);
   // Read by the polling loop, which must not restart on every new line.
   const polled = useRef({ runId: initialRun?.id, logLength: initialRun?.logLength ?? 0 });
-  const log = useRef<HTMLPreElement>(null);
-  const followLog = useRef(true);
   const serverId = initialServer.id;
   const active =
     server.status === "bootstrapping" || run?.status === "queued" || run?.status === "running";
@@ -99,11 +98,6 @@ export function ServerView({
       stopped = true;
     };
   }, [active, teamId, serverId]);
-
-  // Follow new lines, unless the reader has scrolled up.
-  useEffect(() => {
-    if (log.current && followLog.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [run?.log]);
 
   function started(newRun: Run) {
     polled.current = { runId: newRun.id, logLength: newRun.logLength };
@@ -225,18 +219,7 @@ export function ServerView({
         </CardHeader>
         <CardContent>
           {run ? (
-            <pre
-              ref={log}
-              tabIndex={0}
-              aria-label="Run log"
-              onScroll={(event) => {
-                const panel = event.currentTarget;
-                followLog.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 24;
-              }}
-              className="max-h-96 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap"
-            >
-              {run.log || "Waiting for output…"}
-            </pre>
+            <LogPanel log={run.log} label="Run log" />
           ) : (
             <p className="text-sm text-muted-foreground">No runs yet.</p>
           )}

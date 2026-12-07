@@ -42,13 +42,13 @@ Folders appear when they first hold a file.
 apps/web/
 ├─ components.json       shadcn/ui settings
 ├─ playwright.config.ts  end-to-end test projects
-├─ e2e/                  Playwright specs: *.spec.ts, and *.setup.ts for the setup project
+├─ e2e/                  Playwright specs (*.spec.ts, *.setup.ts) and helpers.ts
 └─ src/
    ├─ proxy.ts           redirects to /login and /setup before a page renders
    ├─ app/               routes (App Router)
    │  ├─ (app)/          pages that need a session, inside the shell
    │  │  ├─ page.tsx     opens the first team, or asks to create one
-   │  │  └─ teams/       /teams/new, and /teams/[teamId]/ with members, servers and settings
+   │  │  └─ teams/       /teams/new, and /teams/[teamId]/ with projects, servers, members, settings
    │  ├─ (auth)/         /login, /setup and /invite/[token], centered, without the shell
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
@@ -110,7 +110,7 @@ dc run --rm e2e sh -c 'until curl -sf http://web:3000/api/health; do sleep 1; do
 dc run --rm e2e npx playwright test # or one file: npx playwright test e2e/<file>
 ```
 
-The `until curl` line waits until the dashboard is up and reaches the API. The whole suite takes about four minutes, most of it the test server's bootstrap in `e2e/servers.spec.ts`. A failed test keeps its trace in `test-results/`.
+The `until curl` line waits until the dashboard is up and reaches the API. The whole suite takes about seven minutes, most of it bootstrapping the test server, which `e2e/servers.spec.ts` and `e2e/projects.spec.ts` each do. A failed test keeps its trace in `test-results/`.
 
 Every spec follows this state convention:
 
@@ -118,7 +118,8 @@ Every spec follows this state convention:
 - **Every other project depends on `setup`** and starts logged in as that account, the owner of that team. `/` opens the user's first team by name, so name other teams after "Ops" alphabetically. Specs that need more users create them through invites, as `e2e/teams.spec.ts` does.
 - **Never log out of the shared session.** A spec that logs out first logs in on its own, in a context without the saved state (`test.use({ storageState: { cookies: [], origins: [] } })`), as `e2e/auth.spec.ts` does.
 - **A second browser** is `browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })`. Without the empty state it inherits the project's and is logged in as the owner.
-- **The test server** is reachable from the `e2e` service as `ubuntu@testserver` with the dev key; `e2e/servers.spec.ts` shows how to run a command there (`onTestServer`). Servers that specs bootstrap there stay for the rest of the run.
+- **The test server** is reachable from the `e2e` service as `ubuntu@testserver` with the dev key. `e2e/helpers.ts` runs commands there (`onTestServer`), adds and bootstraps it through the UI (`addServer`, `trustAndBootstrap`), and adds a developer to a team (`newDeveloper`). Servers that specs bootstrap there stay for the rest of the run.
+- **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `deploy` Playwright project, which starts after `chromium` (see `playwright.config.ts`).
 
 Writing specs against this app:
 

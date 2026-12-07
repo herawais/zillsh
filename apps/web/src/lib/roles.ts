@@ -22,6 +22,11 @@ export function canManageServers(me: Role): boolean {
   return me !== "developer";
 }
 
+/** Whether `me` may create projects and deploy branches. Everyone in the team sees them. */
+export function canManageProjects(me: Role): boolean {
+  return me !== "developer";
+}
+
 /** "an admin", "a developer": for sentences like "You are invited as an admin". */
 export function withArticle(role: Role): string {
   return `${role === "owner" || role === "admin" ? "an" : "a"} ${role}`;

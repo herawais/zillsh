@@ -81,8 +81,8 @@ export function TeamSettings({ team }: { team: { id: string; name: string } }) {
             <h2>Delete team</h2>
           </CardTitle>
           <CardDescription>
-            Deletes the team with its memberships and invites. A team that still has servers
-            cannot be deleted.
+            Deletes the team with its memberships and invites. A team that still has servers or
+            projects cannot be deleted.
           </CardDescription>
         </CardHeader>
         <CardContent>

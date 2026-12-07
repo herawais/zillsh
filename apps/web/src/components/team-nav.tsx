@@ -30,6 +30,7 @@ export function TeamNav({ teams }: { teams: { id: string; name: string }[] }) {
   const current = teams.find((team) => team.id === teamId);
   const base = current ? `/teams/${current.id}` : undefined;
   const pages = [
+    { title: "Projects", icon: FolderGit2, href: base && `${base}/projects` },
     { title: "Servers", icon: Server, href: base && `${base}/servers` },
     { title: "Members", icon: Users, href: base && `${base}/members` },
     { title: "Settings", icon: Settings, href: base && `${base}/settings` },
@@ -74,13 +75,6 @@ export function TeamNav({ teams }: { teams: { id: string; name: string }[] }) {
       </SidebarGroup>
       <SidebarGroup>
         <SidebarMenu>
-          <SidebarMenuItem>
-            {/* ponytail: a placeholder until projects arrive in M2. */}
-            <SidebarMenuButton disabled>
-              <FolderGit2 />
-              <span>Projects</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
           {pages.map(({ title, icon: Icon, href }) => (
             <SidebarMenuItem key={title}>
               {href ? (
