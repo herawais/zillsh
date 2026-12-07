@@ -26,7 +26,7 @@ async function Build({ params }: Params) {
   const client = serverApi((await cookies()).toString());
   const [build, project] = await Promise.all([
     client.GET("/teams/{teamId}/projects/{projectId}/builds/{buildId}", {
-      params: { path: { teamId, projectId, buildId }, query: { logOffset: "0" } },
+      params: { path: { teamId, projectId, buildId }, query: { logOffset: 0 } },
     }),
     client.GET("/teams/{teamId}/projects/{projectId}", { params: { path: { teamId, projectId } } }),
   ]);

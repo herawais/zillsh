@@ -78,7 +78,7 @@ export function ServerView({
       const next = await api.GET("/teams/{teamId}/servers/{serverId}/runs/{runId}", {
         params: {
           path: { ...path, runId },
-          query: { logOffset: String(sameRun ? polled.current.logLength : 0) },
+          query: { logOffset: sameRun ? polled.current.logLength : 0 },
         },
       });
       if (stopped || !next.data) return;

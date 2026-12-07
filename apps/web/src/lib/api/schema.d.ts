@@ -4,65 +4,97 @@
  */
 
 export interface paths {
-    "/setup": {
+    "/teams/{teamId}/servers/{serverId}/metrics": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["SetupController_status"];
-        put?: never;
-        post: operations["SetupController_setup"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["AuthController_login"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/logout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["AuthController_logout"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AuthController_me"];
+        get: operations["MonitoringController_serverMetrics"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MonitoringController_instanceMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MonitoringController_notifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/notifications/{notificationId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MonitoringController_markRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MonitoringController_markAllRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["MonitoringController_setWebhook"];
+        post?: never;
+        delete: operations["MonitoringController_removeWebhook"];
         options?: never;
         head?: never;
         patch?: never;
@@ -190,6 +222,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["InviteLinksController_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SetupController_status"];
+        put?: never;
+        post: operations["SetupController_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AuthController_me"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -504,27 +600,41 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        SetupStatusDto: {
-            /** @description True while no account exists */
-            needed: boolean;
+        PointDto: {
+            /** Format: date-time */
+            t: string;
+            load1?: number | null;
+            memoryUsed?: number | null;
+            memoryTotal?: number | null;
+            diskUsed?: number | null;
+            diskTotal?: number | null;
+            /** @description CPU use, in cores */
+            cpu?: number | null;
         };
-        NewAccountDto: {
-            name: string;
-            /** Format: email */
-            email: string;
-            password: string;
-        };
-        MeDto: {
+        NotificationDto: {
             /** Format: uuid */
             id: string;
-            name: string;
-            /** Format: email */
-            email: string;
+            kind: string;
+            /** @enum {string} */
+            severity: "info" | "warning" | "critical" | "resolved";
+            message: string;
+            link: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            read: boolean;
         };
-        LoginDto: {
-            /** Format: email */
-            email: string;
-            password: string;
+        NotificationListDto: {
+            items: components["schemas"]["NotificationDto"][];
+            unread: number;
+        };
+        WebhookInputDto: {
+            /** @example https://hooks.example.com/zill */
+            url: string;
+        };
+        WebhookDto: {
+            url: string;
+            /** @description Verify X-Zill-Signature with it. Shown only here. */
+            secret: string;
         };
         TeamDto: {
             /** Format: uuid */
@@ -539,15 +649,6 @@ export interface components {
             /** @enum {string} */
             tls: "none" | "letsencrypt";
             tlsEmail: string | null;
-        };
-        MeWithTeamsDto: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            /** Format: email */
-            email: string;
-            /** @description Your teams, with your role in each */
-            teams: components["schemas"]["TeamDto"][];
         };
         TeamNameDto: {
             name: string;
@@ -616,6 +717,37 @@ export interface components {
             /** Format: email */
             email?: string;
             password?: string;
+        };
+        SetupStatusDto: {
+            /** @description True while no account exists */
+            needed: boolean;
+        };
+        NewAccountDto: {
+            name: string;
+            /** Format: email */
+            email: string;
+            password: string;
+        };
+        MeDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: email */
+            email: string;
+        };
+        LoginDto: {
+            /** Format: email */
+            email: string;
+            password: string;
+        };
+        MeWithTeamsDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: email */
+            email: string;
+            /** @description Your teams, with your role in each */
+            teams: components["schemas"]["TeamDto"][];
         };
         ServerSummaryDto: {
             /** Format: uuid */
@@ -946,6 +1078,563 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    MonitoringController_serverMetrics: {
+        parameters: {
+            query?: {
+                range?: "1h" | "24h" | "7d";
+            };
+            header?: never;
+            path: {
+                serverId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Averaged into at most 120 buckets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PointDto"][];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MonitoringController_instanceMetrics: {
+        parameters: {
+            query?: {
+                range?: "1h" | "24h" | "7d";
+            };
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Memory in bytes, CPU in cores */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PointDto"][];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MonitoringController_notifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first, at most 100 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationListDto"];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MonitoringController_markRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MonitoringController_markAllRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MonitoringController_setWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookInputDto"];
+            };
+        };
+        responses: {
+            /** @description A new secret, shown only here */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDto"];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MonitoringController_removeWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TeamsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your teams, with your role in each */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamDto"][];
+                };
+            };
+        };
+    };
+    TeamsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamNameDto"];
+            };
+        };
+        responses: {
+            /** @description The new team; you are its owner */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamDto"];
+                };
+            };
+        };
+    };
+    TeamsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TeamsController_rename: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTeamDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MembersController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberDto"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MembersController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, or left when it is yourself */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A team needs at least one owner */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MembersController_changeRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Admins cannot grant or remove the owner role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A team needs at least one owner */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvitesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pending invites, without their tokens */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteDto"][];
+                };
+            };
+        };
+    };
+    InvitesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedInviteDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvitesController_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inviteId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InviteLinksController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitePreviewDto"];
+                };
+            };
+            /** @description Unknown, used or expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InviteLinksController_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptInviteDto"];
+            };
+        };
+        responses: {
+            /** @description The team you joined */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamDto"];
+                };
+            };
+            /** @description Unknown, used or expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already a member, or the email already has an account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     SetupController_status: {
         parameters: {
             query?: never;
@@ -1075,364 +1764,12 @@ export interface operations {
             };
         };
     };
-    TeamsController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Your teams, with your role in each */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamDto"][];
-                };
-            };
-        };
-    };
-    TeamsController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TeamNameDto"];
-            };
-        };
-        responses: {
-            /** @description The new team; you are its owner */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamDto"];
-                };
-            };
-        };
-    };
-    TeamsController_remove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamId: unknown;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    TeamsController_rename: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamId: unknown;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateTeamDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    MembersController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamId: unknown;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemberDto"][];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    MembersController_remove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-                teamId: unknown;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Removed, or left when it is yourself */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A team needs at least one owner */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    MembersController_changeRole: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-                teamId: unknown;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RoleDto"];
-            };
-        };
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Admins cannot grant or remove the owner role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A team needs at least one owner */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    InvitesController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamId: unknown;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Pending invites, without their tokens */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InviteDto"][];
-                };
-            };
-        };
-    };
-    InvitesController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamId: unknown;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RoleDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreatedInviteDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    InvitesController_revoke: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                inviteId: string;
-                teamId: unknown;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    InviteLinksController_preview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvitePreviewDto"];
-                };
-            };
-            /** @description Unknown, used or expired */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    InviteLinksController_accept: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AcceptInviteDto"];
-            };
-        };
-        responses: {
-            /** @description The team you joined */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TeamDto"];
-                };
-            };
-            /** @description Unknown, used or expired */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Already a member, or the email already has an account */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     ServersController_list: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1460,7 +1797,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1500,7 +1837,7 @@ export interface operations {
             header?: never;
             path: {
                 serverId: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1529,7 +1866,7 @@ export interface operations {
             header?: never;
             path: {
                 serverId: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1569,7 +1906,7 @@ export interface operations {
             header?: never;
             path: {
                 serverId: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1612,7 +1949,7 @@ export interface operations {
             header?: never;
             path: {
                 serverId: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1659,7 +1996,7 @@ export interface operations {
             header?: never;
             path: {
                 serverId: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1686,13 +2023,13 @@ export interface operations {
     ServersController_getRun: {
         parameters: {
             query?: {
-                logOffset?: string;
+                logOffset?: number;
             };
             header?: never;
             path: {
                 serverId: string;
                 runId: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1720,7 +2057,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1748,7 +2085,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1795,7 +2132,7 @@ export interface operations {
             header?: never;
             path: {
                 projectId: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1824,7 +2161,7 @@ export interface operations {
             header?: never;
             path: {
                 projectId: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1865,7 +2202,7 @@ export interface operations {
             path: {
                 projectId: string;
                 branch: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1909,7 +2246,7 @@ export interface operations {
             path: {
                 projectId: string;
                 branch: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1946,7 +2283,7 @@ export interface operations {
             path: {
                 projectId: string;
                 branch: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -1996,7 +2333,7 @@ export interface operations {
             header?: never;
             path: {
                 projectId: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -2024,13 +2361,13 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Return the log from this character on */
-                logOffset?: string;
+                logOffset?: number;
             };
             header?: never;
             path: {
                 projectId: string;
                 buildId: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -2085,7 +2422,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -2114,7 +2451,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -2161,7 +2498,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -2192,7 +2529,7 @@ export interface operations {
             path: {
                 projectId: string;
                 branch: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -2235,7 +2572,7 @@ export interface operations {
             header?: never;
             path: {
                 backupId: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };
@@ -2281,7 +2618,7 @@ export interface operations {
             header?: never;
             path: {
                 backupId: string;
-                teamId: unknown;
+                teamId: string;
             };
             cookie?: never;
         };

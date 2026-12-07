@@ -6,16 +6,17 @@ import { teamUrl } from "./test-user";
 // Runs in the "deploy" project, after the others: e2e/servers.spec.ts bootstraps the
 // same test server, and two bootstraps at once would fight over its package manager.
 
-/**
- * Deploying needs T-021's deploy jobs and T-018's fixture repository and git server,
- * which are not on main yet. Until they are, the steps that deploy, or that authorize
- * the deploy key on the fixture's git server, are skipped.
- */
+/** Deploying needs T-021's deploy jobs, not on main yet; until then those steps are skipped. */
 const DEPLOYS_WORK = false;
 
-// T-018's fixture repository. Its URL is settled when T-018 is on main.
-const fixture = { name: "sample-addons", gitUrl: "git@testserver:sample-addons.git" };
+// T-018's fixture repository on the test server (see infra/ansible/AGENTS.md).
+const fixture = { name: "sample-addons", gitUrl: "git@testserver:/srv/git/sample_addons.git" };
 const instanceHost = "main-sample-addons.zill.test";
+
+/** Runs T-018's fixture script: publish, authorize '<key>' or commit ['<message>']. */
+function sampleAddons(...args: string[]) {
+  return execFileSync("../../infra/ansible/tests/sample-addons.sh", args).toString().trim();
+}
 
 test.describe.configure({ mode: "serial" });
 
@@ -60,9 +61,10 @@ test("an owner sets the base domain, bootstraps the test server and creates the 
       /\/api\/webhooks\/git\/[0-9a-f-]{36}$/,
     );
     await expect(page.getByRole("textbox", { name: "Webhook secret" })).toHaveValue(/\S{16,}/);
-    if (DEPLOYS_WORK) {
-      // TODO(T-018): authorize `await deployKey.inputValue()` on the fixture's git server.
-    }
+
+    // The fixture's git server lets the project fetch with the key Zill shows.
+    sampleAddons("publish");
+    sampleAddons("authorize", await deployKey.inputValue());
 
     await page.getByRole("link", { name: "Open the project" }).click();
     await expect(page.getByRole("heading", { name: fixture.name })).toBeVisible();
@@ -74,8 +76,8 @@ test("an owner sets the base domain, bootstraps the test server and creates the 
 test("deploying main shows the build's log, then a running instance that serves Odoo's login page", async ({
   page,
 }) => {
-  test.skip(!DEPLOYS_WORK, "waits for T-021's deploy jobs and T-018's fixture repository");
-  test.setTimeout(15 * 60_000);
+  test.skip(!DEPLOYS_WORK, "waits for T-021's deploy jobs");
+  test.setTimeout(20 * 60_000); // a first deploy of Odoo 17.0 takes about 10 minutes
 
   await page.goto(projectPath);
   await page.getByRole("textbox", { name: "Branch" }).fill("main");
@@ -88,7 +90,7 @@ test("deploying main shows the build's log, then a running instance that serves 
   const first = await shown();
   await expect.poll(shown, { timeout: 60_000 }).toBeGreaterThan(first);
   await expect(page.getByText("Succeeded", { exact: true }).filter({ visible: true })).toBeVisible({
-    timeout: 10 * 60_000,
+    timeout: 15 * 60_000,
   });
 
   await page.getByRole("link", { name: fixture.name }).click();

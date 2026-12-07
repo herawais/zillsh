@@ -40,12 +40,11 @@ Stages (M3), backups (M4), the web shell and mail (M5).
 
 ## Notes
 
-**In progress: waiting for T-021 and T-018.** Every deliverable is built. Criteria 1 and 4 pass in `e2e/projects.spec.ts` on a fresh stack; criteria 2 and 3 are written but skipped. They need a real deploy, through T-021's jobs, of T-018's fixture repository. Lint, the unit tests (24) and the build pass.
+**In progress: waiting for T-021.** Every deliverable is built. Criteria 1 and 4 pass in `e2e/projects.spec.ts` on a fresh stack. Criterion 1 includes publishing T-018's fixture and authorizing the shown deploy key on its git server with `infra/ansible/tests/sample-addons.sh`. Criteria 2 and 3 are written but skipped: they need a real deploy through T-021's jobs. Lint, the unit tests (24) and the build pass. The branch is rebased on T-018; the client was regenerated, so `logOffset` is now sent as a number.
 
-**Waiting, behind the `DEPLOYS_WORK` flag in `e2e/projects.spec.ts`:**
+**Waiting for T-021, behind the `DEPLOYS_WORK` flag in `e2e/projects.spec.ts`:**
 
-- Criterion 1's last step: authorizing the shown deploy key on the fixture's git server, with T-018's fixture script. The fixture's git URL is a placeholder until then (`git@testserver:sample-addons.git`).
-- Criteria 2 and 3 (the deploy test, skipped). It deploys `main` from the project page, watches the build log grow until "Succeeded", checks the `main` row is "Running" with a link to `main-sample-addons.zill.test`, and curls `http://testserver/web/login` with that host name from the `e2e` service.
+- Criteria 2 and 3 (the deploy test, skipped; its timeout allows for the 10-minute first deploy of 17.0). It deploys `main` from the project page, watches the build log grow until "Succeeded", checks the `main` row is "Running" with a link to `main-sample-addons.zill.test`, and curls `http://testserver/web/login` with that host name from the `e2e` service.
 - Criterion 4's check that the developer sees the instance's link.
 
 **Built:**
@@ -60,6 +59,5 @@ Stages (M3), backups (M4), the web shell and mail (M5).
 
 - Statuses of servers, instances and runs share one `status.tsx` (words, icon and color). The log panel is now one component (`log-panel.tsx`) for runs and builds.
 - `e2e/projects.spec.ts` runs in a new `deploy` Playwright project after `chromium`, because it bootstraps the test server, as `e2e/servers.spec.ts` does, and two bootstraps at once would fight over its package manager. The second bootstrap of an already bootstrapped server takes seconds. T-016's helpers moved to `e2e/helpers.ts`, with `newDeveloper`.
-- `logOffset` is sent as a string until the contract types it as a number; the client will be regenerated after rebasing.
 
 **Outside the web area:** nothing.

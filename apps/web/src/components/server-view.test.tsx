@@ -49,9 +49,9 @@ test("a developer sees the status, facts and log, but no controls", () => {
 test("while a run is active it asks every 2 seconds, appends only new lines, and stops at the end", async () => {
   vi.useFakeTimers();
   const running = { ...summary, status: "running" as const };
-  get.mockImplementation(async (path: string, { params }: { params: { query?: { logOffset: string } } }) => {
+  get.mockImplementation(async (path: string, { params }: { params: { query?: { logOffset: number } } }) => {
     if (path.endsWith("{runId}")) {
-      const done = params.query?.logOffset === "7";
+      const done = params.query?.logOffset === 7;
       return {
         data: { ...running, status: done ? "success" : "running", log: "line 2\n", logLength: 14 },
       };
@@ -72,7 +72,7 @@ test("while a run is active it asks every 2 seconds, appends only new lines, and
   await act(() => vi.advanceTimersByTimeAsync(2000));
 
   expect(get).toHaveBeenCalledWith("/teams/{teamId}/servers/{serverId}/runs/{runId}", {
-    params: { path: { teamId: "t1", serverId: "s1", runId: "r1" }, query: { logOffset: "7" } },
+    params: { path: { teamId: "t1", serverId: "s1", runId: "r1" }, query: { logOffset: 7 } },
   });
   expect(screen.getByLabelText("Run log").textContent).toBe("line 1\nline 2\n");
   expect(screen.getByText("Ready")).toBeDefined();

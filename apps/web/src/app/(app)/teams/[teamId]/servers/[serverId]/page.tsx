@@ -33,7 +33,7 @@ async function Server({ params }: Pick<PageProps<"/teams/[teamId]/servers/[serve
   const run = runId
     ? (
         await client.GET("/teams/{teamId}/servers/{serverId}/runs/{runId}", {
-          params: { path: { ...path, runId }, query: { logOffset: "0" } },
+          params: { path: { ...path, runId }, query: { logOffset: 0 } },
         })
       ).data
     : undefined;

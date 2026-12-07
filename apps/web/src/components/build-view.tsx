@@ -38,7 +38,7 @@ export function BuildView({
           .GET("/teams/{teamId}/projects/{projectId}/builds/{buildId}", {
             params: {
               path: { teamId, projectId, buildId },
-              query: { logOffset: String(logLength.current) },
+              query: { logOffset: logLength.current },
             },
           })
           .catch(() => ({ data: undefined })); // a missed poll is retried by the next

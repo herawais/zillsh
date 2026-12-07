@@ -43,13 +43,13 @@ test("while the build runs it asks every second, appends only new lines, and sto
 
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(get).toHaveBeenLastCalledWith("/teams/{teamId}/projects/{projectId}/builds/{buildId}", {
-    params: { path: { teamId: "t1", projectId: "p1", buildId: "b1" }, query: { logOffset: "9" } },
+    params: { path: { teamId: "t1", projectId: "p1", buildId: "b1" }, query: { logOffset: 9 } },
   });
   expect(screen.getByLabelText("Build log").textContent).toBe("queued\nfetching\n");
 
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(get).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
-    params: expect.objectContaining({ query: { logOffset: "18" } }),
+    params: expect.objectContaining({ query: { logOffset: 18 } }),
   }));
   expect(screen.getByLabelText("Build log").textContent).toBe("queued\nfetching\ndone\n");
   expect(screen.getByText("Succeeded")).toBeDefined();
