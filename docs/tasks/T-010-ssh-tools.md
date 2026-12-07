@@ -2,7 +2,7 @@
 id: T-010
 title: SSH tools and the bootstrap job contract
 area: engine
-status: todo
+status: done
 depends_on: []
 ---
 
@@ -43,3 +43,18 @@ Tests in `src/engine/` prove each of these, with the test server running, and th
 The processor (T-011), entities, storing keys.
 
 ## Notes
+
+**Done.** All five acceptance criteria were run and pass; the API's suite has 34 tests.
+
+**Choices made here:**
+
+- **Keys come from `ssh-keygen`,** run with an argument array in a 0700 temporary folder, rather than from `node:crypto`. Node cannot write OpenSSH's private key format, and `ssh-keygen` is in both the dev and production images.
+- **Host keys come from `ssh-keyscan -t ed25519 -T 10 -p <port> -- <host>`,** with the process killed after 15 seconds as a backstop. Failures throw `HostKeyScanError`, whose message is safe to show users: it names the host and port and quotes `ssh-keyscan`'s reason.
+- **`fingerprint()` is computed in code**, matching `ssh-keygen -lf` (checked by a test).
+- **The shared rules live in `src/engine/ssh/rules.ts`:** `HOST` (no leading `-`), `SSH_USER`, `HOST_KEY`, `isPort()` and `assert…()` helpers. The runner now uses them too.
+
+**For the next agents:**
+
+- **T-009:** validate DTOs with `HOST` and `SSH_USER` from `rules.ts`, and catch `HostKeyScanError` from `scanHostKey()` to answer with its message (it is not a server error). Inject `SshTools` from `EngineModule`.
+- **T-011:** the job name and payload are `SERVER_BOOTSTRAP` and `ServerBootstrapJob` in `jobs.ts`.
+

@@ -6,6 +6,12 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import {
+  assertHost,
+  assertHostKey,
+  assertPort,
+  assertUser,
+} from '../ssh/rules.js';
 
 export interface Target {
   host: string;
@@ -40,12 +46,7 @@ export interface RunnerConfig {
 
 const KILL_GRACE_MS = 5_000;
 
-// Inventory values are templated by Ansible, so anything that came from a
-// user must be plain: no spaces, quotes, braces or newlines.
 const PLAYBOOK = /^[a-z0-9_]+$/;
-const HOST = /^[A-Za-z0-9.:-]+$/;
-const USER = /^[a-z_][a-z0-9_-]*$/;
-const HOST_KEY = /^[a-z0-9@.-]+ [A-Za-z0-9+/]+={0,3}( [^\r\n]*)?$/;
 
 export class AnsibleRunner {
   constructor(
@@ -56,15 +57,11 @@ export class AnsibleRunner {
   async run(req: RunRequest): Promise<RunResult> {
     const { target } = req;
     if (!PLAYBOOK.test(req.playbook)) throw new Error('Invalid playbook name');
-    if (!HOST.test(target.host)) throw new Error('Invalid host');
-    if (!USER.test(target.user)) throw new Error('Invalid SSH user');
-    if (
-      !Number.isInteger(target.port) ||
-      target.port < 1 ||
-      target.port > 65535
-    )
-      throw new Error('Invalid SSH port');
-    if (!HOST_KEY.test(target.hostKey)) throw new Error('Invalid host key');
+    // Inventory values are templated by Ansible: see ../ssh/rules.ts.
+    assertHost(target.host);
+    assertUser(target.user);
+    assertPort(target.port);
+    assertHostKey(target.hostKey);
 
     const dir = await mkdtemp(join(tmpdir(), 'zill-run-'));
     try {

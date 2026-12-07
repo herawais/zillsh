@@ -188,5 +188,11 @@ describe('AnsibleRunner', () => {
     await expect(
       runner.run({ target: testserver(), playbook: '../etc/passwd' }),
     ).rejects.toThrow('Invalid playbook name');
+    await expect(
+      runner.run({
+        target: { ...testserver(), host: '-oProxyCommand=id' },
+        playbook: 'server_bootstrap',
+      }),
+    ).rejects.toThrow('Invalid host');
   });
 });

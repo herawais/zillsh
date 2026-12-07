@@ -32,9 +32,12 @@ Folders appear when they first hold a file. Those marked *later* do not exist ye
 src/engine/
 ├─ engine.module.ts      BullMQ connection, the `engine` queue, the runner
 ├─ engine.config.ts      the engine's environment variables, validated at startup
+├─ jobs.ts               job names and payload types (contract)
 ├─ ansible/
 │  └─ ansible-runner.ts  AnsibleRunner.run(): run folder, spawn, stream, timeout, clean up
-├─ jobs.ts               later: job names and payload types (contract)
+├─ ssh/
+│  ├─ rules.ts           what a host, port, user and host key may look like (contract)
+│  └─ ssh-tools.ts       SshTools: generateKeyPair(), scanHostKey(); fingerprint()
 ├─ processors/           later: one BullMQ processor per job
 ├─ logs/                 later: storing and streaming build output
 └─ shell/                later: the web shell bridge (M5)

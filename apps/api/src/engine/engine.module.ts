@@ -2,6 +2,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { AnsibleRunner } from './ansible/ansible-runner.js';
 import { loadEngineConfig } from './engine.config.js';
+import { SshTools } from './ssh/ssh-tools.js';
 
 /** The one BullMQ queue. Job names and payloads will live in jobs.ts. */
 export const ENGINE_QUEUE = 'engine';
@@ -18,7 +19,8 @@ export const ENGINE_QUEUE = 'engine';
       provide: AnsibleRunner,
       useFactory: () => new AnsibleRunner(loadEngineConfig()),
     },
+    { provide: SshTools, useFactory: () => new SshTools() },
   ],
-  exports: [BullModule, AnsibleRunner],
+  exports: [BullModule, AnsibleRunner, SshTools],
 })
 export class EngineModule {}
