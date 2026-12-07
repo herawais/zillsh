@@ -50,7 +50,8 @@ infra/ansible/
 │  ├─ odoo_deps/         what every Odoo version needs: packages, wkhtmltopdf, certbot, Python, the unit template
 │  ├─ mailcatcher/       Mailpit on 127.0.0.1, tagging mail with the SMTP user
 │  ├─ odoo_source/       the shared Odoo source of a version, cloned by its first deploy
-│  └─ odoo_instance/     one instance: deploy (tasks/main.yml) and remove (tasks/remove.yml)
+│  ├─ odoo_instance/     one instance: deploy (tasks/main.yml) and remove (tasks/remove.yml)
+│  └─ backup/            rclone (tasks/main.yml); back up and restore an instance (tasks/backup.yml, tasks/restore.yml)
 └─ tests/
    ├─ fixtures/sample_addons/   the test repository: one module, zill_sample
    └─ sample-addons.sh          publishes it on the test server

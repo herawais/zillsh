@@ -25,6 +25,7 @@ No user on the server may be named `zill`: that user's private group would be th
 | Build packages | From Ubuntu: a compiler and the headers Odoo's Python requirements build against (libpq, LDAP, SASL, XML and image libraries), `git`, `acl`, and fonts for PDF reports |
 | wkhtmltopdf | Package `wkhtmltox` 0.12.6.1-3 with patched Qt, the jammy build from the wkhtmltopdf packaging releases: `/usr/local/bin/wkhtmltopdf` |
 | certbot | From the Ubuntu package, with its Nginx plugin |
+| rclone | Package `rclone` 1.76.0, the official build from rclone's GitHub releases: `/usr/bin/rclone`. See [Backups](#backups) |
 | Instance unit template | `/etc/systemd/system/zill-odoo@.service`, see [The unit template](#the-unit-template) |
 | Mail catcher | Mailpit, `/opt/zill/mailpit/<version>/mailpit`, run by `zill-mailpit.service` as a dynamic user (open decision 11). SMTP on 127.0.0.1:1025, its API and web UI on 127.0.0.1:8025. Any SMTP user name is accepted and becomes the message's tag. Messages in `/var/lib/zill-mailpit/`, the newest 500 kept |
 
@@ -87,6 +88,18 @@ A staging instance's database is a copy of the production instance's on the same
 - An instance user cannot read another instance's home, config or database.
 - Mailpit's API has no authentication: any user on the server, instance users included, can read every instance's caught mail through 127.0.0.1:8025, and send mail with any tag.
 - A person gets a shell on an instance only through Zill's web shell, which runs as that instance's user.
+
+## Backups
+
+A backup goes from the server straight to the team's S3-compatible storage, copied by rclone; the control plane never holds it. A backup is two objects under its key: `database.dump`, the database in `pg_dump`'s custom format, and `filestore.tar.gz`, the contents of `data/filestore/zill_<id>/`.
+
+| Thing | Where |
+|---|---|
+| Storage credentials, during a backup or restore only | `/run/zill-rclone.<random>/rclone.conf`: root's, mode 0600 in a 0700 folder, in memory, removed when the run ends. A run that is killed cannot remove it: the first backup or restore on the server more than a day later does, or a restart |
+| The backup being restored | Database `zill_<id>_restore` and folder `data/filestore/zill_<id>_restore/`, owned like the instance's own, until they are swapped in |
+| What a restore replaced | Database `zill_<id>_old` and folder `data/filestore/zill_<id>_old/`, until the restore ends |
+
+`pg_dump`, `pg_restore` and `tar` run as the instance's user and role, so a backup can neither read nor write anything outside its instance. rclone runs as root, so no instance can read the credentials. Nothing passes them on a command line or in an environment Ansible sets, since both are visible to other processes.
 
 ## Removing an instance
 

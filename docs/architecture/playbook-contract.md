@@ -54,6 +54,7 @@ Present in every run.
 ### `server_bootstrap`
 
 Turns a fresh Ubuntu LTS server into a Zill-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx, and what every supported Odoo version needs: build packages, wkhtmltopdf, certbot, Python in `/opt/zill/python` and the `zill-odoo@.service` template; and Mailpit, the server's mail catcher.
+It also installs rclone, which copies backups between the server and S3-compatible storage.
 
 Variables: none beyond the common ones.
 
@@ -68,6 +69,7 @@ Result:
 | `python_versions` | `["3.10.22", "3.12.16"]`: every Python installed for Odoo, full versions, sorted |
 | `wkhtmltopdf_version` | `"0.12.6.1"` |
 | `mailpit_version` | `"1.34.1"` |
+| `rclone_version` | `"1.76.0"` |
 
 ### `instance_deploy`
 
@@ -126,6 +128,57 @@ Variables:
 
 Result: `{}`.
 
+### `instance_backup`
+
+Copies an instance's database and filestore from its server straight to the team's S3-compatible storage, as "Backups" in [server-layout.md](server-layout.md) describes. The instance keeps running.
+
+Variables, the same for `instance_restore`:
+
+| Variable | Example | Meaning |
+|---|---|---|
+| `zill_instance_id` | `k3x9m2pa` | The instance to back up |
+| `zill_backup_key` | `zill/<team id>/addons/k3x9m2pa/20261208T020000Z` | The backup's object prefix: letters, digits, `.`, `_` and `-` in parts separated by `/`, no `/` at either end, no part `.` or `..` |
+| `zill_s3_endpoint` | `https://s3.eu-central-1.amazonaws.com` | `http` or `https` URL with no path |
+| `zill_s3_region` | `eu-central-1` | Letters, digits, `.`, `_` and `-` |
+| `zill_s3_bucket` | `acme-backups` | A bucket name |
+| `zill_s3_access_key` | | No spaces |
+| `zill_s3_secret_key` | | No spaces. Secret: `no_log` |
+
+What it does with them:
+
+- **`<key>/database.dump`:** the instance's database, by `pg_dump --format=custom` as the instance's role.
+- **`<key>/filestore.tar.gz`:** a gzip tar of the instance's filestore (`data/filestore/zill_<id>/`), its entries relative to that folder (`./3f/3f2a…`). An empty archive when the instance has no filestore yet.
+- **Streaming:** both go from `pg_dump` and `tar` straight to the storage; the server's disk never holds a copy. Each object may be up to about 312 GiB.
+- **The storage** is addressed path-style (`<endpoint>/<bucket>/<key>/…`), as the api does. The bucket is never created, and objects already at the key are overwritten.
+
+Result:
+
+| Field | Example |
+|---|---|
+| `database_bytes` | `2463918`: the size of `database.dump` in the storage |
+| `filestore_bytes` | `5120731`: the size of `filestore.tar.gz` in the storage |
+| `odoo_version` | `"17.0"`: the instance's Odoo version. `instance_restore` accepts the backup only into an instance of the same version |
+
+Wrong credentials, a wrong endpoint or an unreachable storage fail at "Report a storage that cannot be reached", with the storage's error, before anything is dumped. The secret key never appears in the output. A backup that fails later may leave incomplete objects at its key; the engine deletes them.
+
+### `instance_restore`
+
+Replaces an instance's database and filestore with a backup's, and starts it again. The instance may be another than the one backed up, if it runs the same Odoo version. Its configuration, repository and venv stay. Its modules are not updated: after restoring a backup taken at another commit, deploy with `keep` to update them.
+
+Variables: those of `instance_backup`. `zill_instance_id` is the instance to restore into.
+
+What it does:
+
+1. Checks both of the backup's objects are in the storage. If the storage cannot be read ("Report a storage that cannot be read") or an object is missing ("Check the backup is complete"), it fails here, before it changes anything.
+2. Unpacks the backup beside the instance's own database and filestore while the instance keeps running: `pg_restore` as the instance's role, `tar` as its user. The server needs free disk for a second copy of both.
+3. Checks the restored database is of the instance's Odoo version ("Check the backup is of Odoo …").
+4. Stops the instance, swaps in the backup's database (both renames in one transaction) and filestore, and starts the instance. It waits until `/web/login` answers (up to 3 minutes), or fails with Odoo's last 40 log lines.
+5. Removes the replaced database and filestore.
+
+Any failure before step 4 leaves the instance running on its own data, and removes what the restore unpacked.
+
+Result: `{}`.
+
 ### Later playbooks
 
-Playbooks for database clones and backups are added here by the tasks that introduce them.
+Playbooks for database clones are added here by the tasks that introduce them.
