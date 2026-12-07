@@ -12,9 +12,9 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M5 Developer tools** | Open a web shell on an instance. Read mail caught from non-production instances. Tail the Odoo log |
 | **M6 Monitoring and alerts** | See CPU, memory and disk per server and instance. Get notified when a build fails or a server runs low |
 
-## Current milestones: M1 and M2
+## Current milestones: M1, M2 and M3
 
-M1 (T-007 to T-016) is finishing: it is done when T-016's end-to-end test passes, from a fresh install to the test server shown as ready. M2 (T-017 to T-023) runs alongside it: it is done when T-023's end-to-end test deploys a branch and reaches its Odoo instance. Tasks and dependencies are in [tasks/](tasks/README.md).
+M1 (T-007 to T-016) is finishing: it is done when T-016's end-to-end test passes, from a fresh install to the test server shown as ready. M2 (T-017 to T-023) runs alongside it: it is done when T-023's end-to-end test deploys a branch and reaches its Odoo instance. M3 (T-024 to T-027) is planned: it is done when T-027's end-to-end test shows production's data in a neutralized staging copy. Tasks and dependencies are in [tasks/](tasks/README.md).
 
 M0 is done: T-001 to T-006.
 

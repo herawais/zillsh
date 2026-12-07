@@ -83,6 +83,6 @@ A team always keeps at least one owner. Anyone may leave a team, except its last
 | | development | staging | production |
 |---|---|---|---|
 | Database on first build | Fresh, with demo data | Neutralized copy of production | Fresh, without demo data, or restored from a backup |
-| Database on later builds | Dropped and created fresh | Kept; changed modules are updated | Kept; changed modules are updated |
+| Database on later builds | Dropped and created fresh | A new neutralized copy of production | Kept; the repository's modules are updated |
 | Outgoing mail | Caught | Caught | Sent |
 | Scheduled backups | No | No | Yes |

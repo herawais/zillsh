@@ -30,3 +30,4 @@ When the owner decides an item, it is deleted here and recorded as a new file in
 | 20 | What a development build installs | A fresh database on every build, with demo data, installing `base` and every module in the repository | M2 |
 | 21 | Git access from servers | SSH repositories use the project's deploy key; public HTTPS repositories need none. A git host's SSH key is accepted on first contact, per instance | M2 |
 | 22 | How live logs reach the dashboard | The dashboard polls the run every second with `logOffset` and gets only new output. No websockets or server-sent events | M2 |
+| 23 | What each stage's build does to its database | Development: fresh with demo data on every build. Production: fresh without demo data on the first build, then kept and the repository's modules updated. Staging: a fresh, neutralized copy of production on every build, on the same server; without a running production instance there, fresh without demo data | M3 |

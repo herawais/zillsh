@@ -2,6 +2,17 @@
 
 The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
+## M3: stages
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-024 Production updates and neutralized staging copies](T-024-stage-databases.md) | ansible | T-018 |
+| [T-025 Branch stages](T-025-stages-api.md) | api | T-020 |
+| [T-026 Builds by stage](T-026-stage-builds.md) | engine | T-021, T-024, T-025 |
+| [T-027 Stages in the dashboard](T-027-web-stages.md) | web | T-023, T-025, T-026 |
+
+M3 is done when T-027's end-to-end test passes: production's data reaches a neutralized staging copy.
+
 ## M2: projects and builds
 
 | Task | Area | Depends on |
