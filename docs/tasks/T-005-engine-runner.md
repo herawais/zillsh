@@ -2,7 +2,7 @@
 id: T-005
 title: Ansible runner
 area: engine
-status: todo
+status: done
 depends_on: [T-002, T-004]
 ---
 
@@ -49,3 +49,27 @@ The engine can run a playbook against a server and stream its output, exactly as
 Real jobs and processors, `jobs.ts`, the Server entity, storing logs, streaming logs to the browser, the web shell. The first real job arrives in M1 once servers exist in the database.
 
 ## Notes
+
+**Done.** All eight acceptance criteria are proven by tests in `src/engine/`, and the API's full suite passes (17 tests). One test bootstraps the test server for real: about 100 seconds on a fresh server, 13 on a bootstrapped one. The API also starts in compose with the engine loaded and answers `/health`.
+
+**Stack:** BullMQ 6.7 with `@nestjs/bullmq` 12 and `ioredis`. BullMQ 6 no longer bundles `ioredis`, so it is now a direct dependency.
+
+**Choices made here:**
+
+- **`AnsibleRunner` is a plain class** that takes its config and, for tests, a spawn function. Nest builds it with a factory, so tests construct it directly and record what it spawns.
+- **The child process gets a minimal environment** (`PATH`, `HOME`, locale, Ansible settings), so the API's own secrets such as `DATABASE_URL` never reach Ansible.
+- **SSH master connections live in the run folder** (`ANSIBLE_SSH_CONTROL_PATH_DIR`). With Ansible's default location, a later run to the same host and user could reuse a master connection opened with another key, skipping the host-key check.
+- **The child runs in its own process group,** so a timeout stops `ansible-playbook` and its SSH children together: SIGTERM, then SIGKILL after 5 seconds.
+- **Input checks:** Ansible evaluates `{{ … }}` in inventory values, so the runner rejects any host, user, port, host key or playbook name that is not plain, and a test proves it. The engine brief now warns that values in `vars` need the same care.
+- **`PYTHONUNBUFFERED=1`** makes Ansible's output arrive line by line instead of in blocks.
+
+**Outside my area, for the owner to review:**
+
+- **`pnpm-workspace.yaml`:** denied the install script of `msgpackr-extract`, an optional native speed-up for BullMQ's serializer that falls back to JavaScript.
+- **A correction to T-003's notes.** Reading that file showed T-003 also added a `minimumReleaseAgeExclude` list for `next@16.5.1` and its helper packages. pnpm 12 refuses packages published only recently, a supply-chain safety delay, and Next.js 16.5.1 was that new. The exemption is pinned to that exact version, so it stops applying with the next upgrade. T-003's notes did not mention it.
+
+**For the next agents:**
+
+- **Anyone running the API's tests** must start the test server first; the runner's tests stop with that instruction otherwise. The api brief does not say so yet, and it belongs to the api area.
+- **M1:** the first real job needs `jobs.ts` (a contract) and a processor that loads the server's key from the database by id, never from the job payload.
+- **Known limit:** if the API process stops mid-run, the detached playbook keeps running to its end. A job-level retry is safe because playbooks are idempotent.
