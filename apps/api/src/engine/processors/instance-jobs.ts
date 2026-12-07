@@ -96,6 +96,8 @@ export class InstanceDeploy {
       zill_hostname: instance.hostname,
       zill_tls: project.team.tls,
       zill_tls_email: project.team.tlsEmail ?? '',
+      // Production sends real mail; every other stage's is caught (T-033).
+      zill_mail_catcher: branch.stage !== 'production',
       zill_database: 'fresh',
       zill_demo: true,
     };
