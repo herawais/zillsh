@@ -1,0 +1,83 @@
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { ServerView } from "./server-view";
+
+const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock("@/lib/api/client", () => ({ api: { GET: get } }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.useRealTimers();
+});
+
+const summary = { id: "r1", playbook: "server_bootstrap", createdAt: "", startedAt: null, finishedAt: null };
+const server = {
+  id: "s1",
+  name: "web-1",
+  host: "testserver",
+  port: 22,
+  user: "ubuntu",
+  createdAt: "",
+  publicKey: "ssh-ed25519 AAAA zill",
+  hostKeyFingerprint: "SHA256:abc",
+};
+const ready = {
+  ...server,
+  status: "ready" as const,
+  facts: { ubuntuVersion: "24.04", postgresVersion: "16", nginxVersion: "1.24.0", uvVersion: "0.13.13" },
+  latestRun: { ...summary, status: "success" as const },
+};
+
+test("a developer sees the status, facts and log, but no controls", () => {
+  render(
+    <ServerView
+      teamId="t1"
+      initialServer={ready}
+      initialRun={{ ...ready.latestRun, log: "PLAY RECAP\n", logLength: 11 }}
+      canManage={false}
+    />,
+  );
+
+  expect(screen.getByText("Ready")).toBeDefined();
+  expect(screen.getByText("24.04")).toBeDefined();
+  expect(screen.getByLabelText("Run log").textContent).toBe("PLAY RECAP\n");
+  expect(screen.queryByRole("button", { name: /Bootstrap|Delete|Check connection/ })).toBeNull();
+});
+
+test("while a run is active it asks every 2 seconds, appends only new lines, and stops at the end", async () => {
+  vi.useFakeTimers();
+  const running = { ...summary, status: "running" as const };
+  get.mockImplementation(async (path: string, { params }: { params: { query?: { logOffset: string } } }) => {
+    if (path.endsWith("{runId}")) {
+      const done = params.query?.logOffset === "7";
+      return {
+        data: { ...running, status: done ? "success" : "running", log: "line 2\n", logLength: 14 },
+      };
+    }
+    return { data: { ...ready, latestRun: { ...running, status: "success" } } };
+  });
+
+  render(
+    <ServerView
+      teamId="t1"
+      initialServer={{ ...server, status: "bootstrapping", facts: null, latestRun: running }}
+      initialRun={{ ...running, log: "line 1\n", logLength: 7 }}
+      canManage
+    />,
+  );
+  expect(get).not.toHaveBeenCalled();
+
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+
+  expect(get).toHaveBeenCalledWith("/teams/{teamId}/servers/{serverId}/runs/{runId}", {
+    params: { path: { teamId: "t1", serverId: "s1", runId: "r1" }, query: { logOffset: "7" } },
+  });
+  expect(screen.getByLabelText("Run log").textContent).toBe("line 1\nline 2\n");
+  expect(screen.getByText("Ready")).toBeDefined();
+
+  get.mockClear();
+  await act(() => vi.advanceTimersByTimeAsync(6000));
+  expect(get).not.toHaveBeenCalled();
+});

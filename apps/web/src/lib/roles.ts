@@ -17,6 +17,11 @@ export function canManage(me: Role, target: Role): boolean {
   return me === "owner" || (me === "admin" && target !== "owner");
 }
 
+/** Whether `me` may add, bootstrap and delete servers. Everyone in the team sees them. */
+export function canManageServers(me: Role): boolean {
+  return me !== "developer";
+}
+
 /** "an admin", "a developer": for sentences like "You are invited as an admin". */
 export function withArticle(role: Role): string {
   return `${role === "owner" || role === "admin" ? "an" : "a"} ${role}`;

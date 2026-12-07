@@ -1,11 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
+import { CopyField } from "@/components/copy-field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useApiCall } from "@/hooks/use-api-call";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -19,8 +19,6 @@ export function CreateInvite({ teamId, roles }: { teamId: string; roles: Role[] 
   const hydrated = useHydrated();
   const { pending, error, run } = useApiCall();
   const [created, setCreated] = useState<{ link: string; role: Role; expiresAt: string }>();
-  const [copied, setCopied] = useState(false);
-  const linkInput = useRef<HTMLInputElement>(null);
   const id = useId();
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -31,19 +29,9 @@ export function CreateInvite({ teamId, roles }: { teamId: string; roles: Role[] 
       (invite) => {
         const link = `${window.location.origin}/invite/${invite.token}`;
         setCreated({ link, role: invite.role, expiresAt: invite.expiresAt });
-        setCopied(false);
         router.refresh(); // lists it among the pending invites
       },
     );
-  }
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(created!.link);
-      setCopied(true);
-    } catch {
-      linkInput.current?.select(); // no clipboard outside HTTPS: leave it selected to copy by hand
-    }
   }
 
   return (
@@ -76,18 +64,7 @@ export function CreateInvite({ teamId, roles }: { teamId: string; roles: Role[] 
               Copy it now: it is shown only once. It works once and expires on{" "}
               {formatDate(created.expiresAt)}.
             </p>
-            <div className="flex gap-2">
-              <Input
-                ref={linkInput}
-                readOnly
-                value={created.link}
-                aria-label="Invite link"
-                onFocus={(event) => event.target.select()}
-              />
-              <Button type="button" variant="outline" onClick={copy}>
-                {copied ? "Copied" : "Copy link"}
-              </Button>
-            </div>
+            <CopyField key={created.link} label="Invite link" value={created.link} />
           </AlertDescription>
         </Alert>
       )}

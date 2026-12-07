@@ -48,7 +48,7 @@ apps/web/
    ├─ app/               routes (App Router)
    │  ├─ (app)/          pages that need a session, inside the shell
    │  │  ├─ page.tsx     opens the first team, or asks to create one
-   │  │  └─ teams/       /teams/new, and /teams/[teamId]/ with members and settings
+   │  │  └─ teams/       /teams/new, and /teams/[teamId]/ with members, servers and settings
    │  ├─ (auth)/         /login, /setup and /invite/[token], centered, without the shell
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
@@ -103,14 +103,14 @@ dc run --rm dev sh -c 'cd apps/web && pnpm dlx shadcn@latest add <component>'
 Playwright runs in the `e2e` service against `http://web:3000`. The suite always starts from a fresh stack, so every run sees the same state:
 
 ```sh
-dc down -v                          # delete the database, queue and keys
-dc up -d --wait postgres redis      # add testserver when a spec needs a server
+dc down -v                          # delete the database, queue and keys; reset the test server
+dc up -d --wait postgres redis testserver
 dc up -d api web                    # the API migrates itself when it starts
 dc run --rm e2e sh -c 'until curl -sf http://web:3000/api/health; do sleep 1; done'
 dc run --rm e2e npx playwright test # or one file: npx playwright test e2e/<file>
 ```
 
-The `until curl` line waits until the dashboard is up and reaches the API. A failed test keeps its trace in `test-results/`.
+The `until curl` line waits until the dashboard is up and reaches the API. The whole suite takes about four minutes, most of it the test server's bootstrap in `e2e/servers.spec.ts`. A failed test keeps its trace in `test-results/`.
 
 Every spec follows this state convention:
 
@@ -118,10 +118,11 @@ Every spec follows this state convention:
 - **Every other project depends on `setup`** and starts logged in as that account, the owner of that team. `/` opens the user's first team by name, so name other teams after "Ops" alphabetically. Specs that need more users create them through invites, as `e2e/teams.spec.ts` does.
 - **Never log out of the shared session.** A spec that logs out first logs in on its own, in a context without the saved state (`test.use({ storageState: { cookies: [], origins: [] } })`), as `e2e/auth.spec.ts` does.
 - **A second browser** is `browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })`. Without the empty state it inherits the project's and is logged in as the owner.
+- **The test server** is reachable from the `e2e` service as `ubuntu@testserver` with the dev key; `e2e/servers.spec.ts` shows how to run a command there (`onTestServer`). Servers that specs bootstrap there stay for the rest of the run.
 
 Writing specs against this app:
 
-- **Locate with `getByRole`.** Next.js keeps pages you navigated away from in the DOM, hidden. `getByRole` skips hidden elements; `getByLabel` and `getByText` do not, and may match the hidden copy. Password fields have no role: use `getByLabel("Password", { exact: true }).filter({ visible: true })`.
+- **Locate with `getByRole`.** Next.js keeps pages you navigated away from in the DOM, hidden. `getByRole` skips hidden elements; `getByLabel` and `getByText` do not, and may match the hidden copy, so add `.filter({ visible: true })` to them, as for password fields, which have no role: `getByLabel("Password", { exact: true }).filter({ visible: true })`.
 - **After a client-side navigation, wait for the new page** (its heading) before typing: until it renders, the old page's fields are still showing.
 - `expect` waits 15 seconds, because `next dev` compiles a page on its first visit.
 
