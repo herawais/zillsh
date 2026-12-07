@@ -1,0 +1,138 @@
+import { Injectable } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import {
+  Branch,
+  Build,
+  Instance,
+  Project,
+} from '../../modules/projects/entities.js';
+import { isHttpsUrl } from '../../modules/projects/git.js';
+import { SecretBox } from '../../modules/secrets/secret-box.js';
+import { Server } from '../../modules/servers/entities.js';
+import type { InstanceDeployJob, InstanceRemoveJob } from '../jobs.js';
+import { PlaybookRuns } from './playbook-runs.js';
+
+const text = (value: unknown) => (typeof value === 'string' ? value : null);
+
+/** instance.deploy: runs a build as its branch's instance. */
+@Injectable()
+export class InstanceDeploy {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly runs: PlaybookRuns,
+    private readonly secrets: SecretBox,
+  ) {}
+
+  async run({ buildId, runId }: InstanceDeployJob): Promise<void> {
+    if (!(await this.runs.claim(runId))) return;
+    const db = this.dataSource.manager;
+    const build = await db.findOne(Build, {
+      where: { id: buildId },
+      relations: { branch: true },
+    });
+    const branch = build?.branch;
+    const instance =
+      branch && (await db.findOneBy(Instance, { branchId: branch.id }));
+    const project =
+      branch &&
+      (await db.findOne(Project, {
+        where: { id: branch.projectId },
+        relations: { team: true },
+      }));
+    const server =
+      instance && (await db.findOneBy(Server, { id: instance.serverId }));
+    if (!build || !branch || !instance || !project || !server) {
+      await this.runs.finish(runId, { ok: false, unreachable: false });
+      return;
+    }
+
+    await db.update(Instance, instance.id, { status: 'deploying' });
+    const outcome = await this.runs.execute(
+      runId,
+      server,
+      'instance_deploy',
+      () => this.vars(build, branch, instance, project),
+    );
+    await this.runs.finish(runId, outcome);
+
+    if (!outcome.ok) {
+      await db.update(Instance, instance.id, { status: 'failed' });
+      return;
+    }
+    const commit = text(outcome.result?.commit);
+    const message = text(outcome.result?.commit_message);
+    await db.update(Build, build.id, {
+      ...(commit ? { commit } : {}),
+      ...(message ? { commitMessage: message.slice(0, 500) } : {}),
+    });
+    await db.update(Instance, instance.id, {
+      status: 'running',
+      currentBuildId: build.id,
+    });
+  }
+
+  /** The instance_deploy variables, exactly as playbook-contract.md lists them. */
+  private vars(
+    build: Build,
+    branch: Branch,
+    instance: Instance,
+    project: Project,
+  ): Record<string, unknown> {
+    return {
+      zill_instance_id: instance.id,
+      zill_odoo_version: project.odooVersion,
+      zill_http_port: instance.httpPort,
+      zill_gevent_port: instance.geventPort,
+      zill_repo_url: project.gitUrl,
+      zill_repo_branch: branch.name,
+      zill_repo_commit: build.commit ?? '',
+      // Public HTTPS repositories need no key.
+      zill_deploy_key: isHttpsUrl(project.gitUrl)
+        ? ''
+        : this.secrets.decrypt(project.deployPrivateKey),
+      zill_hostname: instance.hostname,
+      zill_tls: project.team.tls,
+      zill_tls_email: project.team.tlsEmail ?? '',
+      zill_database: 'fresh',
+      zill_demo: true,
+    };
+  }
+}
+
+/** instance.remove: removes an instance from its server, then forgets it and its branch. */
+@Injectable()
+export class InstanceRemove {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly runs: PlaybookRuns,
+  ) {}
+
+  async run({ instanceId, runId }: InstanceRemoveJob): Promise<void> {
+    if (!(await this.runs.claim(runId))) return;
+    const db = this.dataSource.manager;
+    const instance = await db.findOneBy(Instance, { id: instanceId });
+    const server =
+      instance && (await db.findOneBy(Server, { id: instance.serverId }));
+    if (!instance || !server) {
+      await this.runs.finish(runId, { ok: !instance, unreachable: false }); // already gone: nothing to do
+      return;
+    }
+
+    const outcome = await this.runs.execute(
+      runId,
+      server,
+      'instance_remove',
+      () => ({
+        zill_instance_id: instance.id,
+        zill_hostname: instance.hostname,
+      }),
+    );
+    await this.runs.finish(runId, outcome);
+    if (!outcome.ok) {
+      await db.update(Instance, instance.id, { status: 'failed' });
+      return;
+    }
+    // Deleting the branch deletes its instance and builds too (ON DELETE CASCADE).
+    await db.delete(Branch, instance.branchId);
+  }
+}

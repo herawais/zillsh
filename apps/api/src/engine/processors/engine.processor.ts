@@ -1,37 +1,83 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
-import type { Job } from 'bullmq';
+import { DelayedError, type Job } from 'bullmq';
+import { DataSource } from 'typeorm';
 import { ENGINE_QUEUE } from '../engine.module.js';
 import {
-  NOTIFICATION_DELIVER,
-  type NotificationDeliverJob,
+  INSTANCE_DEPLOY,
+  INSTANCE_REMOVE,
+  type InstanceDeployJob,
+  type InstanceRemoveJob,
   METRICS_COLLECT,
   METRICS_PRUNE,
+  NOTIFICATION_DELIVER,
+  type NotificationDeliverJob,
   SERVER_BOOTSTRAP,
   type ServerBootstrapJob,
 } from '../jobs.js';
 import { NotificationDelivery } from '../../modules/monitoring/delivery.js';
 import { MetricsCollector } from '../metrics/metrics-collector.js';
+import { InstanceDeploy, InstanceRemove } from './instance-jobs.js';
 import { ServerBootstrap } from './server-bootstrap.js';
+
+const RETRY_BUSY_MS = 5_000;
 
 // One processor for the queue, dispatching by job name: BullMQ gives every
 // processor of a queue every job, so a second processor would steal jobs.
 @Processor(ENGINE_QUEUE, { concurrency: 4 })
 export class EngineProcessor extends WorkerHost {
   private readonly logger = new Logger(EngineProcessor.name);
+  // ponytail: in this process's memory. Zill runs one engine process; with
+  // several, take a Postgres advisory lock per server instead.
+  private readonly busyServers = new Set<string>();
 
   constructor(
+    private readonly dataSource: DataSource,
     private readonly serverBootstrap: ServerBootstrap,
+    private readonly instanceDeploy: InstanceDeploy,
+    private readonly instanceRemove: InstanceRemove,
     private readonly metrics: MetricsCollector,
     private readonly delivery: NotificationDelivery,
   ) {
     super();
   }
 
-  async process(job: Job): Promise<void> {
+  async process(job: Job, token?: string): Promise<void> {
+    const runId = (job.data as { runId?: string }).runId;
+    // Jobs without a run (metrics, notifications) touch no server's playbooks.
+    if (!runId) return this.dispatch(job);
+    const [run] = runId
+      ? ((await this.dataSource.query(
+          'SELECT server_id FROM runs WHERE id = $1',
+          [runId],
+        )) as {
+          server_id: string;
+        }[])
+      : [];
+    if (!run) return; // its run is gone: nothing to do
+
+    // One run at a time per server: a busy server's job waits and retries,
+    // without failing and without holding up other servers.
+    if (this.busyServers.has(run.server_id)) {
+      await job.moveToDelayed(Date.now() + RETRY_BUSY_MS, token);
+      throw new DelayedError();
+    }
+    this.busyServers.add(run.server_id);
+    try {
+      await this.dispatch(job);
+    } finally {
+      this.busyServers.delete(run.server_id);
+    }
+  }
+
+  private dispatch(job: Job): Promise<void> {
     switch (job.name) {
       case SERVER_BOOTSTRAP:
         return this.serverBootstrap.run(job.data as ServerBootstrapJob);
+      case INSTANCE_DEPLOY:
+        return this.instanceDeploy.run(job.data as InstanceDeployJob);
+      case INSTANCE_REMOVE:
+        return this.instanceRemove.run(job.data as InstanceRemoveJob);
       case METRICS_COLLECT:
         return this.metrics.collectAll();
       case METRICS_PRUNE:
@@ -43,6 +89,7 @@ export class EngineProcessor extends WorkerHost {
         );
       default:
         this.logger.error(`Unknown job "${job.name}" (${job.id}), skipped`);
+        return Promise.resolve();
     }
   }
 }
