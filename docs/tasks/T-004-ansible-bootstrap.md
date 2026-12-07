@@ -2,7 +2,7 @@
 id: T-004
 title: Ansible bootstrap
 area: ansible
-status: todo
+status: done
 depends_on: [T-001]
 ---
 
@@ -41,3 +41,24 @@ The Ansible project exists and its first playbook, `server_bootstrap`, turns the
 Odoo source, instances, certificates, anything per instance. Those start in M2.
 
 ## Notes
+
+**Done.** All six acceptance criteria were run and pass. On a fresh test server the first run makes 12 changes; the second exits 0 with `changed=0`. The result file matched the server: Ubuntu 24.04, Postgres 16, Nginx 1.24.0, uv 0.13.13.
+
+**Open decisions:** used the defaults for 1 (Ubuntu 24.04 only, as `common_ubuntu_releases`) and 2 (Ubuntu's own Postgres package).
+
+**Choices made here:**
+
+- **Only `ansible.builtin` modules,** so there is no `requirements.yml` and nothing to install from Galaxy.
+- **uv comes from its GitHub release,** checked against the published SHA-256, unpacked into `/opt/zill/uv/<version>/` and linked from `/usr/local/bin`. Changing `uv_version` installs the new version beside the old one and switches the links. Added to the server layout.
+- **The play skips automatic fact gathering,** so the `zill_result_file` check really is the first task and fails before connecting.
+- **Writing the result file is marked `changed_when: false`.** It reports to the engine and changes nothing on the server; without this, every run would count one change.
+- **`interpreter_python = auto_silent`** rather than a fixed path: tasks delegated to the control side must find the control side's Python, which a fixed server path would break.
+- **Postgres and Nginx are installed but not configured.** Default sites and settings stay as Ubuntu ships them.
+
+**Outside my area, for the owner to review:** the test server's management user was `zill`. Its private group is also `zill`, the shared group every instance joins, so instance users could have read that user's home. The test server now uses the image's own `ubuntu` user, as Ubuntu cloud servers do (`infra/docker/testserver.Dockerfile`, the root `AGENTS.md`, a comment in `compose.dev.yml`). The bootstrap also refuses any server with a user named `zill`, and the server layout says why. I checked that guard by hand.
+
+**For the next agents:**
+
+- **Engine (T-005):** `run-on-testserver.sh` is a working reference for the run folder, inventory and SSH options. The playbook prints a harmless warning on a server's first run: "Module remote_tmp /root/.ansible/tmp did not exist and was created with a mode of 0700".
+- **M2:** tasks that `become_user` an instance user will need the `acl` package, or a `remote_tmp` readable by that user.
+- **Platform:** every compose command in a second checkout warns that `zill-pnpm-store` "was created for project …". It is the shared pnpm store working as intended. Making the warning go away would need `external: true`, which forces everyone to create the volume by hand first.
