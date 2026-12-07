@@ -1,0 +1,53 @@
+import { expect, test, type Page } from "@playwright/test";
+import { admin } from "./test-user";
+
+test("after setup, /setup leads to /login", async ({ page }) => {
+  await page.goto("/setup");
+  await expect(page).toHaveURL("/login");
+});
+
+// These start logged out. Logging out ends only the session these tests create
+// themselves, never the saved one every other spec shares.
+test.describe("without a session", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("/ answers with a redirect to /login", async ({ request }) => {
+    const response = await request.get("/", { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toBe("/login?next=%2F");
+  });
+
+  test("a session cookie the API does not know leads to /login", async ({ page, baseURL }) => {
+    await page.context().addCookies([{ name: "zill_session", value: "unknown", url: baseURL }]);
+    await page.goto("/");
+    await expect(page).toHaveURL("/login");
+  });
+
+  test("a wrong password shows an error and stays on /login", async ({ page }) => {
+    await page.goto("/login");
+    await logIn(page, "not-the-password");
+
+    await expect(page.getByText("Wrong email or password")).toBeVisible();
+    await expect(page).toHaveURL("/login");
+  });
+
+  test("logging in returns to the page asked for; logging out leads to /login", async ({ page }) => {
+    await page.goto("/?from=test");
+    await expect(page).toHaveURL("/login?next=%2F%3Ffrom%3Dtest");
+    await logIn(page, admin.password);
+    await expect(page).toHaveURL("/?from=test");
+
+    await page.getByRole("button", { name: admin.name }).click();
+    await page.getByRole("menuitem", { name: "Log out" }).click();
+    await expect(page).toHaveURL("/login");
+
+    await page.goto("/");
+    await expect(page).toHaveURL("/login?next=%2F");
+  });
+});
+
+async function logIn(page: Page, password: string) {
+  await page.getByLabel("Email").fill(admin.email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Log in" }).click();
+}

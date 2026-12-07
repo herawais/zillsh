@@ -24,7 +24,7 @@ Everything in `apps/web/`.
 - **Package name:** `@zill/web`.
 - **Components:** use shadcn/ui first. Add components with the shadcn CLI, run in compose; they land in `src/components/ui/` and belong to us, so edit them freely. Write a custom component only when shadcn/ui has nothing close.
 - **Server components by default.** Mark a component `"use client"` only when it needs state, effects or browser APIs.
-- **Forms** are validated in the browser for convenience, but the API is the authority. Show the API's error messages.
+- **Forms** are validated in the browser for convenience, but the API is the authority. Show the API's error messages. A form uses `method="post"` and keeps its submit button disabled until `useHydrated()` is true and while it submits, as `login-form.tsx` does: a click before hydration would otherwise submit natively, and Playwright does not wait for hydration.
 - **Accessibility:** every control has a label, everything works with the keyboard, and status is never shown by color alone.
 - **Words:** UI text uses the terms from [domain-model.md](../../docs/architecture/domain-model.md). A Build is a build, an Instance is an instance.
 - **Secrets:** a stored secret is never shown again. The dashboard shows the public part or a placeholder.
@@ -43,15 +43,25 @@ apps/web/
 ├─ playwright.config.ts  end-to-end test projects
 ├─ e2e/                  Playwright specs: *.spec.ts, and *.setup.ts for the setup project
 └─ src/
-   ├─ app/               routes (App Router); layout.tsx wraps every page in the shell
+   ├─ proxy.ts           redirects to /login and /setup before a page renders
+   ├─ app/               routes (App Router)
+   │  ├─ (app)/          pages that need a session, inside the shell with the user menu
+   │  ├─ (auth)/         /login and /setup, centered, without the shell
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
    │  ├─ app-shell.tsx   sidebar, header and page area
    │  └─ ui/             shadcn/ui components
    ├─ hooks/
    └─ lib/
+      ├─ current-user.ts getCurrentUser() for server components
       └─ api/            schema.d.ts, generated from docs/api/openapi.json, and client.ts
 ```
+
+## Sessions
+
+New pages go in `src/app/(app)/`. `src/proxy.ts` sends a visitor without a session cookie to `/login?next=<page>`, and the login form returns there. It also shows `/setup` only while the API says setup is needed, and sends `/login` there in that case. These are optimistic checks; the API checks the session on every call.
+
+In a server component, `getCurrentUser()` returns the user and their teams from `GET /auth/me`, and redirects to `/login` when the session is no longer valid. It reads the request, so with Cache Components it must run behind a `<Suspense>` boundary, as the user menu in `(app)/layout.tsx` does.
 
 ## Talking to the API
 
@@ -62,7 +72,7 @@ Call the API only through the typed client in `@/lib/api/client`:
 - **Server components:** `serverApi((await cookies()).toString())` calls the API directly with the visitor's cookies.
 - **Client components:** `api` calls the relative `/api`, so use it in effects and event handlers, not while rendering on the server.
 
-Both return `{ data, error, response }` from `openapi-fetch`. When `docs/api/openapi.json` changes, run `api:generate` and commit the new `schema.d.ts` with the work that needs it.
+Both return `{ data, error, response }` from `openapi-fetch`. Show a failed call's message with `apiErrorMessage(error)` from `@/lib/api/error-message`. When `docs/api/openapi.json` changes, run `api:generate` and commit the new `schema.d.ts` with the work that needs it.
 
 ## Commands
 
@@ -94,8 +104,9 @@ The `until curl` line waits until the dashboard is up and reaches the API. A fai
 
 Every spec follows this state convention:
 
-- **The `setup` project runs first.** Its spec, `e2e/*.setup.ts`, completes the setup page through the UI with fixed test credentials and saves the logged-in state in `e2e/.auth/` (git-ignored). T-014 writes it; until then the project is empty.
-- **Every other project depends on `setup`** and reuses that account through the saved state. Specs that need more users create them through invites.
+- **The `setup` project runs first.** `e2e/auth.setup.ts` completes `/setup` through the UI as the account in `e2e/test-user.ts` and saves its logged-in state to `e2e/.auth/admin.json` (git-ignored).
+- **Every other project depends on `setup`** and starts logged in as that account. Specs that need more users create them through invites.
+- **Never log out of the shared session.** A spec that logs out first logs in on its own, in a context without the saved state (`test.use({ storageState: { cookies: [], origins: [] } })`), as `e2e/auth.spec.ts` does.
 
 A new dependency with an install script stops `pnpm install` until it is approved or denied in `pnpm-workspace.yaml`. That file belongs to the platform area: say so in your Notes.
 

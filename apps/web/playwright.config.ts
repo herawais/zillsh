@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { adminState } from "./e2e/test-user";
 
 // Runs in the e2e service against a fresh dev stack; see "End-to-end tests" in AGENTS.md.
 export default defineConfig({
@@ -8,11 +9,11 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    // Completes the setup page and saves the logged-in state. T-014 writes it.
-    { name: "setup", testMatch: /.*\.setup\.ts/ },
+    // Completes /setup and saves the logged-in state (e2e/auth.setup.ts).
+    { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
   ],
