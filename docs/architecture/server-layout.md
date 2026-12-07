@@ -26,6 +26,7 @@ No user on the server may be named `zill`: that user's private group would be th
 | wkhtmltopdf | Package `wkhtmltox` 0.12.6.1-3 with patched Qt, the jammy build from the wkhtmltopdf packaging releases: `/usr/local/bin/wkhtmltopdf` |
 | certbot | From the Ubuntu package, with its Nginx plugin |
 | Instance unit template | `/etc/systemd/system/zill-odoo@.service`, see [The unit template](#the-unit-template) |
+| Mail catcher | Mailpit, `/opt/zill/mailpit/<version>/mailpit`, run by `zill-mailpit.service` as a dynamic user (open decision 11). SMTP on 127.0.0.1:1025, its API and web UI on 127.0.0.1:8025. Any SMTP user name is accepted and becomes the message's tag. Messages in `/var/lib/zill-mailpit/`, the newest 500 kept |
 
 The shared source belongs to root and is readable by the `zill` group. No instance can write to it.
 
@@ -62,6 +63,7 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 - **Odoo config** sets the database name, a database filter matching only that database, the database manager disabled, proxy mode on, threaded mode (`workers = 0`), both ports on 127.0.0.1, `data_dir`, and the addons path: shared Odoo addons, enterprise if present, then every folder in `repo/` that directly holds modules (hidden folders, symbolic links and folders inside modules are not searched).
 - **Nginx** sends every request to the HTTP port, websockets (`/websocket`) included: threaded Odoo serves both on one port (open decision 19). Uploads may be as large as Odoo's own limit, 128 MB. Odoo is never reachable except through Nginx. With Let's Encrypt, port 80 redirects to HTTPS.
 - **systemd** runs Odoo as `zill_<id>` from the template unit, with a memory limit per instance.
+- **Mail** of development and staging instances goes to Mailpit: `odoo.conf` sends it to 127.0.0.1:1025 as the SMTP user `zill_<id>`, so each message is tagged `zill_<id>`. Production instances use Odoo's own outgoing mail settings. Outgoing mail servers set up in an instance's database take precedence over `odoo.conf`.
 
 ## The unit template
 
@@ -74,6 +76,7 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 
 - An instance user has no sudo rights and no password.
 - An instance user cannot read another instance's home, config or database.
+- Mailpit's API has no authentication: any user on the server, instance users included, can read every instance's caught mail through 127.0.0.1:8025, and send mail with any tag.
 - A person gets a shell on an instance only through Zill's web shell, which runs as that instance's user.
 
 ## Removing an instance

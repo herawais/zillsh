@@ -49,6 +49,8 @@
             {{ zill_database | default('') in ['fresh', 'keep'] }}
           zill_demo must be true or false: >-
             {{ zill_demo | default(none) is boolean }}
+          zill_mail_catcher must be true or false: >-
+            {{ zill_mail_catcher | default(none) is boolean }}
         instance_deploy_problems: "{{ instance_deploy_checks | dict2items | rejectattr('value') | map(attribute='key') }}"
 
   roles:

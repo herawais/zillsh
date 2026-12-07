@@ -1,0 +1,65 @@
+# One Mailpit per server catches the mail of development and staging instances
+# (open decision 11). Each version gets its own folder; the unit names it.
+- name: Check for Mailpit {{ mailcatcher_version }}
+  ansible.builtin.stat:
+    path: "{{ mailcatcher_dir }}/mailpit"
+  register: mailcatcher_binary
+
+- name: Install Mailpit {{ mailcatcher_version }}
+  when: not mailcatcher_binary.stat.exists
+  vars:
+    mailcatcher_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts.architecture] | default(ansible_facts.architecture) }}"
+    mailcatcher_archive: "mailpit-linux-{{ mailcatcher_arch }}.tar.gz"
+  block:
+    - name: Check Mailpit is available for this server
+      ansible.builtin.assert:
+        that: mailcatcher_arch in mailcatcher_sha256
+        fail_msg: >-
+          Zill installs Mailpit on {{ mailcatcher_sha256.keys() | join(' and ') }}
+          servers; this server is {{ ansible_facts.architecture }}.
+        quiet: true
+
+    - name: Download Mailpit {{ mailcatcher_version }}
+      ansible.builtin.get_url:
+        url: "https://github.com/axllent/mailpit/releases/download/v{{ mailcatcher_version }}/{{ mailcatcher_archive }}"
+        checksum: "sha256:{{ mailcatcher_sha256[mailcatcher_arch] }}"
+        dest: "/tmp/{{ mailcatcher_archive }}"
+        mode: "0644"
+
+    - name: Create the folder for Mailpit {{ mailcatcher_version }}
+      ansible.builtin.file:
+        path: "{{ mailcatcher_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Unpack Mailpit {{ mailcatcher_version }}
+      ansible.builtin.unarchive:
+        src: "/tmp/{{ mailcatcher_archive }}"
+        dest: "{{ mailcatcher_dir }}"
+        remote_src: true
+        include: [mailpit]
+        owner: root
+        group: root
+
+    - name: Remove the Mailpit download
+      ansible.builtin.file:
+        path: "/tmp/{{ mailcatcher_archive }}"
+        state: absent
+
+- name: Install the Mailpit service
+  ansible.builtin.template:
+    src: zill-mailpit.service.j2
+    dest: /etc/systemd/system/zill-mailpit.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Mailpit
+
+- name: Keep Mailpit running
+  ansible.builtin.systemd_service:
+    name: zill-mailpit
+    state: started
+    enabled: true
+    daemon_reload: true

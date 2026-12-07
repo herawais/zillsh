@@ -48,6 +48,7 @@ infra/ansible/
 │  ├─ nginx/
 │  ├─ uv/
 │  ├─ odoo_deps/         what every Odoo version needs: packages, wkhtmltopdf, certbot, Python, the unit template
+│  ├─ mailcatcher/       Mailpit on 127.0.0.1, tagging mail with the SMTP user
 │  ├─ odoo_source/       the shared Odoo source of a version, cloned by its first deploy
 │  └─ odoo_instance/     one instance: deploy (tasks/main.yml) and remove (tasks/remove.yml)
 └─ tests/
@@ -89,6 +90,14 @@ execFileSync('../../infra/ansible/tests/sample-addons.sh', ['commit', 'Second bu
 ```
 
 The deployed instance answers through the test server's Nginx under its host name, for example `curl -H 'Host: main-sample-addons.zill.test' http://testserver/web/login` from the `e2e` service.
+
+**Caught mail** is in the bootstrapped test server's Mailpit, reachable only from the server itself (over SSH, or `dc exec testserver`). Mail an instance sends carries the tag `zill_<id>`; a test can place tagged mail without an instance:
+
+```sh
+curl -s -X POST http://127.0.0.1:8025/api/v1/send -H 'Content-Type: application/json' \
+  -d '{"From": {"Email": "odoo@zill.test"}, "To": [{"Email": "a@zill.test"}], "Subject": "Hi", "Text": "Hi", "Tags": ["zill_k3x9m2pa"]}'
+curl -s 'http://127.0.0.1:8025/api/v1/search?query=tag:zill_k3x9m2pa'
+```
 
 The test server is a container only because developers run nothing natively. Real managed servers are never containers.
 

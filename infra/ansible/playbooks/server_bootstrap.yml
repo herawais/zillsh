@@ -22,6 +22,7 @@
     - nginx
     - uv
     - odoo_deps
+    - mailcatcher
 
   post_tasks:
     - name: Read installed package versions
@@ -45,6 +46,12 @@
       register: server_bootstrap_wkhtmltopdf
       changed_when: false
 
+    - name: Read the Mailpit version
+      ansible.builtin.command:
+        argv: ["{{ mailcatcher_dir }}/mailpit", version, --no-release-check]
+      register: server_bootstrap_mailpit
+      changed_when: false
+
     - name: Write the result for the engine
       ansible.builtin.copy:
         dest: "{{ zill_result_file }}"
@@ -58,6 +65,7 @@
           uv_version: "{{ server_bootstrap_uv.stdout.split()[1] }}"
           python_versions: "{{ server_bootstrap_python.stdout | from_json | map(attribute='version') | unique | sort }}"
           wkhtmltopdf_version: "{{ server_bootstrap_wkhtmltopdf.stdout.split()[1] }}"
+          mailpit_version: "{{ server_bootstrap_mailpit.stdout.split()[1] | regex_replace('^v', '') }}"
       delegate_to: localhost
       become: false
       changed_when: false # reports to the engine; changes nothing on the server

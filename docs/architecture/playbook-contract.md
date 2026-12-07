@@ -53,7 +53,7 @@ Present in every run.
 
 ### `server_bootstrap`
 
-Turns a fresh Ubuntu LTS server into a Zill-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx, and what every supported Odoo version needs: build packages, wkhtmltopdf, certbot, Python in `/opt/zill/python` and the `zill-odoo@.service` template.
+Turns a fresh Ubuntu LTS server into a Zill-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx, and what every supported Odoo version needs: build packages, wkhtmltopdf, certbot, Python in `/opt/zill/python` and the `zill-odoo@.service` template; and Mailpit, the server's mail catcher.
 
 Variables: none beyond the common ones.
 
@@ -67,6 +67,7 @@ Result:
 | `uv_version` | `"0.13.5"` |
 | `python_versions` | `["3.10.22", "3.12.16"]`: every Python installed for Odoo, full versions, sorted |
 | `wkhtmltopdf_version` | `"0.12.6.1"` |
+| `mailpit_version` | `"1.34.1"` |
 
 ### `instance_deploy`
 
@@ -88,6 +89,7 @@ Variables:
 | `zill_tls_email` | `ops@acme.test` | Required for `letsencrypt`; may be `""` otherwise |
 | `zill_database` | `fresh` or `keep` | `fresh`: drop and create the database, then install. `keep`: update. M2 always sends `fresh` |
 | `zill_demo` | `true` | Demo data when the database is created |
+| `zill_mail_catcher` | `true` | `true` for development and staging: Odoo sends its mail to the server's Mailpit, tagged `zill_<id>`. `false` for production: Odoo's own outgoing mail settings apply |
 
 What it does with them:
 

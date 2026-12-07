@@ -1,0 +1,24 @@
+# Managed by Zill: catches the mail of development and staging instances.
+# Layout: docs/architecture/server-layout.md in the Zill repository.
+[Unit]
+Description=Mailpit, the mail catcher of Odoo instances (Zill)
+After=network.target
+
+[Service]
+# Only on 127.0.0.1. Any SMTP user is accepted and becomes the message's tag:
+# every instance logs in as its own Linux user, zill_<id>.
+ExecStart={{ mailcatcher_dir }}/mailpit \
+    --smtp 127.0.0.1:1025 \
+    --listen 127.0.0.1:8025 \
+    --database /var/lib/zill-mailpit/mailpit.db \
+    --smtp-auth-accept-any \
+    --smtp-auth-allow-insecure \
+    --tags-username \
+    --disable-version-check
+DynamicUser=yes
+StateDirectory=zill-mailpit
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
