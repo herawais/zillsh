@@ -2,7 +2,7 @@
 
 An open-source, self-hosted alternative to odoo.sh.
 
-> **Status:** early planning. Nothing runs yet. See the [roadmap](docs/roadmap.md).
+> **Status:** foundations only (milestone M0). The control plane installs and runs, but it cannot manage servers or Odoo yet. See the [roadmap](docs/roadmap.md).
 
 Connect a git repository of Odoo addons, push a branch, and Zill builds and runs it on your own servers. Every branch gets its own Odoo instance with a URL and an SSL certificate. Development, staging and production stages work the way they do on odoo.sh, and an existing odoo.sh repository deploys unchanged.
 
@@ -26,6 +26,24 @@ Details: [architecture overview](docs/architecture/overview.md).
 - Live logs, a web shell and a mail catcher
 - Server and instance monitoring with alerts
 - Teams with roles
+
+## Install
+
+The control plane runs on any Linux host with Docker and Docker Compose. Odoo does not run there: it runs natively on the Ubuntu servers Zill manages.
+
+```sh
+git clone <this repository> zill && cd zill
+cp .env.example .env
+# Set POSTGRES_PASSWORD in .env, for example to the output of: openssl rand -hex 32
+docker compose -f compose.prod.yml up -d --build --wait
+```
+
+The dashboard is then at `http://127.0.0.1:3000` and the API at `http://127.0.0.1:3001`. Change the ports with `ZILL_WEB_PORT` and `ZILL_API_PORT` in `.env`.
+
+- **HTTPS:** both ports serve plain HTTP on localhost only. Put your own reverse proxy with TLS in front of them.
+- **Upgrades:** pull the new code and run the same `up` command. Database migrations run when the API starts.
+- **Data:** Zill's database and queue live in the Docker volumes `zill-prod_postgres` and `zill-prod_redis`. Back them up.
+- **Stop:** `docker compose -f compose.prod.yml down`. Your data stays in the volumes.
 
 ## Contributing
 
