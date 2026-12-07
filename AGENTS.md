@@ -55,17 +55,45 @@ Areas meet only through these files. Each has one writer. If you read a contract
 Nothing of Zill is installed or run on the host machine. Every command that installs, generates, builds, runs, tests or lints goes through `docker compose`.
 
 - Never run `pnpm`, `npm`, `npx`, `node`, `nest`, `next` or `ansible-*` on the host.
-- Plain `git` runs on the host.
-- Until T-001 is merged, no compose file exists and no task except T-001 can start.
+- Plain `git` runs on the host. Inside a worktree, git does not work in containers, because the worktree points at the main checkout by a host path.
 
 ## Commands
 
-T-001 fills in this section with the real commands. Until then, the convention is:
+`dc` is short for `docker compose -f compose.dev.yml`, run from the root of your checkout.
 
 ```sh
-docker compose -f compose.dev.yml up -d --wait postgres redis testserver
-docker compose -f compose.dev.yml run --rm dev <command>
+dc up -d --wait postgres redis testserver   # start the services
+dc run --rm dev <command>                   # run any tool: pnpm, node, ansible, ansible-lint
+dc run --rm dev pnpm install                # install dependencies
+dc up -d api web                            # run the apps, with reload
+dc logs -f api                              # follow an app's output
+dc exec testserver bash                     # a root shell on the test server
+dc down                                     # stop everything; the test server is reset on the next up
+dc down -v                                  # also delete the database, queue and SSH keys
 ```
+
+The `dev` service starts Postgres and Redis on its own. Start `testserver` yourself when a task needs it.
+
+**Inside containers:**
+
+| What | Where |
+|---|---|
+| Repository | `/workspace` |
+| Postgres | `DATABASE_URL` (`postgres:5432`, user, password and database `zill`) |
+| Redis | `REDIS_URL` (`redis:6379`) |
+| Ansible project | `ZILL_ANSIBLE_DIR` (`/workspace/infra/ansible`) |
+| Test server | host `testserver`, port 22, user `zill` with passwordless sudo |
+| Test server login key | `ZILL_TESTSERVER_KEY` |
+| Test server host key | `ZILL_TESTSERVER_HOST_KEY`, and a ready `known_hosts` at `/keys/known_hosts` |
+
+Reach the test server from the `dev` service:
+
+```sh
+dc run --rm dev ansible all -i testserver, -u zill --private-key /keys/id_ed25519 \
+  --ssh-common-args='-o UserKnownHostsFile=/keys/known_hosts -o StrictHostKeyChecking=yes' -m ping
+```
+
+**On the host:** the dashboard is at `http://localhost:3000` and the API at `http://localhost:3001`. Set `ZILL_WEB_PORT` and `ZILL_API_PORT` in `.env` (see `.env.example`) to change them, for example to run two checkouts at once. Postgres, Redis and the test server publish no ports.
 
 ## Working rules
 

@@ -1,0 +1,123 @@
+# Development stack. Everything in Zill runs through it; see AGENTS.md.
+#   dc = docker compose -f compose.dev.yml
+
+x-node: &node
+  build:
+    context: .
+    dockerfile: infra/docker/dev.Dockerfile
+  image: ${COMPOSE_PROJECT_NAME}-dev # one image for all four services, built once
+  working_dir: /workspace
+
+# dev and api reach the database, the queue, the Ansible project and the test server.
+x-backend: &backend
+  <<: *node
+  volumes:
+    - .:/workspace
+    - pnpm-store:/home/node/.local/share/pnpm
+    - keys:/keys:ro
+  environment:
+    DATABASE_URL: postgres://zill:zill@postgres:5432/zill
+    REDIS_URL: redis://redis:6379
+    ZILL_ANSIBLE_DIR: /workspace/infra/ansible
+    ZILL_TESTSERVER_KEY: /keys/id_ed25519
+    ZILL_TESTSERVER_HOST_KEY: /keys/ssh_host_ed25519_key.pub
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    keys: { condition: service_completed_successfully }
+
+services:
+  # Tool service: dc run --rm dev <command>
+  dev:
+    <<: *backend
+    command: bash
+
+  # Apps listen on 3000 inside their containers. They start once T-002 and T-003 exist.
+  api:
+    <<: *backend
+    command: pnpm --filter @zill/api start:dev
+    ports:
+      - 127.0.0.1:${ZILL_API_PORT:-3001}:3000
+
+  web:
+    <<: *node
+    volumes:
+      - .:/workspace
+      - pnpm-store:/home/node/.local/share/pnpm
+    command: pnpm --filter @zill/web dev
+    ports:
+      - 127.0.0.1:${ZILL_WEB_PORT:-3000}:3000
+
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: zill
+      POSTGRES_PASSWORD: zill
+      POSTGRES_DB: zill
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, -U, zill, -d, zill]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:8.12.1-alpine
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Stand-in for a managed server: Ubuntu LTS with systemd and SSH, user zill with
+  # passwordless sudo. Its state lives in the container, so any `down` resets it.
+  testserver:
+    build:
+      context: infra/docker
+      dockerfile: testserver.Dockerfile
+    hostname: testserver
+    # systemd as PID 1 needs a writable cgroup tree, and the units Zill installs need
+    # namespaces for sandboxing and cgroups for limits. Dev-only, no published ports,
+    # runs only our own playbooks. Never use this pattern in compose.prod.yml.
+    privileged: true
+    tmpfs:
+      - /run
+      - /run/lock
+    volumes:
+      - keys:/keys:ro
+    depends_on:
+      keys: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD-SHELL, "systemctl is-system-running | grep -qxE 'running|degraded' && bash -c '</dev/tcp/127.0.0.1/22'"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  # Generates the dev SSH key and the test server's host key once per volume.
+  keys:
+    <<: *node
+    user: root
+    volumes:
+      - keys:/keys
+    command:
+      - sh
+      - -ec
+      - |
+        cd /keys
+        [ -f id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -C zill-dev -f id_ed25519
+        [ -f ssh_host_ed25519_key ] || ssh-keygen -q -t ed25519 -N '' -C testserver -f ssh_host_ed25519_key
+        cp id_ed25519.pub authorized_keys
+        printf 'testserver %s\n' "$$(cut -d' ' -f1,2 ssh_host_ed25519_key.pub)" > known_hosts
+        chown 1000:1000 id_ed25519
+        chmod 600 id_ed25519 ssh_host_ed25519_key
+        chmod 644 id_ed25519.pub ssh_host_ed25519_key.pub authorized_keys known_hosts
+
+volumes:
+  postgres:
+  redis:
+  keys:
+  pnpm-store:
+    name: zill-pnpm-store # shared by every checkout; pnpm's store is safe to share

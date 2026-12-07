@@ -1,5 +1,9 @@
 {
   "name": "zill",
   "private": true,
-  "license": "MIT"
+  "license": "MIT",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": "26.x"
+  }
 }
