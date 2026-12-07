@@ -2,6 +2,18 @@
 
 The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
+## M4: backups
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-028 Backup and restore playbooks](T-028-backup-playbooks.md) | ansible | T-018 |
+| [T-029 S3-compatible storage for development](T-029-dev-storage.md) | platform | none |
+| [T-030 Backup storage and backups](T-030-backups-api.md) | api | T-029 |
+| [T-031 Backup and restore jobs, schedule and retention](T-031-backup-jobs.md) | engine | T-028, T-030 |
+| [T-032 Backups in the dashboard](T-032-web-backups.md) | web | T-027, T-030, T-031 |
+
+M4 is done when T-032's end-to-end test restores a production backup.
+
 ## M3: stages
 
 | Task | Area | Depends on |
