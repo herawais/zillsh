@@ -6,17 +6,19 @@
 #   sample-addons.sh publish               (re)create the repository with one commit
 #   sample-addons.sh authorize <key>       let this OpenSSH public key read it
 #   sample-addons.sh commit [<message>]    push a new commit to main
+#   sample-addons.sh branch <name>         create or reset branch <name> at main's head
 #
-# publish and commit print the commit now at the head of main.
+# publish and commit print the commit now at the head of main, branch the one at the
+# head of <name>. publish leaves only main.
 #
 # Runs in the dev and e2e services: it needs sh, ssh, tar, base64 and sed, and reaches
 # the test server as ubuntu with the dev key. The server needs nothing beforehand.
 set -eu
 
-usage='usage: sample-addons.sh publish | authorize <public key> | commit [<message>]'
+usage='usage: sample-addons.sh publish | authorize <public key> | commit [<message>] | branch <name>'
 case ${1:-} in
   publish) [ $# -eq 1 ] ;;
-  authorize) [ $# -eq 2 ] ;;
+  authorize | branch) [ $# -eq 2 ] ;;
   commit) [ $# -le 2 ] ;;
   *) false ;;
 esac || { echo "$usage" >&2; exit 2; }
@@ -81,6 +83,14 @@ case $1 in
     commit "$work" "$message"
     as_git git -C "$work" push -q origin main
     rm -rf "$work"
+    ;;
+  branch)
+    [ -d "$repo" ] || { echo 'publish the repository first' >&2; exit 1; }
+    case $2 in -*) false ;; esac && as_git git check-ref-format --branch "$2" >/dev/null ||
+      { echo "not a branch name: $2" >&2; exit 2; }
+    as_git git --git-dir="$repo" update-ref "refs/heads/$2" refs/heads/main
+    as_git git --git-dir="$repo" rev-parse "refs/heads/$2"
+    exit 0
     ;;
 esac
 as_git git --git-dir="$repo" rev-parse main
