@@ -25,7 +25,11 @@ const DEFAULTS: ShellOptions = {
   checkEveryMs: 30_000,
 };
 
-type Listener = { onData: (chunk: Buffer) => void; onClose: () => void };
+/** `end` is the offset just past `chunk`: where a reader that reconnects should resume. */
+type Listener = {
+  onData: (chunk: Buffer, end: number) => void;
+  onClose: () => void;
+};
 
 interface Session {
   ownerId: string;
@@ -126,7 +130,7 @@ export class ShellSessions {
   ): () => void {
     const s = this.get(id, ownerId);
     const backlog = this.read(id, ownerId, offset);
-    if (backlog.data.length) listener.onData(backlog.data);
+    if (backlog.data.length) listener.onData(backlog.data, backlog.next);
     if (s.closed) {
       listener.onClose();
       return () => {};
@@ -170,7 +174,7 @@ export class ShellSessions {
     s.end += chunk.length;
     while (s.end - s.start > KEEP_BYTES && s.chunks.length > 1)
       s.start += s.chunks.shift()!.length;
-    for (const l of s.listeners) l.onData(chunk);
+    for (const l of s.listeners) l.onData(chunk, s.end);
   }
 
   private async finish(s: Session) {

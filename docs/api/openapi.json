@@ -2191,6 +2191,405 @@
         ]
       }
     },
+    "/teams/{teamId}/instances/{instanceId}/log": {
+      "get": {
+        "operationId": "DevtoolsController_log",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lines",
+            "required": false,
+            "in": "query",
+            "description": "1 to 2000, 200 when left out",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team, or no such instance"
+          },
+          "503": {
+            "description": "The server could not be reached"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "devtools"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/mail": {
+      "get": {
+        "operationId": "DevtoolsController_mails",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first, at most 100. 404 on production",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MailSummaryDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team, or no such instance"
+          },
+          "503": {
+            "description": "The server's mail catcher could not be reached"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "devtools"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/mail/{messageId}": {
+      "get": {
+        "operationId": "DevtoolsController_mail",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team, or no such instance"
+          },
+          "503": {
+            "description": "The server's mail catcher could not be reached"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "devtools"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/shell": {
+      "post": {
+        "operationId": "DevtoolsController_openShell",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenShellDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShellDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers cannot open a shell on production"
+          },
+          "404": {
+            "description": "Not in your team, or no such instance"
+          },
+          "429": {
+            "description": "Too many shells are open"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "devtools"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/shell/{sessionId}/output": {
+      "get": {
+        "operationId": "DevtoolsController_output",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "Resume from this byte",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent events: see docs/api/web-shell.md"
+          },
+          "404": {
+            "description": "Not in your team, or no such instance"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "devtools"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/shell/{sessionId}/input": {
+      "post": {
+        "operationId": "DevtoolsController_input",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShellInputDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team, or no such instance"
+          },
+          "409": {
+            "description": "The shell has ended"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "devtools"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/shell/{sessionId}": {
+      "delete": {
+        "operationId": "DevtoolsController_close",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team, or no such instance"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "devtools"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -3669,6 +4068,135 @@
           "database",
           "filestore",
           "expiresInSeconds"
+        ]
+      },
+      "LogDto": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "description": "Oldest first, as journalctl prints them",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "lines"
+        ]
+      },
+      "MailSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "subject": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "to",
+          "subject",
+          "createdAt"
+        ]
+      },
+      "MailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "subject": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "text": {
+            "type": "string"
+          },
+          "html": {
+            "type": "string",
+            "description": "Untrusted: show it only in a sandboxed frame"
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "to",
+          "subject",
+          "date",
+          "text",
+          "html"
+        ]
+      },
+      "OpenShellDto": {
+        "type": "object",
+        "properties": {
+          "cols": {
+            "type": "number",
+            "minimum": 20,
+            "maximum": 400,
+            "default": 120
+          },
+          "rows": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 200,
+            "default": 32
+          }
+        }
+      },
+      "ShellDto": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "sessionId"
+        ]
+      },
+      "ShellInputDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "Keystrokes, base64 encoded, at most 64 KB before encoding"
+          }
+        },
+        "required": [
+          "data"
         ]
       },
       "HealthStatus": {
