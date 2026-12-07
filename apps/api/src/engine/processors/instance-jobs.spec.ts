@@ -56,11 +56,12 @@ describe('instance deploy and remove jobs', () => {
       )
     )[0];
   const settled = async (runId: string, minutes: number) => {
-    const deadline = Date.now() + minutes * MINUTE;
+    // performance.now(): a wall clock jumps when the machine wakes from sleep.
+    const deadline = performance.now() + minutes * MINUTE;
     let row = await run(runId);
     while (
       ['queued', 'running'].includes(row.status) &&
-      Date.now() < deadline
+      performance.now() < deadline
     ) {
       await new Promise((r) => setTimeout(r, 1000));
       row = await run(runId);
@@ -106,6 +107,11 @@ describe('instance deploy and remove jobs', () => {
         'The test server is not running: docker compose -f compose.dev.yml up -d --wait testserver',
       );
     });
+    // A run that crashed may have left instances running: their ports would answer for ours.
+    expect(
+      (await onServer("sudo -n systemctl stop 'zill-odoo@*' 2>/dev/null; true"))
+        .exitCode,
+    ).toBe(0);
     ctx = await createTestApp();
     db = ctx.dataSource;
     await resetDatabase(db);

@@ -2,7 +2,7 @@
 id: T-021
 title: Deploy and remove jobs
 area: engine
-status: todo
+status: done
 depends_on: [T-018, T-020]
 ---
 
@@ -51,5 +51,8 @@ Stages (M3), backups (M4).
 3. Both removal runs succeed. No branch or instance rows are left, and on the server there is no user, home, site, database or active unit for either instance.
 4. A bootstrap and a deploy queued while it runs: the deploy starts only after the bootstrap has finished.
 5. A project whose deploy key the git server does not know: the run ends `failed`, the log shows `Permission denied (publickey)` with no key material, the instance is `failed`, and a "Build of main on Unknown key failed" notification exists.
+
+- Since T-033, the deploy sends `zill_mail_catcher`: `true` unless the branch is production.
+- Shared helpers for tests on the test server are in `test/testserver.ts`: the target, the fixture script, and `viaNginx` (Node's `fetch` drops a `Host` header, so it uses `node:http`).
 
 **For T-026:** `InstanceDeploy.vars()` returns the contract's variables; T-026 replaces the fixed `zill_database: 'fresh'` and `zill_demo: true` by the stage's.
