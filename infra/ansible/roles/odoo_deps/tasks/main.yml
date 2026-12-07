@@ -1,0 +1,101 @@
+# What every supported Odoo version needs on a server. Deploying an instance
+# then adds only what belongs to that instance.
+
+# Odoo's list for installs from source, plus a compiler: psycopg2 and python-ldap
+# have no wheels, and older pins of other packages may need building.
+- name: Install build tools and libraries for Odoo's Python packages
+  ansible.builtin.apt:
+    name:
+      - build-essential
+      - libpq-dev
+      - libldap-dev
+      - libsasl2-dev
+      - libxml2-dev
+      - libxslt1-dev
+      - libjpeg-dev
+      - libtiff-dev
+      - libopenjp2-7-dev
+      - zlib1g-dev
+      - libfreetype-dev
+      - liblcms2-dev
+      - libwebp-dev
+      - libharfbuzz-dev
+      - libfribidi-dev
+      - libxcb1-dev
+
+# git clones instance repositories; acl lets Ansible run tasks as an instance user.
+- name: Install git, acl and fonts for PDF reports
+  ansible.builtin.apt:
+    name: [git, acl, fonts-dejavu-core, fonts-noto-cjk]
+
+- name: Install certbot for Let's Encrypt certificates
+  ansible.builtin.apt:
+    name: [certbot, python3-certbot-nginx]
+
+- name: Check which wkhtmltopdf is installed
+  ansible.builtin.package_facts:
+
+- name: Install wkhtmltopdf {{ odoo_deps_wkhtmltopdf_version }}
+  when: odoo_deps_wkhtmltopdf_package not in (ansible_facts.packages.wkhtmltox | default([]) | map(attribute='version'))
+  vars:
+    odoo_deps_wkhtmltopdf_package: "1:{{ odoo_deps_wkhtmltopdf_version }}.jammy" # the version dpkg reports
+    odoo_deps_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts.architecture] | default(ansible_facts.architecture) }}"
+    odoo_deps_wkhtmltopdf_deb: "wkhtmltox_{{ odoo_deps_wkhtmltopdf_version }}.jammy_{{ odoo_deps_arch }}.deb"
+  block:
+    - name: Check wkhtmltopdf is available for this server
+      ansible.builtin.assert:
+        that: odoo_deps_arch in odoo_deps_wkhtmltopdf_sha256
+        fail_msg: >-
+          Zill installs wkhtmltopdf on {{ odoo_deps_wkhtmltopdf_sha256.keys() | join(' and ') }}
+          servers; this server is {{ ansible_facts.architecture }}.
+        quiet: true
+
+    - name: Download wkhtmltopdf {{ odoo_deps_wkhtmltopdf_version }}
+      ansible.builtin.get_url:
+        url: "https://github.com/wkhtmltopdf/packaging/releases/download/{{ odoo_deps_wkhtmltopdf_version }}/{{ odoo_deps_wkhtmltopdf_deb }}"
+        checksum: "sha256:{{ odoo_deps_wkhtmltopdf_sha256[odoo_deps_arch] }}"
+        dest: "/tmp/{{ odoo_deps_wkhtmltopdf_deb }}"
+        mode: "0644"
+
+    - name: Install the wkhtmltopdf package
+      ansible.builtin.apt:
+        deb: "/tmp/{{ odoo_deps_wkhtmltopdf_deb }}"
+
+    - name: Remove the wkhtmltopdf download
+      ansible.builtin.file:
+        path: "/tmp/{{ odoo_deps_wkhtmltopdf_deb }}"
+        state: absent
+
+- name: Create the folder for Odoo's Python versions
+  ansible.builtin.file:
+    path: "{{ odoo_deps_python_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# --no-bin: nothing goes on root's PATH; instances find Python through
+# UV_PYTHON_INSTALL_DIR.
+- name: Install the Python versions Odoo needs
+  ansible.builtin.command:
+    argv: [/usr/local/bin/uv, python, install, --no-bin, "{{ item }}"]
+  environment:
+    UV_PYTHON_INSTALL_DIR: "{{ odoo_deps_python_dir }}"
+  register: odoo_deps_python_install
+  changed_when: "'Installed' in odoo_deps_python_install.stderr"
+  loop: "{{ odoo_deps_python_versions.values() | unique | sort }}"
+
+# uv creates its lock file writable by everyone; only root installs here.
+- name: Keep the Python folder writable by root only
+  ansible.builtin.file:
+    path: "{{ odoo_deps_python_dir }}/.lock"
+    mode: "0644"
+
+- name: Install the systemd unit every Odoo instance runs from
+  ansible.builtin.template:
+    src: zill-odoo@.service.j2
+    dest: /etc/systemd/system/zill-odoo@.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd

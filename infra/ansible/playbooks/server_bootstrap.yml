@@ -21,6 +21,7 @@
     - postgres
     - nginx
     - uv
+    - odoo_deps
 
   post_tasks:
     - name: Read installed package versions
@@ -29,6 +30,19 @@
     - name: Read the uv version
       ansible.builtin.command: uv --version
       register: server_bootstrap_uv
+      changed_when: false
+
+    - name: Read the Python versions installed for Odoo
+      ansible.builtin.command:
+        argv: [uv, python, list, --only-installed, --python-preference, only-managed, --output-format, json]
+      environment:
+        UV_PYTHON_INSTALL_DIR: "{{ odoo_deps_python_dir }}"
+      register: server_bootstrap_python
+      changed_when: false
+
+    - name: Read the wkhtmltopdf version
+      ansible.builtin.command: wkhtmltopdf --version
+      register: server_bootstrap_wkhtmltopdf
       changed_when: false
 
     - name: Write the result for the engine
@@ -42,6 +56,8 @@
           postgres_version: "{{ ansible_facts.packages.postgresql[0].version | regex_replace('\\+.*$', '') }}"
           nginx_version: "{{ ansible_facts.packages.nginx[0].version | regex_replace('-.*$', '') }}"
           uv_version: "{{ server_bootstrap_uv.stdout.split()[1] }}"
+          python_versions: "{{ server_bootstrap_python.stdout | from_json | map(attribute='version') | unique | sort }}"
+          wkhtmltopdf_version: "{{ server_bootstrap_wkhtmltopdf.stdout.split()[1] }}"
       delegate_to: localhost
       become: false
       changed_when: false # reports to the engine; changes nothing on the server

@@ -1,0 +1,24 @@
+# Managed by Zill. One Odoo instance per id: zill-odoo@<id>.service.
+# Layout: docs/architecture/server-layout.md in the Zill repository.
+[Unit]
+Description=Odoo instance %i (Zill)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+User=zill_%i
+WorkingDirectory=/opt/zill/instances/%i
+# Sets ZILL_ODOO_SOURCE, the shared Odoo checkout, such as /opt/zill/src/17.0/odoo.
+EnvironmentFile=/opt/zill/instances/%i/instance.env
+ExecStart=/opt/zill/instances/%i/venv/bin/python ${ZILL_ODOO_SOURCE}/odoo-bin -c /opt/zill/instances/%i/odoo.conf
+Restart=on-failure
+RestartSec=5s
+# Per instance, a drop-in in zill-odoo@<id>.service.d/ can change it.
+MemoryMax={{ odoo_deps_memory_max }}
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/zill/instances/%i
+
+[Install]
+WantedBy=multi-user.target

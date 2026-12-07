@@ -24,7 +24,7 @@ Read the root [AGENTS.md](../../AGENTS.md) first.
 
 - **Target:** Ubuntu LTS only, the releases in [open.md](../../docs/decisions/open.md) decision 1. No other distro, no Docker.
 - **Idempotent.** A second run reports `changed=0`. Prefer modules to `command` and `shell`; when you must use them, set `changed_when` and `creates`.
-- **One role per concern:** `common`, `postgres`, `nginx`, `uv`, and from M2 `odoo_source`, `odoo_instance`, `backup`, `mailcatcher`, `monitoring`.
+- **One role per concern:** `common`, `postgres`, `nginx`, `uv`, and from M2 `odoo_deps`, `odoo_source`, `odoo_instance`, `backup`, `mailcatcher`, `monitoring`.
 - **Playbooks are thin.** A playbook checks its inputs, applies roles and writes its result. Logic lives in roles.
 - **Variables:** role variables are prefixed with the role name, such as `postgres_version`. Variables from the engine start with `zill_`.
 - **Secrets:** any task that handles a secret has `no_log: true`.
@@ -46,14 +46,17 @@ infra/ansible/
    ├─ common/            supported release, zill group, /opt/zill
    ├─ postgres/
    ├─ nginx/
-   └─ uv/
+   ├─ uv/
+   └─ odoo_deps/         what every Odoo version needs: packages, wkhtmltopdf, certbot, Python, the unit template
 ```
 
 Only `ansible.builtin` modules are used so far, so there is no `requirements.yml`. Add one, with pinned versions, when a role first needs a collection.
 
 ## Testing
 
-Run playbooks against the `testserver` service from `compose.dev.yml`: an Ubuntu container with systemd and SSH, logged into as `ubuntu`. Reset it with `dc down -v` to test against a fresh server. Run every playbook twice to prove it is idempotent.
+Run playbooks against the `testserver` service from `compose.dev.yml`: an Ubuntu container with systemd and SSH, logged into as `ubuntu`. Its state lives in the container, so `dc down` then `dc up -d --wait testserver` gives a fresh server. Avoid `dc down -v`: it also tries to delete the `zill-pnpm-store` volume every checkout shares. Run every playbook twice to prove it is idempotent.
+
+A fresh bootstrap takes about 3 minutes on the test server, most of it packages, wkhtmltopdf and the two Pythons.
 
 The test server is a container only because developers run nothing natively. Real managed servers are never containers.
 
@@ -62,7 +65,7 @@ The test server is a container only because developers run nothing natively. Rea
 `dc` is `docker compose -f compose.dev.yml`.
 
 ```sh
-dc up -d --wait testserver                                            # start, or reset after dc down -v
+dc up -d --wait testserver                                            # start, or reset after dc down
 dc run --rm dev ansible-lint infra/ansible                            # lint
 dc run --rm dev infra/ansible/run-on-testserver.sh server_bootstrap   # run a playbook, print result.json
 dc run --rm dev infra/ansible/run-on-testserver.sh server_bootstrap -v --check   # extra options go to ansible-playbook

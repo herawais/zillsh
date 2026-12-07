@@ -53,7 +53,7 @@ Present in every run.
 
 ### `server_bootstrap`
 
-Turns a fresh Ubuntu LTS server into a Zill-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx.
+Turns a fresh Ubuntu LTS server into a Zill-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx, and what every supported Odoo version needs: build packages, wkhtmltopdf, certbot, Python in `/opt/zill/python` and the `zill-odoo@.service` template.
 
 Variables: none beyond the common ones.
 
@@ -65,6 +65,8 @@ Result:
 | `postgres_version` | `"16"` |
 | `nginx_version` | `"1.24.0"` |
 | `uv_version` | `"0.13.5"` |
+| `python_versions` | `["3.10.22", "3.12.16"]`: every Python installed for Odoo, full versions, sorted |
+| `wkhtmltopdf_version` | `"0.12.6.1"` |
 
 ### Later playbooks
 

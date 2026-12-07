@@ -21,7 +21,11 @@ No user on the server may be named `zill`: that user's private group would be th
 | Postgres | One native cluster from the Ubuntu package |
 | Nginx | From the Ubuntu package. Zill's vhosts are named `zill-*` and Zill touches no others |
 | uv | `/opt/zill/uv/<version>/`, linked from `/usr/local/bin/uv` and `/usr/local/bin/uvx` |
-| Python | Installed by `uv`. No system Python is used for Odoo |
+| Python for Odoo | `/opt/zill/python/`, installed by `uv` as root: one interpreter per Python version the supported Odoo versions need (3.10 for 16.0 and 17.0, 3.12 for 18.0 and 19.0). Readable by everyone, writable by root only. No system Python is used for Odoo |
+| Build packages | From Ubuntu: a compiler and the headers Odoo's Python requirements build against (libpq, LDAP, SASL, XML and image libraries), `git`, `acl`, and fonts for PDF reports |
+| wkhtmltopdf | Package `wkhtmltox` 0.12.6.1-3 with patched Qt, the jammy build from the wkhtmltopdf packaging releases: `/usr/local/bin/wkhtmltopdf` |
+| certbot | From the Ubuntu package, with its Nginx plugin |
+| Instance unit template | `/etc/systemd/system/zill-odoo@.service`, see [The unit template](#the-unit-template) |
 
 The shared source belongs to root and is readable by the `zill` group. No instance can write to it.
 
@@ -39,7 +43,8 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 | Project repository, with submodules | `/opt/zill/instances/<id>/repo/` |
 | Odoo data directory (filestore, sessions) | `/opt/zill/instances/<id>/data/` |
 | Odoo config | `/opt/zill/instances/<id>/odoo.conf`, mode 0600 |
-| systemd unit | `zill-odoo@<id>.service`, from one template unit |
+| Unit environment | `/opt/zill/instances/<id>/instance.env`: `ZILL_ODOO_SOURCE`, the instance's shared Odoo source, for example `/opt/zill/src/17.0/odoo` |
+| systemd unit | `zill-odoo@<id>.service`, from the one template unit |
 | Postgres role | `zill_<id>` |
 | Database | `zill_<id>` |
 | Nginx vhost | `/etc/nginx/sites-available/zill-<id>.conf`, linked into `sites-enabled` |
@@ -51,7 +56,14 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 - **Database access uses peer authentication.** The Linux user `zill_<id>` connects over the unix socket as the Postgres role of the same name. There is no database password anywhere. The role owns its one database and can neither create databases nor see others.
 - **Odoo config** sets the database name, a database filter matching only that database, the database manager disabled, proxy mode on, and the addons path: shared Odoo addons, enterprise if present, then every addons folder found in `repo/`.
 - **Nginx** sends requests to the HTTP port and websocket traffic to the gevent port. Odoo is never reachable except through Nginx.
-- **systemd** runs Odoo as `zill_<id>` with memory and CPU limits per instance.
+- **systemd** runs Odoo as `zill_<id>` from the template unit, with a memory limit per instance.
+
+## The unit template
+
+`zill-odoo@<id>.service` runs `venv/bin/python $ZILL_ODOO_SOURCE/odoo-bin -c odoo.conf` as `zill_<id>`, in the instance's home, with `ZILL_ODOO_SOURCE` read from `instance.env`. It starts after Postgres and restarts 5 seconds after a failure.
+
+- **Memory:** `MemoryMax=2G` (open decision 19). systemd does not read resource limits from environment files, so a different limit for one instance is a drop-in in `/etc/systemd/system/zill-odoo@<id>.service.d/`.
+- **Sandboxing:** `NoNewPrivileges`, `PrivateTmp`, and `ProtectSystem=strict` with only the instance's home writable.
 
 ## Isolation
 
