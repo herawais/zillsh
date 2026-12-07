@@ -1,0 +1,61 @@
+# Managed server layout
+
+> **Status: proposal.** Build to it as written (open decision 3 in [open.md](../decisions/open.md)). The owner may change it. Owned by the ansible area.
+
+What a server looks like once Zill manages it. The ansible roles create exactly this, and the engine relies on these names.
+
+## Access
+
+Zill connects over SSH as a user with passwordless sudo, or as root. Zill does not change the server's SSH or firewall settings.
+
+## Server-wide
+
+| Thing | Where |
+|---|---|
+| Zill's root | `/opt/zill/` |
+| Shared Odoo source | `/opt/zill/src/<version>/odoo/`, for example `/opt/zill/src/17.0/odoo/` |
+| Enterprise source, if present | `/opt/zill/src/<version>/enterprise/` |
+| Shared group | `zill`. Every instance user is a member |
+| Postgres | One native cluster from the Ubuntu package |
+| Nginx | From the Ubuntu package. Zill's vhosts are named `zill-*` and Zill touches no others |
+| Python | Installed by `uv`. No system Python is used for Odoo |
+
+The shared source belongs to root and is readable by the `zill` group. No instance can write to it.
+
+**Updating the shared source changes the code under every instance of that version on the server, production included.** It is therefore its own explicit action and never part of a build.
+
+## Per instance
+
+The API gives each instance an **id**: 8 lowercase letters and digits, for example `k3x9m2pa`. Every name derives from it.
+
+| Thing | Name |
+|---|---|
+| Linux user and its group | `zill_<id>` |
+| Home | `/opt/zill/instances/<id>/`, mode 0750 |
+| Python venv | `/opt/zill/instances/<id>/venv/` |
+| Project repository, with submodules | `/opt/zill/instances/<id>/repo/` |
+| Odoo data directory (filestore, sessions) | `/opt/zill/instances/<id>/data/` |
+| Odoo config | `/opt/zill/instances/<id>/odoo.conf`, mode 0600 |
+| systemd unit | `zill-odoo@<id>.service`, from one template unit |
+| Postgres role | `zill_<id>` |
+| Database | `zill_<id>` |
+| Nginx vhost | `/etc/nginx/sites-available/zill-<id>.conf`, linked into `sites-enabled` |
+| Ports | One HTTP port and one gevent port, chosen by the API, listening on 127.0.0.1 only |
+| Logs | journald: `journalctl -u zill-odoo@<id>` |
+
+## How the pieces connect
+
+- **Database access uses peer authentication.** The Linux user `zill_<id>` connects over the unix socket as the Postgres role of the same name. There is no database password anywhere. The role owns its one database and can neither create databases nor see others.
+- **Odoo config** sets the database name, a database filter matching only that database, the database manager disabled, proxy mode on, and the addons path: shared Odoo addons, enterprise if present, then every addons folder found in `repo/`.
+- **Nginx** sends requests to the HTTP port and websocket traffic to the gevent port. Odoo is never reachable except through Nginx.
+- **systemd** runs Odoo as `zill_<id>` with memory and CPU limits per instance.
+
+## Isolation
+
+- An instance user has no sudo rights and no password.
+- An instance user cannot read another instance's home, config or database.
+- A person gets a shell on an instance only through Zill's web shell, which runs as that instance's user.
+
+## Removing an instance
+
+Stop and disable the unit, remove the vhost, drop the database and role, delete the Linux user and its home. Nothing of the instance is left on the server.

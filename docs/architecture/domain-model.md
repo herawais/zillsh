@@ -1,0 +1,70 @@
+# Domain model
+
+> **Status: proposal.** Build to it as written (open decision 3 in [open.md](../decisions/open.md)). The owner may change it. Owned by the api area.
+
+These are the words Zill uses. Use them exactly, in code, API paths, UI text and docs.
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| **Team** | The owner of everything else. Every server, project and backup belongs to exactly one team |
+| **User** | A person who logs in. Belongs to teams through memberships |
+| **Membership** | A user's role in one team |
+| **Server** | A machine Zill manages over SSH |
+| **Project** | One git repository of Odoo addons, deployed at one Odoo version |
+| **Branch** | A git branch of a project that Zill tracks. Has a stage |
+| **Stage** | `development`, `staging` or `production`. Decides how a branch's database is created and whether mail is real |
+| **Build** | One attempt to deploy one commit of a branch. Has a status and a log |
+| **Instance** | The running Odoo process for a branch on a server |
+| **Backup** | A stored copy of an instance's database and filestore |
+
+## Entities
+
+```mermaid
+erDiagram
+  TEAM ||--o{ MEMBERSHIP : has
+  USER ||--o{ MEMBERSHIP : has
+  TEAM ||--o{ SERVER : owns
+  TEAM ||--o{ PROJECT : owns
+  TEAM ||--o{ BACKUP_STORAGE : owns
+  PROJECT ||--o{ BRANCH : tracks
+  BRANCH ||--o{ BUILD : has
+  BRANCH ||--o| INSTANCE : "runs as"
+  SERVER ||--o{ INSTANCE : hosts
+  INSTANCE ||--o{ DOMAIN : "served at"
+  INSTANCE ||--o{ BACKUP : has
+  BACKUP_STORAGE ||--o{ BACKUP : stores
+```
+
+| Entity | Key fields |
+|---|---|
+| User | email, password hash, name |
+| Team | name |
+| Membership | user, team, role |
+| Server | team, name, host, SSH port, SSH user, private key (encrypted), host key, status (`new`, `bootstrapping`, `ready`, `unreachable`), facts reported by bootstrap |
+| Project | team, name, slug, git URL, deploy key (public part, and private part encrypted), webhook secret (encrypted), Odoo version, default server |
+| Branch | project, name, stage |
+| Build | branch, commit hash, commit message, trigger (`push`, `manual`), status (`queued`, `running`, `success`, `failed`), started at, finished at, log |
+| Instance | branch, server, id, HTTP port, gevent port, status (`running`, `stopped`, `failed`), current build |
+| Domain | instance, hostname, certificate status |
+| BackupStorage | team, endpoint, bucket, credentials (encrypted) |
+| Backup | instance, storage, kind (`scheduled`, `manual`), status, size, location, created at, expires at |
+
+The instance's Linux user, database, Postgres role, systemd unit and vhost names are all derived from its id. See [server-layout.md](server-layout.md).
+
+## Rules
+
+- A project has at most **one production branch**.
+- A branch has at most **one instance**. A new build redeploys that instance; it does not create a second one.
+- A build belongs to one branch and never changes branch.
+- Deleting a branch in git stops and removes its instance. A production branch is never removed automatically.
+
+## What a stage means
+
+| | development | staging | production |
+|---|---|---|---|
+| Database on first build | Fresh, with demo data | Neutralized copy of production | Fresh, without demo data, or restored from a backup |
+| Database on later builds | Dropped and created fresh | Kept; changed modules are updated | Kept; changed modules are updated |
+| Outgoing mail | Caught | Caught | Sent |
+| Scheduled backups | No | No | Yes |

@@ -1,0 +1,21 @@
+# dependencies and build output
+node_modules/
+dist/
+.next/
+coverage/
+
+# environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# python and ansible
+__pycache__/
+.venv/
+*.retry
+
+# misc
+*.log
+.DS_Store

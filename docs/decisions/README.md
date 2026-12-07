@@ -1,0 +1,34 @@
+# Decisions
+
+Decisions that shape Zill, so nobody has to rediscover or re-argue them.
+
+- [0001-foundations.md](0001-foundations.md): everything decided before the first line of code.
+- [open.md](open.md): decisions nobody has made yet, each with a default to use meanwhile.
+
+## Who decides
+
+The owner. Agents do not make or change decisions. If your task runs into something that needs one:
+
+1. If it is listed in [open.md](open.md), use its proposed default and say so in your task's notes.
+2. If it is not listed, stop and ask the owner. Do not pick an answer and carry on.
+
+## Recording a new decision
+
+One file per decision, named `NNNN-short-title.md` with the next free number:
+
+```markdown
+# NNNN: Title
+
+Date: YYYY-MM-DD
+
+## Context
+What forced the decision.
+
+## Decision
+What was decided.
+
+## Consequences
+What this makes easy, what it makes hard, what it rules out.
+```
+
+When an item from [open.md](open.md) is decided, delete it there and record it here.
