@@ -3,7 +3,7 @@
 FROM ubuntu:noble-20261120.1
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends systemd systemd-sysv openssh-server sudo python3 \
+ && apt-get install -y --no-install-recommends systemd systemd-sysv openssh-server sudo python3 curl \
  && rm -rf /var/lib/apt/lists/*
 
 # The management user Zill connects as: the image's own `ubuntu` user, as on Ubuntu
