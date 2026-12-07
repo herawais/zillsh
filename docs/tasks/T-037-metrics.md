@@ -2,7 +2,7 @@
 id: T-037
 title: Metrics collection
 area: engine
-status: todo
+status: done
 depends_on: [T-034]
 ---
 
@@ -38,3 +38,20 @@ Tests in `src/engine/` prove each of these, and the API's tests and lint pass:
 Charts and alerts (T-038 to T-040).
 
 ## Notes
+
+**Done.** All four acceptance criteria are proven by `src/engine/metrics/` against the test server; the API's suite has 100 tests.
+
+**Choices made here:**
+
+- **`Metric`** is one table: server readings (load, memory used and total, disk used and total) have `instance_id` null; instance readings set `instance_id` (no foreign key, so readings outlive a removed instance until they expire), memory and CPU seconds. Indexed by server, instance and time; deleted with their server.
+- **One read-only command per server** (`/proc/loadavg`, `/proc/meminfo`, `df` for `/`, and `systemctl show` for every `zill-odoo@*` unit), run through `SshExec`. Its systemd queries use `sudo -n`: the management user always has it, and an unprivileged `systemctl` needs D-Bus, which the minimal test server lacks.
+- **Job schedulers** (`upsertJobScheduler`, idempotent at every start) run `metrics.collect` every minute and `metrics.prune` daily. They belong to no run, so the processor dispatches them without a server lock. They start only where workers run.
+- **Server status:** only `ready` and `unreachable` switch, in one conditional `UPDATE`, so a collection never overrides a bootstrap's state.
+- **Tests call the collector directly** without starting the module's lifecycle, so they schedule nothing that other test files would pick up.
+
+**For the next agents:**
+
+- **T-038:** read `metrics` for charts; a `ready`/`unreachable` change is the signal for the unreachable alert.
+- **T-021 (merging after this):** its rewritten processor must keep the two `metrics.*` cases, before the run lookup.
+- **Platform:** the test server has no D-Bus; real Ubuntu servers do. Nothing needs it now.
+

@@ -44,3 +44,9 @@ export interface InstanceRestoreJob {
   instanceId: string;
   runId: string;
 }
+
+/** Scheduled every minute: collect metrics from every ready server. No payload. */
+export const METRICS_COLLECT = 'metrics.collect';
+
+/** Scheduled daily: delete metrics older than 7 days. No payload. */
+export const METRICS_PRUNE = 'metrics.prune';

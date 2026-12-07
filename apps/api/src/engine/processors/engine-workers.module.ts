@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { SecretsModule } from '../../modules/secrets/secrets.module.js';
 import { Run, Server } from '../../modules/servers/entities.js';
 import { EngineModule } from '../engine.module.js';
+import { MetricsCollector } from '../metrics/metrics-collector.js';
 import { EngineProcessor } from './engine.processor.js';
 import { ServerBootstrap } from './server-bootstrap.js';
 import { StaleRuns } from './stale-runs.js';
@@ -17,7 +18,7 @@ import { StaleRuns } from './stale-runs.js';
     EngineModule,
     SecretsModule,
   ],
-  providers: [EngineProcessor, ServerBootstrap, StaleRuns],
-  exports: [ServerBootstrap, StaleRuns],
+  providers: [EngineProcessor, ServerBootstrap, StaleRuns, MetricsCollector],
+  exports: [ServerBootstrap, StaleRuns, MetricsCollector],
 })
 export class EngineWorkersModule {}

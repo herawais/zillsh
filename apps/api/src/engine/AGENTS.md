@@ -41,6 +41,10 @@ src/engine/
 │  ├─ ssh-files.ts       a private folder with one server's key and host key, and ssh's options
 │  ├─ ssh-exec.ts        SshExec.run(target, command[]): one fixed command, its output
 │  └─ shell-sessions.ts  ShellSessions: interactive shells as an instance's user (web shell)
+├─ metrics/
+│  ├─ metric.entity.ts      the engine's own data: one reading per server or instance per minute
+│  ├─ parse.ts              the one read-only command, and its parser
+│  └─ metrics-collector.ts  collects every minute, prunes after 7 days (job schedulers)
 ├─ processors/
 │  ├─ engine-workers.module.ts  loaded only when ZILL_ENGINE_WORKERS is not false
 │  ├─ engine.processor.ts       the queue's one processor; dispatches by job name

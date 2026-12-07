@@ -5,6 +5,8 @@ import { Servers1796676313454 } from '../migrations/1796676313454-Servers.js';
 import { Projects1796678845151 } from '../migrations/1796678845151-Projects.js';
 import { Stages1796679518353 } from '../migrations/1796679518353-Stages.js';
 import { Backups1796680653102 } from '../migrations/1796680653102-Backups.js';
+import { Metrics1796681734887 } from '../migrations/1796681734887-Metrics.js';
+import { Metric } from '../engine/metrics/metric.entity.js';
 import { Session } from '../modules/auth/session.entity.js';
 import { Backup, BackupStorage } from '../modules/backups/entities.js';
 import {
@@ -34,6 +36,7 @@ const entities = [
   Build,
   BackupStorage,
   Backup,
+  Metric,
 ];
 const migrations = [
   Accounts1796674874242,
@@ -42,6 +45,7 @@ const migrations = [
   Projects1796678845151,
   Stages1796679518353,
   Backups1796680653102,
+  Metrics1796681734887,
 ];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).
