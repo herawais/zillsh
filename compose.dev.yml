@@ -21,6 +21,7 @@ x-backend: &backend
     ZILL_ANSIBLE_DIR: /workspace/infra/ansible
     ZILL_TESTSERVER_KEY: /keys/id_ed25519
     ZILL_TESTSERVER_HOST_KEY: /keys/ssh_host_ed25519_key.pub
+    NEXT_TELEMETRY_DISABLED: "1" # Zill sends no telemetry from developer machines
   depends_on:
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
@@ -45,6 +46,8 @@ services:
       - .:/workspace
       - pnpm-store:/home/node/.local/share/pnpm
     command: pnpm --filter @zill/web dev
+    environment:
+      NEXT_TELEMETRY_DISABLED: "1"
     ports:
       - 127.0.0.1:${ZILL_WEB_PORT:-3000}:3000
 
