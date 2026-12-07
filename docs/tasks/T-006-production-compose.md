@@ -2,7 +2,7 @@
 id: T-006
 title: Production compose file
 area: platform
-status: todo
+status: done
 depends_on: [T-002, T-003, T-004]
 ---
 
@@ -43,3 +43,21 @@ Someone can install Zill's control plane on a server with Docker Compose and get
 CI (open decision 13), HTTPS for the dashboard itself (open decision 14), upgrades between Zill versions.
 
 ## Notes
+
+**Done.** All seven acceptance criteria were run and pass. I tested on ports 3100 and 3101, because a dev stack was using 3000 and 3001 on the same machine; the defaults are 3000 and 3001.
+
+**Choices made here:**
+
+- **The project is named `zill-prod`,** so a production stack never shares containers or volumes with a dev checkout (a checkout in a folder called `zill` is the dev project `zill`).
+- **Multi-stage images built with `pnpm deploy --prod`,** so the runtime holds only production dependencies and the build output. A BuildKit cache keeps pnpm's store between builds.
+- **Migrations run in the API container's command** (`typeorm migration:run`, then `exec node`), so the app code is unchanged and the app still ends up as PID 1.
+- **`init: true` on the API,** so the SSH processes Ansible leaves behind are reaped instead of piling up as zombies.
+- **Redis runs with `--appendonly yes --maxmemory-policy noeviction`,** as BullMQ recommends, so queued jobs survive restarts and are never evicted.
+- **Apps bind to 127.0.0.1 only.** The operator's reverse proxy provides TLS (open decision 14).
+- **The only secret today is `POSTGRES_PASSWORD`.** Redis has no password because nothing outside the compose network can reach it.
+
+**For the owner:**
+
+- **Open decision 14 says "plain HTTP on one port", but the install publishes two:** the dashboard and the API. Getting to one port needs either a reverse proxy or Next.js rewrites from the dashboard to the API (web area) once the dashboard calls the API in M1. The decision text should follow whichever you choose.
+- **The dashboard image is 710 MB** (API: 446 MB). Next.js's `output: 'standalone'` would cut it to about a quarter, but that is a change to `apps/web/next.config.ts` (web area).
+- **Images are built from source on the install host.** Publishing prebuilt images (for example to GHCR) would need CI and a remote (open decision 13).
