@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +16,7 @@ export function LoginForm() {
   const hydrated = useHydrated();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ title: string; message: string }>();
+  const id = useId();
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,13 +56,13 @@ export function LoginForm() {
               </Alert>
             )}
             <Field>
-              <FieldLabel htmlFor="email">Email</FieldLabel>
-              <Input id="email" name="email" type="email" autoComplete="username" required />
+              <FieldLabel htmlFor={`${id}-email`}>Email</FieldLabel>
+              <Input id={`${id}-email`} name="email" type="email" autoComplete="username" required />
             </Field>
             <Field>
-              <FieldLabel htmlFor="password">Password</FieldLabel>
+              <FieldLabel htmlFor={`${id}-password`}>Password</FieldLabel>
               <Input
-                id="password"
+                id={`${id}-password`}
                 name="password"
                 type="password"
                 autoComplete="current-password"

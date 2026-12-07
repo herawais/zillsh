@@ -1,0 +1,141 @@
+import { expect, test, type Page } from "@playwright/test";
+import { firstTeam, teamUrl } from "./test-user";
+
+const developer = {
+  name: "Dan Developer",
+  email: "dan@example.com",
+  password: "a-developer-password",
+};
+
+const row = (page: Page, name: string) => page.getByRole("row").filter({ hasText: name });
+
+test("an invited developer joins, sees no controls and becomes an admin", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  test.slow(); // in next dev, every page compiles on its first visit
+
+  await test.step("the owner creates a developer invite", async () => {
+    await page.goto("/");
+    await expect(page).toHaveURL(teamUrl);
+    await page.getByRole("link", { name: "Members" }).click();
+    await expect(page.getByRole("heading", { name: "Members" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Role", exact: true })).toHaveValue("developer");
+    await page.getByRole("button", { name: "Create invite link" }).click();
+    await expect(page.getByText("Invite link for a developer")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Revoke the developer invite/ })).toBeVisible();
+  });
+  const link = await page.getByRole("textbox", { name: "Invite link" }).inputValue();
+  const teamPath = new URL(page.url()).pathname.replace(/\/members$/, "");
+
+  // A second browser, with nobody logged in. Without the empty storageState it
+  // would inherit the project's, and be logged in as the owner.
+  const other = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+  const devPage = await other.newPage();
+
+  await test.step("a new person opens the link, creates an account and lands in the team", async () => {
+    await devPage.goto(link);
+    await expect(devPage.getByRole("heading", { name: `Join ${firstTeam}` })).toBeVisible();
+    await expect(devPage.getByText("You are invited as a developer.")).toBeVisible();
+    await devPage.getByRole("textbox", { name: "Name", exact: true }).fill(developer.name);
+    await devPage.getByRole("textbox", { name: "Email" }).fill(developer.email);
+    await devPage.getByLabel("Password", { exact: true }).fill(developer.password);
+    await devPage.getByLabel("Confirm password").fill(developer.password);
+    await devPage.getByRole("button", { name: "Create account and join" }).click();
+
+    await expect(devPage).toHaveURL(teamPath);
+    await expect(devPage.getByText("You are a developer of this team.")).toBeVisible();
+  });
+
+  await test.step("the developer sees no invite or role controls", async () => {
+    await devPage.getByRole("link", { name: "Members" }).click();
+    await expect(row(devPage, developer.name)).toContainText("developer");
+    await expect(devPage.getByRole("button", { name: "Leave team" })).toBeVisible();
+    await expect(devPage.getByRole("combobox")).toHaveCount(0);
+    await expect(devPage.getByRole("button", { name: /Remove|Revoke|Create invite/ })).toHaveCount(0);
+    await expect(devPage.getByRole("heading", { name: "Invites" })).toHaveCount(0);
+  });
+
+  await test.step("the owner makes the developer an admin, and both see it", async () => {
+    await page.reload();
+    const role = page.getByRole("combobox", { name: `Role of ${developer.name}` });
+    await expect(role).toHaveValue("developer");
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === "PATCH" && r.ok()),
+      role.selectOption("admin"),
+    ]);
+    await page.reload();
+    await expect(page.getByRole("combobox", { name: `Role of ${developer.name}` })).toHaveValue("admin");
+
+    await devPage.reload();
+    await expect(row(devPage, developer.name)).toContainText("admin");
+    await expect(devPage.getByRole("button", { name: "Create invite link" })).toBeVisible();
+  });
+
+  await test.step("the only owner trying to leave sees the API's refusal", async () => {
+    await page.getByRole("button", { name: "Leave team" }).click();
+    await expect(page.getByText("A team needs at least one owner")).toBeVisible();
+    await expect(page).toHaveURL(/\/members$/);
+  });
+
+  await test.step("a team the developer does not belong to is not found", async () => {
+    await page.getByRole("button", { name: `Team ${firstTeam}` }).click();
+    await page.getByRole("menuitem", { name: "Create team" }).click();
+    await page.getByRole("textbox", { name: "Team name" }).fill("Staging");
+    await page.getByRole("button", { name: "Create team" }).click();
+    await expect(page).toHaveURL(teamUrl);
+    await expect(page.getByRole("button", { name: "Team Staging" })).toBeVisible();
+
+    await devPage.goto(new URL(page.url()).pathname);
+    await expect(devPage.getByRole("heading", { name: "Team not found" })).toBeVisible();
+  });
+  await other.close();
+
+  await test.step("someone with an account logs in from an invite link, then joins", async () => {
+    const stagingPath = new URL(page.url()).pathname;
+    await page.getByRole("link", { name: "Members" }).click();
+    await page.getByRole("button", { name: "Create invite link" }).click();
+    const stagingLink = await page.getByRole("textbox", { name: "Invite link" }).inputValue();
+
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const visitorPage = await visitor.newPage();
+    await visitorPage.goto(stagingLink);
+    await visitorPage.getByRole("link", { name: "Log in" }).click();
+    // Wait for the login page: until then the invite form's own fields are still showing.
+    await expect(visitorPage.getByRole("heading", { name: "Log in to Zill" })).toBeVisible();
+    await visitorPage.getByRole("textbox", { name: "Email" }).fill(developer.email);
+    // Password fields have no role; skip the invite form's, hidden after navigating away.
+    await visitorPage
+      .getByLabel("Password", { exact: true })
+      .filter({ visible: true })
+      .fill(developer.password);
+    await visitorPage.getByRole("button", { name: "Log in" }).click();
+
+    await expect(visitorPage.getByText(`You are logged in as ${developer.name}.`)).toBeVisible();
+    await visitorPage.getByRole("button", { name: "Join" }).click();
+    await expect(visitorPage).toHaveURL(stagingPath);
+    await visitor.close();
+  });
+});
+
+test("an owner renames a team, and deletes it after typing its name", async ({ page }) => {
+  await page.goto("/teams/new");
+  await page.getByRole("textbox", { name: "Team name" }).fill("Temp");
+  await page.getByRole("button", { name: "Create team" }).click();
+  await expect(page).toHaveURL(teamUrl);
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("textbox", { name: "Team name" }).fill("Scratch");
+  await page.getByRole("button", { name: "Rename team" }).click();
+  await expect(page.getByRole("button", { name: "Team Scratch" })).toBeVisible();
+
+  const deleteButton = page.getByRole("button", { name: "Delete team" });
+  await expect(deleteButton).toBeDisabled();
+  await page.getByRole("textbox", { name: "Type “Scratch” to confirm" }).fill("Scratch");
+  await deleteButton.click();
+
+  // Back on the home page, which opens the first team.
+  await expect(page).toHaveURL(teamUrl);
+  await expect(page.getByRole("heading", { name: firstTeam })).toBeVisible();
+});

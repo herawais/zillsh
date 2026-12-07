@@ -1,0 +1,27 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { TeamSettings } from "@/components/team-settings";
+import { Skeleton } from "@/components/ui/skeleton";
+import { getTeam } from "@/lib/current-user";
+
+export const metadata: Metadata = { title: "Team settings" };
+
+export default function SettingsPage({ params }: PageProps<"/teams/[teamId]/settings">) {
+  return (
+    <div className="max-w-xl space-y-6">
+      <h1 className="text-2xl font-semibold tracking-tight">Team settings</h1>
+      <Suspense fallback={<Skeleton className="h-64" />}>
+        <Settings params={params} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Settings({ params }: Pick<PageProps<"/teams/[teamId]/settings">, "params">) {
+  const team = await getTeam((await params).teamId);
+  if (team.role !== "owner") {
+    return <p className="text-muted-foreground">Only owners can rename or delete this team.</p>;
+  }
+  // Keyed by name, so the form starts from the new name after a rename.
+  return <TeamSettings key={team.name} team={{ id: team.id, name: team.name }} />;
+}

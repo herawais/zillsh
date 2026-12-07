@@ -4,6 +4,8 @@ import { adminState } from "./e2e/test-user";
 // Runs in the e2e service against a fresh dev stack; see "End-to-end tests" in AGENTS.md.
 export default defineConfig({
   testDir: "e2e",
+  // next dev compiles a page on its first visit, which can take several seconds.
+  expect: { timeout: 15_000 },
   use: {
     baseURL: process.env.ZILL_E2E_BASE_URL, // http://web:3000 in the e2e service
     trace: "retain-on-failure",

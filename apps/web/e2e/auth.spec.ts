@@ -32,10 +32,10 @@ test.describe("without a session", () => {
   });
 
   test("logging in returns to the page asked for; logging out leads to /login", async ({ page }) => {
-    await page.goto("/?from=test");
-    await expect(page).toHaveURL("/login?next=%2F%3Ffrom%3Dtest");
+    await page.goto("/teams/new?from=test");
+    await expect(page).toHaveURL("/login?next=%2Fteams%2Fnew%3Ffrom%3Dtest");
     await logIn(page, admin.password);
-    await expect(page).toHaveURL("/?from=test");
+    await expect(page).toHaveURL("/teams/new?from=test");
 
     await page.getByRole("button", { name: admin.name }).click();
     await page.getByRole("menuitem", { name: "Log out" }).click();
@@ -47,7 +47,7 @@ test.describe("without a session", () => {
 });
 
 async function logIn(page: Page, password: string) {
-  await page.getByLabel("Email").fill(admin.email);
-  await page.getByLabel("Password").fill(password);
+  await page.getByRole("textbox", { name: "Email" }).fill(admin.email);
+  await page.getByLabel("Password", { exact: true }).filter({ visible: true }).fill(password);
   await page.getByRole("button", { name: "Log in" }).click();
 }

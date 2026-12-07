@@ -25,6 +25,7 @@ Everything in `apps/web/`.
 - **Components:** use shadcn/ui first. Add components with the shadcn CLI, run in compose; they land in `src/components/ui/` and belong to us, so edit them freely. Write a custom component only when shadcn/ui has nothing close.
 - **Server components by default.** Mark a component `"use client"` only when it needs state, effects or browser APIs.
 - **Forms** are validated in the browser for convenience, but the API is the authority. Show the API's error messages. A form uses `method="post"` and keeps its submit button disabled until `useHydrated()` is true and while it submits, as `login-form.tsx` does: a click before hydration would otherwise submit natively, and Playwright does not wait for hydration.
+- **Element ids** come from `useId()`, never fixed strings. Next.js keeps pages you navigated away from in the DOM, hidden, so a fixed `id` can exist twice and a label then points at the hidden copy.
 - **Accessibility:** every control has a label, everything works with the keyboard, and status is never shown by color alone.
 - **Words:** UI text uses the terms from [domain-model.md](../../docs/architecture/domain-model.md). A Build is a build, an Instance is an instance.
 - **Secrets:** a stored secret is never shown again. The dashboard shows the public part or a placeholder.
@@ -45,15 +46,19 @@ apps/web/
 └─ src/
    ├─ proxy.ts           redirects to /login and /setup before a page renders
    ├─ app/               routes (App Router)
-   │  ├─ (app)/          pages that need a session, inside the shell with the user menu
-   │  ├─ (auth)/         /login and /setup, centered, without the shell
+   │  ├─ (app)/          pages that need a session, inside the shell
+   │  │  ├─ page.tsx     opens the first team, or asks to create one
+   │  │  └─ teams/       /teams/new, and /teams/[teamId]/ with members and settings
+   │  ├─ (auth)/         /login, /setup and /invite/[token], centered, without the shell
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
    │  ├─ app-shell.tsx   sidebar, header and page area
+   │  ├─ team-nav.tsx    the team switcher and the current team's pages
    │  └─ ui/             shadcn/ui components
-   ├─ hooks/
+   ├─ hooks/             use-api-call.ts, use-hydrated.ts
    └─ lib/
-      ├─ current-user.ts getCurrentUser() for server components
+      ├─ current-user.ts getCurrentUser() and getTeam() for server components
+      ├─ roles.ts        the role table: what each role may do
       └─ api/            schema.d.ts, generated from docs/api/openapi.json, and client.ts
 ```
 
@@ -61,7 +66,9 @@ apps/web/
 
 New pages go in `src/app/(app)/`. `src/proxy.ts` sends a visitor without a session cookie to `/login?next=<page>`, and the login form returns there. It also shows `/setup` only while the API says setup is needed, and sends `/login` there in that case. These are optimistic checks; the API checks the session on every call.
 
-In a server component, `getCurrentUser()` returns the user and their teams from `GET /auth/me`, and redirects to `/login` when the session is no longer valid. It reads the request, so with Cache Components it must run behind a `<Suspense>` boundary, as the user menu in `(app)/layout.tsx` does.
+In a server component, `getCurrentUser()` returns the user and their teams from `GET /auth/me`, and redirects to `/login` when the session is no longer valid. It reads the request, so with Cache Components it must run behind a `<Suspense>` boundary, as the user menu in `(app)/layout.tsx` does. It is asked once per request however many components call it.
+
+**Team pages** live under `src/app/(app)/teams/[teamId]/`. Each starts with `getTeam(teamId)`, which returns the team with the user's role, or shows `not-found.tsx` when the user is not a member. Offer controls by `lib/roles.ts`, which mirrors the API's role table; the API stays the authority. The sidebar's team switcher reads the team from the URL, so a new team page needs no wiring; add it to `team-nav.tsx` if it belongs in the sidebar.
 
 ## Talking to the API
 
@@ -72,7 +79,12 @@ Call the API only through the typed client in `@/lib/api/client`:
 - **Server components:** `serverApi((await cookies()).toString())` calls the API directly with the visitor's cookies.
 - **Client components:** `api` calls the relative `/api`, so use it in effects and event handlers, not while rendering on the server.
 
-Both return `{ data, error, response }` from `openapi-fetch`. Show a failed call's message with `apiErrorMessage(error)` from `@/lib/api/error-message`. When `docs/api/openapi.json` changes, run `api:generate` and commit the new `schema.d.ts` with the work that needs it.
+Both return `{ data, error, response }` from `openapi-fetch`. Show a failed call's message with `apiErrorMessage(error)` from `@/lib/api/error-message`.
+
+- **Changing data from a client component:** `useApiCall()` runs the call, keeps `pending` true through what follows, and gives the error to show. After a change, call `router.refresh()` so server components show the new state; it also updates the team switcher, which a plain navigation does not.
+- **Routes under `/teams/{teamId}`:** wrap the options in `inTeam(teamId, …)`. The contract does not declare `teamId` on them yet, so the generated types reject it; `inTeam` adds it and keeps the rest typed. Remove it once `openapi.json` declares the parameter.
+
+When `docs/api/openapi.json` changes, run `api:generate` and commit the new `schema.d.ts` with the work that needs it.
 
 ## Commands
 
@@ -104,9 +116,16 @@ The `until curl` line waits until the dashboard is up and reaches the API. A fai
 
 Every spec follows this state convention:
 
-- **The `setup` project runs first.** `e2e/auth.setup.ts` completes `/setup` through the UI as the account in `e2e/test-user.ts` and saves its logged-in state to `e2e/.auth/admin.json` (git-ignored).
-- **Every other project depends on `setup`** and starts logged in as that account. Specs that need more users create them through invites.
+- **The `setup` project runs first.** `e2e/auth.setup.ts` completes `/setup` through the UI as the account in `e2e/test-user.ts`, creates its first team (`firstTeam`, "Ops"), and saves the logged-in state to `e2e/.auth/admin.json` (git-ignored).
+- **Every other project depends on `setup`** and starts logged in as that account, the owner of that team. `/` opens the user's first team by name, so name other teams after "Ops" alphabetically. Specs that need more users create them through invites, as `e2e/teams.spec.ts` does.
 - **Never log out of the shared session.** A spec that logs out first logs in on its own, in a context without the saved state (`test.use({ storageState: { cookies: [], origins: [] } })`), as `e2e/auth.spec.ts` does.
+- **A second browser** is `browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })`. Without the empty state it inherits the project's and is logged in as the owner.
+
+Writing specs against this app:
+
+- **Locate with `getByRole`.** Next.js keeps pages you navigated away from in the DOM, hidden. `getByRole` skips hidden elements; `getByLabel` and `getByText` do not, and may match the hidden copy. Password fields have no role: use `getByLabel("Password", { exact: true }).filter({ visible: true })`.
+- **After a client-side navigation, wait for the new page** (its heading) before typing: until it renders, the old page's fields are still showing.
+- `expect` waits 15 seconds, because `next dev` compiles a page on its first visit.
 
 A new dependency with an install script stops `pnpm install` until it is approved or denied in `pnpm-workspace.yaml`. That file belongs to the platform area: say so in your Notes.
 

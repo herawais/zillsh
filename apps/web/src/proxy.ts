@@ -14,6 +14,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Invite links are for visitors without an account too; the page offers both ways.
+  if (pathname.startsWith("/invite/")) return NextResponse.next();
+
   // The session cookie the API sets (securitySchemes in docs/api/openapi.json).
   if (!request.cookies.has("zill_session")) {
     return redirect(request, `/login?next=${encodeURIComponent(pathname + search)}`);
