@@ -1,0 +1,88 @@
+# Backs up one instance (server-layout.md, Backups): its database to
+# <key>/database.dump in pg_dump's custom format and its filestore to
+# <key>/filestore.tar.gz. Both stream from the server to the storage, so the server
+# never holds a copy. The instance keeps running.
+- name: Prepare the backup
+  ansible.builtin.import_tasks: prepare.yml
+
+# rclone reads the credentials from a file: anything in a task's environment would be
+# on the command line Ansible runs on the server.
+- name: Back up to {{ zill_s3_bucket ~ '/' ~ zill_backup_key }}
+  environment:
+    RCLONE_CONFIG: "{{ backup_secrets.path }}/rclone.conf"
+  block:
+    - name: Write the storage credentials for rclone
+      ansible.builtin.template:
+        src: rclone.conf.j2
+        dest: "{{ backup_secrets.path }}/rclone.conf"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    # Exit status 3: nothing is stored under the key yet.
+    - name: Check the backup storage can be reached
+      ansible.builtin.command:
+        argv: "{{ backup_list }}"
+      register: backup_access
+      changed_when: false
+      failed_when: false
+
+    - name: Report a storage that cannot be reached
+      ansible.builtin.fail:
+        msg: >-
+          Could not reach bucket {{ zill_s3_bucket }} at {{ zill_s3_endpoint }}:
+          {{ backup_access.stderr_lines | last | default('rclone ended with status ' ~ backup_access.rc)
+             | regex_replace('^[0-9/]+ [0-9:]+ (NOTICE: )?', '') }}
+      when: backup_access.rc not in [0, 3]
+
+    - name: Check for the instance's filestore
+      ansible.builtin.stat:
+        path: "{{ backup_filestore }}"
+      register: backup_filestore_found
+
+    # pg_dump and tar run as the instance user, who can read only its own database and
+    # files. rclone runs as root, so no instance can read the storage credentials.
+    - name: Back up the database to {{ zill_backup_key ~ '/database.dump' }}
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          runuser -u {{ odoo_instance_user }} -- pg_dump --format=custom {{ odoo_instance_database }} \
+            | rclone rcat {{ (backup_remote ~ '/database.dump') | quote }}
+        executable: /bin/bash
+        chdir: /
+      changed_when: true
+
+    # tar ends with status 1 when Odoo adds or removes a file while it reads the
+    # folder. The database was dumped first, and refers only to complete files.
+    - name: Back up the filestore to {{ zill_backup_key ~ '/filestore.tar.gz' }}
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          runuser -u {{ odoo_instance_user }} -- tar --create --gzip {{ backup_tar_input }} \
+            | rclone rcat {{ (backup_remote ~ '/filestore.tar.gz') | quote }}
+          status=("${PIPESTATUS[@]}")
+          [ "${status[0]}" -le 1 ] && [ "${status[1]}" -eq 0 ]
+        executable: /bin/bash
+        chdir: /
+      vars:
+        backup_tar_input: >-
+          {{ ('--directory=' ~ (backup_filestore | quote) ~ ' .') if backup_filestore_found.stat.exists
+             else '--files-from=/dev/null' }}
+      changed_when: true
+
+    - name: Read the sizes of the backup's files
+      ansible.builtin.command:
+        argv: "{{ backup_list }}"
+      register: backup_listing
+      changed_when: false
+
+    - name: Note the sizes of the backup's files
+      ansible.builtin.set_fact:
+        backup_sizes: "{{ backup_listing.stdout | from_json | items2dict(key_name='Name', value_name='Size') }}"
+
+  always:
+    - name: Remove the storage credentials
+      ansible.builtin.file:
+        path: "{{ backup_secrets.path }}"
+        state: absent

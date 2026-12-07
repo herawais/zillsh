@@ -1,0 +1,26 @@
+# rclone from github.com/rclone/rclone releases, pinned by version and checksum.
+backup_rclone_version: "1.76.0"
+backup_rclone_sha256: # of the .deb, by Debian architecture
+  amd64: 9db7ee9b725bce7cdd195b9183449a4c6fb93cad3e6578e70b87c0bc7f6062e9
+  arm64: c486d404ecbc4bb3d54052a0efaf9e652cf0d2c645e4523f7a2aefa112fe029c
+
+# rclone streams an upload of unknown size in at most 10,000 parts: 32 MiB parts
+# allow objects up to about 312 GiB, and rclone holds 4 of them (128 MiB) in memory.
+backup_rclone_chunk_size: 32Mi
+
+# Where a backup's two objects are: the remote "zill" is written for each run.
+backup_remote: "zill:{{ zill_s3_bucket }}/{{ zill_backup_key }}"
+backup_files: [database.dump, filestore.tar.gz]
+
+# Lists the objects under the key. With rclone's default retries, a wrong endpoint
+# takes many minutes to fail; this gives up within seconds. Transfers keep the defaults.
+backup_list: [rclone, lsjson, --files-only, --no-mimetype, --no-modtime, --low-level-retries, "3", --contimeout, 10s, "{{ backup_remote }}/"]
+
+# The instance's filestore. A restore unpacks the backup beside the instance's
+# database and filestore, then swaps them, moving the replaced ones aside until it
+# ends (server-layout.md, Backups).
+backup_filestore: "{{ odoo_instance_home }}/data/filestore/{{ odoo_instance_database }}"
+backup_restore_database: "{{ odoo_instance_database }}_restore"
+backup_restore_filestore: "{{ odoo_instance_home }}/data/filestore/{{ backup_restore_database }}"
+backup_replaced_database: "{{ odoo_instance_database }}_old"
+backup_replaced_filestore: "{{ odoo_instance_home }}/data/filestore/{{ backup_replaced_database }}"

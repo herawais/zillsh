@@ -1,0 +1,225 @@
+# Restores one instance from a backup (server-layout.md, Backups). The backup's
+# database and filestore are first unpacked beside the instance's own while it keeps
+# running. Only then is the instance stopped, the two swapped in, and the instance
+# started. A failure before the swap leaves the instance running on its own data.
+- name: Prepare the restore
+  ansible.builtin.import_tasks: prepare.yml
+
+# rclone reads the credentials from a file: anything in a task's environment would be
+# on the command line Ansible runs on the server.
+- name: Restore from {{ zill_s3_bucket ~ '/' ~ zill_backup_key }}
+  environment:
+    RCLONE_CONFIG: "{{ backup_secrets.path }}/rclone.conf"
+  vars:
+    backup_http_port: "{{ backup_odoo_conf.content | b64decode | regex_search('(?<=^http_port = )[0-9]+', multiline=True) }}"
+  block:
+    - name: Read the instance's Odoo configuration
+      ansible.builtin.slurp:
+        src: "{{ odoo_instance_home }}/odoo.conf"
+      register: backup_odoo_conf
+
+    - name: Write the storage credentials for rclone
+      ansible.builtin.template:
+        src: rclone.conf.j2
+        dest: "{{ backup_secrets.path }}/rclone.conf"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Look for the backup in the storage
+      ansible.builtin.command:
+        argv: "{{ backup_list }}"
+      register: backup_listing
+      changed_when: false
+      failed_when: false
+
+    # Exit status 3: nothing is stored under the key.
+    - name: Report a storage that cannot be read
+      ansible.builtin.fail:
+        msg: >-
+          Could not read bucket {{ zill_s3_bucket }} at {{ zill_s3_endpoint }}:
+          {{ backup_listing.stderr_lines | last | default('rclone ended with status ' ~ backup_listing.rc)
+             | regex_replace('^[0-9/]+ [0-9:]+ (NOTICE: )?', '') }}
+      when: backup_listing.rc not in [0, 3]
+
+    - name: Check the backup is complete
+      ansible.builtin.assert:
+        that: backup_missing | length == 0
+        fail_msg: >-
+          Bucket {{ zill_s3_bucket }} has no {{ backup_missing | join(' or ') }}
+          under {{ zill_backup_key }}.
+        quiet: true
+      vars:
+        backup_missing: >-
+          {{ backup_files | difference((backup_listing.stdout | default('[]', true) | from_json) | map(attribute='Name')) }}
+
+    # Owned by the instance's role, which alone may connect to it, as on deploy.
+    - name: Create a database for the backup
+      become: true
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -v
+          - ON_ERROR_STOP=1
+          - -c
+          - DROP DATABASE IF EXISTS {{ backup_restore_database }} WITH (FORCE)
+          - -c
+          - DROP DATABASE IF EXISTS {{ backup_replaced_database }} WITH (FORCE)
+          - -c
+          - CREATE DATABASE {{ backup_restore_database }} OWNER {{ odoo_instance_database }} TEMPLATE template0 ENCODING 'UTF8'
+          - -c
+          - REVOKE ALL ON DATABASE {{ backup_restore_database }} FROM PUBLIC
+      changed_when: true
+
+    # As the instance's role, which can do nothing a backup asks beyond its own database.
+    - name: Restore the backup's database (takes a while for a large database)
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          rclone cat {{ (backup_remote ~ '/database.dump') | quote }} \
+            | runuser -u {{ odoo_instance_user }} -- pg_restore --no-owner --no-privileges --exit-on-error \
+                --dbname={{ backup_restore_database }}
+        executable: /bin/bash
+        chdir: /
+      changed_when: true
+
+    - name: Read the backup's Odoo version
+      become: true
+      become_user: "{{ odoo_instance_user }}"
+      ansible.builtin.command:
+        argv: [psql, "--dbname={{ backup_restore_database }}", -tAc, "SELECT latest_version FROM ir_module_module WHERE name = 'base'"]
+      register: backup_restored_base
+      changed_when: false
+
+    - name: Check the backup is of Odoo {{ backup_odoo_version }}
+      ansible.builtin.assert:
+        that: backup_restored_base.stdout.startswith(backup_odoo_version ~ '.')
+        fail_msg: >-
+          The backup holds a database of Odoo {{ backup_restored_base.stdout.split('.')[:2] | join('.') }};
+          this instance runs Odoo {{ backup_odoo_version }}.
+        quiet: true
+
+    - name: Remove filestores an earlier restore left behind
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: ["{{ backup_restore_filestore }}", "{{ backup_replaced_filestore }}"]
+
+    - name: Create a folder for the backup's filestore
+      ansible.builtin.file:
+        path: "{{ backup_restore_filestore }}"
+        state: directory
+        owner: "{{ odoo_instance_user }}"
+        group: "{{ odoo_instance_user }}"
+        mode: "0750"
+
+    # As the instance user, so every file belongs to it and none lands outside its home.
+    - name: Restore the backup's filestore
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          rclone cat {{ (backup_remote ~ '/filestore.tar.gz') | quote }} \
+            | runuser -u {{ odoo_instance_user }} -- tar --extract --gzip --directory={{ backup_restore_filestore | quote }}
+        executable: /bin/bash
+        chdir: /
+      changed_when: true
+
+    - name: Swap in the backup while the instance is stopped
+      block:
+        - name: Stop the instance
+          ansible.builtin.systemd_service:
+            name: "{{ odoo_instance_unit }}"
+            state: stopped
+
+        # One transaction: either both renames happen or neither does.
+        - name: Put the backup's database in place
+          become: true
+          become_user: postgres
+          ansible.builtin.command:
+            argv:
+              - psql
+              - -v
+              - ON_ERROR_STOP=1
+              - -c
+              - >-
+                SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+                WHERE datname IN ('{{ odoo_instance_database }}', '{{ backup_restore_database }}')
+              - -c
+              - >-
+                BEGIN;
+                ALTER DATABASE {{ odoo_instance_database }} RENAME TO {{ backup_replaced_database }};
+                ALTER DATABASE {{ backup_restore_database }} RENAME TO {{ odoo_instance_database }};
+                COMMIT
+          changed_when: true
+
+        - name: Move the instance's filestore aside
+          ansible.builtin.command:
+            argv: [mv, "{{ backup_filestore }}", "{{ backup_replaced_filestore }}"]
+            removes: "{{ backup_filestore }}"
+
+        - name: Put the backup's filestore in place
+          ansible.builtin.command:
+            argv: [mv, "{{ backup_restore_filestore }}", "{{ backup_filestore }}"]
+          changed_when: true
+
+      always:
+        - name: Start the instance
+          ansible.builtin.systemd_service:
+            name: "{{ odoo_instance_unit }}"
+            state: started
+
+    - name: Check Odoo answers
+      block:
+        - name: Wait for Odoo to listen
+          ansible.builtin.wait_for:
+            host: 127.0.0.1
+            port: "{{ backup_http_port }}"
+            timeout: "{{ odoo_instance_start_timeout }}"
+
+        - name: Check Odoo's login page answers
+          ansible.builtin.uri:
+            url: http://127.0.0.1:{{ backup_http_port }}/web/login
+          register: backup_login
+          until: backup_login.status == 200
+          retries: 10
+          delay: 3
+      rescue:
+        - name: Read Odoo's last log lines
+          ansible.builtin.command:
+            argv: [journalctl, "--unit={{ odoo_instance_unit }}", --lines=40, --no-pager, --output=cat]
+          register: backup_journal
+          changed_when: false
+
+        - name: Report that Odoo did not start
+          ansible.builtin.fail:
+            msg: "{{ ['Odoo did not answer on port ' ~ backup_http_port ~ ' after the restore. Its last log lines:'] + backup_journal.stdout_lines }}"
+
+  # The replaced database and filestore after a restore; the backup's after a failure.
+  always:
+    - name: Remove the storage credentials
+      ansible.builtin.file:
+        path: "{{ backup_secrets.path }}"
+        state: absent
+
+    - name: Drop the database the restore no longer needs
+      become: true
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -v
+          - ON_ERROR_STOP=1
+          - -c
+          - DROP DATABASE IF EXISTS {{ backup_restore_database }} WITH (FORCE)
+          - -c
+          - DROP DATABASE IF EXISTS {{ backup_replaced_database }} WITH (FORCE)
+      register: backup_drop
+      changed_when: backup_drop.stderr.count('does not exist') < 2
+
+    - name: Remove the filestore the restore no longer needs
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: ["{{ backup_restore_filestore }}", "{{ backup_replaced_filestore }}"]

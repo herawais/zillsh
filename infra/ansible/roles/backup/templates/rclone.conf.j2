@@ -1,0 +1,11 @@
+# Written by Zill for one backup or restore, and removed when it ends.
+[zill]
+type = s3
+provider = Other
+endpoint = {{ zill_s3_endpoint }}
+region = {{ zill_s3_region }}
+access_key_id = {{ zill_s3_access_key }}
+secret_access_key = {{ zill_s3_secret_key }}
+force_path_style = true
+no_check_bucket = true
+chunk_size = {{ backup_rclone_chunk_size }}

@@ -1,0 +1,33 @@
+# The start of backup.yml and restore.yml: the instance's Odoo version and a private
+# folder for the storage credentials, which the caller removes when it ends.
+- name: Read the instance's unit environment
+  ansible.builtin.slurp:
+    src: "{{ odoo_instance_home }}/instance.env"
+  register: backup_instance_env
+  failed_when: false
+
+- name: Check the instance is deployed on this server
+  ansible.builtin.assert:
+    that: backup_instance_env.content is defined
+    fail_msg: Instance {{ zill_instance_id }} is not deployed on this server.
+    quiet: true
+
+- name: Note the instance's Odoo version
+  ansible.builtin.set_fact:
+    backup_odoo_version: "{{ backup_instance_env.content | b64decode | regex_search('(?<=/opt/zill/src/)[0-9]+[.][0-9]+(?=/odoo)') }}"
+
+# A run that is killed cannot remove its credentials; no run lasts a day.
+- name: Remove storage credentials that killed runs left behind
+  ansible.builtin.command:
+    argv: [find, /run, -maxdepth, 1, -name, zill-rclone.*, -mmin, "+1440", -print, -exec, rm, -rf, "{}", +]
+  register: backup_stale
+  changed_when: backup_stale.stdout | length > 0
+
+# /run is in memory, so the credentials never reach the disk. The folder is root's
+# alone (0700) and its file 0600.
+- name: Create a private folder for the storage credentials
+  ansible.builtin.tempfile:
+    state: directory
+    path: /run
+    prefix: zill-rclone.
+  register: backup_secrets
