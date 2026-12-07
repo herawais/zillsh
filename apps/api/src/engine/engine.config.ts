@@ -14,6 +14,14 @@ export interface EngineConfig {
   playbookTimeoutMs: number;
 }
 
+/**
+ * Whether this process runs job processors and the startup sweep. Off in
+ * tests, so test processes never take each other's jobs. Read when the app
+ * module is defined; loadEngineConfig() validates the value at startup.
+ */
+export const workersEnabled = (env: NodeJS.ProcessEnv = process.env) =>
+  env.ZILL_ENGINE_WORKERS !== 'false';
+
 export function loadEngineConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): EngineConfig {
@@ -45,6 +53,10 @@ export function loadEngineConfig(
   const timeout = Number(env.ZILL_PLAYBOOK_TIMEOUT || 1800);
   if (!Number.isInteger(timeout) || timeout < 1)
     errors.push('ZILL_PLAYBOOK_TIMEOUT must be a whole number of seconds');
+
+  const workers = env.ZILL_ENGINE_WORKERS;
+  if (workers !== undefined && workers !== 'true' && workers !== 'false')
+    errors.push('ZILL_ENGINE_WORKERS must be true or false');
 
   if (errors.length || !redis)
     throw new Error(`Invalid configuration: ${errors.join('; ')}`);

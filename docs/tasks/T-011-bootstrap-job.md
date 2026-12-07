@@ -2,7 +2,7 @@
 id: T-011
 title: Server bootstrap job
 area: engine
-status: todo
+status: done
 depends_on: [T-009]
 ---
 
@@ -48,3 +48,21 @@ Tests in `src/engine/` prove each of these against the test server, using `Serve
 Streaming logs to the browser (M2), other playbooks.
 
 ## Notes
+
+**Done.** All seven acceptance criteria are proven by `src/engine/processors/server-bootstrap.spec.ts`; the API's suite has 59 tests. A job queued through the real queue bootstrapped the test server: the run's log was seen growing in the database while it ran, and the server ended `ready` with its four facts.
+
+**Choices made here:**
+
+- **`EngineWorkersModule`** holds the processor, the bootstrap job and the startup sweep. `AppModule` loads it only when `workersEnabled()` (an import-time read of `ZILL_ENGINE_WORKERS`). Tests that need workers import the module themselves.
+- **One processor for the `engine` queue,** dispatching by job name, with concurrency 4. A second processor on the same queue would receive jobs meant for the first.
+- **The run is claimed with one conditional `UPDATE`** (`queued` → `running`), so a job for a run that is not queued, or a duplicate, does nothing.
+- **`RunLog`** appends output every second with `log = log || …`, in order even when a write is slow.
+- **Outcome:** exit code 4 from Ansible (unreachable, wrong host key included) makes the server `unreachable`; any other failure makes it `failed`. Facts are replaced only when the playbook reported them.
+- **The final updates are plain SQL,** because TypeORM's `update()` types reject free-form JSON columns.
+- **The sweep assumes one engine process,** marked with a `ponytail:` comment naming the change needed for several.
+
+**For the next agents:**
+
+- **T-016:** poll `GET …/servers/:id` (and its `latestRun`) or `GET …/runs/:runId` every 2 seconds while the run is `queued` or `running`; the log fills in about once a second.
+- **Platform, found by the web agent:** `dc down -v` also tries to delete the shared `zill-pnpm-store` volume; it survives only while another stack uses it. That costs a re-download, not data.
+

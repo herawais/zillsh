@@ -38,7 +38,12 @@ src/engine/
 ├─ ssh/
 │  ├─ rules.ts           what a host, port, user and host key may look like (contract)
 │  └─ ssh-tools.ts       SshTools: generateKeyPair(), scanHostKey(); fingerprint()
-├─ processors/           later: one BullMQ processor per job
+├─ processors/
+│  ├─ engine-workers.module.ts  loaded only when ZILL_ENGINE_WORKERS is not false
+│  ├─ engine.processor.ts       the queue's one processor; dispatches by job name
+│  ├─ server-bootstrap.ts       the server.bootstrap job
+│  ├─ run-log.ts                appends output to Run.log in ordered batches
+│  └─ stale-runs.ts             at startup, fails runs a restart interrupted
 ├─ logs/                 later: storing and streaming build output
 └─ shell/                later: the web shell bridge (M5)
 ```
@@ -60,6 +65,7 @@ The engine reads its environment only in `engine.config.ts`:
 | `REDIS_URL` | BullMQ's Redis |
 | `ZILL_ANSIBLE_DIR` | The folder holding `ansible.cfg` and `playbooks/`: `infra/ansible` in the repo, wherever the image puts it in production |
 | `ZILL_PLAYBOOK_TIMEOUT` | Seconds before a playbook run is killed. Default 1800 |
+| `ZILL_ENGINE_WORKERS` | `false` turns off job processing and the startup sweep in this process. Default `true`. The API's tests set it to `false` |
 
 ## Rules
 
