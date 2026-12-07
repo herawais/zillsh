@@ -30,11 +30,22 @@
         dest: "{{ uv_dir }}"
         remote_src: true
         extra_opts: [--strip-components=1]
+        owner: root
+        group: root
 
     - name: Remove the uv download
       ansible.builtin.file:
         path: "/tmp/{{ uv_archive }}"
         state: absent
+
+# Root runs uv, so only root may change it. The release archive carries the uid of
+# whoever built it, which older bootstraps kept; this repairs those servers.
+- name: Keep uv owned by root
+  ansible.builtin.file:
+    path: "{{ uv_dir }}/{{ item }}"
+    owner: root
+    group: root
+  loop: [uv, uvx]
 
 - name: Put uv on the PATH
   ansible.builtin.file:
