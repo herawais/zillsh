@@ -9,7 +9,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useApiCall } from "@/hooks/use-api-call";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { api, inTeam } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
 
 /** For owners: rename the team, or delete it after typing its name. */
 export function TeamSettings({ team }: { team: { id: string; name: string } }) {
@@ -19,12 +19,13 @@ export function TeamSettings({ team }: { team: { id: string; name: string } }) {
   const remove = useApiCall();
   const [confirmation, setConfirmation] = useState("");
   const id = useId();
+  const params = { path: { teamId: team.id } };
 
   function onRename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = String(new FormData(event.currentTarget).get("name"));
     rename.run(
-      () => api.PATCH("/teams/{teamId}", inTeam(team.id, { body: { name } })),
+      () => api.PATCH("/teams/{teamId}", { params, body: { name } }),
       () => router.refresh(),
     );
   }
@@ -32,7 +33,7 @@ export function TeamSettings({ team }: { team: { id: string; name: string } }) {
   function onDelete(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     remove.run(
-      () => api.DELETE("/teams/{teamId}", inTeam(team.id)),
+      () => api.DELETE("/teams/{teamId}", { params }),
       () => {
         router.replace("/");
         router.refresh();

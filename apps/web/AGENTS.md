@@ -82,8 +82,6 @@ Call the API only through the typed client in `@/lib/api/client`:
 Both return `{ data, error, response }` from `openapi-fetch`. Show a failed call's message with `apiErrorMessage(error)` from `@/lib/api/error-message`.
 
 - **Changing data from a client component:** `useApiCall()` runs the call, keeps `pending` true through what follows, and gives the error to show. After a change, call `router.refresh()` so server components show the new state; it also updates the team switcher, which a plain navigation does not.
-- **Routes under `/teams/{teamId}`:** wrap the options in `inTeam(teamId, …)`. The contract does not declare `teamId` on them yet, so the generated types reject it; `inTeam` adds it and keeps the rest typed. Remove it once `openapi.json` declares the parameter.
-
 When `docs/api/openapi.json` changes, run `api:generate` and commit the new `schema.d.ts` with the work that needs it.
 
 ## Commands

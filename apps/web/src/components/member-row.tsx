@@ -7,7 +7,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { TableCell, TableRow } from "@/components/ui/table";
 import { useApiCall } from "@/hooks/use-api-call";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { api, inTeam } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
 import { canManage, grantableRoles, type Role } from "@/lib/roles";
 
 type Member = { userId: string; name: string; email: string; role: Role };
@@ -28,18 +28,18 @@ export function MemberRow({
   const hydrated = useHydrated();
   const { pending, error, run } = useApiCall();
   const editable = !isMe && canManage(myRole, member.role);
-  const params = { path: { userId: member.userId } };
+  const params = { path: { teamId, userId: member.userId } };
 
   function changeRole(role: Role) {
     run(
-      () => api.PATCH("/teams/{teamId}/members/{userId}", inTeam(teamId, { params, body: { role } })),
+      () => api.PATCH("/teams/{teamId}/members/{userId}", { params, body: { role } }),
       () => router.refresh(),
     );
   }
 
   function remove() {
     run(
-      () => api.DELETE("/teams/{teamId}/members/{userId}", inTeam(teamId, { params })),
+      () => api.DELETE("/teams/{teamId}/members/{userId}", { params }),
       () => {
         if (isMe) router.replace("/"); // left the team
         router.refresh();

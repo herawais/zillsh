@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useApiCall } from "@/hooks/use-api-call";
 import { useHydrated } from "@/hooks/use-hydrated";
-import { api, inTeam } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
 import { withArticle, type Role } from "@/lib/roles";
 import { formatDate } from "@/lib/utils";
 
@@ -27,7 +27,7 @@ export function CreateInvite({ teamId, roles }: { teamId: string; roles: Role[] 
     event.preventDefault();
     const role = new FormData(event.currentTarget).get("role") as Role;
     run(
-      () => api.POST("/teams/{teamId}/invites", inTeam(teamId, { body: { role } })),
+      () => api.POST("/teams/{teamId}/invites", { params: { path: { teamId } }, body: { role } }),
       (invite) => {
         const link = `${window.location.origin}/invite/${invite.token}`;
         setCreated({ link, role: invite.role, expiresAt: invite.expiresAt });
@@ -112,7 +112,7 @@ export function RevokeInvite({ teamId, inviteId, label }: { teamId: string; invi
             () =>
               api.DELETE(
                 "/teams/{teamId}/invites/{inviteId}",
-                inTeam(teamId, { params: { path: { inviteId } } }),
+                { params: { path: { teamId, inviteId } } },
               ),
             () => router.refresh(),
           )

@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { inTeam, serverApi } from "@/lib/api/client";
+import { serverApi } from "@/lib/api/client";
 import { getCurrentUser, getTeam } from "@/lib/current-user";
 import { grantableRoles } from "@/lib/roles";
 import { formatDate } from "@/lib/utils";
@@ -33,9 +33,10 @@ async function Members({ params }: Pick<PageProps<"/teams/[teamId]/members">, "p
   const [team, me] = await Promise.all([getTeam(teamId), getCurrentUser()]);
   const client = serverApi((await cookies()).toString());
   const roles = grantableRoles(team.role);
+  const inTeam = { params: { path: { teamId } } };
   const [members, invites] = await Promise.all([
-    client.GET("/teams/{teamId}/members", inTeam(teamId)),
-    roles.length > 0 ? client.GET("/teams/{teamId}/invites", inTeam(teamId)) : undefined,
+    client.GET("/teams/{teamId}/members", inTeam),
+    roles.length > 0 ? client.GET("/teams/{teamId}/invites", inTeam) : undefined,
   ]);
   if (!members.data) throw new Error(`GET members answered ${members.response.status}`);
 
