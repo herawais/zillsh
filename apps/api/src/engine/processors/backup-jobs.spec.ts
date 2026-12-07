@@ -1,0 +1,406 @@
+import {
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getQueueToken } from '@nestjs/bullmq';
+import type { INestApplicationContext } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import type { Queue } from 'bullmq';
+import { execFileSync } from 'node:child_process';
+import { lookup } from 'node:dns/promises';
+import { readFileSync } from 'node:fs';
+import request from 'supertest';
+import { DataSource } from 'typeorm';
+import {
+  createTestApp,
+  resetDatabase,
+  sessionCookie,
+} from '../../../test/app.js';
+import { loadConfig } from '../../config/config.js';
+import { databaseOptions } from '../../config/database.js';
+import { BackupStorage } from '../../modules/backups/entities.js';
+import { SecretBox } from '../../modules/secrets/secret-box.js';
+import { ENGINE_QUEUE } from '../engine.module.js';
+import { SshExec } from '../ssh/ssh-exec.js';
+import { BackupSchedule, InstanceBackup } from './backup-jobs.js';
+import { EngineWorkersModule } from './engine-workers.module.js';
+
+// Backs up and restores T-018's fixture on the compose test server, into T-029's storage:
+//   docker compose -f compose.dev.yml up -d --wait testserver s3
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+const FIXTURE = '/workspace/infra/ansible/tests/sample-addons.sh';
+const env = process.env as Record<string, string>;
+const target = {
+  host: 'testserver',
+  port: 22,
+  user: 'ubuntu',
+  privateKey: readFileSync(env.ZILL_TESTSERVER_KEY, 'utf8'),
+  hostKey: readFileSync(env.ZILL_TESTSERVER_HOST_KEY, 'utf8')
+    .split(' ')
+    .slice(0, 2)
+    .join(' '),
+};
+const storage = {
+  endpoint: env.ZILL_DEV_S3_ENDPOINT,
+  region: env.ZILL_DEV_S3_REGION,
+  bucket: env.ZILL_DEV_S3_BUCKET,
+  accessKey: env.ZILL_DEV_S3_ACCESS_KEY,
+  secretKey: env.ZILL_DEV_S3_SECRET_KEY,
+};
+const s3 = new S3Client({
+  endpoint: storage.endpoint,
+  region: storage.region,
+  forcePathStyle: true,
+  credentials: {
+    accessKeyId: storage.accessKey,
+    secretAccessKey: storage.secretKey,
+  },
+});
+const objects = async (prefix: string) =>
+  (
+    (
+      await s3.send(
+        new ListObjectsV2Command({ Bucket: storage.bucket, Prefix: prefix }),
+      )
+    ).Contents ?? []
+  ).map((o) => ({ key: o.Key!, size: o.Size! }));
+const password = 'a long enough password';
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+describe('backup and restore jobs', () => {
+  let ctx: Awaited<ReturnType<typeof createTestApp>>;
+  let workers: INestApplicationContext;
+  let db: DataSource;
+  let queue: Queue;
+  let owner: string;
+  let teamId: string;
+  let serverId: string;
+  let prefix: string;
+
+  const team = (path: string) => `/teams/${teamId}${path}`;
+  const settled = async (runId: string, minutes: number) => {
+    const deadline = Date.now() + minutes * MINUTE;
+    for (;;) {
+      const [row] = await db.query(
+        'SELECT status, log FROM runs WHERE id = $1',
+        [runId],
+      );
+      if (!['queued', 'running'].includes(row.status) || Date.now() > deadline)
+        return row as { status: string; log: string };
+      await sleep(1000);
+    }
+  };
+  /** A project with its main branch and instance. Its deploy job waits while the queue is paused. */
+  const project = async (name: string, stage?: 'production') => {
+    const created = (
+      await request(ctx.http)
+        .post(team('/projects'))
+        .set('Cookie', owner)
+        .send({
+          name,
+          gitUrl: 'git@testserver:/srv/git/sample_addons.git',
+          odooVersion: '17.0',
+          serverId,
+        })
+        .expect(201)
+    ).body as { id: string; deployKey: string };
+    await request(ctx.http)
+      .post(team(`/projects/${created.id}/branches/main/builds`))
+      .set('Cookie', owner)
+      .expect(202);
+    if (stage)
+      await request(ctx.http)
+        .patch(team(`/projects/${created.id}/branches/main`))
+        .set('Cookie', owner)
+        .send({ stage })
+        .expect(200);
+    return created;
+  };
+  const instanceOf = async (projectId: string) =>
+    (
+      await db.query(
+        `SELECT i.id, i.hostname FROM instances i JOIN branches b ON b.id = i.branch_id WHERE b.project_id = $1`,
+        [projectId],
+      )
+    )[0] as { id: string; hostname: string };
+  const onServer = async (script: string) => {
+    const result = await new SshExec().run(target, ['sh', '-c', script], {
+      timeoutMs: 60_000,
+    });
+    if (result.exitCode !== 0) throw new Error(`${script}\n${result.stderr}`);
+    return result.stdout.trim();
+  };
+
+  beforeAll(async () => {
+    await lookup('testserver').catch(() => {
+      throw new Error(
+        'The test server is not running: docker compose -f compose.dev.yml up -d --wait testserver s3',
+      );
+    });
+    ctx = await createTestApp();
+    db = ctx.dataSource;
+    queue = ctx.app.get<Queue>(getQueueToken(ENGINE_QUEUE));
+    await resetDatabase(db);
+    await queue.obliterate({ force: true });
+    // Paused until the last test: the first two only count jobs, never run them.
+    await queue.pause();
+    workers = await (
+      await Test.createTestingModule({
+        imports: [
+          TypeOrmModule.forRootAsync({
+            useFactory: () => databaseOptions(loadConfig().databaseUrl),
+          }),
+          EngineWorkersModule,
+        ],
+      }).compile()
+    ).init();
+
+    owner = sessionCookie(
+      await request(ctx.http)
+        .post('/setup')
+        .send({ name: 'Owner', email: 'owner@example.test', password }),
+    );
+    teamId = (
+      await request(ctx.http)
+        .post('/teams')
+        .set('Cookie', owner)
+        .send({ name: 'Ops' })
+    ).body.id;
+    await request(ctx.http)
+      .patch(team(''))
+      .set('Cookie', owner)
+      .send({ baseDomain: 'zill.test' })
+      .expect(200);
+    prefix = `t031-${Date.now()}`;
+    await request(ctx.http)
+      .put(team('/backup-storage'))
+      .set('Cookie', owner)
+      .send({ ...storage, prefix })
+      .expect(200);
+    serverId = (
+      await request(ctx.http)
+        .post(team('/servers'))
+        .set('Cookie', owner)
+        .send({ name: 'Box', host: 'testserver', user: 'ubuntu' })
+    ).body.id;
+    await db.query(
+      `UPDATE servers SET private_key = $2, host_key = $3, status = 'ready' WHERE id = $1`,
+      [
+        serverId,
+        workers.get(SecretBox).encrypt(target.privateKey),
+        target.hostKey,
+      ],
+    );
+  }, 2 * MINUTE);
+
+  afterAll(async () => {
+    await workers?.close();
+    await ctx?.app.close();
+  });
+
+  it('queues backups only for running production instances without one in 24 hours', async () => {
+    try {
+      const fresh = await instanceOf(
+        (await project('Never backed up', 'production')).id,
+      );
+      const recent = await instanceOf(
+        (await project('Backed up recently', 'production')).id,
+      );
+      const dev = await instanceOf((await project('Development')).id);
+      const stopped = await instanceOf(
+        (await project('Not running', 'production')).id,
+      );
+      await db.query(
+        `UPDATE instances SET status = 'running' WHERE id = ANY($1)`,
+        [[fresh.id, recent.id, dev.id]],
+      );
+      await db.query(`UPDATE instances SET status = 'failed' WHERE id = $1`, [
+        stopped.id,
+      ]);
+      await db.query(
+        `INSERT INTO backups (team_id, instance_id, source_instance_id, source_hostname, kind, key, status, created_at)
+         VALUES ($1, $2, $2, 'x', 'scheduled', 'k1', 'success', now() - interval '1 hour'),
+                ($1, $3, $3, 'x', 'scheduled', 'k2', 'success', now() - interval '25 hours')`,
+        [teamId, recent.id, fresh.id],
+      );
+
+      const schedule = workers.get(BackupSchedule);
+      expect(await schedule.queueDue()).toEqual([fresh.id]);
+      // The queued backup counts as one in progress: nothing more on the next hour.
+      expect(await schedule.queueDue()).toEqual([]);
+      const [queued] = await db.query(
+        `SELECT kind, status FROM backups WHERE instance_id = $1 ORDER BY created_at DESC LIMIT 1`,
+        [fresh.id],
+      );
+      expect(queued).toEqual({ kind: 'scheduled', status: 'queued' });
+      expect(await queue.getJobCountByTypes('wait')).toBeGreaterThanOrEqual(1);
+    } finally {
+      await db.query('DELETE FROM backups');
+    }
+  });
+
+  it('deletes the scheduled backups the policy no longer keeps, from the storage too', async () => {
+    const { id: projectId } = await project('Retention', 'production');
+    const instance = await instanceOf(projectId);
+    // 90 daily scheduled backups and one manual one, each with its two objects.
+    const now = Date.now();
+    const keys: string[] = [];
+    for (let i = 0; i < 90; i++) {
+      const key = `${prefix}/retention/${instance.id}/${String(i).padStart(2, '0')}`;
+      keys.push(key);
+      await db.query(
+        `INSERT INTO backups (team_id, instance_id, source_instance_id, source_hostname, project_id, kind, key, status, created_at)
+         VALUES ($1, $2, $2, 'x', $3, 'scheduled', $4, 'success', $5)`,
+        [teamId, instance.id, projectId, key, new Date(now - i * DAY)],
+      );
+    }
+    const manual = `${prefix}/retention/${instance.id}/manual`;
+    await db.query(
+      `INSERT INTO backups (team_id, instance_id, source_instance_id, source_hostname, project_id, kind, key, status, created_at)
+       VALUES ($1, $2, $2, 'x', $3, 'manual', $4, 'success', $5)`,
+      [teamId, instance.id, projectId, manual, new Date(now - 80 * DAY)],
+    );
+    for (const key of [...keys, manual])
+      for (const file of ['database.dump', 'filestore.tar.gz'])
+        await s3.send(
+          new PutObjectCommand({
+            Bucket: storage.bucket,
+            Key: `${key}/${file}`,
+            Body: 'x',
+          }),
+        );
+
+    const policy = await db.manager.findOneByOrFail(BackupStorage, { teamId });
+    await workers.get(InstanceBackup).applyRetention(instance.id, policy);
+
+    const rows: { key: string }[] = await db.query(
+      `SELECT key FROM backups WHERE instance_id = $1 ORDER BY key`,
+      [instance.id],
+    );
+    // 7 days, plus the weeks and months they do not already cover: between 10 and 14 in all.
+    const left = rows.map((r) => r.key);
+    expect(left).toContain(manual);
+    expect(left).toContain(keys[0]);
+    expect(left.length).toBeGreaterThanOrEqual(10);
+    expect(left.length).toBeLessThanOrEqual(14);
+    const stored = new Set(
+      (await objects(`${prefix}/retention/`)).map((o) =>
+        o.key.replace(/\/[^/]+$/, ''),
+      ),
+    );
+    expect([...stored].sort()).toEqual(left.sort());
+    await db.query('DELETE FROM backups');
+  });
+
+  it(
+    'backs up a deployed instance and restores its data',
+    async () => {
+      // The production instance of the fixture, deployed for real (T-021).
+      const shop = await project('Shop');
+      execFileSync(FIXTURE, ['publish']);
+      execFileSync(FIXTURE, ['authorize', shop.deployKey]);
+      // Only Shop's deploy runs: the earlier tests' jobs are dropped, their runs forgotten.
+      const [{ run_id: keep }] = await db.query(
+        `SELECT b.run_id FROM builds b JOIN branches br ON br.id = b.branch_id WHERE br.project_id = $1`,
+        [shop.id],
+      );
+      for (const job of await queue.getJobs(['wait', 'delayed']))
+        if (job.id !== keep) await job.remove();
+      await db.query(
+        `UPDATE runs SET status = 'failed' WHERE status = 'queued' AND id <> $1`,
+        [keep],
+      );
+      await queue.resume();
+      const [{ run_id: deployRun }] = await db.query(
+        `SELECT b.run_id FROM builds b JOIN branches br ON br.id = b.branch_id WHERE br.project_id = $1`,
+        [shop.id],
+      );
+      const deployed = await settled(deployRun, 20);
+      expect(deployed.status, deployed.log.slice(-3000)).toBe('success');
+      const { id, hostname } = await instanceOf(shop.id);
+      const sql = (query: string) =>
+        onServer(
+          `sudo -n -u zill_${id} psql -d zill_${id} -tAc ${JSON.stringify(query).replace(/\$/g, '\\$')}`,
+        );
+      const filestore = `/opt/zill/instances/${id}/data/filestore/zill_${id}`;
+      await sql(
+        `UPDATE res_company SET name = 'Before the backup' WHERE id = 1`,
+      );
+      await onServer(
+        `sudo -n -u zill_${id} sh -c 'mkdir -p ${filestore}/zz && echo kept > ${filestore}/zz/marker'`,
+      );
+
+      // Criterion 1: both objects written, the sizes recorded.
+      const backup = (
+        await request(ctx.http)
+          .post(team(`/projects/${shop.id}/branches/main/backups`))
+          .set('Cookie', owner)
+          .expect(202)
+      ).body as { id: string };
+      const [{ run_id: backupRun, key }] = await db.query(
+        'SELECT run_id, key FROM backups WHERE id = $1',
+        [backup.id],
+      );
+      const backedUp = await settled(backupRun, 10);
+      expect(backedUp.status, backedUp.log.slice(-3000)).toBe('success');
+      const [row] = await db.query(
+        'SELECT status, database_bytes, filestore_bytes FROM backups WHERE id = $1',
+        [backup.id],
+      );
+      const files = await objects(`${key}/`);
+      expect(files.map((f) => f.key).sort()).toEqual([
+        `${key}/database.dump`,
+        `${key}/filestore.tar.gz`,
+      ]);
+      expect(row).toEqual({
+        status: 'success',
+        database_bytes: String(
+          files.find((f) => f.key.endsWith('database.dump'))!.size,
+        ),
+        filestore_bytes: String(
+          files.find((f) => f.key.endsWith('filestore.tar.gz'))!.size,
+        ),
+      });
+
+      // Criterion 2: change the data, restore, and the backed-up data is back.
+      await sql(
+        `UPDATE res_company SET name = 'After the backup' WHERE id = 1`,
+      );
+      await onServer(`sudo -n rm -f ${filestore}/zz/marker`);
+      const { runId: restoreRun } = (
+        await request(ctx.http)
+          .post(team(`/backups/${backup.id}/restore`))
+          .set('Cookie', owner)
+          .send({ instanceId: id, confirm: hostname })
+          .expect(202)
+      ).body as { runId: string };
+      const restored = await settled(restoreRun, 10);
+      expect(restored.status, restored.log.slice(-3000)).toBe('success');
+      expect(await sql('SELECT name FROM res_company WHERE id = 1')).toBe(
+        'Before the backup',
+      );
+      expect(await onServer(`sudo -n cat ${filestore}/zz/marker`)).toBe('kept');
+      expect(
+        (await db.query('SELECT status FROM instances WHERE id = $1', [id]))[0]
+          .status,
+      ).toBe('running');
+      const login = await fetch('http://testserver/web/login', {
+        headers: { Host: hostname },
+      });
+      expect(login.status).toBe(200);
+
+      await request(ctx.http)
+        .delete(team(`/projects/${shop.id}/branches/main`))
+        .set('Cookie', owner)
+        .expect(202);
+      const [{ id: removal }] = await db.query(
+        `SELECT id FROM runs WHERE playbook = 'instance_remove'`,
+      );
+      expect((await settled(removal, 5)).status).toBe('success');
+    },
+    40 * MINUTE,
+  );
+});

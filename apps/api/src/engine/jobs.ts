@@ -46,6 +46,9 @@ export interface InstanceRestoreJob {
 }
 
 /** Scheduled every minute: collect metrics from every ready server. No payload. */
+/** Hourly: queues the scheduled backups that are due (T-031). No payload. */
+export const BACKUP_SCHEDULE = 'backup.schedule';
+
 export const METRICS_COLLECT = 'metrics.collect';
 
 /** Scheduled daily: delete metrics older than 7 days. No payload. */

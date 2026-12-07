@@ -4,7 +4,12 @@ import { DelayedError, type Job } from 'bullmq';
 import { DataSource } from 'typeorm';
 import { ENGINE_QUEUE } from '../engine.module.js';
 import {
+  BACKUP_SCHEDULE,
+  INSTANCE_BACKUP,
   INSTANCE_DEPLOY,
+  INSTANCE_RESTORE,
+  type InstanceBackupJob,
+  type InstanceRestoreJob,
   INSTANCE_REMOVE,
   type InstanceDeployJob,
   type InstanceRemoveJob,
@@ -17,6 +22,11 @@ import {
 } from '../jobs.js';
 import { NotificationDelivery } from '../../modules/monitoring/delivery.js';
 import { MetricsCollector } from '../metrics/metrics-collector.js';
+import {
+  BackupSchedule,
+  InstanceBackup,
+  InstanceRestore,
+} from './backup-jobs.js';
 import { InstanceDeploy, InstanceRemove } from './instance-jobs.js';
 import { ServerBootstrap } from './server-bootstrap.js';
 
@@ -38,6 +48,9 @@ export class EngineProcessor extends WorkerHost {
     private readonly instanceRemove: InstanceRemove,
     private readonly metrics: MetricsCollector,
     private readonly delivery: NotificationDelivery,
+    private readonly instanceBackup: InstanceBackup,
+    private readonly instanceRestore: InstanceRestore,
+    private readonly backupSchedule: BackupSchedule,
   ) {
     super();
   }
@@ -78,6 +91,12 @@ export class EngineProcessor extends WorkerHost {
         return this.instanceDeploy.run(job.data as InstanceDeployJob);
       case INSTANCE_REMOVE:
         return this.instanceRemove.run(job.data as InstanceRemoveJob);
+      case INSTANCE_BACKUP:
+        return this.instanceBackup.run(job.data as InstanceBackupJob);
+      case INSTANCE_RESTORE:
+        return this.instanceRestore.run(job.data as InstanceRestoreJob);
+      case BACKUP_SCHEDULE:
+        return this.backupSchedule.queueDue().then(() => undefined);
       case METRICS_COLLECT:
         return this.metrics.collectAll();
       case METRICS_PRUNE:

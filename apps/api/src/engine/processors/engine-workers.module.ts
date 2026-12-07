@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { BackupsModule } from '../../modules/backups/backups.module.js';
+import { Backup, BackupStorage } from '../../modules/backups/entities.js';
 import { MonitoringModule } from '../../modules/monitoring/monitoring.module.js';
 import { SecretsModule } from '../../modules/secrets/secrets.module.js';
 import {
@@ -12,6 +14,11 @@ import { Run, Server } from '../../modules/servers/entities.js';
 import { EngineModule } from '../engine.module.js';
 import { MetricsCollector } from '../metrics/metrics-collector.js';
 import { EngineProcessor } from './engine.processor.js';
+import {
+  BackupSchedule,
+  InstanceBackup,
+  InstanceRestore,
+} from './backup-jobs.js';
 import { InstanceDeploy, InstanceRemove } from './instance-jobs.js';
 import { PlaybookRuns } from './playbook-runs.js';
 import { ServerBootstrap } from './server-bootstrap.js';
@@ -23,10 +30,20 @@ import { StaleRuns } from './stale-runs.js';
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Server, Run, Project, Branch, Instance, Build]),
+    TypeOrmModule.forFeature([
+      Server,
+      Run,
+      Project,
+      Branch,
+      Instance,
+      Build,
+      Backup,
+      BackupStorage,
+    ]),
     EngineModule,
     SecretsModule,
     MonitoringModule,
+    BackupsModule,
   ],
   providers: [
     EngineProcessor,
@@ -34,6 +51,9 @@ import { StaleRuns } from './stale-runs.js';
     ServerBootstrap,
     InstanceDeploy,
     InstanceRemove,
+    InstanceBackup,
+    InstanceRestore,
+    BackupSchedule,
     StaleRuns,
     MetricsCollector,
   ],
@@ -41,6 +61,9 @@ import { StaleRuns } from './stale-runs.js';
     ServerBootstrap,
     InstanceDeploy,
     InstanceRemove,
+    InstanceBackup,
+    InstanceRestore,
+    BackupSchedule,
     StaleRuns,
     MetricsCollector,
   ],
