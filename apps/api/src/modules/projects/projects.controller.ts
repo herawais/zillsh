@@ -56,7 +56,7 @@ const offset = (value?: string) =>
 @ApiTags('projects')
 @ApiCookieAuth()
 @ApiNotFoundResponse({ description: 'Not in your team' })
-@ApiParam({ name: 'teamId', format: 'uuid' })
+@ApiParam({ name: 'teamId', type: String, format: 'uuid' })
 @Controller('teams/:teamId/projects')
 @UseGuards(TeamGuard)
 export class ProjectsController {
@@ -192,6 +192,7 @@ export class ProjectsController {
   @Get(':projectId/builds/:buildId')
   @ApiQuery({
     name: 'logOffset',
+    type: Number,
     required: false,
     description: 'Return the log from this character on',
   })

@@ -8,6 +8,7 @@ import { resetDatabase } from '../../../test/app.js';
 import { loadConfig } from '../../config/config.js';
 import { databaseOptions } from '../../config/database.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
+import { MonitoringModule } from '../../modules/monitoring/monitoring.module.js';
 import { SecretsModule } from '../../modules/secrets/secrets.module.js';
 import { Server } from '../../modules/servers/entities.js';
 import { Team } from '../../modules/teams/entities.js';
@@ -57,6 +58,7 @@ describe('metrics collection', () => {
         }),
         EngineModule,
         SecretsModule,
+        MonitoringModule,
       ],
       providers: [MetricsCollector],
     }).compile();
@@ -73,14 +75,23 @@ describe('metrics collection', () => {
       privateKey: devKey,
       hostKey,
     };
+    // With Zill's template installed (a bootstrapped server), override it for
+    // this one instance; without it, start a transient unit of the same name.
+    const dropIn = '/etc/systemd/system/zill-odoo@mtest001.service.d';
+    const script = [
+      'if [ -f /etc/systemd/system/zill-odoo@.service ]; then',
+      `sudo mkdir -p ${dropIn}`,
+      `printf '%s\\n' '[Service]' 'User=root' 'WorkingDirectory=' 'EnvironmentFile=' 'ReadWritePaths=' 'ExecStart=' 'ExecStart=/usr/bin/sleep 600' | sudo tee ${dropIn}/override.conf >/dev/null`,
+      'sudo systemctl daemon-reload && sudo systemctl restart zill-odoo@mtest001.service',
+      'else',
+      'sudo systemctl stop zill-odoo@mtest001.service 2>/dev/null',
+      'sudo systemd-run --unit=zill-odoo@mtest001.service --property=MemoryAccounting=yes sleep 600',
+      'fi',
+    ].join('\n');
     const started = await moduleRef
       .get(SshExec)
-      .run(target, [
-        'sh',
-        '-c',
-        'sudo systemctl stop zill-odoo@mtest001.service 2>/dev/null; sudo systemd-run --unit=zill-odoo@mtest001.service --property=MemoryAccounting=yes sleep 600',
-      ]);
-    expect(started.stderr).not.toMatch(/Failed/);
+      .run(target, ['sh', '-c', script]);
+    expect(started.exitCode).toBe(0);
   });
 
   afterAll(async () => {

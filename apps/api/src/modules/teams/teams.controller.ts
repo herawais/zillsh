@@ -73,7 +73,7 @@ export class TeamsController {
   }
 
   @Patch(':teamId')
-  @ApiParam({ name: 'teamId', format: 'uuid' })
+  @ApiParam({ name: 'teamId', type: String, format: 'uuid' })
   @UseGuards(TeamGuard)
   @TeamRoles('owner')
   @ApiOkResponse({ type: TeamDto })
@@ -87,7 +87,7 @@ export class TeamsController {
   }
 
   @Delete(':teamId')
-  @ApiParam({ name: 'teamId', format: 'uuid' })
+  @ApiParam({ name: 'teamId', type: String, format: 'uuid' })
   @HttpCode(204)
   @UseGuards(TeamGuard)
   @TeamRoles('owner')
@@ -101,7 +101,7 @@ export class TeamsController {
 
 @ApiTags('teams')
 @ApiCookieAuth()
-@ApiParam({ name: 'teamId', format: 'uuid' })
+@ApiParam({ name: 'teamId', type: String, format: 'uuid' })
 @Controller('teams/:teamId/members')
 @UseGuards(TeamGuard)
 export class MembersController {
@@ -145,7 +145,7 @@ export class MembersController {
 
 @ApiTags('teams')
 @ApiCookieAuth()
-@ApiParam({ name: 'teamId', format: 'uuid' })
+@ApiParam({ name: 'teamId', type: String, format: 'uuid' })
 @Controller('teams/:teamId/invites')
 @UseGuards(TeamGuard)
 @TeamRoles(...MANAGERS)

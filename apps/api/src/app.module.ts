@@ -8,6 +8,7 @@ import { EngineWorkersModule } from './engine/processors/engine-workers.module.j
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BackupsModule } from './modules/backups/backups.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { MonitoringModule } from './modules/monitoring/monitoring.module.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
 import { ServersModule } from './modules/servers/servers.module.js';
 import { TeamsModule } from './modules/teams/teams.module.js';
@@ -24,6 +25,7 @@ import { TeamsModule } from './modules/teams/teams.module.js';
     ServersModule,
     ProjectsModule,
     BackupsModule,
+    MonitoringModule,
     HealthModule,
   ],
 })

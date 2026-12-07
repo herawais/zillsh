@@ -21,6 +21,8 @@ These are the words Zill uses. Use them exactly, in code, API paths, UI text and
 | **Build** | One attempt to deploy one commit of a branch. Has a status and a log |
 | **Instance** | The running Odoo process for a branch on a server |
 | **Backup** | A stored copy of an instance's database and filestore |
+| **Notification** | Something a team should know: a failed run, a server down or recovered, high disk or memory. Read state is per user |
+| **Alert** | An open problem on a server (unreachable, disk, memory), raised once and resolved once |
 
 ## Entities
 
@@ -44,7 +46,7 @@ erDiagram
 |---|---|
 | User | email (stored lower-case, unique), password hash (scrypt), name |
 | Session | user, SHA-256 of the cookie's token, expires at |
-| Team | name, base domain (instances get `<branch>-<project>.<base domain>`), certificates (`none` or `letsencrypt`) and their email |
+| Team | name, webhook URL and secret (encrypted), base domain (instances get `<branch>-<project>.<base domain>`), certificates (`none` or `letsencrypt`) and their email |
 | Membership | user, team, role; one per user and team |
 | Invite | team, role, SHA-256 of the link's token, created by, expires at, accepted at and by |
 | Server | team, name, host, SSH port, SSH user, private key (encrypted), public key, host key (trusted), scanned host key (offered, not yet trusted), status (`new`, `bootstrapping`, `ready`, `unreachable`, `failed`), facts reported by bootstrap |
@@ -54,6 +56,9 @@ erDiagram
 | Build | branch, its run (which holds status, log and times), commit hash and message (from the push, or reported by the deploy), trigger (`push`, `manual`), created by |
 | Instance | id (8 lowercase letters and digits), branch (one at most), server, HTTP and gevent ports (unique per server, from 8100), host name, status (`deploying`, `running`, `failed`, `removing`), current build |
 | Domain | instance, hostname, certificate status |
+| Notification | team, kind, severity (`info`, `warning`, `critical`, `resolved`), message, link, created at; reads per user |
+| Alert | server, kind (`unreachable`, `disk`, `memory`), opened at, resolved at; one open per server and kind |
+| Metric | server, instance id (null for the server itself), time, load, memory, disk, CPU seconds; kept 7 days |
 | BackupStorage | team (one each), endpoint, region, bucket, path prefix, access key, secret key (encrypted), retention: daily, weekly and monthly counts (7, 4, 3) |
 | Backup | team, instance (null once removed; its id and host name are kept), project, kind (`scheduled`, `manual`), object key (`<prefix>/<team>/<project>/<instance>/<UTC time>`, holding `database.dump` and `filestore.tar.gz`), status, run, sizes, created by and at |
 

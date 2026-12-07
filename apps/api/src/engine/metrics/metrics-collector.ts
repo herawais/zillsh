@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { DataSource, In, IsNull, Not } from 'typeorm';
+import { AlertsService } from '../../modules/monitoring/alerts.service.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { Server } from '../../modules/servers/entities.js';
 import { ENGINE_QUEUE } from '../engine.module.js';
@@ -26,6 +27,7 @@ export class MetricsCollector implements OnApplicationBootstrap {
     private readonly ssh: SshExec,
     private readonly secrets: SecretBox,
     @InjectQueue(ENGINE_QUEUE) private readonly queue: Queue,
+    private readonly alerts: AlertsService,
   ) {}
 
   /** Schedules collection every minute and pruning daily (idempotent). */
@@ -72,10 +74,11 @@ export class MetricsCollector implements OnApplicationBootstrap {
 
     // Only ready and unreachable switch: other states belong to runs.
     const status = output === null ? 'unreachable' : 'ready';
-    await this.dataSource.query(
-      `UPDATE servers SET status = $2 WHERE id = $1 AND status IN ('ready', 'unreachable') AND status <> $2`,
+    const [, changed]: [unknown[], number] = await this.dataSource.query(
+      `UPDATE servers SET status = $2 WHERE id = $1 AND status IN ('ready', 'unreachable') AND status <> $2 RETURNING id`,
       [server.id, status],
     );
+    if (changed) await this.alerts.reachability(server.id, output !== null);
     if (output === null) return;
 
     const reading = parseMetrics(output);
@@ -98,6 +101,7 @@ export class MetricsCollector implements OnApplicationBootstrap {
         cpuSeconds: i.cpuSeconds,
       })),
     ]);
+    await this.alerts.evaluateUsage(server.id);
   }
 
   async prune(): Promise<void> {

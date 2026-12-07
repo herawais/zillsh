@@ -47,7 +47,7 @@ import { ServersService } from './servers.service.js';
 @ApiTags('servers')
 @ApiCookieAuth()
 @ApiNotFoundResponse({ description: 'Not in your team' })
-@ApiParam({ name: 'teamId', format: 'uuid' })
+@ApiParam({ name: 'teamId', type: String, format: 'uuid' })
 @Controller('teams/:teamId/servers')
 @UseGuards(TeamGuard)
 export class ServersController {
@@ -132,7 +132,11 @@ export class ServersController {
   }
 
   @Get(':serverId/runs/:runId')
-  @ApiQuery({ name: 'logOffset', required: false })
+  @ApiQuery({
+    name: 'logOffset',
+    type: Number,
+    required: false,
+  })
   @ApiOkResponse({ type: RunDto })
   getRun(
     @CurrentMembership() me: Membership,

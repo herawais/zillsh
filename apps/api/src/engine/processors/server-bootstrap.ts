@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import { AlertsService } from '../../modules/monitoring/alerts.service.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { Server, type ServerStatus } from '../../modules/servers/entities.js';
 import { AnsibleRunner } from '../ansible/ansible-runner.js';
@@ -19,6 +20,7 @@ export class ServerBootstrap {
     private readonly dataSource: DataSource,
     private readonly runner: AnsibleRunner,
     private readonly secrets: SecretBox,
+    private readonly alerts: AlertsService,
   ) {}
 
   async run({ serverId, runId }: ServerBootstrapJob): Promise<void> {
@@ -82,5 +84,6 @@ export class ServerBootstrap {
       `UPDATE servers SET status = $2, facts = COALESCE($3::jsonb, facts) WHERE id = $1`,
       [serverId, outcome.server, result],
     );
+    if (outcome.run === 'failed') await this.alerts.runFailed(runId);
   }
 }

@@ -44,7 +44,7 @@ import {
 @ApiTags('backups')
 @ApiCookieAuth()
 @ApiNotFoundResponse({ description: 'Not in your team' })
-@ApiParam({ name: 'teamId', format: 'uuid' })
+@ApiParam({ name: 'teamId', type: String, format: 'uuid' })
 @Controller('teams/:teamId')
 @UseGuards(TeamGuard)
 export class BackupsController {

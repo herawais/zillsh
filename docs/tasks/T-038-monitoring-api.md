@@ -2,7 +2,7 @@
 id: T-038
 title: Metrics, alerts and notifications in the API
 area: api
-status: todo
+status: done
 depends_on: [T-037]
 ---
 
@@ -44,3 +44,19 @@ End-to-end tests prove each of these, and the API's tests, lint and OpenAPI chec
 Email, per-user notification preferences.
 
 ## Notes
+
+**Done.** All five acceptance criteria are proven by `test/monitoring.e2e-spec.ts`, with the webhook address check unit-tested; the API's suite has 108 tests.
+
+**Choices made here:**
+
+- **Metrics** are averaged in SQL into buckets of range ÷ 120. An instance's CPU is the rate between consecutive cumulative readings, in cores.
+- **Alerts:** a partial unique index (`UQ_alerts_open`) keeps one open alert per server and kind, and `INSERT … ON CONFLICT DO NOTHING` / `UPDATE … RETURNING` decide whether to notify, so repeats and races never double up. Disk and memory open after three readings above 90 % and resolve when the latest drops to 90 % or below.
+- **`AlertsService` is the contract the engine calls:** the bootstrap job reports failed runs, and the collector reports reachability changes and evaluates usage after each reading. (T-021's deploy and remove jobs must call `runFailed()` too when they merge.)
+- **The webhook** is set with `PUT /teams/:teamId/webhook` (owners), which returns a new secret once; `DELETE` removes it. Deliveries are BullMQ jobs with three attempts and exponential backoff, sign the body with `X-Zill-Signature: sha256=…`, refuse redirects, and time out after 10 seconds.
+- **Against server-side request forgery:** in production, delivery requires HTTPS and refuses URLs that resolve to private, loopback, link-local or carrier-grade NAT addresses. A DNS change between check and request remains possible; pinning the resolved address is the upgrade if that matters.
+- **OpenAPI:** `teamId` is now typed `string` and `logOffset` `number` (both from the web agent's notes).
+
+**Outside my area:** the engine's bootstrap job, collector, processor and workers module call `AlertsService` and `NotificationDelivery`; `jobs.ts` gains `notification.deliver`.
+
+**For the next agents:** T-039 reads `GET …/servers/:id/metrics`, `GET …/instances/:id/metrics`, `GET …/notifications` and `PUT …/webhook`.
+

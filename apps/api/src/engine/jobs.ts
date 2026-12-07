@@ -50,3 +50,10 @@ export const METRICS_COLLECT = 'metrics.collect';
 
 /** Scheduled daily: delete metrics older than 7 days. No payload. */
 export const METRICS_PRUNE = 'metrics.prune';
+
+/** Send one notification to the team's webhook. Retried three times. */
+export const NOTIFICATION_DELIVER = 'notification.deliver';
+
+export interface NotificationDeliverJob {
+  notificationId: string;
+}

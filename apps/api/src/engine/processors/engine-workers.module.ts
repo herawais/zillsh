@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { MonitoringModule } from '../../modules/monitoring/monitoring.module.js';
 import { SecretsModule } from '../../modules/secrets/secrets.module.js';
 import { Run, Server } from '../../modules/servers/entities.js';
 import { EngineModule } from '../engine.module.js';
@@ -17,6 +18,7 @@ import { StaleRuns } from './stale-runs.js';
     TypeOrmModule.forFeature([Server, Run]),
     EngineModule,
     SecretsModule,
+    MonitoringModule,
   ],
   providers: [EngineProcessor, ServerBootstrap, StaleRuns, MetricsCollector],
   exports: [ServerBootstrap, StaleRuns, MetricsCollector],
