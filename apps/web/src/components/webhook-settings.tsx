@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import { CopyField } from "@/components/copy-field";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -12,7 +13,8 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 
 /** For owners: where the team's notifications are also sent, and the secret that signs them. */
-export function WebhookSettings({ teamId }: { teamId: string }) {
+export function WebhookSettings({ teamId, url }: { teamId: string; url: string | null }) {
+  const router = useRouter();
   const hydrated = useHydrated();
   const save = useApiCall();
   const remove = useApiCall();
@@ -23,11 +25,15 @@ export function WebhookSettings({ teamId }: { teamId: string }) {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const url = String(new FormData(event.currentTarget).get("url"));
+    const body = { url: String(new FormData(event.currentTarget).get("url")) };
     setSecret(undefined);
     setRemoved(false);
-    save.run(() => api.PUT("/teams/{teamId}/webhook", { params, body: { url } }), (webhook) =>
-      setSecret(webhook.secret),
+    save.run(
+      () => api.PUT("/teams/{teamId}/webhook", { params, body }),
+      (webhook) => {
+        setSecret(webhook.secret);
+        router.refresh();
+      },
     );
   }
 
@@ -39,7 +45,7 @@ export function WebhookSettings({ teamId }: { teamId: string }) {
         </CardTitle>
         <CardDescription>
           Zill also posts each notification as JSON to a webhook, such as a Slack or Mattermost
-          incoming webhook. Saving a URL replaces any webhook set before, with a new secret.
+          incoming webhook. Saving a URL gives the webhook a new secret.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -57,6 +63,7 @@ export function WebhookSettings({ teamId }: { teamId: string }) {
                 name="url"
                 type="url"
                 required
+                defaultValue={url ?? ""}
                 placeholder="https://hooks.example.com/zill"
               />
             </Field>
@@ -64,20 +71,25 @@ export function WebhookSettings({ teamId }: { teamId: string }) {
               <Button type="submit" disabled={!hydrated || save.pending}>
                 {save.pending ? "Saving…" : "Save webhook"}
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!hydrated || remove.pending}
-                onClick={() => {
-                  setSecret(undefined);
-                  remove.run(
-                    () => api.DELETE("/teams/{teamId}/webhook", { params }),
-                    () => setRemoved(true),
-                  );
-                }}
-              >
-                Remove webhook
-              </Button>
+              {url && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!hydrated || remove.pending}
+                  onClick={() => {
+                    setSecret(undefined);
+                    remove.run(
+                      () => api.DELETE("/teams/{teamId}/webhook", { params }),
+                      () => {
+                        setRemoved(true);
+                        router.refresh();
+                      },
+                    );
+                  }}
+                >
+                  Remove webhook
+                </Button>
+              )}
             </div>
           </FieldGroup>
         </form>
@@ -87,6 +99,9 @@ export function WebhookSettings({ teamId }: { teamId: string }) {
           </Alert>
         )}
         {removed && <p className="text-sm text-muted-foreground">The webhook is removed.</p>}
+        {!url && !removed && !secret && (
+          <p className="text-sm text-muted-foreground">No webhook is set.</p>
+        )}
         {secret && (
           <div className="space-y-3">
             <CopyField label="Webhook secret" value={secret} />

@@ -38,14 +38,14 @@ Anything after v1.
 
 ## Notes
 
-**In progress: criterion 2 waits for T-021.** Every deliverable is built, stacked on T-023 (`web/T-023-web-projects`) as the owner asked. Criteria 1 and 3 pass in `e2e/monitoring.spec.ts` on a fresh stack. Criterion 2 asks for a failed *build*, and no build can fail before T-021's deploy jobs. Until then the same test uses a failed *bootstrap*, which T-038 notifies alike: the bell shows it, and marking it read clears the count. Once T-021 is on main, the test switches to a build of a branch the fixture lacks. Lint, the unit tests (28) and the build pass.
+**In progress: criterion 2 waits for T-021.** Every deliverable is built, stacked on T-023 (`web/T-023-web-projects`) as the owner asked. Criteria 1 and 3 pass in `e2e/monitoring.spec.ts` on a fresh stack (the whole suite: 16 passed, 1 skipped, the deploy waiting for T-021). Criterion 2 asks for a failed *build*, and no build can fail before T-021's deploy jobs. Until then the same test uses a failed *bootstrap*, which T-038 notifies alike: the bell shows it, and marking it read clears the count. Once T-021 is on main, the test switches to a build of a branch the fixture lacks. Lint, the unit tests (29) and the build pass. Rebased with T-023 on main at the API's `webhookUrl` change.
 
 **Built:**
 
 - **Charts** (`metrics.tsx`): on a server's page, load, memory and disk (as a share of the total); on an instance's page, memory and CPU. A 1 hour, 24 hours or 7 days switch sits above them, and "Show as a table" lists the same values with their times. Each chart's latest value is written beside its title, and a tooltip with a crosshair gives every point's value and time. The charts ask again every minute, as readings arrive; while a new range loads, the previous charts stay, dimmed.
 - **An instance page** at `/teams/[teamId]/projects/[projectId]/instances/[instanceId]`: branch, status, URL and the charts, as stacked sections without tabs, so T-036 can add its tabs or sections. A branch's name on the project page links to it when it has an instance.
 - **The notification bell** in the header, for the team in the URL. It shows the unread count (in its accessible name too), a list with severity in words and an icon, time, a link and "Mark read", plus "Mark all as read". It asks every 30 seconds and when opened.
-- **Team settings, Notifications** (owners): the webhook URL; saving shows the new secret once, with how requests are signed; "Remove webhook".
+- **Team settings, Notifications** (owners): the webhook URL that is set, from the team's `webhookUrl`; saving shows the new secret once, with how requests are signed; "Remove webhook" when one is set.
 
 **Choices made here:**
 
@@ -58,6 +58,4 @@ Anything after v1.
 - **Specs:** `e2e/monitoring.spec.ts` runs in a new `monitor` Playwright project after `chromium`, beside `deploy`. Criterion 1 reads the readings of `web-1`, which `e2e/servers.spec.ts` bootstrapped. The bell and webhook tests each create their own team, so they meet no other spec's notifications. `addServer` in `e2e/helpers.ts` now takes the team to add the server to.
 
 **Outside the web area:** nothing. `pnpm-lock.yaml` gains Recharts 3.8.0 and its d3 dependencies, additions only, for the `apps/web` importer.
-
-**Proposed for the api area:** return the team's webhook URL (not the secret) with the team, so settings can show which URL is set. Today the card can only say that saving replaces it.
 

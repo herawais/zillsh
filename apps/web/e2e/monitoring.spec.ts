@@ -71,7 +71,8 @@ test("saving a webhook URL shows its secret once", async ({ page }) => {
   const secret = page.getByRole("textbox", { name: "Webhook secret" });
   await expect(secret).toHaveValue(/\S{16,}/);
 
+  // Afterwards the URL is shown, the secret never again.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Webhook URL" })).toHaveValue("https://hooks.example.com/zill");
   await expect(page.getByRole("textbox", { name: "Webhook secret" })).toHaveCount(0);
 });

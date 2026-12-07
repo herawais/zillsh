@@ -36,7 +36,7 @@ async function Settings({ params }: Pick<PageProps<"/teams/[teamId]/settings">, 
   return (
     <div className="space-y-6">
       <DomainSettings team={team} />
-      <WebhookSettings teamId={team.id} />
+      <WebhookSettings teamId={team.id} url={team.webhookUrl} />
       {/* Keyed by name, so the form starts from the new name after a rename. */}
       <TeamSettings key={team.name} team={{ id: team.id, name: team.name }} />
     </div>
