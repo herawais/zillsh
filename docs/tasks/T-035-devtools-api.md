@@ -2,7 +2,7 @@
 id: T-035
 title: Logs, caught mail and the web shell in the API
 area: api
-status: todo
+status: done
 depends_on: [T-033, T-034]
 ---
 
