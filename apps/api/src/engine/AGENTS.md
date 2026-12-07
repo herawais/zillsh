@@ -75,4 +75,4 @@ The engine reads its environment only in `engine.config.ts`:
 - **Every run has a timeout.** A run that exceeds it is killed and recorded as failed.
 - **A failed playbook is a failed job, not a crash.** Record the failure and its output; never let an exception escape the processor.
 - **Jobs can be retried safely.** Playbooks are idempotent, so the engine may run one again after a failure.
-- **One operation at a time per instance.** Two jobs must not change the same instance at once.
+- **One run at a time per server.** A job for a server that already has a running run waits and is retried later, without failing and without blocking other servers. This also keeps two jobs from changing the same instance at once.

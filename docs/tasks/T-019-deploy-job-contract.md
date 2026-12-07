@@ -2,7 +2,7 @@
 id: T-019
 title: Deploy and remove job contract
 area: engine
-status: todo
+status: done
 depends_on: []
 ---
 
@@ -31,3 +31,6 @@ The api can enqueue deploys and removals of instances before the engine implemen
 The processors (T-021).
 
 ## Notes
+
+**Done.** `jobs.ts` declares `INSTANCE_DEPLOY` (`{ buildId, runId }`) and `INSTANCE_REMOVE` (`{ instanceId, runId }`), and the engine brief states the one-run-per-server rule. The API's tests, lint and build pass (see the commit).
+

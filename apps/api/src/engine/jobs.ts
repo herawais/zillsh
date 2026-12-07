@@ -10,3 +10,20 @@ export interface ServerBootstrapJob {
   /** The queued Run that records this bootstrap. */
   runId: string;
 }
+
+/** Deploy a build as its branch's instance with the instance_deploy playbook. */
+export const INSTANCE_DEPLOY = 'instance.deploy';
+
+export interface InstanceDeployJob {
+  buildId: string;
+  /** The queued Run that records this deploy. */
+  runId: string;
+}
+
+/** Remove an instance with the instance_remove playbook, then delete it and its branch. */
+export const INSTANCE_REMOVE = 'instance.remove';
+
+export interface InstanceRemoveJob {
+  instanceId: string;
+  runId: string;
+}
