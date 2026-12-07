@@ -1,13 +1,15 @@
 import type { DataSourceOptions } from 'typeorm';
 import { Accounts1796674874242 } from '../migrations/1796674874242-Accounts.js';
+import { Teams1796675784719 } from '../migrations/1796675784719-Teams.js';
 import { Session } from '../modules/auth/session.entity.js';
+import { Invite, Membership, Team } from '../modules/teams/entities.js';
 import { User } from '../modules/users/user.entity.js';
 
 // Every entity and migration is listed here, not found by file name: TypeORM
 // would load those files with Node directly, bypassing the TypeScript build in
 // tests. Add new ones to these lists.
-const entities = [User, Session];
-const migrations = [Accounts1796674874242];
+const entities = [User, Session, Team, Membership, Invite];
+const migrations = [Accounts1796674874242, Teams1796675784719];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).
 export function databaseOptions(databaseUrl: string): DataSourceOptions {

@@ -18,10 +18,20 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { loadConfig } from '../../config/config.js';
+import { Membership } from '../teams/entities.js';
 import type { User } from '../users/user.entity.js';
 import { AuthService } from './auth.service.js';
-import { LoginDto, MeDto, NewAccountDto, SetupStatusDto, toMe } from './dto.js';
+import {
+  LoginDto,
+  MeDto,
+  MeWithTeamsDto,
+  NewAccountDto,
+  SetupStatusDto,
+  toMe,
+} from './dto.js';
 import { CurrentUser, Public } from './guards.js';
 import {
   clearSessionCookie,
@@ -65,7 +75,11 @@ export class SetupController {
 export class AuthController {
   private readonly secure = loadConfig().secureCookies;
 
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    @InjectRepository(Membership)
+    private readonly memberships: Repository<Membership>,
+  ) {}
 
   @Public()
   @Post('login')
@@ -99,9 +113,23 @@ export class AuthController {
 
   @Get('me')
   @ApiCookieAuth()
-  @ApiOkResponse({ type: MeDto })
+  @ApiOkResponse({ type: MeWithTeamsDto })
   @ApiUnauthorizedResponse()
-  me(@CurrentUser() user: User): MeDto {
-    return toMe(user);
+  async me(@CurrentUser() user: User): Promise<MeWithTeamsDto> {
+    const memberships = await this.memberships.find({
+      where: { userId: user.id },
+      relations: { team: true },
+      order: { team: { name: 'ASC' } },
+    });
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      teams: memberships.map((m) => ({
+        id: m.team.id,
+        name: m.team.name,
+        role: m.role,
+      })),
+    };
   }
 }

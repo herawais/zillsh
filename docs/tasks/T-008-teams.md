@@ -2,7 +2,7 @@
 id: T-008
 title: Teams, roles and invites
 area: api
-status: todo
+status: done
 depends_on: [T-007]
 ---
 
@@ -69,3 +69,20 @@ End-to-end tests in `apps/api/test/` prove each of these, and the API's tests, l
 Servers, email, transferring resources between teams.
 
 ## Notes
+
+**Done.** All six acceptance criteria are proven by `test/teams.e2e-spec.ts`; the API's suite has 40 tests.
+
+**Choices made here:**
+
+- **`TeamGuard` with `@TeamRoles(...)`** guards every `/teams/:teamId` route. It checks that the id is a UUID, finds the membership (404 when there is none), then checks the role (403). Other modules reuse it: `TeamsModule` exports it, and `@CurrentMembership()` gives the handler the membership.
+- **Race-safe rules:** changes that could remove the last owner lock the team's owner rows first (`FOR UPDATE`). Accepting an invite claims it with one conditional `UPDATE`, so a link cannot be used twice even by simultaneous requests.
+- **Accepting while logged out with an email that already has an account** gets 409 and changes nothing. A test proves the attacker's password does not become the owner's.
+- **Roles are stored as text** (`varchar(16)`), checked by the DTOs, not as a Postgres enum: enums are awkward to change later.
+- **`/auth/me` reads memberships directly** in the auth controller, because `TeamsModule` imports `AuthModule` and the reverse would be a cycle.
+- **Admins cannot invite owners;** it follows from "only owners grant the owner role".
+
+**For the next agents:**
+
+- **T-009:** guard the servers controller with `@UseGuards(TeamGuard)` and `@TeamRoles(...MANAGERS)` on changes; import `TeamsModule`. Deleting a team must also be refused while it has servers: add that check to `TeamsService.remove()`.
+- **T-015:** `GET /invites/:token` is public; `POST /invites/:token/accept` takes an empty body when logged in, or `{ name, email, password }` when not.
+

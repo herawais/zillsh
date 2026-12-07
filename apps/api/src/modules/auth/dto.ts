@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { TeamDto } from '../teams/dto.js';
 import {
   IsEmail,
   IsString,
@@ -51,6 +52,14 @@ export class MeDto {
 
   @ApiProperty({ format: 'email' })
   email: string;
+}
+
+export class MeWithTeamsDto extends MeDto {
+  @ApiProperty({
+    type: [TeamDto],
+    description: 'Your teams, with your role in each',
+  })
+  teams: TeamDto[];
 }
 
 export const toMe = (user: {

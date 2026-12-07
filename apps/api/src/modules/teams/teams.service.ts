@@ -1,0 +1,293 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  DataSource,
+  type EntityManager,
+  IsNull,
+  MoreThan,
+  Repository,
+} from 'typeorm';
+import { AuthService } from '../auth/auth.service.js';
+import { normalizeEmail, User } from '../users/user.entity.js';
+import type {
+  AcceptInviteDto,
+  CreatedInviteDto,
+  InviteDto,
+  InvitePreviewDto,
+  MemberDto,
+  TeamDto,
+} from './dto.js';
+import { Invite, Membership, Team } from './entities.js';
+import type { Role } from './roles.js';
+
+const INVITE_TTL_MS = 7 * 24 * 60 * 60_000;
+const INVITE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const sha256 = (value: string) =>
+  createHash('sha256').update(value).digest('hex');
+
+const toInvite = (invite: Invite): InviteDto => ({
+  id: invite.id,
+  role: invite.role,
+  expiresAt: invite.expiresAt,
+  createdAt: invite.createdAt,
+});
+
+@Injectable()
+export class TeamsService {
+  constructor(
+    @InjectRepository(Membership)
+    private readonly memberships: Repository<Membership>,
+    @InjectRepository(Invite) private readonly invites: Repository<Invite>,
+    private readonly dataSource: DataSource,
+    private readonly auth: AuthService,
+  ) {}
+
+  async teamsOf(userId: string): Promise<TeamDto[]> {
+    const rows = await this.memberships.find({
+      where: { userId },
+      relations: { team: true },
+      order: { team: { name: 'ASC' } },
+    });
+    return rows.map((m) => ({
+      id: m.team.id,
+      name: m.team.name,
+      role: m.role,
+    }));
+  }
+
+  async create(userId: string, name: string): Promise<TeamDto> {
+    return this.dataSource.transaction(async (manager) => {
+      const team = await manager.save(
+        manager.create(Team, { name: name.trim() }),
+      );
+      await manager.insert(Membership, {
+        teamId: team.id,
+        userId,
+        role: 'owner',
+      });
+      return { id: team.id, name: team.name, role: 'owner' as const };
+    });
+  }
+
+  async rename(actor: Membership, name: string): Promise<TeamDto> {
+    await this.dataSource.manager.update(Team, actor.teamId, {
+      name: name.trim(),
+    });
+    return { id: actor.teamId, name: name.trim(), role: actor.role };
+  }
+
+  async remove(teamId: string): Promise<void> {
+    await this.dataSource.manager.delete(Team, teamId);
+  }
+
+  async members(teamId: string): Promise<MemberDto[]> {
+    const rows = await this.memberships.find({
+      where: { teamId },
+      relations: { user: true },
+      order: { createdAt: 'ASC' },
+    });
+    return rows.map((m) => ({
+      userId: m.userId,
+      name: m.user.name,
+      email: m.user.email,
+      role: m.role,
+      joinedAt: m.createdAt,
+    }));
+  }
+
+  async changeRole(
+    actor: Membership,
+    userId: string,
+    role: Role,
+  ): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const target = await this.findMember(manager, actor.teamId, userId);
+      if (
+        actor.role !== 'owner' &&
+        (target.role === 'owner' || role === 'owner')
+      )
+        throw new ForbiddenException(
+          'Only owners can grant or remove the owner role',
+        );
+      if (target.role === 'owner' && role !== 'owner')
+        await this.keepAnOwner(manager, actor.teamId);
+      await manager.update(Membership, target.id, { role });
+    });
+  }
+
+  async removeMember(actor: Membership, userId: string): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const target = await this.findMember(manager, actor.teamId, userId);
+      const leaving = target.userId === actor.userId;
+      if (!leaving && actor.role === 'developer')
+        throw new ForbiddenException(
+          'Your role in this team does not allow this',
+        );
+      if (!leaving && actor.role === 'admin' && target.role === 'owner')
+        throw new ForbiddenException('Only owners can remove an owner');
+      if (target.role === 'owner')
+        await this.keepAnOwner(manager, actor.teamId);
+      await manager.delete(Membership, target.id);
+    });
+  }
+
+  async createInvite(actor: Membership, role: Role): Promise<CreatedInviteDto> {
+    if (role === 'owner' && actor.role !== 'owner')
+      throw new ForbiddenException('Only owners can invite owners');
+    const token = randomBytes(32).toString('base64url');
+    const invite = await this.invites.save(
+      this.invites.create({
+        teamId: actor.teamId,
+        role,
+        tokenHash: sha256(token),
+        createdBy: actor.userId,
+        expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+      }),
+    );
+    return {
+      id: invite.id,
+      role: invite.role,
+      expiresAt: invite.expiresAt,
+      createdAt: invite.createdAt,
+      token,
+    };
+  }
+
+  async pendingInvites(teamId: string): Promise<InviteDto[]> {
+    const rows = await this.invites.find({
+      where: { teamId, acceptedAt: IsNull(), expiresAt: MoreThan(new Date()) },
+      order: { createdAt: 'DESC' },
+    });
+    return rows.map(toInvite);
+  }
+
+  async revokeInvite(teamId: string, inviteId: string): Promise<void> {
+    const { affected } = await this.invites.delete({
+      id: inviteId,
+      teamId,
+      acceptedAt: IsNull(),
+    });
+    if (!affected) throw new NotFoundException('Invite not found');
+  }
+
+  async previewInvite(token: string): Promise<InvitePreviewDto> {
+    const invite = await this.usableInvite(token);
+    return {
+      teamName: invite.team.name,
+      role: invite.role,
+      expiresAt: invite.expiresAt,
+    };
+  }
+
+  /**
+   * Joins the team with the invite's role. A logged-in user joins as
+   * themself. Otherwise a new account is created from `details`; an email
+   * that already has an account must log in first.
+   */
+  async acceptInvite(
+    token: string,
+    user: User | null,
+    details: AcceptInviteDto,
+  ): Promise<{ team: TeamDto; newSession?: string }> {
+    const invite = await this.usableInvite(token);
+    return this.dataSource.transaction(async (manager) => {
+      let member = user;
+      if (!member) {
+        if (!details.name || !details.email || !details.password)
+          throw new BadRequestException(
+            'name, email and password are required to create an account',
+          );
+        if (
+          await manager.existsBy(User, { email: normalizeEmail(details.email) })
+        )
+          throw new ConflictException(
+            'This email already has an account. Log in first, then open the link again.',
+          );
+        member = await this.auth.createUser(
+          {
+            name: details.name,
+            email: details.email,
+            password: details.password,
+          },
+          manager,
+        );
+      } else if (
+        await manager.existsBy(Membership, {
+          teamId: invite.teamId,
+          userId: member.id,
+        })
+      ) {
+        throw new ConflictException('You are already a member of this team');
+      }
+
+      // One statement, so two people can never use the same link.
+      const claimed: unknown[] = await manager.query(
+        `UPDATE invites SET accepted_at = now(), accepted_by = $2
+         WHERE id = $1 AND accepted_at IS NULL AND expires_at > now() RETURNING id`,
+        [invite.id, member.id],
+      );
+      if (!(claimed[0] as unknown[]).length)
+        throw new NotFoundException('This invite link is not valid');
+
+      await manager.insert(Membership, {
+        teamId: invite.teamId,
+        userId: member.id,
+        role: invite.role,
+      });
+      const team = {
+        id: invite.teamId,
+        name: invite.team.name,
+        role: invite.role,
+      };
+      return user
+        ? { team }
+        : {
+            team,
+            newSession: await this.auth.createSession(member.id, manager),
+          };
+    });
+  }
+
+  private async usableInvite(token: string): Promise<Invite> {
+    const invite = INVITE_TOKEN.test(token)
+      ? await this.invites.findOne({
+          where: {
+            tokenHash: sha256(token),
+            acceptedAt: IsNull(),
+            expiresAt: MoreThan(new Date()),
+          },
+          relations: { team: true },
+        })
+      : null;
+    if (!invite) throw new NotFoundException('This invite link is not valid');
+    return invite;
+  }
+
+  private async findMember(
+    manager: EntityManager,
+    teamId: string,
+    userId: string,
+  ) {
+    const target = await manager.findOneBy(Membership, { teamId, userId });
+    if (!target) throw new NotFoundException('Member not found');
+    return target;
+  }
+
+  /** Refuses a change that would leave the team without an owner. */
+  private async keepAnOwner(manager: EntityManager, teamId: string) {
+    // Locks the owners' rows, so two owners demoting each other cannot both succeed.
+    const owners: unknown[] = await manager.query(
+      `SELECT id FROM memberships WHERE team_id = $1 AND role = 'owner' FOR UPDATE`,
+      [teamId],
+    );
+    if (owners.length <= 1)
+      throw new ConflictException('A team needs at least one owner');
+  }
+}

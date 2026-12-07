@@ -77,6 +77,7 @@ describe('accounts and sessions', () => {
       id: expect.any(String),
       name: 'Ada Owner',
       email: 'ada@example.test',
+      teams: [],
     });
 
     await request(ctx.http)

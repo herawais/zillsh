@@ -11,7 +11,8 @@ These are the words Zill uses. Use them exactly, in code, API paths, UI text and
 | **Team** | The owner of everything else. Every server, project and backup belongs to exactly one team |
 | **User** | A person who logs in. Belongs to teams through memberships |
 | **Session** | One logged-in browser: a random token in the `zill_session` cookie, valid 30 days |
-| **Membership** | A user's role in one team |
+| **Membership** | A user's role in one team: `owner`, `admin` or `developer` |
+| **Invite** | A single-use link that adds one person to a team with one role, valid 7 days |
 | **Server** | A machine Zill manages over SSH |
 | **Project** | One git repository of Odoo addons, deployed at one Odoo version |
 | **Branch** | A git branch of a project that Zill tracks. Has a stage |
@@ -43,7 +44,8 @@ erDiagram
 | User | email (stored lower-case, unique), password hash (scrypt), name |
 | Session | user, SHA-256 of the cookie's token, expires at |
 | Team | name |
-| Membership | user, team, role |
+| Membership | user, team, role; one per user and team |
+| Invite | team, role, SHA-256 of the link's token, created by, expires at, accepted at and by |
 | Server | team, name, host, SSH port, SSH user, private key (encrypted), host key, status (`new`, `bootstrapping`, `ready`, `unreachable`), facts reported by bootstrap |
 | Project | team, name, slug, git URL, deploy key (public part, and private part encrypted), webhook secret (encrypted), Odoo version, default server |
 | Branch | project, name, stage |
@@ -54,6 +56,18 @@ erDiagram
 | Backup | instance, storage, kind (`scheduled`, `manual`), status, size, location, created at, expires at |
 
 The instance's Linux user, database, Postgres role, systemd unit and vhost names are all derived from its id. See [server-layout.md](server-layout.md).
+
+## Roles
+
+| Action | owner | admin | developer |
+|---|---|---|---|
+| See the team, its members and its servers | yes | yes | yes |
+| Invite, change roles, remove members | yes | yes, except owners | no |
+| Grant or remove the owner role | yes | no | no |
+| Add, bootstrap and delete servers | yes | yes | no |
+| Rename or delete the team | yes | no | no |
+
+A team always keeps at least one owner. Anyone may leave a team, except its last owner.
 
 ## Rules
 
