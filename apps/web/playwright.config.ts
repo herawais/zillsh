@@ -15,9 +15,17 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /projects\.spec\.ts/,
+      testIgnore: /(projects|monitoring)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
+    },
+    // After "chromium", beside "deploy": it reads the readings of the server that
+    // e2e/servers.spec.ts bootstrapped.
+    {
+      name: "monitor",
+      testMatch: /monitoring\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["chromium"],
     },
     // After "chromium": it bootstraps the test server again, which must not run at the
     // same time as e2e/servers.spec.ts's bootstrap.

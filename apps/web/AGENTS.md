@@ -32,6 +32,8 @@ Everything in `apps/web/`.
 - **Tests:** component tests next to the component as `*.test.tsx`, run by Vitest in jsdom. jsdom lacks some browser APIs; stub them in the test file, as `app-shell.test.tsx` does for `matchMedia`. Other code is tested in `*.test.ts`; start the file with `// @vitest-environment node` when it needs Node rather than a browser, as `route.test.ts` does. Browser tests are Playwright specs in `e2e/`; see End-to-end tests.
 - **Versions:** Next.js 16, React 19, Tailwind 4, shadcn/ui 4 with the `base-nova` style. **These components are built on Base UI, not Radix.** Compose with the `render` prop, not `asChild`. Read a component's file before using it.
 - **Themes:** light, dark and system, through `next-themes`. Style with Tailwind's `dark:` variant and the CSS variables in `globals.css`; never hard-code colors.
+- **Statuses** are words with an icon, colored only as a supplement: `status.tsx` for servers, instances and runs; the `status-good`, `status-warning` and `status-critical` tokens for anything else.
+- **Charts** use shadcn/ui's `chart` (Recharts), as `metrics.tsx` does: one series per chart in `--chart-1` (a blue validated against both card surfaces with the dataviz palette check), no second axis, a tooltip, and the same values in a table view.
 - **Imports** use the `@/` alias for `src/`.
 
 ## Layout
@@ -54,6 +56,8 @@ apps/web/
    ├─ components/
    │  ├─ app-shell.tsx   sidebar, header and page area
    │  ├─ team-nav.tsx    the team switcher and the current team's pages
+   │  ├─ notification-bell.tsx  the header's bell: the current team's notifications
+   │  ├─ metrics.tsx     server and instance charts
    │  └─ ui/             shadcn/ui components
    ├─ hooks/             use-api-call.ts, use-hydrated.ts
    └─ lib/
@@ -119,7 +123,8 @@ Every spec follows this state convention:
 - **Never log out of the shared session.** A spec that logs out first logs in on its own, in a context without the saved state (`test.use({ storageState: { cookies: [], origins: [] } })`), as `e2e/auth.spec.ts` does.
 - **A second browser** is `browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })`. Without the empty state it inherits the project's and is logged in as the owner.
 - **The test server** is reachable from the `e2e` service as `ubuntu@testserver` with the dev key. `e2e/helpers.ts` runs commands there (`onTestServer`), adds and bootstraps it through the UI (`addServer`, `trustAndBootstrap`), and adds a developer to a team (`newDeveloper`). Servers that specs bootstrap there stay for the rest of the run.
-- **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `deploy` Playwright project, which starts after `chromium` (see `playwright.config.ts`).
+- **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `deploy` Playwright project, which starts after `chromium` (see `playwright.config.ts`). The `monitor` project also starts after `chromium`, beside `deploy`: it reads the readings of `web-1` from `e2e/servers.spec.ts`, and its only bootstrap fails at SSH login.
+- **A spec that needs its own notifications or settings** creates a team of its own, named after "Ops" alphabetically, as `e2e/monitoring.spec.ts` does.
 
 Writing specs against this app:
 

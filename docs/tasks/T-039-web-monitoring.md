@@ -37,3 +37,27 @@ Playwright tests on a fresh stack prove each of these, and lint, unit tests and 
 Anything after v1.
 
 ## Notes
+
+**In progress: criterion 2 waits for T-021.** Every deliverable is built, stacked on T-023 (`web/T-023-web-projects`) as the owner asked. Criteria 1 and 3 pass in `e2e/monitoring.spec.ts` on a fresh stack. Criterion 2 asks for a failed *build*, and no build can fail before T-021's deploy jobs. Until then the same test uses a failed *bootstrap*, which T-038 notifies alike: the bell shows it, and marking it read clears the count. Once T-021 is on main, the test switches to a build of a branch the fixture lacks. Lint, the unit tests (28) and the build pass.
+
+**Built:**
+
+- **Charts** (`metrics.tsx`): on a server's page, load, memory and disk (as a share of the total); on an instance's page, memory and CPU. A 1 hour, 24 hours or 7 days switch sits above them, and "Show as a table" lists the same values with their times. Each chart's latest value is written beside its title, and a tooltip with a crosshair gives every point's value and time. The charts ask again every minute, as readings arrive; while a new range loads, the previous charts stay, dimmed.
+- **An instance page** at `/teams/[teamId]/projects/[projectId]/instances/[instanceId]`: branch, status, URL and the charts, as stacked sections without tabs, so T-036 can add its tabs or sections. A branch's name on the project page links to it when it has an instance.
+- **The notification bell** in the header, for the team in the URL. It shows the unread count (in its accessible name too), a list with severity in words and an icon, time, a link and "Mark read", plus "Mark all as read". It asks every 30 seconds and when opened.
+- **Team settings, Notifications** (owners): the webhook URL; saving shows the new secret once, with how requests are signed; "Remove webhook".
+
+**Choices made here:**
+
+- **Chart design** follows the dataviz guidance:
+  - Each metric is its own chart with a single series and one axis, so no legend: its title names it. The line is 2 px, with a 10 % wash.
+  - The color is one blue, `--chart-1`: `#257de0` light and `#338ced` dark, the guidance's first slot. Its palette validator, run in the dev container, passes every check against both card surfaces (`#ffffff`, `#171717`).
+  - With fewer than three readings the chart draws 8 px dots ringed in the surface color, since one reading draws no line. The test found this: a freshly ready server showed an empty chart.
+- **Status colors** (good, warning, critical) are tokens in `globals.css`, from the same palette, used only beside an icon and a word. Recharts came with shadcn/ui's `chart`, along with its `popover` and `toggle-group`.
+- **Instance page route:** the API has no endpoint for one instance, so the page finds it among its project's branches; hence the project in the route.
+- **Specs:** `e2e/monitoring.spec.ts` runs in a new `monitor` Playwright project after `chromium`, beside `deploy`. Criterion 1 reads the readings of `web-1`, which `e2e/servers.spec.ts` bootstrapped. The bell and webhook tests each create their own team, so they meet no other spec's notifications. `addServer` in `e2e/helpers.ts` now takes the team to add the server to.
+
+**Outside the web area:** nothing. `pnpm-lock.yaml` gains Recharts 3.8.0 and its d3 dependencies, additions only, for the `apps/web` importer.
+
+**Proposed for the api area:** return the team's webhook URL (not the secret) with the team, so settings can show which URL is set. Today the card can only say that saving replaces it.
+

@@ -97,7 +97,18 @@ async function Project({ params }: Params) {
             <TableBody>
               {branches.map((branch) => (
                 <TableRow key={branch.name}>
-                  <TableCell className="font-mono">{branch.name}</TableCell>
+                  <TableCell className="font-mono">
+                    {branch.instance ? (
+                      <Link
+                        href={`${base}/instances/${branch.instance.id}`}
+                        className="underline-offset-4 hover:underline"
+                      >
+                        {branch.name}
+                      </Link>
+                    ) : (
+                      branch.name
+                    )}
+                  </TableCell>
                   <TableCell>
                     {branch.instance ? (
                       <div className="flex flex-wrap items-center gap-2">

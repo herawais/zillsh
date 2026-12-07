@@ -5,6 +5,8 @@ import { ServerView } from "./server-view";
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api: { GET: get } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+// The charts have tests of their own (metrics.test.tsx).
+vi.mock("@/components/metrics", () => ({ ServerMetrics: () => null }));
 
 afterEach(() => {
   cleanup();

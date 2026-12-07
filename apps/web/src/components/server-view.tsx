@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { LogPanel } from "@/components/log-panel";
+import { ServerMetrics } from "@/components/metrics";
 import { ConnectServer, InstallKey, type Run } from "@/components/connect-server";
 import { ServerStatus } from "@/components/status";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -208,6 +209,8 @@ export function ServerView({
           </CardContent>
         </Card>
       )}
+
+      {server.facts && <ServerMetrics teamId={teamId} serverId={serverId} />}
 
       <Card>
         <CardHeader>

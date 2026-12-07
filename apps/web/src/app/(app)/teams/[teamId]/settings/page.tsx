@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { DomainSettings } from "@/components/domain-settings";
 import { TeamSettings } from "@/components/team-settings";
+import { WebhookSettings } from "@/components/webhook-settings";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getTeam } from "@/lib/current-user";
 
@@ -35,6 +36,7 @@ async function Settings({ params }: Pick<PageProps<"/teams/[teamId]/settings">, 
   return (
     <div className="space-y-6">
       <DomainSettings team={team} />
+      <WebhookSettings teamId={team.id} />
       {/* Keyed by name, so the form starts from the new name after a rename. */}
       <TeamSettings key={team.name} team={{ id: team.id, name: team.name }} />
     </div>

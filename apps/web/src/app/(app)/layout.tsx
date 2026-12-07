@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
+import { NotificationBell } from "@/components/notification-bell";
 import { TeamNav } from "@/components/team-nav";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserMenu } from "@/components/user-menu";
@@ -13,6 +14,12 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       teamNav={
         <Suspense fallback={<Skeleton className="m-2 h-12" />}>
           <CurrentTeamNav />
+        </Suspense>
+      }
+      notifications={
+        // It reads the team from the URL, which is known only at request time.
+        <Suspense fallback={<div className="size-8" />}>
+          <NotificationBell />
         </Suspense>
       }
       userMenu={

@@ -22,9 +22,12 @@ export function testServerFingerprint() {
   return line.toString().split(" ")[1];
 }
 
-/** Adds a server for the test server through the form; returns the public key it shows. */
-export async function addServer(page: Page, name: string) {
-  await page.goto("/");
+/**
+ * Adds a server for the test server through the form, in the team at `teamPath`
+ * (/teams/<id>), or else the first team; returns the public key it shows.
+ */
+export async function addServer(page: Page, name: string, teamPath = "/") {
+  await page.goto(teamPath);
   await expect(page).toHaveURL(teamUrl);
   await page.getByRole("link", { name: "Servers" }).click();
   await page.getByRole("link", { name: "Add server" }).click();
