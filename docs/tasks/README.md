@@ -2,6 +2,20 @@
 
 The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
+## M2: projects and builds
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-017 Odoo prerequisites on every server](T-017-odoo-prereqs.md) | ansible | none |
+| [T-018 Instance deploy and remove playbooks](T-018-instance-playbooks.md) | ansible | T-017 |
+| [T-019 Deploy and remove job contract](T-019-deploy-job-contract.md) | engine | none |
+| [T-020 Projects, branches, builds and webhooks](T-020-projects-api.md) | api | T-019, T-022 |
+| [T-021 Deploy and remove jobs](T-021-deploy-jobs.md) | engine | T-018, T-020 |
+| [T-022 Compose changes for M2](T-022-compose-m2.md) | platform | none |
+| [T-023 Projects and builds pages](T-023-web-projects.md) | web | T-015, T-020, T-021 |
+
+T-017, T-019 and T-022 can start at once. M2 is done when T-023's end-to-end test passes: connect a repository, deploy a branch, and reach its Odoo instance.
+
 ## M1: accounts and servers
 
 | Task | Area | Depends on |

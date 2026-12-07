@@ -15,7 +15,7 @@ When the owner decides an item, it is deleted here and recorded as a new file in
 | 5 | Team roles and what each may do | Three roles: owner, admin, developer, with the permissions in [T-008](../tasks/T-008-teams.md) | M1 |
 | 6 | Exact list of supported Odoo versions | 16.0, 17.0, 18.0, 19.0, plus any newer version Odoo supports when M2 starts | M2 |
 | 7 | Odoo Enterprise source | Optional. The server's operator supplies a key or token that can read the enterprise repository; Zill stores it encrypted and checks enterprise out next to the shared Odoo checkout | M2 |
-| 8 | Instance URLs and certificates | Each team sets a base domain with wildcard DNS pointing at the server. An instance gets `<branch>-<project>.<base domain>`. Certificates per hostname from Let's Encrypt with certbot | M2 |
+| 8 | Instance URLs and certificates | Each team sets a base domain with wildcard DNS pointing at its servers. An instance gets `<branch>-<project>.<base domain>`. Certificates per host name from Let's Encrypt with certbot, or none (development, or TLS handled elsewhere) | M2 |
 | 9 | How an Odoo source update is rolled out | An explicit action per server and version. What happens to running instances afterwards is not designed yet | M2 |
 | 10 | Backup tooling and retention | `pg_dump` plus an archive of the filestore, uploaded to S3-compatible storage. Keep 7 daily, 4 weekly and 3 monthly | M4 |
 | 11 | Mail catcher | One Mailpit per server as a systemd service. Every non-production instance sends its mail there | M5 |
@@ -26,3 +26,7 @@ When the owner decides an item, it is deleted here and recorded as a new file in
 | 16 | How people join a team | Single-use invite links for one role, valid 7 days, copied and shared by hand. Zill sends no email | M1 |
 | 17 | How Zill gets SSH access to a server | Zill generates an Ed25519 key per server and shows its public key; the user adds it to the server. On first contact the user confirms the server's host key fingerprint | M1 |
 | 18 | How secrets are stored | AES-256-GCM with `ZILL_SECRET_KEY` from the environment. Losing the key makes stored secrets unreadable. Rotating it is not designed yet | M1 |
+| 19 | How Odoo runs on a server | Threaded mode (`workers = 0`), so one port serves HTTP and websockets; a gevent port is reserved for later. 2 GB memory limit per instance. Python 3.10 for Odoo 16 and 17, 3.12 for 18 and 19 | M2 |
+| 20 | What a development build installs | A fresh database on every build, with demo data, installing `base` and every module in the repository | M2 |
+| 21 | Git access from servers | SSH repositories use the project's deploy key; public HTTPS repositories need none. A git host's SSH key is accepted on first contact, per instance | M2 |
+| 22 | How live logs reach the dashboard | The dashboard polls the run every second with `logOffset` and gets only new output. No websockets or server-sent events | M2 |
