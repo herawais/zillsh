@@ -6,6 +6,7 @@ import {
   Instance,
   Project,
 } from '../../modules/projects/entities.js';
+import { AlertsService } from '../../modules/monitoring/alerts.service.js';
 import { isHttpsUrl } from '../../modules/projects/git.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { Server } from '../../modules/servers/entities.js';
@@ -21,6 +22,7 @@ export class InstanceDeploy {
     private readonly dataSource: DataSource,
     private readonly runs: PlaybookRuns,
     private readonly secrets: SecretBox,
+    private readonly alerts: AlertsService,
   ) {}
 
   async run({ buildId, runId }: InstanceDeployJob): Promise<void> {
@@ -57,6 +59,7 @@ export class InstanceDeploy {
 
     if (!outcome.ok) {
       await db.update(Instance, instance.id, { status: 'failed' });
+      await this.alerts.runFailed(runId);
       return;
     }
     const commit = text(outcome.result?.commit);
@@ -105,6 +108,7 @@ export class InstanceRemove {
   constructor(
     private readonly dataSource: DataSource,
     private readonly runs: PlaybookRuns,
+    private readonly alerts: AlertsService,
   ) {}
 
   async run({ instanceId, runId }: InstanceRemoveJob): Promise<void> {
@@ -130,6 +134,7 @@ export class InstanceRemove {
     await this.runs.finish(runId, outcome);
     if (!outcome.ok) {
       await db.update(Instance, instance.id, { status: 'failed' });
+      await this.alerts.runFailed(runId);
       return;
     }
     // Deleting the branch deletes its instance and builds too (ON DELETE CASCADE).

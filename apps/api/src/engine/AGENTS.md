@@ -26,7 +26,7 @@ Everything in `apps/api/src/engine/`.
 
 ## Layout
 
-Folders appear when they first hold a file. Those marked *later* do not exist yet.
+Folders appear when they first hold a file. Those marked _later_ do not exist yet.
 
 ```
 src/engine/
@@ -74,12 +74,12 @@ Besides playbooks, `EngineModule` exports two ways to reach a server (contracts 
 
 The engine reads its environment only in `engine.config.ts`:
 
-| Variable | Meaning |
-|---|---|
-| `REDIS_URL` | BullMQ's Redis |
-| `ZILL_ANSIBLE_DIR` | The folder holding `ansible.cfg` and `playbooks/`: `infra/ansible` in the repo, wherever the image puts it in production |
-| `ZILL_PLAYBOOK_TIMEOUT` | Seconds before a playbook run is killed. Default 1800 |
-| `ZILL_ENGINE_WORKERS` | `false` turns off job processing and the startup sweep in this process. Default `true`. The API's tests set it to `false` |
+| Variable                | Meaning                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `REDIS_URL`             | BullMQ's Redis                                                                                                            |
+| `ZILL_ANSIBLE_DIR`      | The folder holding `ansible.cfg` and `playbooks/`: `infra/ansible` in the repo, wherever the image puts it in production  |
+| `ZILL_PLAYBOOK_TIMEOUT` | Seconds before a playbook run is killed. Default 1800                                                                     |
+| `ZILL_ENGINE_WORKERS`   | `false` turns off job processing and the startup sweep in this process. Default `true`. The API's tests set it to `false` |
 
 ## Rules
 
