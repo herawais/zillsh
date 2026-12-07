@@ -110,7 +110,7 @@ dc run --rm e2e sh -c 'until curl -sf http://web:3000/api/health; do sleep 1; do
 dc run --rm e2e npx playwright test # or one file: npx playwright test e2e/<file>
 ```
 
-The `until curl` line waits until the dashboard is up and reaches the API. The whole suite takes about seven minutes, most of it bootstrapping the test server, which `e2e/servers.spec.ts` and `e2e/projects.spec.ts` each do. A failed test keeps its trace in `test-results/`.
+The `until curl` line waits until the dashboard is up and reaches the API. The whole suite takes about 15 minutes on a fresh test server: its bootstrap (about 3), the first deploy of Odoo 17.0 in `e2e/projects.spec.ts` (about 10), and the specs after it. A failed test keeps its trace in `test-results/`.
 
 Every spec follows this state convention:
 

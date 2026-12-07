@@ -2,7 +2,7 @@
 id: T-023
 title: Projects and builds pages
 area: web
-status: todo
+status: done
 depends_on: [T-015, T-020, T-021]
 ---
 
@@ -40,12 +40,12 @@ Stages (M3), backups (M4), the web shell and mail (M5).
 
 ## Notes
 
-**In progress: waiting for T-021.** Every deliverable is built. Criteria 1 and 4 pass in `e2e/projects.spec.ts` on a fresh stack. Criterion 1 includes publishing T-018's fixture and authorizing the shown deploy key on its git server with `infra/ansible/tests/sample-addons.sh`. Criteria 2 and 3 are written but skipped: they need a real deploy through T-021's jobs. Lint, the unit tests (24) and the build pass. The branch is rebased on T-018; the client was regenerated, so `logOffset` is now sent as a number.
+**Done.** Every criterion is proven by `e2e/projects.spec.ts` on a fresh stack with the test server. The whole suite passed: 14 tests in 10.2 minutes, the deploy test taking 7.1 of them. Lint, the unit tests (24) and the build pass. The branch is rebased on main after T-021 and T-024.
 
-**Waiting for T-021, behind the `DEPLOYS_WORK` flag in `e2e/projects.spec.ts`:**
-
-- Criteria 2 and 3 (the deploy test, skipped; its timeout allows for the 10-minute first deploy of 17.0). It deploys `main` from the project page, watches the build log grow until "Succeeded", checks the `main` row is "Running" with a link to `main-sample-addons.zill.test`, and curls `http://testserver/web/login` with that host name from the `e2e` service.
-- Criterion 4's check that the developer sees the instance's link.
+1. The owner sets the base domain `zill.test`, adds and bootstraps the test server with T-016's helpers, and creates the project for the fixture at Odoo 17.0. The test then publishes the fixture and authorizes the shown deploy key on its git server with `infra/ansible/tests/sample-addons.sh`.
+2. "Deploy branch" with `main` opens the build's page. The test sees the log grow twice, then "Succeeded"; back on the project page, `main` is "Running" with a link to `main-sample-addons.zill.test`.
+3. `curl -H 'Host: main-sample-addons.zill.test' http://testserver/web/login` from the `e2e` service returns Odoo's login form.
+4. A developer sees the project and the instance's link, but no "New project", "Deploy" or deploy form.
 
 **Built:**
 

@@ -6,8 +6,6 @@ import { teamUrl } from "./test-user";
 // Runs in the "deploy" project, after the others: e2e/servers.spec.ts bootstraps the
 // same test server, and two bootstraps at once would fight over its package manager.
 
-/** Deploying needs T-021's deploy jobs, not on main yet; until then those steps are skipped. */
-const DEPLOYS_WORK = false;
 
 // T-018's fixture repository on the test server (see infra/ansible/AGENTS.md).
 const fixture = { name: "sample-addons", gitUrl: "git@testserver:/srv/git/sample_addons.git" };
@@ -76,7 +74,6 @@ test("an owner sets the base domain, bootstraps the test server and creates the 
 test("deploying main shows the build's log, then a running instance that serves Odoo's login page", async ({
   page,
 }) => {
-  test.skip(!DEPLOYS_WORK, "waits for T-021's deploy jobs");
   test.setTimeout(20 * 60_000); // a first deploy of Odoo 17.0 takes about 10 minutes
 
   await page.goto(projectPath);
@@ -121,9 +118,7 @@ test("a developer sees the project and its instances but no deploy controls", as
   await devPage.getByRole("link", { name: fixture.name }).click();
   await expect(devPage.getByRole("heading", { name: fixture.name })).toBeVisible();
   await expect(devPage.getByRole("heading", { name: "Branches" })).toBeVisible();
-  if (DEPLOYS_WORK) {
-    await expect(devPage.getByRole("link", { name: instanceHost })).toBeVisible();
-  }
+  await expect(devPage.getByRole("link", { name: instanceHost })).toBeVisible();
   // "Deploy", "Deploy <branch>" and "Deploy branch"; "Copy Deploy key" is for everyone.
   await expect(devPage.getByRole("button", { name: /^Deploy/ })).toHaveCount(0);
   await expect(devPage.getByRole("textbox", { name: "Branch" })).toHaveCount(0);
