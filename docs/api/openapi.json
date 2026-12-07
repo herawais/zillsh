@@ -211,7 +211,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TeamNameDto"
+                "$ref": "#/components/schemas/UpdateTeamDto"
               }
             }
           }
@@ -851,6 +851,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "logOffset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -875,6 +883,385 @@
         ],
         "tags": [
           "servers"
+        ]
+      }
+    },
+    "/teams/{teamId}/projects": {
+      "get": {
+        "operationId": "ProjectsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectSummaryDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      },
+      "post": {
+        "operationId": "ProjectsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProjectDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Includes the webhook secret, shown only here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedProjectDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "A project with that name exists"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/teams/{teamId}/projects/{projectId}": {
+      "get": {
+        "operationId": "ProjectsController_get",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      },
+      "delete": {
+        "operationId": "ProjectsController_remove",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "The project still has instances"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/teams/{teamId}/projects/{projectId}/branches/{branch}/builds": {
+      "post": {
+        "operationId": "ProjectsController_build",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branch",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The queued build of the branch's head",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "No base domain yet, or the instance is being removed"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/teams/{teamId}/projects/{projectId}/branches/{branch}": {
+      "delete": {
+        "operationId": "ProjectsController_removeBranch",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branch",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Removed, or its instance is being removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/teams/{teamId}/projects/{projectId}/builds": {
+      "get": {
+        "operationId": "ProjectsController_builds",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branch",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first, at most 100",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BuildDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/teams/{teamId}/projects/{projectId}/builds/{buildId}": {
+      "get": {
+        "operationId": "ProjectsController_getBuild",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "buildId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "logOffset",
+            "required": false,
+            "in": "query",
+            "description": "Return the log from this character on",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildLogDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/webhooks/git/{projectId}": {
+      "post": {
+        "operationId": "WebhooksController_receive",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Verified; a build was queued or the event ignored"
+          },
+          "401": {
+            "description": "The signature is missing or not valid"
+          }
+        },
+        "tags": [
+          "projects"
         ]
       }
     },
@@ -1012,12 +1399,30 @@
               "developer"
             ],
             "description": "Your role in this team"
+          },
+          "baseDomain": {
+            "type": "string",
+            "nullable": true
+          },
+          "tls": {
+            "type": "string",
+            "enum": [
+              "none",
+              "letsencrypt"
+            ]
+          },
+          "tlsEmail": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
           "id",
           "name",
-          "role"
+          "role",
+          "baseDomain",
+          "tls",
+          "tlsEmail"
         ]
       },
       "MeWithTeamsDto": {
@@ -1061,6 +1466,33 @@
         "required": [
           "name"
         ]
+      },
+      "UpdateTeamDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "baseDomain": {
+            "type": "string",
+            "example": "zill.example.com",
+            "description": "Instances get <branch>-<project>.<baseDomain>"
+          },
+          "tls": {
+            "type": "string",
+            "enum": [
+              "none",
+              "letsencrypt"
+            ]
+          },
+          "tlsEmail": {
+            "type": "string",
+            "format": "email",
+            "description": "Let's Encrypt account email"
+          }
+        }
       },
       "MemberDto": {
         "type": "object",
@@ -1317,6 +1749,20 @@
           "uvVersion": {
             "type": "string",
             "example": "0.13.13"
+          },
+          "pythonVersions": {
+            "example": [
+              "3.10.22",
+              "3.12.16"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "wkhtmltopdfVersion": {
+            "type": "string",
+            "example": "0.12.6.1"
           }
         }
       },
@@ -1497,7 +1943,11 @@
           },
           "log": {
             "type": "string",
-            "description": "The playbook's output so far"
+            "description": "The playbook's output, from logOffset on"
+          },
+          "logLength": {
+            "type": "number",
+            "description": "The whole log's length, the next logOffset"
           }
         },
         "required": [
@@ -1507,7 +1957,445 @@
           "createdAt",
           "startedAt",
           "finishedAt",
-          "log"
+          "log",
+          "logLength"
+        ]
+      },
+      "ProjectSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "gitUrl": {
+            "type": "string"
+          },
+          "odooVersion": {
+            "type": "string",
+            "enum": [
+              "16.0",
+              "17.0",
+              "18.0",
+              "19.0"
+            ]
+          },
+          "serverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "gitUrl",
+          "odooVersion",
+          "serverId",
+          "createdAt"
+        ]
+      },
+      "NewProjectDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "gitUrl": {
+            "type": "string",
+            "example": "git@github.com:acme/addons.git",
+            "description": "SSH (uses the deploy key) or HTTPS (public repositories)"
+          },
+          "odooVersion": {
+            "type": "string",
+            "enum": [
+              "16.0",
+              "17.0",
+              "18.0",
+              "19.0"
+            ]
+          },
+          "serverId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The server new instances run on"
+          }
+        },
+        "required": [
+          "name",
+          "gitUrl",
+          "odooVersion",
+          "serverId"
+        ]
+      },
+      "InstanceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "k3x9m2pa"
+          },
+          "hostname": {
+            "type": "string",
+            "example": "main-acme-addons.zill.test"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://main-acme-addons.zill.test"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "deploying",
+              "running",
+              "failed",
+              "removing"
+            ]
+          },
+          "serverId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "hostname",
+          "url",
+          "status",
+          "serverId"
+        ]
+      },
+      "BuildDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string",
+            "nullable": true
+          },
+          "commitMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "push",
+              "manual"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "success",
+              "failed"
+            ],
+            "description": "The build's run status"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "branch",
+          "commit",
+          "commitMessage",
+          "trigger",
+          "status",
+          "runId",
+          "createdAt",
+          "startedAt",
+          "finishedAt"
+        ]
+      },
+      "BranchDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "development",
+              "staging",
+              "production"
+            ]
+          },
+          "instance": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstanceDto"
+              }
+            ]
+          },
+          "latestBuild": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BuildDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "stage",
+          "instance",
+          "latestBuild"
+        ]
+      },
+      "CreatedProjectDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "gitUrl": {
+            "type": "string"
+          },
+          "odooVersion": {
+            "type": "string",
+            "enum": [
+              "16.0",
+              "17.0",
+              "18.0",
+              "19.0"
+            ]
+          },
+          "serverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deployKey": {
+            "type": "string",
+            "description": "Add it to the repository as a read-only deploy key"
+          },
+          "webhookUrl": {
+            "type": "string",
+            "description": "Add it to the repository's push webhooks (content type JSON)"
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchDto"
+            }
+          },
+          "webhookSecret": {
+            "type": "string",
+            "description": "The webhook's secret. Shown only once."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "gitUrl",
+          "odooVersion",
+          "serverId",
+          "createdAt",
+          "deployKey",
+          "webhookUrl",
+          "branches",
+          "webhookSecret"
+        ]
+      },
+      "ProjectDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "gitUrl": {
+            "type": "string"
+          },
+          "odooVersion": {
+            "type": "string",
+            "enum": [
+              "16.0",
+              "17.0",
+              "18.0",
+              "19.0"
+            ]
+          },
+          "serverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deployKey": {
+            "type": "string",
+            "description": "Add it to the repository as a read-only deploy key"
+          },
+          "webhookUrl": {
+            "type": "string",
+            "description": "Add it to the repository's push webhooks (content type JSON)"
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "gitUrl",
+          "odooVersion",
+          "serverId",
+          "createdAt",
+          "deployKey",
+          "webhookUrl",
+          "branches"
+        ]
+      },
+      "RemovalDto": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The run removing the instance, if it had one"
+          }
+        }
+      },
+      "BuildLogDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string",
+            "nullable": true
+          },
+          "commitMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "push",
+              "manual"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "success",
+              "failed"
+            ],
+            "description": "The build's run status"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "log": {
+            "type": "string",
+            "description": "The log from logOffset on"
+          },
+          "logLength": {
+            "type": "number",
+            "description": "The whole log's length, the next logOffset"
+          }
+        },
+        "required": [
+          "id",
+          "branch",
+          "commit",
+          "commitMessage",
+          "trigger",
+          "status",
+          "runId",
+          "createdAt",
+          "startedAt",
+          "finishedAt",
+          "log",
+          "logLength"
         ]
       },
       "HealthStatus": {

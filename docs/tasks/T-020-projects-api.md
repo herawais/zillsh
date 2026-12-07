@@ -2,7 +2,7 @@
 id: T-020
 title: Projects, branches, builds and webhooks
 area: api
-status: todo
+status: done
 depends_on: [T-019, T-022]
 ---
 
@@ -62,3 +62,28 @@ End-to-end tests in `apps/api/test/` prove each of these (workers off), and the 
 Running the deploy (T-021), stages and production databases (M3), custom domains, Odoo Enterprise.
 
 ## Notes
+
+**Done.** All nine acceptance criteria are proven by `test/projects.e2e-spec.ts` and the unit tests in `src/modules/projects/`; the API's suite has 79 tests, passing on a freshly reset test server.
+
+**Choices made here:**
+
+- **A build reuses T-009's `Run`** for its status, log and times, so the engine's run machinery serves builds unchanged. The run's server is the instance's server.
+- **The instance is created when its branch is first built:** its id, host name and ports are fixed then. Ports are the lowest free pair from 8100 on the server, chosen under a per-server advisory lock; a unique index backs it.
+- **Values that reach the playbook are strictly checked:** branch names (a safe subset of git's rules) and git URLs (SSH or HTTPS) allow no `{{ }}`, spaces, quotes or leading `-`. Commit messages are stored, never passed to Ansible.
+- **Webhooks** are verified over the raw body (`rawBody: true` in `main.ts` and the test app), in constant time; unknown projects and bad signatures both get 401. GitHub must be set to send JSON: form-encoded webhooks get 415 from the JSON-only guard.
+- **Pushes before the team has a base domain get 409,** so the git provider shows the reason.
+- **Deleting:** a branch without an instance goes at once, one with an instance through `instance.remove`. A project with instances, a server used by projects or instances, and a team with projects all get 409 (`ON DELETE RESTRICT`).
+- **Logs:** `?logOffset=` on runs and builds (`docs/api/logs.md` replaces the planned stream format).
+- **Team settings** are part of `PATCH /teams/:teamId` and appear wherever a team is returned. Let's Encrypt requires an email.
+
+**Outside my area:**
+
+- **Engine tests:** T-017 added `python_versions` and `wkhtmltopdf_version` to `server_bootstrap`'s result, which broke two engine tests that expected exactly four fields. They now check that the contract's fields are present. Server facts gained the two fields as well.
+- **`docs/api/README.md`:** points to `logs.md`.
+
+**For the next agents:**
+
+- **T-021:** `zill_deploy_key` is the decrypted `Project.deployPrivateKey` for SSH URLs, `""` for HTTPS ones. After a successful deploy, set `Build.commit` and `commitMessage` from the result when they are empty or different, the instance `running` with `currentBuildId`, and after a removal delete the instance and its branch.
+- **T-023:** creating a project returns `webhookSecret` once. Instances have `url`. Follow logs as `docs/api/logs.md` describes.
+- **Proposal, not done:** a documented error body in OpenAPI (from the web agent) would let the dashboard type API errors.
+

@@ -9,7 +9,9 @@ export async function createTestApp() {
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
   }).compile();
-  const app: INestApplication<App> = moduleRef.createNestApplication();
+  const app: INestApplication<App> = moduleRef.createNestApplication({
+    rawBody: true,
+  });
   await app.init();
   return { app, http: app.getHttpServer(), dataSource: app.get(DataSource) };
 }

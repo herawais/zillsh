@@ -37,6 +37,7 @@ import {
   RoleDto,
   TeamDto,
   TeamNameDto,
+  UpdateTeamDto,
 } from './dto.js';
 import type { Membership } from './entities.js';
 import { MANAGERS } from './roles.js';
@@ -78,9 +79,9 @@ export class TeamsController {
   @ApiForbiddenResponse()
   rename(
     @CurrentMembership() me: Membership,
-    @Body() body: TeamNameDto,
+    @Body() body: UpdateTeamDto,
   ): Promise<TeamDto> {
-    return this.teams.rename(me, body.name);
+    return this.teams.update(me, body);
   }
 
   @Delete(':teamId')

@@ -8,6 +8,8 @@ export interface ApiConfig {
   secureCookies: boolean;
   /** 32 bytes that encrypt stored secrets (ZILL_SECRET_KEY, base64). */
   secretKey: Buffer;
+  /** How people and git providers reach Zill, without a trailing slash. */
+  publicUrl: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
@@ -29,6 +31,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   else if (secretKey.length !== 32)
     errors.push('ZILL_SECRET_KEY must be 32 bytes, base64-encoded');
 
+  const publicUrl = (env.ZILL_PUBLIC_URL ?? '').replace(/\/+$/, '');
+  if (!publicUrl) errors.push('ZILL_PUBLIC_URL is required');
+  else if (!/^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(publicUrl))
+    errors.push('ZILL_PUBLIC_URL must be an http:// or https:// URL');
+
   if (errors.length)
     throw new Error(`Invalid configuration: ${errors.join('; ')}`);
   return {
@@ -36,5 +43,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     databaseUrl,
     secureCookies: env.NODE_ENV === 'production',
     secretKey,
+    publicUrl,
   };
 }

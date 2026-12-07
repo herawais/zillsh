@@ -21,6 +21,7 @@ import type { Request, Response } from 'express';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { loadConfig } from '../../config/config.js';
+import { toTeam } from '../teams/dto.js';
 import { Membership } from '../teams/entities.js';
 import type { User } from '../users/user.entity.js';
 import { AuthService } from './auth.service.js';
@@ -125,11 +126,7 @@ export class AuthController {
       id: user.id,
       name: user.name,
       email: user.email,
-      teams: memberships.map((m) => ({
-        id: m.team.id,
-        name: m.team.name,
-        role: m.role,
-      })),
+      teams: memberships.map((m) => toTeam(m.team, m.role)),
     };
   }
 }

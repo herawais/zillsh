@@ -7,6 +7,7 @@ import { EngineModule } from './engine/engine.module.js';
 import { EngineWorkersModule } from './engine/processors/engine-workers.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { ProjectsModule } from './modules/projects/projects.module.js';
 import { ServersModule } from './modules/servers/servers.module.js';
 import { TeamsModule } from './modules/teams/teams.module.js';
 
@@ -20,6 +21,7 @@ import { TeamsModule } from './modules/teams/teams.module.js';
     AuthModule,
     TeamsModule,
     ServersModule,
+    ProjectsModule,
     HealthModule,
   ],
 })

@@ -1,0 +1,204 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  type RawBodyRequest,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiAcceptedResponse,
+  ApiConflictResponse,
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNoContentResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiQuery,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import type { Request } from 'express';
+import { CurrentUser, Public } from '../auth/guards.js';
+import type { Membership } from '../teams/entities.js';
+import { MANAGERS } from '../teams/roles.js';
+import {
+  CurrentMembership,
+  TeamGuard,
+  TeamRoles,
+} from '../teams/team.guard.js';
+import type { User } from '../users/user.entity.js';
+import {
+  BuildDto,
+  BuildLogDto,
+  CreatedProjectDto,
+  NewProjectDto,
+  ProjectDto,
+  ProjectSummaryDto,
+  RemovalDto,
+} from './dto.js';
+import { ProjectsService } from './projects.service.js';
+
+const offset = (value?: string) =>
+  Math.max(0, Number.parseInt(value ?? '0', 10) || 0);
+
+@ApiTags('projects')
+@ApiCookieAuth()
+@ApiNotFoundResponse({ description: 'Not in your team' })
+@Controller('teams/:teamId/projects')
+@UseGuards(TeamGuard)
+export class ProjectsController {
+  constructor(private readonly projects: ProjectsService) {}
+
+  @Get()
+  @ApiOkResponse({ type: [ProjectSummaryDto] })
+  list(@CurrentMembership() me: Membership): Promise<ProjectSummaryDto[]> {
+    return this.projects.list(me.teamId);
+  }
+
+  @Post()
+  @TeamRoles(...MANAGERS)
+  @ApiCreatedResponse({
+    type: CreatedProjectDto,
+    description: 'Includes the webhook secret, shown only here',
+  })
+  @ApiConflictResponse({ description: 'A project with that name exists' })
+  @ApiForbiddenResponse()
+  create(
+    @CurrentMembership() me: Membership,
+    @Body() body: NewProjectDto,
+  ): Promise<CreatedProjectDto> {
+    return this.projects.create(me.teamId, body);
+  }
+
+  @Get(':projectId')
+  @ApiOkResponse({ type: ProjectDto })
+  get(
+    @CurrentMembership() me: Membership,
+    @Param('projectId') projectId: string,
+  ): Promise<ProjectDto> {
+    return this.projects.get(me.teamId, projectId);
+  }
+
+  @Delete(':projectId')
+  @HttpCode(204)
+  @TeamRoles(...MANAGERS)
+  @ApiNoContentResponse()
+  @ApiConflictResponse({ description: 'The project still has instances' })
+  @ApiForbiddenResponse()
+  remove(
+    @CurrentMembership() me: Membership,
+    @Param('projectId') projectId: string,
+  ): Promise<void> {
+    return this.projects.remove(me.teamId, projectId);
+  }
+
+  @Post(':projectId/branches/:branch/builds')
+  @HttpCode(202)
+  @TeamRoles(...MANAGERS)
+  @ApiAcceptedResponse({
+    type: BuildDto,
+    description: "The queued build of the branch's head",
+  })
+  @ApiConflictResponse({
+    description: 'No base domain yet, or the instance is being removed',
+  })
+  @ApiForbiddenResponse()
+  build(
+    @CurrentMembership() me: Membership,
+    @CurrentUser() user: User,
+    @Param('projectId') projectId: string,
+    @Param('branch') branch: string,
+  ): Promise<BuildDto> {
+    return this.projects.queueBuild(
+      me.teamId,
+      projectId,
+      branch,
+      'manual',
+      user.id,
+    );
+  }
+
+  @Delete(':projectId/branches/:branch')
+  @HttpCode(202)
+  @TeamRoles(...MANAGERS)
+  @ApiAcceptedResponse({
+    type: RemovalDto,
+    description: 'Removed, or its instance is being removed',
+  })
+  @ApiForbiddenResponse()
+  removeBranch(
+    @CurrentMembership() me: Membership,
+    @CurrentUser() user: User,
+    @Param('projectId') projectId: string,
+    @Param('branch') branch: string,
+  ): Promise<RemovalDto> {
+    return this.projects.removeBranch(me.teamId, projectId, branch, user.id);
+  }
+
+  @Get(':projectId/builds')
+  @ApiQuery({ name: 'branch', required: false })
+  @ApiOkResponse({ type: [BuildDto], description: 'Newest first, at most 100' })
+  builds(
+    @CurrentMembership() me: Membership,
+    @Param('projectId') projectId: string,
+    @Query('branch') branch?: string,
+  ): Promise<BuildDto[]> {
+    return this.projects.listBuilds(me.teamId, projectId, branch);
+  }
+
+  @Get(':projectId/builds/:buildId')
+  @ApiQuery({
+    name: 'logOffset',
+    required: false,
+    description: 'Return the log from this character on',
+  })
+  @ApiOkResponse({ type: BuildLogDto })
+  getBuild(
+    @CurrentMembership() me: Membership,
+    @Param('projectId') projectId: string,
+    @Param('buildId', ParseUUIDPipe) buildId: string,
+    @Query('logOffset') logOffset?: string,
+  ): Promise<BuildLogDto> {
+    return this.projects.getBuild(
+      me.teamId,
+      projectId,
+      buildId,
+      offset(logOffset),
+    );
+  }
+}
+
+@ApiTags('projects')
+@Controller('webhooks/git')
+export class WebhooksController {
+  constructor(private readonly projects: ProjectsService) {}
+
+  @Public()
+  @Post(':projectId')
+  @HttpCode(204)
+  @ApiNoContentResponse({
+    description: 'Verified; a build was queued or the event ignored',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'The signature is missing or not valid',
+  })
+  receive(
+    @Param('projectId') projectId: string,
+    @Req() req: RawBodyRequest<Request>,
+  ): Promise<void> {
+    return this.projects.handleWebhook(
+      projectId,
+      req.headers,
+      req.rawBody,
+      req.body,
+    );
+  }
+}

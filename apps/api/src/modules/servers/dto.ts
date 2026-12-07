@@ -72,6 +72,12 @@ export class FactsDto {
 
   @ApiPropertyOptional({ example: '0.13.13' })
   uvVersion?: string;
+
+  @ApiPropertyOptional({ type: [String], example: ['3.10.22', '3.12.16'] })
+  pythonVersions?: string[];
+
+  @ApiPropertyOptional({ example: '0.12.6.1' })
+  wkhtmltopdfVersion?: string;
 }
 
 export class RunSummaryDto {
@@ -95,8 +101,11 @@ export class RunSummaryDto {
 }
 
 export class RunDto extends RunSummaryDto {
-  @ApiProperty({ description: "The playbook's output so far" })
+  @ApiProperty({ description: "The playbook's output, from logOffset on" })
   log: string;
+
+  @ApiProperty({ description: "The whole log's length, the next logOffset" })
+  logLength: number;
 }
 
 export class ServerSummaryDto {

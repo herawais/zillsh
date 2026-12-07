@@ -1,0 +1,23 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { EngineModule } from '../../engine/engine.module.js';
+import { SecretsModule } from '../secrets/secrets.module.js';
+import { TeamsModule } from '../teams/teams.module.js';
+import { Branch, Build, Instance, Project } from './entities.js';
+import {
+  ProjectsController,
+  WebhooksController,
+} from './projects.controller.js';
+import { ProjectsService } from './projects.service.js';
+
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([Project, Branch, Instance, Build]),
+    TeamsModule,
+    EngineModule,
+    SecretsModule,
+  ],
+  controllers: [ProjectsController, WebhooksController],
+  providers: [ProjectsService],
+})
+export class ProjectsModule {}

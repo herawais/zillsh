@@ -19,6 +19,16 @@ export class Team {
   @Column()
   name: string;
 
+  /** Instances get <branch>-<project>.<baseDomain>. Required before a first build. */
+  @Column({ name: 'base_domain', type: 'varchar', nullable: true })
+  baseDomain: string | null;
+
+  @Column({ type: 'varchar', length: 16, default: 'none' })
+  tls: 'none' | 'letsencrypt';
+
+  @Column({ name: 'tls_email', type: 'varchar', nullable: true })
+  tlsEmail: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 }

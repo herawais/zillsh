@@ -16,13 +16,15 @@ import {
 } from 'typeorm';
 import { AuthService } from '../auth/auth.service.js';
 import { normalizeEmail, User } from '../users/user.entity.js';
-import type {
-  AcceptInviteDto,
-  CreatedInviteDto,
-  InviteDto,
-  InvitePreviewDto,
-  MemberDto,
-  TeamDto,
+import {
+  toTeam,
+  type AcceptInviteDto,
+  type CreatedInviteDto,
+  type InviteDto,
+  type InvitePreviewDto,
+  type MemberDto,
+  type TeamDto,
+  type UpdateTeamDto,
 } from './dto.js';
 import { Invite, Membership, Team } from './entities.js';
 import type { Role } from './roles.js';
@@ -55,11 +57,7 @@ export class TeamsService {
       relations: { team: true },
       order: { team: { name: 'ASC' } },
     });
-    return rows.map((m) => ({
-      id: m.team.id,
-      name: m.team.name,
-      role: m.role,
-    }));
+    return rows.map((m) => toTeam(m.team, m.role));
   }
 
   async create(userId: string, name: string): Promise<TeamDto> {
@@ -72,15 +70,24 @@ export class TeamsService {
         userId,
         role: 'owner',
       });
-      return { id: team.id, name: team.name, role: 'owner' as const };
+      return toTeam(team, 'owner');
     });
   }
 
-  async rename(actor: Membership, name: string): Promise<TeamDto> {
-    await this.dataSource.manager.update(Team, actor.teamId, {
-      name: name.trim(),
+  async update(actor: Membership, changes: UpdateTeamDto): Promise<TeamDto> {
+    const team = await this.dataSource.manager.findOneByOrFail(Team, {
+      id: actor.teamId,
     });
-    return { id: actor.teamId, name: name.trim(), role: actor.role };
+    if (changes.name !== undefined) team.name = changes.name.trim();
+    if (changes.baseDomain !== undefined) team.baseDomain = changes.baseDomain;
+    if (changes.tls !== undefined) team.tls = changes.tls;
+    if (changes.tlsEmail !== undefined) team.tlsEmail = changes.tlsEmail;
+    if (team.tls === 'letsencrypt' && !team.tlsEmail)
+      throw new BadRequestException(
+        "tlsEmail is required for Let's Encrypt certificates",
+      );
+    await this.dataSource.manager.save(team);
+    return toTeam(team, actor.role);
   }
 
   async remove(teamId: string): Promise<void> {
@@ -92,7 +99,9 @@ export class TeamsService {
       const code = (error as { driverError?: { code?: string } }).driverError
         ?.code;
       if (code === '23001' || code === '23503')
-        throw new ConflictException("Delete the team's servers first");
+        throw new ConflictException(
+          "Delete the team's projects and servers first",
+        );
       throw error;
     }
   }
@@ -251,11 +260,7 @@ export class TeamsService {
         userId: member.id,
         role: invite.role,
       });
-      const team = {
-        id: invite.teamId,
-        name: invite.team.name,
-        role: invite.role,
-      };
+      const team = toTeam(invite.team, invite.role);
       return user
         ? { team }
         : {

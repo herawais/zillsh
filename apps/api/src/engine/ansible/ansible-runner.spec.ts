@@ -74,12 +74,17 @@ describe('AnsibleRunner', () => {
       });
 
       expect(run).toMatchObject({ ok: true, exitCode: 0, timedOut: false });
-      expect(Object.keys(run.result ?? {}).sort()).toEqual([
-        'nginx_version',
-        'postgres_version',
-        'ubuntu_version',
-        'uv_version',
-      ]);
+      // The contract's fields (more may be added, never removed).
+      expect(Object.keys(run.result ?? {})).toEqual(
+        expect.arrayContaining([
+          'nginx_version',
+          'postgres_version',
+          'ubuntu_version',
+          'uv_version',
+          'python_versions',
+          'wkhtmltopdf_version',
+        ]),
+      );
 
       // Streaming: lines arrived over the whole run, not in one burst at the end.
       expect(lines.length).toBeGreaterThan(10);

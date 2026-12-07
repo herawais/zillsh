@@ -5,6 +5,7 @@ import { loadConfig } from './config/config.js';
 // Validate first, so a bad environment stops the app before anything starts.
 const config = loadConfig();
 
-const app = await NestFactory.create(AppModule);
+// rawBody: webhook signatures are checked over the exact bytes received.
+const app = await NestFactory.create(AppModule, { rawBody: true });
 app.enableShutdownHooks();
 await app.listen(config.port);

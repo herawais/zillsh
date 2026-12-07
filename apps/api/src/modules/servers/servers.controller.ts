@@ -7,6 +7,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -18,6 +19,7 @@ import {
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiQuery,
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
@@ -128,13 +130,20 @@ export class ServersController {
   }
 
   @Get(':serverId/runs/:runId')
+  @ApiQuery({ name: 'logOffset', required: false })
   @ApiOkResponse({ type: RunDto })
   getRun(
     @CurrentMembership() me: Membership,
     @Param('serverId', ParseUUIDPipe) serverId: string,
     @Param('runId', ParseUUIDPipe) runId: string,
+    @Query('logOffset') logOffset?: string,
   ): Promise<RunDto> {
-    return this.servers.getRun(me.teamId, serverId, runId);
+    return this.servers.getRun(
+      me.teamId,
+      serverId,
+      runId,
+      Math.max(0, Number.parseInt(logOffset ?? '0', 10) || 0),
+    );
   }
 
   @Delete(':serverId')

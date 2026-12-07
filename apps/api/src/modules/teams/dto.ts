@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   Length,
+  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -15,6 +16,40 @@ export class TeamNameDto {
   @IsString()
   @Length(1, 64)
   name: string;
+}
+
+const BASE_DOMAIN =
+  /^(?=.{1,200}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
+/** Owners change any of these; omitted fields stay as they are. */
+export class UpdateTeamDto {
+  @ApiPropertyOptional({ minLength: 1, maxLength: 64 })
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  name?: string;
+
+  @ApiPropertyOptional({
+    example: 'zill.example.com',
+    description: 'Instances get <branch>-<project>.<baseDomain>',
+  })
+  @IsOptional()
+  @Matches(BASE_DOMAIN, { message: 'baseDomain must be a lower-case DNS name' })
+  baseDomain?: string;
+
+  @ApiPropertyOptional({ enum: ['none', 'letsencrypt'] })
+  @IsOptional()
+  @IsIn(['none', 'letsencrypt'])
+  tls?: 'none' | 'letsencrypt';
+
+  @ApiPropertyOptional({
+    format: 'email',
+    description: "Let's Encrypt account email",
+  })
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(254)
+  tlsEmail?: string;
 }
 
 export class RoleDto {
@@ -54,7 +89,35 @@ export class TeamDto {
 
   @ApiProperty({ enum: ROLES, description: 'Your role in this team' })
   role: Role;
+
+  @ApiProperty({ type: String, nullable: true })
+  baseDomain: string | null;
+
+  @ApiProperty({ enum: ['none', 'letsencrypt'] })
+  tls: 'none' | 'letsencrypt';
+
+  @ApiProperty({ type: String, nullable: true })
+  tlsEmail: string | null;
 }
+
+/** A team with my role in it, as every endpoint returns it. */
+export const toTeam = (
+  team: {
+    id: string;
+    name: string;
+    baseDomain: string | null;
+    tls: 'none' | 'letsencrypt';
+    tlsEmail: string | null;
+  },
+  role: Role,
+): TeamDto => ({
+  id: team.id,
+  name: team.name,
+  role,
+  baseDomain: team.baseDomain,
+  tls: team.tls,
+  tlsEmail: team.tlsEmail,
+});
 
 export class MemberDto {
   @ApiProperty({ format: 'uuid' })

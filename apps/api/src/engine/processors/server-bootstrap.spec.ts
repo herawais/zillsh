@@ -123,12 +123,17 @@ describe('server bootstrap job', () => {
       expect(current.run).toMatchObject({ status: 'success' });
       expect(current.run.finishedAt).toBeInstanceOf(Date);
       expect(current.server.status).toBe('ready');
-      expect(Object.keys(current.server.facts ?? {}).sort()).toEqual([
-        'nginx_version',
-        'postgres_version',
-        'ubuntu_version',
-        'uv_version',
-      ]);
+      // The contract's fields (more may be added, never removed).
+      expect(Object.keys(current.server.facts ?? {})).toEqual(
+        expect.arrayContaining([
+          'nginx_version',
+          'postgres_version',
+          'ubuntu_version',
+          'uv_version',
+          'python_versions',
+          'wkhtmltopdf_version',
+        ]),
+      );
       // Seen growing from the database while the run was still running.
       expect(
         new Set(logWhileRunning.filter((n) => n > 0)).size,

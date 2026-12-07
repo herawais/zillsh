@@ -190,13 +190,27 @@ describe('teams, roles and invites', () => {
       .post(`/invites/${token}/accept`)
       .send({ name: 'New Person', email: 'new@example.test', password })
       .expect(200);
-    expect(res.body).toEqual({ id: teamA, name: 'Team A', role: 'developer' });
+    expect(res.body).toEqual({
+      id: teamA,
+      name: 'Team A',
+      role: 'developer',
+      baseDomain: null,
+      tls: 'none',
+      tlsEmail: null,
+    });
     const me = await request(ctx.http)
       .get('/auth/me')
       .set('Cookie', sessionCookie(res))
       .expect(200);
     expect(me.body.teams).toEqual([
-      { id: teamA, name: 'Team A', role: 'developer' },
+      {
+        id: teamA,
+        name: 'Team A',
+        role: 'developer',
+        baseDomain: null,
+        tls: 'none',
+        tlsEmail: null,
+      },
     ]);
 
     // Someone tries to join with the owner's email and their own password.
@@ -265,8 +279,22 @@ describe('teams, roles and invites', () => {
       .set('Cookie', owner)
       .expect(200);
     expect(me.body.teams).toEqual([
-      { id: teamA, name: 'Team A', role: 'owner' },
-      { id: expect.any(String), name: 'Team B', role: 'owner' },
+      {
+        id: teamA,
+        name: 'Team A',
+        role: 'owner',
+        baseDomain: null,
+        tls: 'none',
+        tlsEmail: null,
+      },
+      {
+        id: expect.any(String),
+        name: 'Team B',
+        role: 'owner',
+        baseDomain: null,
+        tls: 'none',
+        tlsEmail: null,
+      },
     ]);
   });
 });

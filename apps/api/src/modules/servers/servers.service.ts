@@ -40,6 +40,10 @@ const toFacts = (raw: Record<string, unknown> | null): FactsDto | null =>
     postgresVersion: text(raw.postgres_version),
     nginxVersion: text(raw.nginx_version),
     uvVersion: text(raw.uv_version),
+    pythonVersions: Array.isArray(raw.python_versions)
+      ? raw.python_versions.filter((v): v is string => typeof v === 'string')
+      : undefined,
+    wkhtmltopdfVersion: text(raw.wkhtmltopdf_version),
   };
 
 // Plain objects, not DTO instances, so they can be spread into larger ones.
@@ -181,7 +185,7 @@ export class ServersService {
         'Could not queue the bootstrap. Try again.',
       );
     }
-    return { ...toRunSummary(run), log: run.log };
+    return { ...toRunSummary(run), log: run.log, logLength: run.log.length };
   }
 
   async listRuns(teamId: string, serverId: string): Promise<RunSummaryDto[]> {
@@ -197,11 +201,16 @@ export class ServersService {
     teamId: string,
     serverId: string,
     runId: string,
+    logOffset = 0,
   ): Promise<RunDto> {
     await this.find(teamId, serverId);
     const run = await this.runs.findOneBy({ id: runId, serverId });
     if (!run) throw new NotFoundException('Run not found');
-    return { ...toRunSummary(run), log: run.log };
+    return {
+      ...toRunSummary(run),
+      log: run.log.slice(logOffset),
+      logLength: run.log.length,
+    };
   }
 
   async remove(teamId: string, serverId: string): Promise<void> {
@@ -215,7 +224,18 @@ export class ServersService {
         throw new ConflictException(
           'Wait for the current run to finish before deleting this server',
         );
-      await manager.delete(Server, server.id);
+      try {
+        await manager.delete(Server, server.id);
+      } catch (error) {
+        // projects and instances reference servers with ON DELETE RESTRICT (23001).
+        const code = (error as { driverError?: { code?: string } }).driverError
+          ?.code;
+        if (code === '23001' || code === '23503')
+          throw new ConflictException(
+            'Remove the projects and instances on this server first',
+          );
+        throw error;
+      }
     });
   }
 
