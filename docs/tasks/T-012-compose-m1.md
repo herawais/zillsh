@@ -2,7 +2,7 @@
 id: T-012
 title: Compose changes for M1
 area: platform
-status: todo
+status: done
 depends_on: []
 ---
 
@@ -46,3 +46,18 @@ The dev and production stacks provide what M1 needs: a secret key for stored ser
 App code. The dashboard's forwarding is T-013.
 
 ## Notes
+
+**Done.** All five acceptance criteria were run and pass.
+
+**Choices made here:**
+
+- **Playwright 1.65.2,** the newest release. It is six days old, which pnpm's minimum release age accepts, so no exemption was needed. It is recorded in the root `AGENTS.md`.
+- **The `e2e` service uses the official image unchanged.** It already has `ssh`, `curl` and Node 26.14, and its `ubuntu` user is uid 1000, like `node` in the dev image, so it can read the dev key and write to the repository. `shm_size: 1gb` keeps Chromium from running out of shared memory.
+- **The dev `ZILL_SECRET_KEY`** decodes to the text `dev-only-secret-key-not-for-prod`, so nobody mistakes it for a real secret.
+- **The test server** reads `/keys/authorized_keys` and then `~/.ssh/authorized_keys`; `/home/ubuntu/.ssh` exists with mode 0700.
+
+**For the next agents:**
+
+- **T-013:** install `@playwright/test` at exactly `1.65.2`, and read the base URL from `ZILL_E2E_BASE_URL`.
+- **Running checkouts** pick up the new environment variables only when their containers are recreated (`dc up -d`).
+

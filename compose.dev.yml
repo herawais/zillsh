@@ -22,6 +22,8 @@ x-backend: &backend
     ZILL_TESTSERVER_KEY: /keys/id_ed25519
     ZILL_TESTSERVER_HOST_KEY: /keys/ssh_host_ed25519_key.pub
     NEXT_TELEMETRY_DISABLED: "1" # Zill sends no telemetry from developer machines
+    # Development only: encrypts stored secrets in the dev database. Never use it elsewhere.
+    ZILL_SECRET_KEY: ZGV2LW9ubHktc2VjcmV0LWtleS1ub3QtZm9yLXByb2Q=
   depends_on:
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
@@ -48,8 +50,29 @@ services:
     command: pnpm --filter @zill/web dev
     environment:
       NEXT_TELEMETRY_DISABLED: "1"
+      ZILL_API_URL: http://api:3000
     ports:
       - 127.0.0.1:${ZILL_WEB_PORT:-3000}:3000
+
+  # Browser tests: dc run --rm e2e npx playwright test
+  # Same Playwright version as @playwright/test in apps/web (see AGENTS.md).
+  # Runs as uid 1000 like the dev image, so it can read the dev SSH key and add
+  # keys to the test server.
+  e2e:
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    user: "1000:1000"
+    init: true
+    shm_size: 1gb # Chromium needs more than Docker's default 64 MB
+    working_dir: /workspace/apps/web
+    volumes:
+      - .:/workspace
+      - keys:/keys:ro
+    environment:
+      ZILL_E2E_BASE_URL: http://web:3000
+      ZILL_TESTSERVER_KEY: /keys/id_ed25519
+      ZILL_TESTSERVER_HOST_KEY: /keys/ssh_host_ed25519_key.pub
+    depends_on:
+      keys: { condition: service_completed_successfully }
 
   postgres:
     image: postgres:18.7-alpine

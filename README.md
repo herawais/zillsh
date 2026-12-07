@@ -34,13 +34,14 @@ The control plane runs on any Linux host with Docker and Docker Compose. Odoo do
 ```sh
 git clone <this repository> zill && cd zill
 cp .env.example .env
-# Set POSTGRES_PASSWORD in .env, for example to the output of: openssl rand -hex 32
+# In .env, set POSTGRES_PASSWORD (openssl rand -hex 32) and ZILL_SECRET_KEY (openssl rand -base64 32)
 docker compose -f compose.prod.yml up -d --build --wait
 ```
 
-The dashboard is then at `http://127.0.0.1:3000` and the API at `http://127.0.0.1:3001`. Change the ports with `ZILL_WEB_PORT` and `ZILL_API_PORT` in `.env`.
+The dashboard is then at `http://127.0.0.1:3000`; it also serves the API under `/api`. Change the port with `ZILL_WEB_PORT` in `.env`.
 
-- **HTTPS:** both ports serve plain HTTP on localhost only. Put your own reverse proxy with TLS in front of them.
+- **Back up `ZILL_SECRET_KEY`.** It encrypts the SSH keys Zill stores for your servers. Without it, Zill cannot reach them.
+- **HTTPS:** the port serves plain HTTP on localhost only. Put your own reverse proxy with TLS in front of it.
 - **Upgrades:** pull the new code and run the same `up` command. Database migrations run when the API starts.
 - **Data:** Zill's database and queue live in the Docker volumes `zill-prod_postgres` and `zill-prod_redis`. Back them up.
 - **Stop:** `docker compose -f compose.prod.yml down`. Your data stays in the volumes.

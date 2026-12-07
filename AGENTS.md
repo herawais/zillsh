@@ -70,6 +70,7 @@ dc run --rm dev pnpm install                # install dependencies
 dc up -d api web                            # run the apps, with reload
 dc logs -f api                              # follow an app's output
 dc exec testserver bash                     # a root shell on the test server
+dc run --rm e2e npx playwright test         # browser tests, with web and api running
 dc down                                     # stop everything; the test server is reset on the next up
 dc down -v                                  # also delete the database, queue and SSH keys
 ```
@@ -87,6 +88,10 @@ The `dev` service starts Postgres and Redis on its own. Start `testserver` yours
 | Test server | host `testserver`, port 22, user `ubuntu` with passwordless sudo |
 | Test server login key | `ZILL_TESTSERVER_KEY` |
 | Test server host key | `ZILL_TESTSERVER_HOST_KEY`, and a ready `known_hosts` at `/keys/known_hosts` |
+| Secret key (dev only) | `ZILL_SECRET_KEY` in `dev` and `api` |
+| API, as the dashboard reaches it | `ZILL_API_URL` (`http://api:3000`) in `web` |
+
+**Browser tests** run in the `e2e` service: the official Playwright image **v1.65.2**, so `@playwright/test` in `apps/web` must be exactly `1.65.2`. Change both together. It runs as uid 1000 in `apps/web`, reaches the dashboard at `ZILL_E2E_BASE_URL` (`http://web:3000`), and has `ssh` and the dev key, so tests can add keys to the test server. Keys added to `/home/ubuntu/.ssh/authorized_keys` on the test server work as on a real server.
 
 Reach the test server from the `dev` service:
 
@@ -95,7 +100,7 @@ dc run --rm dev ansible all -i testserver, -u ubuntu --private-key /keys/id_ed25
   --ssh-common-args='-o UserKnownHostsFile=/keys/known_hosts -o StrictHostKeyChecking=yes' -m ping
 ```
 
-**On the host:** the dashboard is at `http://localhost:3000` and the API at `http://localhost:3001`. Set `ZILL_WEB_PORT` and `ZILL_API_PORT` in `.env` (see `.env.example`) to change them, for example to run two checkouts at once. Postgres, Redis and the test server publish no ports.
+**On the host:** the dashboard is at `http://localhost:3000` and the API at `http://localhost:3001` (in production only the dashboard is published; it forwards `/api`). Set `ZILL_WEB_PORT` and `ZILL_API_PORT` in `.env` (see `.env.example`) to change them, for example to run two checkouts at once. Postgres, Redis and the test server publish no ports.
 
 ## Working rules
 

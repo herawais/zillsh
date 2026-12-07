@@ -10,12 +10,14 @@ RUN apt-get update \
 # cloud servers, with passwordless sudo and key-only login. Not `zill`: its private
 # group would clash with the instances' shared group of that name.
 RUN echo 'ubuntu ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/ubuntu \
- && chmod 0440 /etc/sudoers.d/ubuntu
+ && chmod 0440 /etc/sudoers.d/ubuntu \
+ && install -d -m 0700 -o ubuntu -g ubuntu /home/ubuntu/.ssh
 
-# Host key and authorized key come from the keys volume (the keys service in compose.dev.yml).
+# The host key and the dev key come from the keys volume (the keys service in
+# compose.dev.yml). Keys added to ~/.ssh/authorized_keys work too, as on a real server.
 RUN printf '%s\n' \
       'HostKey /keys/ssh_host_ed25519_key' \
-      'AuthorizedKeysFile /keys/authorized_keys' \
+      'AuthorizedKeysFile /keys/authorized_keys .ssh/authorized_keys' \
       'PasswordAuthentication no' \
       'PermitRootLogin no' \
     > /etc/ssh/sshd_config.d/zill.conf

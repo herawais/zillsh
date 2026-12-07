@@ -13,15 +13,14 @@ services:
     environment:
       DATABASE_URL: postgres://zill:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required, see .env.example}@postgres:5432/zill
       REDIS_URL: redis://redis:6379
+      ZILL_SECRET_KEY: ${ZILL_SECRET_KEY:?ZILL_SECRET_KEY is required, see .env.example}
     # Reaps the SSH processes Ansible leaves behind.
     init: true
     restart: unless-stopped
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
-    # Plain HTTP on localhost only: put your own reverse proxy with TLS in front (open decision 14).
-    ports:
-      - 127.0.0.1:${ZILL_API_PORT:-3001}:3000
+    # No published port: the dashboard forwards /api to it (open decision 14).
     healthcheck:
       test: [CMD, node, -e, "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s
@@ -33,7 +32,11 @@ services:
     build:
       context: .
       dockerfile: infra/docker/web.Dockerfile
+    environment:
+      ZILL_API_URL: http://api:3000
     restart: unless-stopped
+    # The only published port. Plain HTTP on localhost: put your own reverse proxy
+    # with TLS in front (open decision 14).
     ports:
       - 127.0.0.1:${ZILL_WEB_PORT:-3000}:3000
     healthcheck:
