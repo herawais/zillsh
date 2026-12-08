@@ -273,7 +273,15 @@ T-040, T-042 and T-043 start together. T-041 needs T-040. T-044 needs T-040 and 
 
 **Files:**
 - Create: `src/app/(app)/teams/[teamId]/projects/[projectId]/(record)/` with `layout.tsx` (header plus tabs), `page.tsx` (Pipeline), `builds/page.tsx`, `backups/page.tsx`, `activity/page.tsx`, `settings/page.tsx`; `src/components/pipeline-card.tsx`
-- Modify: `new-project.tsx` (kit), `branch-menu.tsx` (it becomes the card's "⋯" items), the project e2e specs (`projects`, `stages`, `backups`, `monitoring`, `devtools` locators)
+- Modify:
+  - **`projects/page.tsx`, the Projects list** (owner's review): a `ListPage` built exactly like the Servers list
+    - breadcrumb "<team> / Projects", the subtitle, "New project" as the primary action
+    - a `ListToolbar` (search, a filter, the count)
+    - a `DataList` with name, repository, Odoo version, server, branches and created, and a row "⋯"
+    - the empty state in the list card
+  - `projects/new/page.tsx` on the Form template, its footer reading Cancel, then Create project
+  - `new-project.tsx` (kit), and `branch-menu.tsx`, which becomes the card's "⋯" items
+  - the project e2e specs (`projects`, `stages`, `backups`, `monitoring`, `devtools` locators)
 
 **Interfaces:**
 - Consumes: `BranchDto` with the new `InstanceDto` fields, `BuildDto.currentStep` and `database`, `PATCH project` (T-042); the kit (T-043); `ActivityFeed` and the live provider (T-044).
@@ -334,7 +342,9 @@ T-040, T-042 and T-043 start together. T-041 needs T-040. T-044 needs T-040 and 
 
 **Files:**
 - Create: `src/app/(app)/teams/[teamId]/activity/page.tsx`, `e2e/layout.spec.ts`
-- Modify: `apps/web/eslint.config.mjs`, `apps/web/AGENTS.md` (the positions, as rules)
+- Modify:
+  - `apps/web/eslint.config.mjs`, and `apps/web/AGENTS.md` (the positions, as rules)
+  - **the last pages not yet on the kit** (owner's review): the teams list `(app)/page.tsx` as a `ListPage`, `teams/new` on the Form template, and the invite page
 
 **Interfaces:**
 - Consumes: everything above.
@@ -346,6 +356,9 @@ T-040, T-042 and T-043 start together. T-041 needs T-040. T-044 needs T-040 and 
   - at most one `[data-primary-action]`
   - every `[data-destructive]` lies inside `[role=menu]`, `[data-danger-zone]` or `[role=alertdialog]`
   - when a `[data-list-toolbar]` exists, its first focusable element is the search
+  - **alignment** (owner's review: Projects and Servers didn't line up): the page header's left edge and its primary action's right edge equal the app header's content edges within 1 px, at 1280 px and 1920 px wide
+  - **an empty list** renders its empty state inside the list's card, never as bare text
+  - **a list page** is never missing its `[data-list-toolbar]` (search) once it lists anything
 - [ ] **Step 2: Add the lint rule.** Run `dc run --rm dev pnpm --filter @zill/web lint` and fix every page it flags.
 - [ ] **Step 3: Implement** the Activity page and write the brief's Layout section.
 - [ ] **Step 4: Run** the full e2e suite on a fresh stack (every v1 criterion plus M7's). Commit, Notes, done.

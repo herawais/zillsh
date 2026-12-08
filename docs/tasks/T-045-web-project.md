@@ -25,7 +25,7 @@ As the plan's Task 6 lists them.
 ## Acceptance criteria
 
 1. The five e2e tests in the plan's Task 6 pass, including a card moving from Building to Running without a navigation.
-2. Every v1 criterion the touched specs proved is still proven.
+2. Every v1 criterion the touched specs proved is still proven. The Projects list and New project pages are on the kit, built like the Servers list (owner's review).
 3. Lint, unit tests and the build pass; the full e2e suite passes on a fresh stack (run only when the owner says the machine is free).
 
 ## Out of scope
