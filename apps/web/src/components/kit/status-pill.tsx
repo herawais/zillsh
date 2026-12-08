@@ -54,7 +54,10 @@ export function StatusPill({ status }: { status: string }) {
   );
 }
 
-/** The words for the API's statuses. An instance being deployed and a running build are "Building". */
+/**
+ * The words for the API's statuses. An instance being deployed and a running
+ * build are "Building"; a running backup is "Backing up".
+ */
 export const statusWords = {
   server: {
     new: "New",
