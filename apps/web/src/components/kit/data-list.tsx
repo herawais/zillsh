@@ -12,11 +12,16 @@ export type Column<T> = { header: string; cell(row: T): ReactNode; align?: "end"
  * actions sit in a "⋯" at its end. Empty, loading and error states show in the
  * list's own area.
  *
+ * A page has one primary list, the default, under its ListToolbar. A record's
+ * tab may add secondary lists (pending invites on Members), each under a
+ * ListHeading with its count instead of a toolbar.
+ *
  * Works in server and client components alike. From a server component, menu
  * items can only be links (`href`): a list whose rows have buttons belongs in a
  * client component.
  */
 export function DataList<T>({
+  kind = "primary",
   columns,
   rows,
   rowKey,
@@ -26,6 +31,7 @@ export function DataList<T>({
   empty,
   state,
 }: {
+  kind?: "primary" | "secondary";
   columns: Column<T>[];
   rows: T[];
   /** A stable key per row; the index by default. */
@@ -40,7 +46,7 @@ export function DataList<T>({
 }) {
   return (
     // relative: the sr-only header is positioned inside the scrolling area, not past the page.
-    <div data-list className="relative overflow-x-auto rounded-xl border bg-card">
+    <div data-list={kind} className="relative overflow-x-auto rounded-xl border bg-card">
       {state === "loading" ? (
         <p role="status" className="px-4 py-10 text-center text-muted-foreground">
           Loading…

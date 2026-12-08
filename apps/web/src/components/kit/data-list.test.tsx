@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { DataList } from "./data-list";
+import { ListHeading } from "./list-heading";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -51,8 +52,8 @@ test("DataList links each row to its record and puts its actions in a ⋯ at the
 
 test("DataList shows empty, loading and error states in its own area", () => {
   const { rerender } = render(<DataList columns={columns} rows={[]} empty="No servers yet." />);
-  // Inside the list's own card, which the layout check finds by data-list.
-  expect(screen.getByText("No servers yet.").closest("[data-list]")).not.toBeNull();
+  // Inside the list's own card, the page's primary list unless it says otherwise.
+  expect(screen.getByText("No servers yet.").closest('[data-list="primary"]')).not.toBeNull();
   expect(screen.queryByRole("table")).toBeNull();
 
   rerender(<DataList columns={columns} rows={rows} empty="No servers yet." state="loading" />);
@@ -65,4 +66,16 @@ test("DataList shows empty, loading and error states in its own area", () => {
   rerender(<DataList columns={columns} rows={rows} empty="No servers yet." />);
   expect(screen.queryByRole("link")).toBeNull();
   expect(screen.getAllByRole("columnheader")).toHaveLength(2);
+});
+
+test("a secondary list sits under a heading with its count, marked secondary", () => {
+  render(
+    <>
+      <ListHeading title="Invites" count={rows.length} description="Each link works once." />
+      <DataList kind="secondary" columns={columns} rows={rows} empty="No pending invites." />
+    </>,
+  );
+  const heading = screen.getByRole("heading", { name: "Invites" });
+  expect(heading.parentElement?.textContent).toBe("Invites2");
+  expect(screen.getByRole("table").closest('[data-list="secondary"]')).not.toBeNull();
 });
