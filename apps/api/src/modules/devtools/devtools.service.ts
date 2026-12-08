@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -191,6 +192,12 @@ export class DevtoolsService {
     const server = await this.dataSource.manager.findOneByOrFail(Server, {
       id: instance.serverId,
     });
+    // A server whose host key nobody confirmed yet cannot be reached safely: say so,
+    // instead of letting serverTarget's error become a 500.
+    if (!server.hostKey)
+      throw new ConflictException(
+        "This instance's server has no trusted host key yet",
+      );
     return {
       target: serverTarget(server, this.secrets),
       stage: instance.branch.stage,
