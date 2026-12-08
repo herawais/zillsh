@@ -1,42 +1,25 @@
 "use client";
 
-import { Ellipsis } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
-import { stageLabel, stages } from "@/components/stage";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { useApiCall } from "@/hooks/use-api-call";
-import { useHydrated } from "@/hooks/use-hydrated";
+import { useState } from "react";
+import { ActionsMenu, type MenuItem } from "@/components/kit/actions-menu";
+import { ConfirmDialog } from "@/components/kit/confirm-dialog";
+import { stages } from "@/components/stage";
 import { api } from "@/lib/api/client";
-import { canRemoveBranch, settableStages, type Role, type Stage } from "@/lib/roles";
+import { orThrow } from "@/lib/api/error-message";
+import { canManageProjects, canRemoveBranch, settableStages, type Role, type Stage } from "@/lib/roles";
 
 type Action = { kind: "stage"; stage: Stage } | { kind: "remove" };
 
+/** What a branch's menu reports: a change made ("status") or a refusal ("alert"). */
+export type Notice = { tone: "status" | "alert"; text: string };
+
 /**
- * A branch's stage changes and removal, as far as `role` allows. Anything that
- * makes, unmakes or removes production asks to type the branch's name first;
- * removing another branch asks once.
+ * A pipeline card's "⋯": deploy the branch, change its stage, remove it, as far
+ * as `role` allows; removal last, in red. Anything that makes, unmakes or
+ * removes production asks to type the branch's name first; removing another
+ * branch asks once. What happened goes to `onNotice`, which outlives the card:
+ * a stage change moves the card to another column.
  */
 export function BranchMenu({
   teamId,
@@ -45,6 +28,7 @@ export function BranchMenu({
   stage,
   role,
   production,
+  onNotice,
 }: {
   teamId: string;
   projectId: string;
@@ -53,155 +37,85 @@ export function BranchMenu({
   role: Role;
   /** The project's production branch, if it has one. */
   production: string | null;
+  onNotice(notice: Notice): void;
 }) {
   const router = useRouter();
-  const hydrated = useHydrated();
-  const id = useId();
-  const { pending, error, run } = useApiCall();
+  const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<Action | null>(null);
-  const [typed, setTyped] = useState("");
-  const [done, setDone] = useState<string>();
-
-  const targets = stages.filter((target) => settableStages(role, stage).includes(target));
-  const removable = canRemoveBranch(role, stage);
-  if (targets.length === 0 && !removable) return null;
 
   const path = { teamId, projectId, branch };
   const careful = (action: Action) =>
     stage === "production" || (action.kind === "stage" && action.stage === "production");
 
-  function apply(action: Action) {
-    setDone(undefined);
-    const then = (message: string) => () => {
-      setConfirming(null);
-      setDone(message);
-      router.refresh();
-    };
-    if (action.kind === "stage")
-      run(
-        () =>
-          api.PATCH("/teams/{teamId}/projects/{projectId}/branches/{branch}", {
-            params: { path },
-            body: { stage: action.stage },
-          }),
-        then(`${branch} is now ${action.stage}. It applies from its next build.`),
+  /** Runs `work`, reporting a refusal instead of throwing. */
+  async function attempt(work: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await work();
+    } catch (thrown) {
+      onNotice({ tone: "alert", text: thrown instanceof Error ? thrown.message : String(thrown) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deploy() {
+    const build = await orThrow(
+      api.POST("/teams/{teamId}/projects/{projectId}/branches/{branch}/builds", { params: { path } }),
+    );
+    router.push(`/teams/${teamId}/projects/${projectId}/builds/${build.id}`);
+  }
+
+  /** Throws the API's refusal, for the confirm dialog to show. */
+  async function apply(action: Action) {
+    if (action.kind === "stage") {
+      await orThrow(
+        api.PATCH("/teams/{teamId}/projects/{projectId}/branches/{branch}", {
+          params: { path },
+          body: { stage: action.stage },
+        }),
       );
-    else
-      run(
-        () => api.DELETE("/teams/{teamId}/projects/{projectId}/branches/{branch}", { params: { path } }),
-        then(`${branch} is being removed.`),
-      );
+      onNotice({ tone: "status", text: `${branch} is now ${action.stage}. It applies from its next build.` });
+    } else {
+      await orThrow(api.DELETE("/teams/{teamId}/projects/{projectId}/branches/{branch}", { params: { path } }));
+      onNotice({ tone: "status", text: `${branch} is being removed.` });
+    }
+    router.refresh();
   }
 
   function choose(action: Action) {
-    if (action.kind === "stage" && !careful(action)) return apply(action);
-    setTyped("");
-    setConfirming(action);
+    if (action.kind === "stage" && !careful(action)) void attempt(() => apply(action));
+    else setConfirming(action);
   }
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (confirming && (!careful(confirming) || typed === branch)) apply(confirming);
+  const items: MenuItem[] = [];
+  if (canManageProjects(role)) items.push({ label: "Deploy", disabled: busy, onClick: () => void attempt(deploy) });
+  for (const target of stages.filter((target) => settableStages(role, stage).includes(target))) {
+    const taken = target === "production" && production !== null && production !== branch;
+    items.push({
+      label: taken ? `Make production (${production} already is)` : `Make ${target}`,
+      disabled: taken || busy,
+      onClick: () => choose({ kind: "stage", stage: target }),
+    });
   }
-
-  const verb = !confirming
-    ? ""
-    : confirming.kind === "remove"
-      ? "Remove branch"
-      : `Make ${confirming.stage}`;
+  if (canRemoveBranch(role, stage))
+    items.push({ label: "Remove branch…", destructive: true, disabled: busy, onClick: () => choose({ kind: "remove" }) });
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={<Button variant="ghost" size="icon-sm" className="ml-2" />}
-          disabled={!hydrated || pending}
-          aria-label={`Actions for ${branch}`}
-        >
-          <Ellipsis />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-auto">
-          {targets.length > 0 && (
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Stage, from the next build</DropdownMenuLabel>
-              {targets.map((target) => {
-                const taken = target === "production" && production !== null && production !== branch;
-                return (
-                  <DropdownMenuItem
-                    key={target}
-                    disabled={taken}
-                    onClick={() => choose({ kind: "stage", stage: target })}
-                  >
-                    Make {target}
-                    {taken && <span className="text-muted-foreground"> ({production} already is)</span>}
-                  </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuGroup>
-          )}
-          {targets.length > 0 && removable && <DropdownMenuSeparator />}
-          {removable && (
-            <DropdownMenuItem variant="destructive" onClick={() => choose({ kind: "remove" })}>
-              Remove branch
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {done && (
-        <p role="status" className="mt-1 text-sm whitespace-normal text-muted-foreground">
-          {done}
-        </p>
+      <ActionsMenu label={`Actions for ${branch}`} items={items} appearance="ghost" />
+      {confirming && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && setConfirming(null)}
+          title={confirming.kind === "remove" ? `Remove ${branch}?` : `Make ${branch} ${confirming.stage}?`}
+          description={consequences(stage, confirming)}
+          confirmLabel={confirming.kind === "remove" ? "Remove branch" : `Make ${confirming.stage}`}
+          destructive={confirming.kind === "remove" || stage === "production"}
+          typeToConfirm={careful(confirming) ? branch : undefined}
+          onConfirm={() => apply(confirming)}
+        />
       )}
-      {error && !confirming && (
-        <p role="alert" className="mt-1 text-sm whitespace-normal text-destructive">
-          {error}
-        </p>
-      )}
-
-      <AlertDialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
-        <AlertDialogContent>
-          <form method="post" onSubmit={onSubmit} className="grid gap-4">
-            <AlertDialogHeader>
-              <AlertDialogTitle>
-                {confirming?.kind === "remove"
-                  ? `Remove ${branch}?`
-                  : `Make ${branch} ${confirming ? stageLabel(confirming.stage).toLowerCase() : ""}?`}
-              </AlertDialogTitle>
-              <AlertDialogDescription>{confirming && consequences(stage, confirming)}</AlertDialogDescription>
-            </AlertDialogHeader>
-            {confirming && careful(confirming) && (
-              <Field>
-                <FieldLabel htmlFor={`${id}-confirm`}>
-                  Type <span className="font-mono">{branch}</span> to confirm
-                </FieldLabel>
-                <Input
-                  id={`${id}-confirm`}
-                  name="confirm"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={typed}
-                  onChange={(event) => setTyped(event.target.value)}
-                />
-              </Field>
-            )}
-            {error && (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            )}
-            <AlertDialogFooter>
-              <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                type="submit"
-                variant={confirming?.kind === "remove" || stage === "production" ? "destructive" : "default"}
-                disabled={pending || (confirming !== null && careful(confirming) && typed !== branch)}
-              >
-                {pending ? "Saving…" : verb}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </form>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }
