@@ -48,7 +48,7 @@ test("a failed build shows a notification in the bell; marking it read clears th
   await test.step("the team gets a base domain and a ready server", async () => {
     await page.getByRole("link", { name: "Settings" }).click();
     await page.getByRole("textbox", { name: "Base domain" }).fill("zill.test");
-    await page.getByRole("button", { name: "Save domain" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Saved.").filter({ visible: true })).toBeVisible();
 
     const publicKey = await addServer(page, "watch-server", teamPath);
@@ -87,8 +87,9 @@ test("a failed build shows a notification in the bell; marking it read clears th
 test("saving a webhook URL shows its secret once", async ({ page }) => {
   await newTeam(page, "Webhooks");
   await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Notifications" }).click();
   await page.getByRole("textbox", { name: "Webhook URL" }).fill("https://hooks.example.com/zill");
-  await page.getByRole("button", { name: "Save webhook" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
 
   const secret = page.getByRole("textbox", { name: "Webhook secret" });
   await expect(secret).toHaveValue(/\S{16,}/);

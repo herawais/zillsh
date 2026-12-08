@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { firstTeam, teamUrl } from "./test-user";
+import { admin, firstTeam, teamUrl } from "./test-user";
 
 const developer = {
   name: "Dan Developer",
@@ -8,6 +8,13 @@ const developer = {
 };
 
 const row = (page: Page, name: string) => page.getByRole("row").filter({ hasText: name });
+
+/** Opens the team's Members tab, under the header's Settings. */
+async function openMembers(page: Page) {
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Members" }).click();
+  await expect(page.getByRole("link", { name: "Members" })).toHaveAttribute("aria-current", "page");
+}
 
 test("an invited developer joins, sees no controls and becomes an admin", async ({
   page,
@@ -19,15 +26,18 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
   await test.step("the owner creates a developer invite", async () => {
     await page.goto("/");
     await expect(page).toHaveURL(teamUrl);
-    await page.getByRole("link", { name: "Members" }).click();
-    await expect(page.getByRole("heading", { name: "Members" })).toBeVisible();
+    await openMembers(page);
+    await expect(page.getByRole("heading", { name: "Invites" })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Role", exact: true })).toHaveValue("developer");
     await page.getByRole("button", { name: "Create invite link" }).click();
     await expect(page.getByText("Invite link for a developer")).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Revoke the developer invite/ })).toBeVisible();
+    // The pending invite is listed, with Revoke in its row's "⋯".
+    await page.getByRole("button", { name: /^Actions for the developer invite/ }).click();
+    await expect(page.getByRole("menuitem", { name: "Revoke invite" })).toBeVisible();
+    await page.keyboard.press("Escape");
   });
   const link = await page.getByRole("textbox", { name: "Invite link" }).inputValue();
-  const teamPath = new URL(page.url()).pathname.replace(/\/members$/, "");
+  const teamPath = new URL(page.url()).pathname.replace(/\/settings\/members$/, "");
 
   // A second browser, with nobody logged in. Without the empty storageState it
   // would inherit the project's, and be logged in as the owner.
@@ -49,9 +59,13 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
   });
 
   await test.step("the developer sees no invite or role controls", async () => {
-    await devPage.getByRole("link", { name: "Members" }).click();
+    await openMembers(devPage);
     await expect(row(devPage, developer.name)).toContainText("developer");
-    await expect(devPage.getByRole("button", { name: "Leave team" })).toBeVisible();
+    // Leaving is the developer's only action: their own row's "⋯".
+    await devPage.getByRole("button", { name: `Actions for ${developer.name}` }).click();
+    await expect(devPage.getByRole("menuitem")).toHaveText(["Leave team…"]);
+    await devPage.keyboard.press("Escape");
+    await expect(devPage.getByRole("button", { name: /^Actions for / })).toHaveCount(1);
     await expect(devPage.getByRole("combobox")).toHaveCount(0);
     await expect(devPage.getByRole("button", { name: /Remove|Revoke|Create invite/ })).toHaveCount(0);
     await expect(devPage.getByRole("heading", { name: "Invites" })).toHaveCount(0);
@@ -74,9 +88,13 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
   });
 
   await test.step("the only owner trying to leave sees the API's refusal", async () => {
-    await page.getByRole("button", { name: "Leave team" }).click();
-    await expect(page.getByText("A team needs at least one owner")).toBeVisible();
-    await expect(page).toHaveURL(/\/members$/);
+    await page.getByRole("button", { name: `Actions for ${admin.name}` }).click();
+    await page.getByRole("menuitem", { name: "Leave team…" }).click();
+    const dialog = page.getByRole("alertdialog", { name: `Leave ${firstTeam}?` });
+    await dialog.getByRole("button", { name: "Leave team" }).click();
+    await expect(dialog.getByText("A team needs at least one owner")).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(page).toHaveURL(/\/settings\/members$/);
   });
 
   await test.step("a team the developer does not belong to is not found", async () => {
@@ -94,7 +112,7 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
 
   await test.step("someone with an account logs in from an invite link, then joins", async () => {
     const stagingPath = new URL(page.url()).pathname;
-    await page.getByRole("link", { name: "Members" }).click();
+    await openMembers(page);
     await page.getByRole("button", { name: "Create invite link" }).click();
     const stagingLink = await page.getByRole("textbox", { name: "Invite link" }).inputValue();
 
@@ -126,13 +144,18 @@ test("an owner renames a team, and deletes it after typing its name", async ({ p
   await expect(page).toHaveURL(teamUrl);
 
   await page.getByRole("link", { name: "Settings" }).click();
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(save).toBeDisabled(); // nothing changed yet
   await page.getByRole("textbox", { name: "Team name" }).fill("Scratch");
-  await page.getByRole("button", { name: "Rename team" }).click();
+  await save.click();
   await expect(page.getByRole("button", { name: "Team Scratch" })).toBeVisible();
 
-  const deleteButton = page.getByRole("button", { name: "Delete team" });
+  // Deleting is in the danger zone, behind a dialog that asks for the name.
+  await page.getByRole("button", { name: "Delete team…" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Delete Scratch?" });
+  const deleteButton = dialog.getByRole("button", { name: "Delete team", exact: true });
   await expect(deleteButton).toBeDisabled();
-  await page.getByRole("textbox", { name: "Type “Scratch” to confirm" }).fill("Scratch");
+  await dialog.getByRole("textbox", { name: "Type Scratch to confirm" }).fill("Scratch");
   await deleteButton.click();
 
   // Back on the home page, which opens the first team.

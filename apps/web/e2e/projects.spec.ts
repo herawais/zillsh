@@ -25,7 +25,7 @@ test("an owner sets the base domain, bootstraps the test server and creates the 
     await expect(page).toHaveURL(teamUrl);
     await page.getByRole("link", { name: "Settings" }).click();
     await page.getByRole("textbox", { name: "Base domain" }).fill("zill.test");
-    await page.getByRole("button", { name: "Save domain" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Saved.").filter({ visible: true })).toBeVisible();
   });
 

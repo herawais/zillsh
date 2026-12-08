@@ -41,7 +41,7 @@ export async function addServer(page: Page, name: string, teamPath = "/") {
   await page.getByRole("textbox", { name: "Host" }).fill("testserver");
   await expect(page.getByRole("spinbutton", { name: "SSH port" })).toHaveValue("22");
   await page.getByRole("textbox", { name: "SSH user" }).fill("ubuntu");
-  await page.getByRole("button", { name: "Add server" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   return page.getByRole("textbox", { name: "Zill's public key" }).inputValue();
 }
 

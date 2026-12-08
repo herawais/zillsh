@@ -39,6 +39,7 @@ test("an owner backs up production, changes it, restores it and sees the earlier
     await page.goto("/");
     await expect(page).toHaveURL(teamUrl);
     await page.getByRole("link", { name: "Settings" }).click();
+    await page.getByRole("link", { name: "Backup storage" }).click();
     for (const [label, value] of [
       ["Endpoint", s3.endpoint],
       ["Region", s3.region],
@@ -48,7 +49,7 @@ test("an owner backs up production, changes it, restores it and sees the earlier
       await page.getByRole("textbox", { name: label }).fill(value);
     }
     await page.getByLabel("Secret key", { exact: true }).filter({ visible: true }).fill(s3.secretKey);
-    await page.getByRole("button", { name: "Save storage" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText(/wrote a test object to the bucket/).filter({ visible: true })).toBeVisible();
   });
 

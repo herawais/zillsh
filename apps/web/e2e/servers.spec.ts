@@ -15,8 +15,9 @@ test("without its key installed, a server ends Unreachable, and deleting it remo
     /UNREACHABLE|Permission denied/,
   );
 
-  await page.getByRole("button", { name: "Delete server" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  // In the server's danger zone (and its "⋯" menu), confirmed in a dialog.
+  await page.getByRole("button", { name: "Delete server…" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete server", exact: true }).click();
   await expect(page).toHaveURL(/\/servers$/);
   await expect(page.getByRole("heading", { name: "Servers" })).toBeVisible();
   await expect(page.getByRole("link", { name: "no-key" })).toHaveCount(0);
@@ -52,6 +53,19 @@ test("an owner adds the test server, which bootstraps to Ready; a developer only
     }
   });
 
+  await test.step("the servers list searches by name, and \"/\" focuses the search", async () => {
+    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Servers" }).click();
+    await expect(page.getByRole("heading", { name: "Servers" })).toBeVisible();
+    await page.keyboard.press("/");
+    const search = page.getByRole("searchbox", { name: "Search servers" });
+    await expect(search).toBeFocused();
+    await page.keyboard.type("no-such-server");
+    await expect(page.getByText("No servers match the search.").filter({ visible: true })).toBeVisible();
+    await search.fill("web");
+    await expect(page.getByRole("link", { name: "web-1" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Actions for web-1" })).toBeVisible();
+  });
+
   await test.step("a developer sees the server but no add, bootstrap or delete controls", async () => {
     const other = await newDeveloper(page, browser, teamId, {
       name: "Devi Developer",
@@ -61,12 +75,13 @@ test("an owner adds the test server, which bootstraps to Ready; a developer only
     await devPage.goto(`/teams/${teamId}/servers`);
     await expect(devPage.getByRole("link", { name: "web-1" })).toBeVisible();
     await expect(devPage.getByRole("link", { name: "Add server" })).toHaveCount(0);
+    await expect(devPage.getByRole("button", { name: "Actions for web-1" })).toHaveCount(0);
     await devPage.getByRole("link", { name: "web-1" }).click();
     await expect(devPage.getByRole("heading", { name: "Facts" })).toBeVisible();
     // The servers list stays in the DOM, hidden, with its own "Ready".
     await expect(devPage.getByText("Ready", { exact: true }).filter({ visible: true })).toBeVisible();
     await expect(
-      devPage.getByRole("button", { name: /Bootstrap|Delete|Check connection/ }),
+      devPage.getByRole("button", { name: /Bootstrap|Delete|Check connection|More actions/ }),
     ).toHaveCount(0);
     await other.close();
   });
