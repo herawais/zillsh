@@ -57,8 +57,9 @@ apps/web/
    │  ├─ app-header.tsx  the header: Zill mark, team-switcher.tsx, the team's sections, live slot, bell, user menu
    │  ├─ kit/            the layout kit: templates, page header, lists, forms, menus, dialogs, pills
    │  ├─ notification-bell.tsx  the header's bell: the current team's notifications
-   │  ├─ metrics.tsx     server and instance charts
-   │  ├─ instance-backups.tsx  an instance's backups, with backup-controls.tsx
+   │  ├─ instance-record.tsx  an instance's header, "⋯" menu and tabs; each tab is a page under projects/[projectId]/instances/[instanceId]/, its content an instance-*.tsx
+   │  ├─ metrics.tsx     server and instance charts, and the Overview's CPU line
+   │  ├─ backups-list.tsx  an instance's backups, with backup-controls.tsx
    │  └─ ui/             shadcn/ui components
    ├─ hooks/             use-api-call.ts, use-hydrated.ts, use-dirty-form.ts
    └─ lib/
@@ -129,7 +130,7 @@ Every spec follows this state convention:
 - **The fixture repository and Odoo:** `sampleAddons(...)` runs T-018's `sample-addons.sh` (`publish`, `authorize`, `commit`, `branch <name>`). `odoo(hostname, instanceId)` calls an instance's XML-RPC as `admin` / `admin` through the test server's Nginx, to create and count records and read system parameters.
 - **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `deploy` Playwright project, which starts after `chromium` (see `playwright.config.ts`). The `monitor` project starts after `deploy`, for the same reason; it also reads the readings of `web-1` from `e2e/servers.spec.ts`. The `stages` project then makes `deploy`'s `main` instance production, and the `backups` project, last, backs it up and restores it.
 - **A spec that needs its own notifications or settings** creates a team of its own, named after "Ops" alphabetically, as `e2e/monitoring.spec.ts` does.
-- **A deployed instance** comes from `e2e/projects.spec.ts`, which deploys the fixture's `main` in the `deploy` project. Specs that need one run in the `devtools` project, after `monitor` (whose bootstrap must not run meanwhile), as `e2e/devtools.spec.ts` does, and open the instance from the project's page.
+- **A deployed instance** comes from `e2e/projects.spec.ts`, which deploys the fixture's `main` in the `deploy` project. Specs that need one run in the `devtools` project, after `monitor` (whose bootstrap must not run meanwhile), as `e2e/devtools.spec.ts` does, or in the `instance` project after it, as `e2e/instance.spec.ts` does, and open the instance from the project's page.
 
 Writing specs against this app:
 
