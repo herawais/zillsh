@@ -147,7 +147,7 @@ Notifications (T-038) stay as they are. They are the alerts a person must not mi
   - They come only from this team's events, at most three on screen.
   - They fire for every outcome, including jobs the user started in this tab: "the build I started finished" is the toast people want most.
   - The immediate echo of a click (queued, stage changed) never toasts. It isn't a toast kind; the page simply updates.
-- **Header:** the Zill mark, a team switcher, the links Projects, Servers, Activity and Settings, the Live indicator, the notification bell and the user menu, as in the mockup.
+- **Header:** the Zill mark and the links Projects, Servers, Activity and Settings on the left; the Live indicator, the team switcher (moved here by the owner), the notification bell and the user menu on the right.
 - **Project page (Pipeline tab):** as the mockup.
   - Columns Development, Staging and Production, each with a one-line description of what a build does to the database there.
   - Each card has the branch name (linking to its instance), a status pill with text and color, the commit, when it was deployed and how long it took, and "Open Odoo" or "View log".
