@@ -56,6 +56,25 @@ test("FormFooter disables Save until dirty and saves on Ctrl+S", async () => {
   expect(onSubmit).toHaveBeenCalledTimes(2);
 });
 
+test("FormFooter with requireChanges off submits from the start, without Unsaved changes", async () => {
+  const onSubmit = vi.fn();
+  render(
+    <form
+      method="post"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      <FormFooter dirty={false} saving={false} onCancel={vi.fn()} requireChanges={false} submitLabel="Join" />
+    </form>,
+  );
+  expect(screen.getByRole("button", { name: "Join" })).toHaveProperty("disabled", false);
+  expect(screen.queryByText("Unsaved changes")).toBeNull();
+  await ctrlS();
+  expect(onSubmit).toHaveBeenCalledOnce();
+});
+
 test("FormFooter does not save twice while saving", async () => {
   const onSubmit = vi.fn();
   render(<Form dirty saving onSubmit={onSubmit} />);

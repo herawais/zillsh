@@ -40,7 +40,7 @@ export function DataList<T>({
 }) {
   return (
     // relative: the sr-only header is positioned inside the scrolling area, not past the page.
-    <div className="relative overflow-x-auto rounded-xl border bg-card">
+    <div data-list className="relative overflow-x-auto rounded-xl border bg-card">
       {state === "loading" ? (
         <p role="status" className="px-4 py-10 text-center text-muted-foreground">
           Loading…

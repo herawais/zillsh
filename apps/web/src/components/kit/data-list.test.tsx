@@ -51,7 +51,8 @@ test("DataList links each row to its record and puts its actions in a ⋯ at the
 
 test("DataList shows empty, loading and error states in its own area", () => {
   const { rerender } = render(<DataList columns={columns} rows={[]} empty="No servers yet." />);
-  expect(screen.getByText("No servers yet.")).toBeDefined();
+  // Inside the list's own card, which the layout check finds by data-list.
+  expect(screen.getByText("No servers yet.").closest("[data-list]")).not.toBeNull();
   expect(screen.queryByRole("table")).toBeNull();
 
   rerender(<DataList columns={columns} rows={rows} empty="No servers yet." state="loading" />);

@@ -10,6 +10,8 @@ import { useHydrated } from "@/hooks/use-hydrated";
  * form and is enabled only when something changed; ⌘S or Ctrl+S does the same.
  * While there are unsaved changes, reloading or closing the page asks first.
  * A form that creates something names its submit after it ("Create project").
+ * A form with nothing to change, such as joining a team as yourself, passes
+ * `requireChanges={false}`: its submit is enabled from the start.
  */
 export function FormFooter({
   dirty,
@@ -17,19 +19,22 @@ export function FormFooter({
   onCancel,
   submitLabel = "Save",
   savingLabel = "Saving…",
+  requireChanges = true,
 }: {
   dirty: boolean;
   saving: boolean;
   onCancel(): void;
   submitLabel?: string;
   savingLabel?: string;
+  requireChanges?: boolean;
 }) {
   const hydrated = useHydrated();
   const footer = useRef<HTMLDivElement>(null);
-  const latest = useRef({ dirty, saving });
+  const ready = dirty || !requireChanges;
+  const latest = useRef({ ready, saving });
 
   useEffect(() => {
-    latest.current = { dirty, saving };
+    latest.current = { ready, saving };
   });
 
   useEffect(() => {
@@ -42,7 +47,7 @@ export function FormFooter({
       const focused = document.activeElement?.closest("form");
       if (focused && focused !== form) return; // the form being edited saves, not this one
       event.preventDefault(); // never the browser's "Save page as"
-      if (latest.current.dirty && !latest.current.saving) form.requestSubmit();
+      if (latest.current.ready && !latest.current.saving) form.requestSubmit();
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -72,7 +77,7 @@ export function FormFooter({
       <Button type="button" variant="outline" className="h-9 px-3.5 font-semibold" disabled={saving} onClick={onCancel}>
         Cancel
       </Button>
-      <Button type="submit" className="h-9 px-4 font-semibold" disabled={!hydrated || !dirty || saving}>
+      <Button type="submit" className="h-9 px-4 font-semibold" disabled={!hydrated || !ready || saving}>
         {saving ? savingLabel : submitLabel}
       </Button>
     </div>
