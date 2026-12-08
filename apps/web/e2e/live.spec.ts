@@ -29,6 +29,7 @@ const refreshOf = (path: string) => (request: Request) => {
 };
 
 test("the bell shows a failed bootstrap without a reload", async ({ page }) => {
+  test.setTimeout(3 * 60_000); // four pages, each compiled on its first visit, and a bootstrap
   await newTeam(page, "Pulse");
   const teamPath = new URL(page.url()).pathname;
   await expect(live(page)).toHaveText("Live");
@@ -84,7 +85,7 @@ test("typing in an open dialog survives an incoming event", async ({ page, brows
 
   // And the new member is in the team.
   await page.getByRole("link", { name: "Members" }).click();
-  await expect(page.getByRole("cell", { name: "Quinn Quill" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Quinn Quill", exact: true })).toBeVisible();
 });
 
 test("blocking the events route shows Reconnecting, unblocking returns to Live", async ({ page }) => {
