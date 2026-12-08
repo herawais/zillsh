@@ -5,21 +5,33 @@ import { LogPanel } from "@/components/log-panel";
 import { RunStatus } from "@/components/status";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { databaseOutcome, type DatabaseOutcome } from "@/lib/build-database";
 
 type Build = components["schemas"]["BuildLogDto"];
+
+function databaseText(outcome: DatabaseOutcome | null, active: boolean, hostnames: Record<string, string>) {
+  if (!outcome) return active ? "Known once the build sets it up" : "Not in the build's log";
+  if (outcome.action === "kept") return "Kept: its data stays, and its modules are updated";
+  if (outcome.action === "copied")
+    return `Copied from production (${hostnames[outcome.from] ?? `instance ${outcome.from}`}), then neutralized`;
+  return outcome.why ? `Fresh, not copied: ${outcome.why}` : "Fresh";
+}
 
 /**
  * A build's details and log. While its run is queued or running it asks the
  * API once a second for the log after what it has (docs/api/logs.md).
+ * `hostnames` names the project's instances by id, for a copied database.
  */
 export function BuildView({
   teamId,
   projectId,
   initialBuild,
+  hostnames = {},
 }: {
   teamId: string;
   projectId: string;
   initialBuild: Build;
+  hostnames?: Record<string, string>;
 }) {
   const [build, setBuild] = useState(initialBuild);
   const logLength = useRef(initialBuild.logLength);
@@ -75,6 +87,8 @@ export function BuildView({
           </dd>
           <dt className="text-muted-foreground">Trigger</dt>
           <dd>{build.trigger === "push" ? "A push" : "Deployed by hand"}</dd>
+          <dt className="text-muted-foreground">Database</dt>
+          <dd>{databaseText(databaseOutcome(build.log), active, hostnames)}</dd>
         </dl>
       </div>
       <LogPanel log={build.log} label="Build log" />

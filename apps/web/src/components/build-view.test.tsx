@@ -59,3 +59,25 @@ test("while the build runs it asks every second, appends only new lines, and sto
   await act(() => vi.advanceTimersByTimeAsync(5000));
   expect(get).not.toHaveBeenCalled();
 });
+
+test("says what the build did to the database: unknown until the log tells, then copied from production", () => {
+  const copied = [
+    "TASK [odoo_instance : Create the instance's database, empty] ***",
+    "changed: [testserver]",
+    "TASK [odoo_instance : Copy the database and files of instance k3x9m2pa] ***",
+    "included: /workspace/infra/ansible/roles/odoo_instance/tasks/copy.yml for testserver",
+  ].join("\n");
+  render(
+    <BuildView
+      teamId="t1"
+      projectId="p1"
+      initialBuild={{ ...build, status: "success", log: copied, logLength: copied.length }}
+      hostnames={{ k3x9m2pa: "main-acme.zill.test" }}
+    />,
+  );
+  expect(screen.getByText("Copied from production (main-acme.zill.test), then neutralized")).toBeDefined();
+  cleanup();
+
+  render(<BuildView teamId="t1" projectId="p1" initialBuild={{ ...build, status: "running", log: "", logLength: 0 }} />);
+  expect(screen.getByText("Known once the build sets it up")).toBeDefined();
+});

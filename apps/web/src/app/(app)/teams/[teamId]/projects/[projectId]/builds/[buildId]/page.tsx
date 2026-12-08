@@ -43,7 +43,16 @@ async function Build({ params }: Params) {
       >
         {project.data.name}
       </Link>
-      <BuildView teamId={teamId} projectId={projectId} initialBuild={build.data} />
+      <BuildView
+        teamId={teamId}
+        projectId={projectId}
+        initialBuild={build.data}
+        hostnames={Object.fromEntries(
+          project.data.branches.flatMap((branch) =>
+            branch.instance ? [[branch.instance.id, branch.instance.hostname]] : [],
+          ),
+        )}
+      />
     </div>
   );
 }
