@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { FormFooter } from "@/components/kit/form-footer";
+import { FormSection } from "@/components/kit/form-section";
+import { PageHeader } from "@/components/kit/page-header";
 import { NewAccountFields, readNewAccount } from "@/components/new-account-fields";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { FieldGroup } from "@/components/ui/field";
 import { useApiCall } from "@/hooks/use-api-call";
-import { useHydrated } from "@/hooks/use-hydrated";
+import { useDirtyForm } from "@/hooks/use-dirty-form";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { withArticle, type Role } from "@/lib/roles";
@@ -32,7 +32,7 @@ export function JoinTeam({
   userName?: string;
 }) {
   const router = useRouter();
-  const hydrated = useHydrated();
+  const { formRef, dirty } = useDirtyForm();
   const { pending, error, run } = useApiCall();
   const [mismatch, setMismatch] = useState(false);
 
@@ -46,58 +46,74 @@ export function JoinTeam({
     );
   }
 
-  function onCreateAccount(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (userName) return join({});
     const { account, matches } = readNewAccount(new FormData(event.currentTarget));
     setMismatch(!matches);
     if (matches) join(account);
   }
 
+  const failed = error && (
+    <Alert variant="destructive">
+      <AlertDescription>{error}</AlertDescription>
+    </Alert>
+  );
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-xl font-bold tracking-tight">
-          <h1>Join {teamName}</h1>
-        </CardTitle>
-        <CardDescription>
-          You are invited as {withArticle(role)}. The link expires on {expires}.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        breadcrumb={[]}
+        title={`Join ${teamName}`}
+        meta={`You are invited as ${withArticle(role)}. The link expires on ${expires}.`}
+      />
+      {/* POST, so that even a native submit never puts the password in the URL. */}
+      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
         {userName ? (
-          <>
-            <p className="text-sm">You are logged in as {userName}.</p>
-            <Button className="w-full" disabled={!hydrated || pending} onClick={() => join({})}>
-              {pending ? "Joining…" : "Join"}
-            </Button>
-          </>
+          <FormSection title="Your account">
+            {failed}
+            <p>You are logged in as {userName}.</p>
+          </FormSection>
         ) : (
-          // POST, so that even a native submit never puts the password in the URL.
-          <form method="post" onSubmit={onCreateAccount}>
-            <FieldGroup>
-              <NewAccountFields mismatch={mismatch} />
-              <Button type="submit" disabled={!hydrated || pending}>
-                {pending ? "Joining…" : "Create account and join"}
-              </Button>
-              <p className="text-sm text-muted-foreground">
+          <FormSection
+            title="Your account"
+            description={
+              <>
                 Already have an account?{" "}
                 <Link
                   href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}
-                  className="text-foreground underline underline-offset-4"
+                  className="font-semibold text-primary hover:underline"
                 >
                   Log in
                 </Link>{" "}
                 and you come back here to join.
-              </p>
-            </FieldGroup>
-          </form>
+              </>
+            }
+          >
+            {failed}
+            <NewAccountFields mismatch={mismatch} />
+          </FormSection>
         )}
-      </CardContent>
-    </Card>
+        <FormFooter
+          dirty={dirty}
+          saving={pending}
+          onCancel={() => router.push(userName ? "/" : "/login")}
+          submitLabel={userName ? "Join" : "Create account and join"}
+          savingLabel="Joining…"
+          requireChanges={!userName}
+        />
+      </form>
+    </div>
+  );
+}
+
+/** An invite link that cannot be used: the API's reason, and what to do. */
+export function InviteNotValid({ message }: { message: string }) {
+  return (
+    <PageHeader
+      breadcrumb={[]}
+      title={message}
+      meta="An invite link works once and expires after 7 days. Ask the person who sent it for a new one."
+    />
   );
 }
