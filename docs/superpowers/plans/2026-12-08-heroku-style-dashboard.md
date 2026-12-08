@@ -299,7 +299,7 @@ T-040, T-042 and T-043 start together. T-048 (pagination in the API) starts as s
   - `GET /teams/:teamId/servers`: name or host
   - `GET /teams/:teamId/projects/:projectId/builds?branch=`: branch, commit or message
   - `GET /teams/:teamId/backups?instanceId=`: source host name
-  - `GET /teams/:teamId/activity`: message. `before` keeps working, and `offset` is ignored when `before` is given.
+  - `GET /teams/:teamId/activity`: message. `before` keeps working, and `offset` is ignored when `before` is given. `?kind=` takes an exact kind or a group, the part before the dot (added after T-048 by the owner).
   - `GET /teams/:teamId/members`: name or email
   - `GET /teams/:teamId/invites`: role
   - `GET /teams/:teamId/servers/:serverId/runs`: playbook
@@ -392,7 +392,10 @@ T-040, T-042 and T-043 start together. T-048 (pagination in the API) starts as s
 - Create: `src/app/(app)/teams/[teamId]/activity/page.tsx`, `e2e/layout.spec.ts`
 - Modify:
   - `apps/web/eslint.config.mjs`, and `apps/web/AGENTS.md` (the positions, as rules)
-  - **the last pages not yet on the kit** (owner's review): the teams list `(app)/page.tsx` as a `ListPage`, `teams/new` on the Form template, and the invite page
+  - **the last pages not yet on the kit** (owner's review):
+    - the teams list at `/teams` as a `ListPage`, linked from the team switcher's "All teams"
+    - `/` keeps opening the last-used team, or the first one
+    - `teams/new` on the Form template, and the invite page
 
 **Interfaces:**
 - Consumes: everything above.
@@ -408,6 +411,7 @@ T-040, T-042 and T-043 start together. T-048 (pagination in the API) starts as s
   - **an empty list** renders its empty state inside the list's card, never as bare text
   - **a list page** is never missing its `[data-list-toolbar]` (search) once it lists anything
   - **every paginated list** shows its pager (`[data-pager]`) at the right end of the toolbar
+  - **which lists:** the toolbar and pager checks apply to each page's `data-list="primary"`. Secondary lists inside a record tab (pending invites) carry `data-list="secondary"`, with a heading and a count instead. Both kinds align to the content edges.
 - [ ] **Step 2: Add the lint rule.** Run `dc run --rm dev pnpm --filter @zill/web lint` and fix every page it flags.
 - [ ] **Step 3: Implement** the Activity page and write the brief's Layout section.
 - [ ] **Step 4: Run** the full e2e suite on a fresh stack (every v1 criterion plus M7's). Commit, Notes, done.
