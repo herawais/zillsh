@@ -86,6 +86,8 @@ Call the API only through the typed client in `@/lib/api/client`:
 Both return `{ data, error, response }` from `openapi-fetch`. Show a failed call's message with `apiErrorMessage(error)` from `@/lib/api/error-message`.
 
 - **Changing data from a client component:** `useApiCall()` runs the call, keeps `pending` true through what follows, and gives the error to show. After a change, call `router.refresh()` so server components show the new state; it also updates the team switcher, which a plain navigation does not.
+- **Event streams** (the web shell's output, `docs/api/web-shell.md`) are the one exception: the typed client cannot read them, so they are read with `EventSource` on `/api/<path>`. Check the path against the schema with `satisfies keyof paths`, as `instance-shell.tsx` does.
+
 When `docs/api/openapi.json` changes, run `api:generate` and commit the new `schema.d.ts` with the work that needs it.
 
 ## Commands
@@ -125,6 +127,7 @@ Every spec follows this state convention:
 - **The test server** is reachable from the `e2e` service as `ubuntu@testserver` with the dev key. `e2e/helpers.ts` runs commands there (`onTestServer`), adds and bootstraps it through the UI (`addServer`, `trustAndBootstrap`), and adds a developer to a team (`newDeveloper`). Servers that specs bootstrap there stay for the rest of the run.
 - **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `deploy` Playwright project, which starts after `chromium` (see `playwright.config.ts`). The `monitor` project starts after `deploy`, for the same reason; it also reads the readings of `web-1` from `e2e/servers.spec.ts`.
 - **A spec that needs its own notifications or settings** creates a team of its own, named after "Ops" alphabetically, as `e2e/monitoring.spec.ts` does.
+- **A deployed instance** comes from `e2e/projects.spec.ts`, which deploys the fixture's `main` in the `deploy` project. Specs that need one run in the `devtools` project, after `monitor` (whose bootstrap must not run meanwhile), as `e2e/devtools.spec.ts` does, and open the instance from the project's page.
 
 Writing specs against this app:
 

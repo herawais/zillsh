@@ -15,7 +15,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /(projects|monitoring)\.spec\.ts/,
+      testIgnore: /(projects|monitoring|devtools)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -34,6 +34,14 @@ export default defineConfig({
       testMatch: /projects\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["chromium"],
+    },
+    // Uses the instance that e2e/projects.spec.ts deploys. After "monitor", whose
+    // bootstrap of the test server must not run while it reads the instance's mail.
+    {
+      name: "devtools",
+      testMatch: /devtools\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["monitor"],
     },
   ],
 });

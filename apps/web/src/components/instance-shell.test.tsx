@@ -94,6 +94,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   FakeEventSource.all = [];
   terminals.length = 0;
 });
@@ -163,6 +164,8 @@ test("a tab closed while the session opens still ends it", async () => {
 });
 
 test("reconnects from the last offset, and offers a new shell once it ends", async () => {
+  // Time also passes on its own, so waitFor keeps working; the retry's delay is skipped.
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   render(<InstanceShell {...team} />);
   await waitFor(() => expect(FakeEventSource.all).toHaveLength(1));
   const first = FakeEventSource.all[0];
@@ -170,7 +173,9 @@ test("reconnects from the last offset, and offers a new shell once it ends", asy
 
   act(() => first.onerror?.());
   expect(first.closed).toBe(true);
-  await waitFor(() => expect(FakeEventSource.all).toHaveLength(2), { timeout: 3000 });
+  expect(FakeEventSource.all).toHaveLength(1);
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(FakeEventSource.all).toHaveLength(2);
   const second = FakeEventSource.all[1];
   expect(second.url).toBe("/api/teams/t1/instances/k3x9m2pa/shell/s1/output?offset=2");
 
