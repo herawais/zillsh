@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PAGE_SIZE, pageOf } from "@/lib/paging";
 import { cn } from "@/lib/utils";
@@ -43,6 +43,8 @@ export function Pager({ total, pageSize = PAGE_SIZE }: { total: number; pageSize
   // From a page past the end (rows were removed meanwhile), ‹ goes to the last one.
   const previous = page > 1 ? Math.min(page - 1, pages) : null;
   const next = page < pages ? page + 1 : null;
+  const to = (target: number | null) =>
+    target === null ? null : hrefWith(pathname, params, { page: String(target) });
 
   return (
     <div data-pager className="ml-auto flex items-center gap-2 text-[13px] text-muted-foreground">
@@ -50,10 +52,10 @@ export function Pager({ total, pageSize = PAGE_SIZE }: { total: number; pageSize
         {range} of {total}
       </span>
       <span className="flex">
-        <Arrow label="Previous page" href={previous && hrefWith(pathname, params, { page: String(previous) })}>
+        <Arrow label="Previous page" href={to(previous)}>
           <ChevronLeft />
         </Arrow>
-        <Arrow label="Next page" href={next && hrefWith(pathname, params, { page: String(next) })}>
+        <Arrow label="Next page" href={to(next)}>
           <ChevronRight />
         </Arrow>
       </span>
@@ -61,7 +63,7 @@ export function Pager({ total, pageSize = PAGE_SIZE }: { total: number; pageSize
   );
 }
 
-function Arrow({ label, href, children }: { label: string; href: string | null; children: React.ReactNode }) {
+function Arrow({ label, href, children }: { label: string; href: string | null; children: ReactNode }) {
   const className = "size-8 text-foreground";
   return href ? (
     <Link href={href} aria-label={label} className={cn(buttonVariants({ variant: "ghost", size: "icon" }), className)}>
