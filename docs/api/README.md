@@ -13,3 +13,24 @@ Rules:
 - `openapi.json` is **generated, never edited by hand**. The api area regenerates and commits it in the same branch as any endpoint change.
 - The dashboard's client is generated from this file. The web area never writes API types by hand.
 - If the dashboard needs an endpoint or field that is not here, that is a task for the api area.
+
+## Paginated lists
+
+These lists take `?limit=` (1 to 100, 25 when left out), `&offset=` (0 or more) and `&q=` (at most 100 characters), and send the full count in an `X-Total-Count` header. The body stays a plain array.
+
+| Endpoint | `q` searches | Order |
+|---|---|---|
+| `GET /teams` (your teams) | name | name |
+| `GET /teams/:teamId/projects` | name, repository | name |
+| `GET /teams/:teamId/servers` | name, host | name |
+| `GET /teams/:teamId/servers/:serverId/runs` | playbook | newest first |
+| `GET /teams/:teamId/projects/:projectId/builds?branch=` | branch, commit, commit message | newest first |
+| `GET /teams/:teamId/backups?instanceId=&projectId=` | source host name | newest first |
+| `GET /teams/:teamId/activity` ([events.md](events.md#the-activity-list)) | message | newest first |
+| `GET /teams/:teamId/members` | name, email | name |
+| `GET /teams/:teamId/invites` (pending) | role | newest first |
+
+- `q` matches anywhere in those fields, ignoring case. `%` and `_` match only themselves.
+- `X-Total-Count` counts the rows matching every filter and `q`, ignoring `limit` and `offset`, inside the team.
+- A `limit` over 100 or under 1, a negative or fractional `offset`, a longer `q`, or an unknown query parameter is 400.
+- There is no "all": a caller that needs every row, such as a picker, pages through, or passes `limit=100`.

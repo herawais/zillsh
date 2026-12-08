@@ -124,12 +124,13 @@ The caps count per API process. Over plain HTTP/1.1 a browser holds at most 6 co
 
 ## The activity list
 
-`GET /teams/:teamId/activity?projectId=&instanceId=&before=&limit=`, newest first:
+`GET /teams/:teamId/activity?projectId=&instanceId=&q=&before=&limit=&offset=`, newest first, a paginated list (see [README.md](README.md#paginated-lists)):
 
 - no filter: the whole team
 - `projectId`: the project's rows, and its server's server-level rows (alerts, bootstrap: rows with a server and neither a project nor an instance)
 - `instanceId`: the instance's rows, rows naming it as related, and its server's server-level rows
-- `before=<id>`: only older rows, to load more at the bottom
-- `limit`: 1 to 100, 50 when left out
+- `q`: rows whose message contains it, ignoring case
+- `before=<id>`: only older rows, to load more at the bottom. `offset` is ignored with it, and `X-Total-Count` counts the rows older than it, so more remain while the total exceeds the rows loaded
+- `limit`: 1 to 100, 25 when left out
 
 Every filter stays inside the team.
