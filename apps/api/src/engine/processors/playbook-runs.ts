@@ -4,6 +4,7 @@ import { SecretBox } from '../../modules/secrets/secret-box.js';
 import type { Server } from '../../modules/servers/entities.js';
 import { AnsibleRunner } from '../ansible/ansible-runner.js';
 import { RunLog } from './run-log.js';
+import { StepSignal } from './step-signal.js';
 
 /** ansible-playbook's exit code when a host is unreachable, a wrong host key included. */
 export const EXIT_UNREACHABLE = 4;
@@ -29,20 +30,27 @@ export class PlaybookRuns {
     private readonly secrets: SecretBox,
   ) {}
 
-  /** Starts a run only if it is still queued, so a job never runs twice. */
-  async claim(runId: string): Promise<boolean> {
-    const claimed: [unknown[], number] = await this.dataSource.query(
-      `UPDATE runs SET status = 'running', started_at = now()
-       WHERE id = $1 AND status = 'queued' RETURNING id`,
-      [runId],
-    );
-    return claimed[1] > 0;
+  /**
+   * Starts a run only if it is still queued, so a job never runs twice.
+   * Returns who queued it (the actor of the activity it records), or null
+   * when it was not queued.
+   */
+  async claim(runId: string): Promise<{ actorId: string | null } | null> {
+    const [rows]: [{ created_by: string | null }[], number] =
+      await this.dataSource.query(
+        `UPDATE runs SET status = 'running', started_at = now()
+         WHERE id = $1 AND status = 'queued' RETURNING created_by`,
+        [runId],
+      );
+    return rows.length ? { actorId: rows[0].created_by } : null;
   }
 
   /**
    * Runs the playbook. Never throws: anything that goes wrong is written to
    * the log and reported as a failure. `prepare` may add lines to the log
    * first and returns the playbook's variables; it runs inside the same guard.
+   * `onStep` is called when the current task changes, at most every 3 s, once
+   * the log holding its header is stored.
    */
   async execute(
     runId: string,
@@ -51,12 +59,17 @@ export class PlaybookRuns {
     prepare: (
       log: (line: string) => void,
     ) => Promise<Record<string, unknown>> | Record<string, unknown>,
+    { onStep }: { onStep?: () => void } = {},
   ): Promise<PlaybookOutcome> {
     const log = new RunLog((text) =>
       this.dataSource
         .query('UPDATE runs SET log = log || $2 WHERE id = $1', [runId, text])
         .then(() => undefined),
     );
+    // Flush first: a page that refetches on the signal must find the new step in the log.
+    const step =
+      onStep &&
+      new StepSignal(() => void log.flush().then(onStep, () => undefined));
     let outcome: PlaybookOutcome;
     try {
       const vars = await prepare((line) => log.add(line));
@@ -72,7 +85,10 @@ export class PlaybookRuns {
         },
         playbook,
         vars,
-        onLine: (line) => log.add(line),
+        onLine: (line) => {
+          log.add(line);
+          step?.line(line);
+        },
       });
       outcome = {
         ok: result.ok,
@@ -87,6 +103,7 @@ export class PlaybookRuns {
       log.add(`Zill could not run the playbook: ${(error as Error).message}`);
       outcome = { ok: false, unreachable: false };
     }
+    step?.close();
     await log.close();
     return outcome;
   }

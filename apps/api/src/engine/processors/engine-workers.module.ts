@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ActivityModule } from '../../modules/activity/activity.module.js';
 import { BackupsModule } from '../../modules/backups/backups.module.js';
 import { Backup, BackupStorage } from '../../modules/backups/entities.js';
 import { MonitoringModule } from '../../modules/monitoring/monitoring.module.js';
@@ -44,6 +45,7 @@ import { StaleRuns } from './stale-runs.js';
     SecretsModule,
     MonitoringModule,
     BackupsModule,
+    ActivityModule,
   ],
   providers: [
     EngineProcessor,

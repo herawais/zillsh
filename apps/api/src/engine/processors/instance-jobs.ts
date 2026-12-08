@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { ActivityService } from '../../modules/activity/activity.service.js';
+import type { ActivityKind } from '../../modules/activity/kinds.js';
 import {
   Branch,
   Build,
@@ -23,10 +25,12 @@ export class InstanceDeploy {
     private readonly runs: PlaybookRuns,
     private readonly secrets: SecretBox,
     private readonly alerts: AlertsService,
+    private readonly activity: ActivityService,
   ) {}
 
   async run({ buildId, runId }: InstanceDeployJob): Promise<void> {
-    if (!(await this.runs.claim(runId))) return;
+    const claimed = await this.runs.claim(runId);
+    if (!claimed) return;
     const db = this.dataSource.manager;
     const build = await db.findOne(Build, {
       where: { id: buildId },
@@ -48,21 +52,55 @@ export class InstanceDeploy {
       return;
     }
 
+    const { teamId } = project;
+    const record = (
+      outcome: 'started' | 'succeeded' | 'failed',
+      relatedInstanceId?: string,
+    ) =>
+      this.activity.record({
+        teamId,
+        kind: `build.${outcome}`,
+        message: `Build of ${branch.name} on ${project.name} ${outcome}`,
+        link: `/teams/${teamId}/projects/${project.id}/builds/${build.id}`,
+        projectId: project.id,
+        branch: branch.name,
+        instanceId: instance.id,
+        relatedInstanceId,
+        serverId: server.id,
+        actorId: claimed.actorId,
+      });
+    const instanceChanged = () =>
+      this.activity.changed(teamId, { kind: 'instance', id: instance.id });
+
     await db.update(Instance, instance.id, { status: 'deploying' });
+    await instanceChanged();
+    await record('started');
+    let copiedFrom: string | undefined;
     const outcome = await this.runs.execute(
       runId,
       server,
       'instance_deploy',
-      async (log) => ({
-        ...this.vars(build, branch, instance, project),
-        ...(await this.database(branch, instance, log)),
-      }),
+      async (log) => {
+        const database = await this.database(branch, instance, log);
+        copiedFrom = database.zill_copy_from as string | undefined;
+        return { ...this.vars(build, branch, instance, project), ...database };
+      },
+      {
+        onStep: () =>
+          void this.activity.changed(teamId, {
+            kind: 'build',
+            id: build.id,
+            projectId: project.id,
+          }),
+      },
     );
     await this.runs.finish(runId, outcome);
 
     if (!outcome.ok) {
       await db.update(Instance, instance.id, { status: 'failed' });
+      await instanceChanged();
       await this.alerts.runFailed(runId);
+      await record('failed');
       return;
     }
     const commit = text(outcome.result?.commit);
@@ -75,6 +113,12 @@ export class InstanceDeploy {
       status: 'running',
       currentBuildId: build.id,
     });
+    await instanceChanged();
+    // A staging copy names production, so production's feed shows it.
+    await record(
+      'succeeded',
+      outcome.result?.database === 'copied' ? copiedFrom : undefined,
+    );
   }
 
   /** The instance_deploy variables, exactly as playbook-contract.md lists them. */
@@ -152,12 +196,17 @@ export class InstanceRemove {
     private readonly dataSource: DataSource,
     private readonly runs: PlaybookRuns,
     private readonly alerts: AlertsService,
+    private readonly activity: ActivityService,
   ) {}
 
   async run({ instanceId, runId }: InstanceRemoveJob): Promise<void> {
-    if (!(await this.runs.claim(runId))) return;
+    const claimed = await this.runs.claim(runId);
+    if (!claimed) return;
     const db = this.dataSource.manager;
-    const instance = await db.findOneBy(Instance, { id: instanceId });
+    const instance = await db.findOne(Instance, {
+      where: { id: instanceId },
+      relations: { branch: { project: true } },
+    });
     const server =
       instance && (await db.findOneBy(Server, { id: instance.serverId }));
     if (!instance || !server) {
@@ -175,12 +224,41 @@ export class InstanceRemove {
       }),
     );
     await this.runs.finish(runId, outcome);
+    const { branch } = instance;
+    const { project } = branch;
+    const projectLink = `/teams/${project.teamId}/projects/${project.id}`;
+    const record = (kind: ActivityKind, message: string, link: string) =>
+      this.activity.record({
+        teamId: project.teamId,
+        kind,
+        message,
+        link,
+        projectId: project.id,
+        branch: branch.name,
+        instanceId: instance.id,
+        serverId: server.id,
+        actorId: claimed.actorId,
+      });
     if (!outcome.ok) {
       await db.update(Instance, instance.id, { status: 'failed' });
+      await this.activity.changed(project.teamId, {
+        kind: 'instance',
+        id: instance.id,
+      });
       await this.alerts.runFailed(runId);
+      await record(
+        'instance.removal_failed',
+        `Removal of ${branch.name} on ${project.name} failed`,
+        `${projectLink}/instances/${instance.id}`,
+      );
       return;
     }
     // Deleting the branch deletes its instance and builds too (ON DELETE CASCADE).
     await db.delete(Branch, instance.branchId);
+    await record(
+      'instance.removed',
+      `Instance of ${branch.name} on ${project.name} removed`,
+      projectLink,
+    );
   }
 }

@@ -2,8 +2,13 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { DataSource, In } from 'typeorm';
+import { ActivityService } from '../../modules/activity/activity.service.js';
 import { BackupsService } from '../../modules/backups/backups.service.js';
-import { Backup, BackupStorage } from '../../modules/backups/entities.js';
+import {
+  Backup,
+  type BackupStatus,
+  BackupStorage,
+} from '../../modules/backups/entities.js';
 import {
   deleteBackups,
   type StorageAccess,
@@ -27,6 +32,10 @@ const bytes = (value: unknown) =>
     ? String(value)
     : null;
 
+type Outcome = 'succeeded' | 'failed';
+/** An instance with its branch and project: activity names them. */
+const withProject = { branch: { project: true } } as const;
+
 /** The storage variables both playbooks take (playbook-contract.md); the secret is decrypted here, in memory only. */
 function storageVars(storage: BackupStorage, secrets: SecretBox) {
   return {
@@ -48,14 +57,19 @@ export class InstanceBackup {
     private readonly runs: PlaybookRuns,
     private readonly secrets: SecretBox,
     private readonly alerts: AlertsService,
+    private readonly activity: ActivityService,
   ) {}
 
   async run({ backupId, runId }: InstanceBackupJob): Promise<void> {
-    if (!(await this.runs.claim(runId))) return;
+    const claimed = await this.runs.claim(runId);
+    if (!claimed) return;
     const db = this.dataSource.manager;
     const backup = await db.findOneBy(Backup, { id: backupId });
     const instance = backup?.instanceId
-      ? await db.findOneBy(Instance, { id: backup.instanceId })
+      ? await db.findOne(Instance, {
+          where: { id: backup.instanceId },
+          relations: withProject,
+        })
       : null;
     const server =
       instance && (await db.findOneBy(Server, { id: instance.serverId }));
@@ -63,11 +77,14 @@ export class InstanceBackup {
       backup && (await db.findOneBy(BackupStorage, { teamId: backup.teamId }));
     if (!backup || !instance || !server || !storage) {
       await this.runs.finish(runId, { ok: false, unreachable: false });
-      if (backup) await db.update(Backup, backup.id, { status: 'failed' });
+      if (backup) await this.setStatus(backup, 'failed');
+      // Without its instance there is nothing to name: its removal tells the story.
+      if (backup && instance)
+        await this.record(backup, instance, 'failed', claimed.actorId);
       return;
     }
 
-    await db.update(Backup, backup.id, { status: 'running' });
+    await this.setStatus(backup, 'running');
     const outcome = await this.runs.execute(
       runId,
       server,
@@ -80,7 +97,7 @@ export class InstanceBackup {
     );
     await this.runs.finish(runId, outcome);
     if (!outcome.ok) {
-      await db.update(Backup, backup.id, { status: 'failed' });
+      await this.setStatus(backup, 'failed');
       await this.alerts.runFailed(runId);
       // A backup that failed during its upload can leave partial objects at its key.
       await deleteBackups(this.access(storage), [backup.key]).catch(
@@ -89,13 +106,14 @@ export class InstanceBackup {
             `Partial backup ${backup.key} not deleted: ${error.message}`,
           ),
       );
+      await this.record(backup, instance, 'failed', claimed.actorId);
       return;
     }
-    await db.update(Backup, backup.id, {
-      status: 'success',
+    await this.setStatus(backup, 'success', {
       databaseBytes: bytes(outcome.result?.database_bytes),
       filestoreBytes: bytes(outcome.result?.filestore_bytes),
     });
+    await this.record(backup, instance, 'succeeded', claimed.actorId);
     if (backup.kind === 'scheduled')
       await this.applyRetention(instance.id, storage).catch((error: Error) =>
         // The backup itself succeeded; the next one retries the clean-up.
@@ -103,6 +121,41 @@ export class InstanceBackup {
           `Retention for instance ${instance.id} failed: ${error.message}`,
         ),
       );
+  }
+
+  private async setStatus(
+    backup: Backup,
+    status: BackupStatus,
+    sizes: Partial<Pick<Backup, 'databaseBytes' | 'filestoreBytes'>> = {},
+  ) {
+    await this.dataSource.manager.update(Backup, backup.id, {
+      status,
+      ...sizes,
+    });
+    await this.activity.changed(backup.teamId, {
+      kind: 'backup',
+      id: backup.id,
+    });
+  }
+
+  private record(
+    backup: Backup,
+    instance: Instance,
+    outcome: Outcome,
+    actorId: string | null,
+  ) {
+    const { branch } = instance;
+    return this.activity.record({
+      teamId: backup.teamId,
+      kind: `backup.${outcome}`,
+      message: `${backup.kind === 'scheduled' ? 'Scheduled backup' : 'Backup'} of ${branch.name} on ${branch.project.name} ${outcome}`,
+      link: `/teams/${backup.teamId}/projects/${branch.projectId}/instances/${instance.id}`,
+      projectId: branch.projectId,
+      branch: branch.name,
+      instanceId: instance.id,
+      serverId: instance.serverId,
+      actorId,
+    });
   }
 
   /** Deletes the instance's scheduled backups its team's policy no longer keeps: files first, then rows. */
@@ -143,6 +196,7 @@ export class InstanceRestore {
     private readonly runs: PlaybookRuns,
     private readonly secrets: SecretBox,
     private readonly alerts: AlertsService,
+    private readonly activity: ActivityService,
   ) {}
 
   async run({
@@ -150,10 +204,14 @@ export class InstanceRestore {
     instanceId,
     runId,
   }: InstanceRestoreJob): Promise<void> {
-    if (!(await this.runs.claim(runId))) return;
+    const claimed = await this.runs.claim(runId);
+    if (!claimed) return;
     const db = this.dataSource.manager;
     const backup = await db.findOneBy(Backup, { id: backupId });
-    const instance = await db.findOneBy(Instance, { id: instanceId });
+    const instance = await db.findOne(Instance, {
+      where: { id: instanceId },
+      relations: withProject,
+    });
     const server =
       instance && (await db.findOneBy(Server, { id: instance.serverId }));
     const storage =
@@ -166,10 +224,13 @@ export class InstanceRestore {
       instance.status === 'removing'
     ) {
       await this.runs.finish(runId, { ok: false, unreachable: false });
+      if (instance)
+        await this.record(instance, backup, 'failed', claimed.actorId);
       return;
     }
 
     await db.update(Instance, instance.id, { status: 'deploying' });
+    await this.instanceChanged(instance);
     const outcome = await this.runs.execute(
       runId,
       server,
@@ -184,7 +245,47 @@ export class InstanceRestore {
     await db.update(Instance, instance.id, {
       status: outcome.ok ? 'running' : 'failed',
     });
+    await this.instanceChanged(instance);
     if (!outcome.ok) await this.alerts.runFailed(runId);
+    await this.record(
+      instance,
+      backup,
+      outcome.ok ? 'succeeded' : 'failed',
+      claimed.actorId,
+    );
+  }
+
+  private instanceChanged(instance: Instance) {
+    return this.activity.changed(instance.branch.project.teamId, {
+      kind: 'instance',
+      id: instance.id,
+    });
+  }
+
+  private record(
+    instance: Instance,
+    backup: Backup | null,
+    outcome: Outcome,
+    actorId: string | null,
+  ) {
+    const { branch } = instance;
+    const { teamId } = branch.project;
+    return this.activity.record({
+      teamId,
+      kind: `restore.${outcome}`,
+      message: `Restore into ${branch.name} on ${branch.project.name} ${outcome}`,
+      link: `/teams/${teamId}/projects/${branch.projectId}/instances/${instance.id}`,
+      projectId: branch.projectId,
+      branch: branch.name,
+      instanceId: instance.id,
+      // The backup's instance, as on restore.queued: production's feed shows its copy going to staging.
+      relatedInstanceId:
+        backup && backup.sourceInstanceId !== instance.id
+          ? backup.sourceInstanceId
+          : null,
+      serverId: instance.serverId,
+      actorId,
+    });
   }
 }
 

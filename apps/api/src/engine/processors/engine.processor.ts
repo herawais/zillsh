@@ -20,6 +20,7 @@ import {
   SERVER_BOOTSTRAP,
   type ServerBootstrapJob,
 } from '../jobs.js';
+import { ActivityService } from '../../modules/activity/activity.service.js';
 import { NotificationDelivery } from '../../modules/monitoring/delivery.js';
 import { MetricsCollector } from '../metrics/metrics-collector.js';
 import {
@@ -51,6 +52,7 @@ export class EngineProcessor extends WorkerHost {
     private readonly instanceBackup: InstanceBackup,
     private readonly instanceRestore: InstanceRestore,
     private readonly backupSchedule: BackupSchedule,
+    private readonly activity: ActivityService,
   ) {
     super();
   }
@@ -100,7 +102,11 @@ export class EngineProcessor extends WorkerHost {
       case METRICS_COLLECT:
         return this.metrics.collectAll();
       case METRICS_PRUNE:
-        return this.metrics.prune();
+        // The daily clean-up: metrics after 7 days, activity after 90.
+        return this.metrics
+          .prune()
+          .then(() => this.activity.prune())
+          .then(() => undefined);
       case NOTIFICATION_DELIVER:
         // Throws when the webhook fails, so BullMQ retries it.
         return this.delivery.deliver(
