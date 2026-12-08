@@ -11,12 +11,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
 import { randomBytes, randomInt } from 'node:crypto';
 import { DataSource, type EntityManager, ILike, Repository } from 'typeorm';
-import {
-  contains,
-  type Page,
-  type PageQuery,
-  paging,
-} from '../../common/pagination.js';
+import { contains, type Page, paging } from '../../common/pagination.js';
 import { loadConfig } from '../../config/config.js';
 import { ENGINE_QUEUE } from '../../engine/engine.module.js';
 import {
@@ -34,10 +29,12 @@ import type {
   BranchDto,
   BuildDto,
   BuildLogDto,
+  BuildsQuery,
   CreatedProjectDto,
   InstanceDetailDto,
   NewProjectDto,
   ProjectDto,
+  ProjectsQuery,
   ProjectSummaryDto,
   RemovalDto,
   UpdateProjectDto,
@@ -76,13 +73,14 @@ const newInstanceId = () =>
   );
 
 // Plain objects, not DTO instances, so they can be spread into larger ones.
-const toSummary = (p: Project) => ({
+const toSummary = (p: Project, branchCount: number) => ({
   id: p.id,
   name: p.name,
   slug: p.slug,
   gitUrl: p.gitUrl,
   odooVersion: p.odooVersion,
   serverId: p.serverId,
+  branchCount,
   createdAt: p.createdAt,
 });
 
@@ -122,23 +120,40 @@ export class ProjectsService {
     private readonly activity: ActivityService,
   ) {}
 
-  /** By name; `q` searches the name and the repository. */
+  /** By name; `q` searches the name and the repository. Filters apply before counting. */
   async list(
     teamId: string,
-    query: PageQuery,
+    query: ProjectsQuery,
   ): Promise<Page<ProjectSummaryDto>> {
-    const like = query.q ? ILike(contains(query.q)) : undefined;
+    const { odooVersion, serverId, q } = query;
+    const where = {
+      teamId,
+      ...(odooVersion ? { odooVersion } : {}),
+      ...(serverId ? { serverId } : {}),
+    };
+    const like = q ? ILike(contains(q)) : undefined;
     const [rows, total] = await this.projects.findAndCount({
       where: like
         ? [
-            { teamId, name: like },
-            { teamId, gitUrl: like },
+            { ...where, name: like },
+            { ...where, gitUrl: like },
           ]
-        : { teamId },
+        : where,
       order: { name: 'ASC', id: 'ASC' },
       ...paging(query),
     });
-    return { rows: rows.map(toSummary), total };
+    const counts = rows.length
+      ? ((await this.dataSource.query(
+          `SELECT project_id, count(*)::int AS n FROM branches
+           WHERE project_id = ANY($1) GROUP BY project_id`,
+          [rows.map((p) => p.id)],
+        )) as { project_id: string; n: number }[])
+      : [];
+    const branchCount = new Map(counts.map((c) => [c.project_id, c.n]));
+    return {
+      rows: rows.map((p) => toSummary(p, branchCount.get(p.id) ?? 0)),
+      total,
+    };
   }
 
   async get(teamId: string, projectId: string): Promise<ProjectDto> {
@@ -151,7 +166,7 @@ export class ProjectsService {
     for (const branch of branches)
       branchDtos.push(await this.toBranch(branch, project.team));
     return {
-      ...toSummary(project),
+      ...toSummary(project, branchDtos.length),
       deployKey: project.deployPublicKey,
       webhookUrl: this.webhookUrl(project.id),
       branches: branchDtos,
@@ -186,7 +201,7 @@ export class ProjectsService {
       }),
     );
     return {
-      ...toSummary(project),
+      ...toSummary(project, 0),
       deployKey: project.deployPublicKey,
       webhookUrl: this.webhookUrl(project.id),
       branches: [],
@@ -350,11 +365,11 @@ export class ProjectsService {
     return this.toBranch(branch, project.team);
   }
 
-  /** Newest first; `q` searches the branch, commit and commit message. */
+  /** Newest first; `q` searches the branch, commit and commit message. Filters apply before counting. */
   async listBuilds(
     teamId: string,
     projectId: string,
-    query: PageQuery & { branch?: string },
+    query: BuildsQuery,
   ): Promise<Page<BuildDto>> {
     await this.find(teamId, projectId);
     const builds = this.builds
@@ -364,6 +379,8 @@ export class ProjectsService {
       .where('branch.projectId = :projectId', { projectId });
     if (query.branch)
       builds.andWhere('branch.name = :branch', { branch: query.branch });
+    if (query.status)
+      builds.andWhere('run.status = :status', { status: query.status });
     if (query.q)
       builds.andWhere(
         '(branch.name ILIKE :q OR build.commit ILIKE :q OR build.commitMessage ILIKE :q)',

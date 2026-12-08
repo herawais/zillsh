@@ -35,6 +35,8 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
   let teamA: string;
   let teamB: string;
   let serverA: string;
+  let serverBeta: string;
+  let serverB: string;
   let shop: string;
   let crm: string;
   let lists: List[];
@@ -143,9 +145,9 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
         ).expect(201)
       ).body.id as string;
     serverA = await server(teamA, 'Needle one', 'a.example.test');
-    await server(teamA, 'Beta', 'needle.example.test');
+    serverBeta = await server(teamA, 'Beta', 'needle.example.test');
     await server(teamA, 'Gamma', 'g.example.test');
-    const serverB = await server(
+    serverB = await server(
       teamB,
       'Needle B',
       'needle-b.example.test',
@@ -159,6 +161,7 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
       repo: string,
       serverId: string,
       cookie = owner,
+      odooVersion = '17.0',
     ) =>
       (
         await post(
@@ -166,15 +169,15 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
           {
             name,
             gitUrl: `git@example.test:acme/${repo}.git`,
-            odooVersion: '17.0',
+            odooVersion,
             serverId,
           },
           cookie,
         ).expect(201)
       ).body.id as string;
     shop = await project(teamA, 'Needle shop', 'shop', serverA);
-    await project(teamA, 'Books', 'needle', serverA);
-    crm = await project(teamA, 'Crm', 'crm', serverA);
+    await project(teamA, 'Books', 'needle', serverA, owner, '18.0');
+    crm = await project(teamA, 'Crm', 'crm', serverBeta);
     const shopB = await project(teamB, 'Needle B', 'needle', serverB, stranger);
 
     // Builds of the shop: one matches by message, one by branch.
@@ -185,9 +188,18 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
       c: string,
       message: string,
     ) => projects.queueBuild(t, p, branch, 'push', null, c.repeat(40), message);
-    await push(teamA, shop, 'main', 'a', 'Fix the needle');
-    await push(teamA, shop, 'dev', 'b', 'Tidy');
-    await push(teamA, shop, 'needle-x', 'c', 'Start');
+    // Their runs end as the engine would leave them; the last stays queued.
+    const finish = (build: { runId: string }, status: string) =>
+      ctx.dataSource.query('UPDATE runs SET status = $2 WHERE id = $1', [
+        build.runId,
+        status,
+      ]);
+    await finish(
+      await push(teamA, shop, 'main', 'a', 'Fix the needle'),
+      'success',
+    );
+    await finish(await push(teamA, shop, 'dev', 'b', 'Tidy'), 'success');
+    await finish(await push(teamA, shop, 'needle-x', 'c', 'Start'), 'failed');
     await projects.queueBuild(teamA, shop, 'main', 'manual', ownerId);
     await push(teamB, shopB, 'main', 'a', 'Needle in B');
 
@@ -213,21 +225,23 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
       p: string,
       instanceId: string | null,
       hostname: string,
+      status = 'success',
     ) =>
       ctx.dataSource.query(
         `INSERT INTO backups (team_id, project_id, instance_id, source_instance_id,
                               source_hostname, kind, key, status)
-         VALUES ($1, $2, $3, $4, $5, 'manual', 'k', 'success')`,
-        [t, p, instanceId, instanceId ?? 'gone0000', hostname],
+         VALUES ($1, $2, $3, $4, $5, 'manual', 'k', $6)`,
+        [t, p, instanceId, instanceId ?? 'gone0000', hostname, status],
       );
     const main = await instance(shop, 'main');
-    await backup(teamA, shop, main, 'shop-prod.zill.test');
+    await backup(teamA, shop, main, 'shop-prod.zill.test', 'failed');
     await backup(teamA, shop, main, 'needle-main.zill.test');
     await backup(
       teamA,
       shop,
       await instance(shop, 'dev'),
       'needle-dev.zill.test',
+      'running',
     );
     await backup(teamA, crm, null, 'crm.zill.test');
     await backup(
@@ -464,6 +478,102 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
     // The teams list is the user's own: the stranger's team never counts.
     expect((await page('/teams?q=needle')).total).toBe(2);
     expect((await page('/teams?q=needle', stranger)).total).toBe(1);
+  });
+
+  it('projects filter by Odoo version and server before counting', async () => {
+    const path = `/teams/${teamA}/projects`;
+    const names = (rows: Row[]) => rows.map((r) => r.name);
+    const v17 = await page(`${path}?odooVersion=17.0`);
+    expect(names(v17.rows)).toEqual(['Crm', 'Needle shop']);
+    expect(v17.total).toBe(2);
+    expect(await page(`${path}?odooVersion=17.0&limit=1&offset=1`)).toEqual({
+      rows: v17.rows.slice(1),
+      total: 2,
+    });
+    const v18 = await page(`${path}?odooVersion=18.0&q=needle`);
+    expect(names(v18.rows)).toEqual(['Books']);
+    expect(v18.total).toBe(1);
+    expect((await page(`${path}?odooVersion=19.0`)).total).toBe(0);
+
+    const onA = await page(`${path}?serverId=${serverA}`);
+    expect(names(onA.rows)).toEqual(['Books', 'Needle shop']);
+    expect(onA.total).toBe(2);
+    const onBeta = await page(
+      `${path}?serverId=${serverBeta}&odooVersion=17.0`,
+    );
+    expect(names(onBeta.rows)).toEqual(['Crm']);
+    expect(onBeta.total).toBe(1);
+    // Another team's server matches nothing here.
+    expect((await page(`${path}?serverId=${serverB}`)).total).toBe(0);
+    for (const bad of ['odooVersion=15.0', 'odooVersion=17', 'serverId=abc'])
+      await get(`${path}?${bad}`).expect(400);
+  });
+
+  it("builds filter by their run's status before counting", async () => {
+    const path = `/teams/${teamA}/projects/${shop}/builds`;
+    const succeeded = await page(`${path}?status=success`);
+    expect(succeeded.rows.map((r) => r.branch)).toEqual(['dev', 'main']);
+    expect(succeeded.rows.every((r) => r.status === 'success')).toBe(true);
+    expect(succeeded.total).toBe(2);
+    expect(await page(`${path}?status=success&limit=1`)).toEqual({
+      rows: succeeded.rows.slice(0, 1),
+      total: 2,
+    });
+    const failed = await page(`${path}?status=failed&q=needle`);
+    expect(failed.rows.map((r) => r.branch)).toEqual(['needle-x']);
+    expect(failed.total).toBe(1);
+    const queuedMain = await page(`${path}?status=queued&branch=main`);
+    expect(queuedMain.total).toBe(1);
+    expect(queuedMain.rows[0]).toMatchObject({
+      commit: null,
+      status: 'queued',
+    });
+    expect((await page(`${path}?status=running`)).total).toBe(0);
+    for (const bad of ['status=done', 'status=SUCCESS'])
+      await get(`${path}?${bad}`).expect(400);
+  });
+
+  it('backups filter by status before counting', async () => {
+    const path = `/teams/${teamA}/backups`;
+    const succeeded = await page(`${path}?status=success`);
+    // Team B's successful backup never counts.
+    expect(succeeded.rows.map((r) => r.hostname)).toEqual([
+      'crm.zill.test',
+      'needle-main.zill.test',
+    ]);
+    expect(succeeded.total).toBe(2);
+    expect(await page(`${path}?status=success&limit=1&offset=1`)).toEqual({
+      rows: succeeded.rows.slice(1),
+      total: 2,
+    });
+    const failed = await page(`${path}?status=failed&projectId=${shop}`);
+    expect(failed.rows.map((r) => r.hostname)).toEqual(['shop-prod.zill.test']);
+    expect(failed.total).toBe(1);
+    expect((await page(`${path}?status=running&q=needle`)).total).toBe(1);
+    expect((await page(`${path}?status=queued`)).total).toBe(0);
+    for (const bad of ['status=done', 'status=Success'])
+      await get(`${path}?${bad}`).expect(400);
+  });
+
+  it('each project in the list carries its branch count', async () => {
+    const path = `/teams/${teamA}/projects`;
+    const { rows } = await page(path);
+    expect(
+      Object.fromEntries(rows.map((r) => [r.name, r.branchCount])),
+    ).toEqual({ Books: 0, Crm: 0, 'Needle shop': 3 });
+    expect((await page(`${path}?q=shop&limit=1`)).rows).toEqual([
+      expect.objectContaining({ name: 'Needle shop', branchCount: 3 }),
+    ]);
+    // The project itself says the same.
+    const detail = (await get(`${path}/${shop}`).expect(200)).body as {
+      branchCount: number;
+      branches: unknown[];
+    };
+    expect(detail.branchCount).toBe(3);
+    expect(detail.branches).toHaveLength(3);
+    expect((await page(`/teams/${teamB}/projects`, stranger)).rows).toEqual([
+      expect.objectContaining({ name: 'Needle B', branchCount: 1 }),
+    ]);
   });
 
   it('activity: before keeps working, and offset is ignored with it', async () => {

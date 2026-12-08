@@ -20,6 +20,7 @@ import {
   type Stage,
 } from './entities.js';
 import { PageQuery } from '../../common/pagination.js';
+import type { RunStatus } from '../servers/entities.js';
 import { GIT_URL } from './git.js';
 
 export class NewProjectDto {
@@ -57,7 +58,7 @@ export class UpdateProjectDto extends PartialType(
 ) {}
 
 const INSTANCE_STATUSES = ['deploying', 'running', 'failed', 'removing'];
-const RUN_STATUSES = ['queued', 'running', 'success', 'failed'];
+const RUN_STATUSES: RunStatus[] = ['queued', 'running', 'success', 'failed'];
 
 export class InstanceDto {
   @ApiProperty({ example: 'k3x9m2pa' })
@@ -220,6 +221,9 @@ export class ProjectSummaryDto {
   @ApiProperty({ format: 'uuid' })
   serverId: string;
 
+  @ApiProperty({ description: 'How many branches have been built here' })
+  branchCount: number;
+
   @ApiProperty()
   createdAt: Date;
 }
@@ -261,9 +265,32 @@ export class RemovalDto {
   runId?: string;
 }
 
+export class ProjectsQuery extends PageQuery {
+  @ApiPropertyOptional({ enum: ODOO_VERSIONS })
+  @IsOptional()
+  @IsIn(ODOO_VERSIONS)
+  odooVersion?: OdooVersion;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Projects deployed to this server',
+  })
+  @IsOptional()
+  @IsUUID()
+  serverId?: string;
+}
+
 export class BuildsQuery extends PageQuery {
   @ApiPropertyOptional({ description: "Only this branch's builds" })
   @IsOptional()
   @IsString()
   branch?: string;
+
+  @ApiPropertyOptional({
+    enum: RUN_STATUSES,
+    description: "The build's run status",
+  })
+  @IsOptional()
+  @IsIn(RUN_STATUSES)
+  status?: RunStatus;
 }

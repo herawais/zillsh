@@ -29,7 +29,7 @@ import {
   ApiParam,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { ApiPage, PageQuery, sendPage } from '../../common/pagination.js';
+import { ApiPage, sendPage } from '../../common/pagination.js';
 import { CurrentUser, Public } from '../auth/guards.js';
 import type { Membership } from '../teams/entities.js';
 import { MANAGERS } from '../teams/roles.js';
@@ -47,6 +47,7 @@ import {
   CreatedProjectDto,
   NewProjectDto,
   ProjectDto,
+  ProjectsQuery,
   ProjectSummaryDto,
   RemovalDto,
   StageDto,
@@ -73,7 +74,7 @@ export class ProjectsController {
   )
   async list(
     @CurrentMembership() me: Membership,
-    @Query() query: PageQuery,
+    @Query() query: ProjectsQuery,
     @Res({ passthrough: true }) res: Response,
   ): Promise<ProjectSummaryDto[]> {
     const { rows, total } = await this.projects.list(me.teamId, query);

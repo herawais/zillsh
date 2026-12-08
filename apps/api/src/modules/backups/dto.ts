@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -12,6 +13,13 @@ import {
 } from 'class-validator';
 import { PageQuery } from '../../common/pagination.js';
 import type { BackupStatus } from './entities.js';
+
+const BACKUP_STATUSES: BackupStatus[] = [
+  'queued',
+  'running',
+  'success',
+  'failed',
+];
 
 export class StorageInputDto {
   @ApiProperty({ example: 'https://s3.eu-central-1.amazonaws.com' })
@@ -126,7 +134,7 @@ export class BackupDto {
   @ApiProperty({ enum: ['scheduled', 'manual'] })
   kind: 'scheduled' | 'manual';
 
-  @ApiProperty({ enum: ['queued', 'running', 'success', 'failed'] })
+  @ApiProperty({ enum: BACKUP_STATUSES })
   status: BackupStatus;
 
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
@@ -188,4 +196,9 @@ export class BackupsQuery extends PageQuery {
   @IsOptional()
   @IsUUID()
   projectId?: string;
+
+  @ApiPropertyOptional({ enum: BACKUP_STATUSES })
+  @IsOptional()
+  @IsIn(BACKUP_STATUSES)
+  status?: BackupStatus;
 }
