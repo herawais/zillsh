@@ -55,9 +55,10 @@ test("a branch built from another browser context moves from Building to Running
   await expect(card.getByText("Building", { exact: true })).toBeVisible({ timeout: 2 * 60_000 });
   await expect(card.getByText("Running", { exact: true })).toBeVisible({ timeout: 15 * 60_000 });
   await expect(card).toContainText(/Deployed (just now|\d+ min ago)/);
-  await expect(
-    page.getByRole("listitem").filter({ hasText: `Build of feature on ${project} succeeded` }),
-  ).toBeVisible();
+  // The toast, with a link to the build.
+  const toast = page.getByRole("region", { name: "Updates" }).getByRole("listitem");
+  await expect(toast.filter({ hasText: `Build of feature on ${project} succeeded` })).toBeVisible();
+  await expect(page.getByRole("link", { name: `View Build of feature on ${project} succeeded` })).toBeVisible();
   await stillHere();
 });
 
