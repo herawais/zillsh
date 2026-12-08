@@ -17,7 +17,14 @@ afterEach(() => {
 
 const me = { userId: "u1", name: "Ada", email: "ada@example.com", joinedAt: "" };
 const dan = { userId: "u2", name: "Dan", email: "dan@example.com", joinedAt: "" };
-const invite = { id: "i1", role: "developer" as const, createdAt: "2026-12-08T10:00:00Z", expiresAt: "2026-12-15T10:00:00Z" };
+const invite = {
+  id: "i1",
+  role: "developer" as const,
+  createdAt: "2026-12-08T10:00:00Z",
+  expiresAt: "2026-12-15T10:00:00Z",
+  created: "Dec 8, 2026",
+  expires: "Dec 15, 2026",
+};
 
 function renderMembers(myRole: Role, danRole: Role, invites: (typeof invite)[] | null = null) {
   render(
@@ -105,7 +112,7 @@ test("search narrows the members; invites are revoked from their row's menu", as
   const invites = within(screen.getByRole("region", { name: "Invites" }));
   expect(invites.getByRole("button", { name: "Create invite link" })).toBeDefined();
   await act(async () =>
-    fireEvent.click(invites.getByRole("button", { name: /^Actions for the developer invite created/ })),
+    fireEvent.click(invites.getByRole("button", { name: "Actions for the developer invite created Dec 8, 2026" })),
   );
   await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Revoke invite" })));
   expect(api.DELETE).toHaveBeenCalledWith("/teams/{teamId}/invites/{inviteId}", {

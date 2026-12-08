@@ -6,6 +6,7 @@ import { TeamMembers } from "@/components/team-members";
 import { serverApi } from "@/lib/api/client";
 import { getCurrentUser, getTeam } from "@/lib/current-user";
 import { grantableRoles } from "@/lib/roles";
+import { formatDate } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Members" };
 
@@ -33,7 +34,13 @@ async function Members({ params }: Pick<PageProps<"/teams/[teamId]/settings/memb
     <TeamMembers
       team={{ id: team.id, name: team.name, role: team.role }}
       members={members.data}
-      invites={invites?.data ?? null}
+      invites={
+        invites?.data?.map((invite) => ({
+          ...invite,
+          created: formatDate(invite.createdAt),
+          expires: formatDate(invite.expiresAt),
+        })) ?? null
+      }
       meId={me.id}
     />
   );

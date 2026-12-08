@@ -7,6 +7,7 @@ import { ServersList } from "@/components/servers-list";
 import { serverApi } from "@/lib/api/client";
 import { getTeam } from "@/lib/current-user";
 import { canManageServers } from "@/lib/roles";
+import { formatDate } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Servers" };
 
@@ -39,7 +40,11 @@ async function Servers({ params }: Pick<PageProps<"/teams/[teamId]/servers">, "p
           : undefined,
       }}
     >
-      <ServersList teamId={teamId} servers={servers} canManage={canManage} />
+      <ServersList
+        teamId={teamId}
+        servers={servers.map((server) => ({ ...server, added: formatDate(server.createdAt) }))}
+        canManage={canManage}
+      />
     </ListPage>
   );
 }

@@ -14,10 +14,10 @@ import { api } from "@/lib/api/client";
 import { orThrow } from "@/lib/api/error-message";
 import type { components } from "@/lib/api/schema";
 import { canManage, grantableRoles, type Role } from "@/lib/roles";
-import { formatDate } from "@/lib/utils";
 
 type Member = components["schemas"]["MemberDto"];
-type Invite = components["schemas"]["InviteDto"];
+/** An invite, with its dates formatted by the server, so both render the same text. */
+type Invite = components["schemas"]["InviteDto"] & { created: string; expires: string };
 
 /**
  * The team's Members tab: the members, with the role changes and removals the
@@ -157,12 +157,12 @@ export function TeamMembers({
           <DataList
             columns={[
               { header: "Role", cell: (invite) => invite.role },
-              { header: "Created", cell: (invite) => formatDate(invite.createdAt) },
-              { header: "Expires", cell: (invite) => formatDate(invite.expiresAt) },
+              { header: "Created", cell: (invite) => invite.created },
+              { header: "Expires", cell: (invite) => invite.expires },
             ]}
             rows={invites}
             rowKey={(invite) => invite.id}
-            rowLabel={(invite) => `the ${invite.role} invite created ${formatDate(invite.createdAt)}`}
+            rowLabel={(invite) => `the ${invite.role} invite created ${invite.created}`}
             rowMenu={(invite) => [
               {
                 label: "Revoke invite",

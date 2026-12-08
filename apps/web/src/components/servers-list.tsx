@@ -7,9 +7,9 @@ import { ListToolbar } from "@/components/kit/list-toolbar";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { components } from "@/lib/api/schema";
-import { formatDate } from "@/lib/utils";
 
-type Server = components["schemas"]["ServerSummaryDto"];
+/** A server, with the date it was added formatted by the server, so both render the same text. */
+type Server = components["schemas"]["ServerSummaryDto"] & { added: string };
 type Status = Server["status"];
 
 /** The team's servers: search by name or address, filter by status, open one, or delete it. */
@@ -66,7 +66,7 @@ export function ServersList({
             ),
           },
           { header: "Status", cell: (server) => <StatusPill status={statusWords.server[server.status]} /> },
-          { header: "Added", cell: (server) => formatDate(server.createdAt), align: "end" },
+          { header: "Added", cell: (server) => server.added, align: "end" },
         ]}
         rows={shown}
         rowKey={(server) => server.id}
