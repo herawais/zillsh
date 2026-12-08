@@ -8,7 +8,8 @@ import { useLiveEvents, type LiveEvent } from "./use-live-events";
 type Activity = components["schemas"]["ActivityDto"];
 
 const { router } = vi.hoisted(() => ({ router: { refresh: vi.fn() } }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+// A new router object on every render, as a navigation may give: the stream must not care.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: router.refresh }) }));
 
 class FakeEventSource {
   static readonly CONNECTING = 0;
@@ -171,19 +172,21 @@ test("shows Reconnecting on error and Live on open", () => {
   source.open();
   expect(screen.getByRole("status").textContent).toBe("Live");
 
-  // A dropped connection: EventSource reconnects by itself, with Last-Event-ID.
+  // A dropped connection: EventSource reconnects by itself, with Last-Event-ID. Once it
+  // has been down for 2 seconds, the header says so.
   source.emit("ready", {}, "7");
   source.fail(FakeEventSource.CONNECTING);
+  act(() => vi.advanceTimersByTime(2000));
   expect(screen.getByRole("status").textContent).toBe("Reconnecting");
   source.open();
   expect(screen.getByRole("status").textContent).toBe("Live");
 
   // A refused stream (404, 429, 503) stays closed: a new one opens after a pause.
   source.fail(FakeEventSource.CLOSED);
-  expect(screen.getByRole("status").textContent).toBe("Reconnecting");
   act(() => vi.advanceTimersByTime(1999));
   expect(FakeEventSource.all).toHaveLength(1);
   act(() => vi.advanceTimersByTime(1));
+  expect(screen.getByRole("status").textContent).toBe("Reconnecting");
   expect(FakeEventSource.all).toHaveLength(2);
   expect(FakeEventSource.all[1].url).toBe("/api/teams/t1/events?after=7");
   FakeEventSource.all[1].open();
@@ -191,4 +194,60 @@ test("shows Reconnecting on error and Live on open", () => {
 
   unmount();
   expect(FakeEventSource.all[1].closed).toBe(true);
+});
+
+test("keeps one stream while the team's pages change, and opens another for another team", () => {
+  const { rerender } = render(<LiveProvider teamId="t1">Projects</LiveProvider>);
+  const first = FakeEventSource.all[0];
+  first.open();
+  // A navigation re-renders the provider, with a new router object: the stream stays.
+  rerender(<LiveProvider teamId="t1">Servers</LiveProvider>);
+  rerender(<LiveProvider teamId="t1">Activity</LiveProvider>);
+  act(() => vi.advanceTimersByTime(10_000));
+  expect(FakeEventSource.all).toHaveLength(1);
+  expect(first.closed).toBe(false);
+
+  rerender(<LiveProvider teamId="t2">Projects</LiveProvider>);
+  expect(first.closed).toBe(true);
+  expect(FakeEventSource.all.map((source) => source.url)).toEqual(["/api/teams/t1/events", "/api/teams/t2/events"]);
+});
+
+test("a short drop and a reopen after the tab was hidden never show Reconnecting", () => {
+  render(
+    <>
+      <LiveProvider teamId="t1" />
+      <LiveIndicator />
+    </>,
+  );
+  const status = () => screen.getByRole("status").textContent;
+  FakeEventSource.all[0].open();
+  expect(status()).toBe("Live");
+
+  // Down for less than 2 seconds: still Live, then Live again.
+  FakeEventSource.all[0].fail(FakeEventSource.CONNECTING);
+  act(() => vi.advanceTimersByTime(1900));
+  expect(status()).toBe("Live");
+  FakeEventSource.all[0].open();
+  act(() => vi.advanceTimersByTime(10_000));
+  expect(status()).toBe("Live");
+
+  // Hidden, then shown: the stream closes and reopens, and the header stays Live.
+  setVisibility("hidden");
+  expect(FakeEventSource.all[0].closed).toBe(true);
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(status()).toBe("Live");
+  setVisibility("visible");
+  act(() => vi.advanceTimersByTime(1500));
+  expect(status()).toBe("Live");
+  FakeEventSource.all[1].open();
+  act(() => vi.advanceTimersByTime(10_000));
+  expect(status()).toBe("Live");
+
+  // A reopen that takes longer than 2 seconds does say so.
+  setVisibility("hidden");
+  setVisibility("visible");
+  act(() => vi.advanceTimersByTime(2000));
+  expect(status()).toBe("Reconnecting");
+  FakeEventSource.all[2].open();
+  expect(status()).toBe("Live");
 });

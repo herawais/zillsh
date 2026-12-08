@@ -5,7 +5,8 @@ import { useLiveStatus } from "./use-live-events";
 
 /**
  * The header's word for the live connection: a pulsing green dot and "Live"
- * while connected, a grey one and "Reconnecting" while not, nothing outside a team.
+ * while connected, a grey one and "Reconnecting" once it has been down for 2
+ * seconds, nothing outside a team.
  */
 export function LiveIndicator() {
   const status = useLiveStatus();

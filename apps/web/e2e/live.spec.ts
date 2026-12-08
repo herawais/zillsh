@@ -110,3 +110,26 @@ test("blocking the events route shows Reconnecting, unblocking returns to Live",
   await expect(live(page)).toHaveText("Live");
   await refreshed;
 });
+
+test("navigating between a team's pages keeps its one event stream open", async ({ page }) => {
+  // Every request for an event stream, from the first page on.
+  const streams: string[] = [];
+  page.on("request", (request) => {
+    if (/^\/api\/teams\/[^/]+\/events$/.test(new URL(request.url()).pathname)) streams.push(request.url());
+  });
+  await page.goto("/");
+  await expect(page).toHaveURL(teamUrl);
+  await expect(live(page)).toHaveText("Live");
+
+  const sections = page.getByRole("navigation", { name: "Main" });
+  for (const name of ["Projects", "Servers", "Activity"]) {
+    await sections.getByRole("link", { name }).click();
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    await expect(live(page)).toHaveText("Live");
+  }
+  // Past the provider's grace for a remount: a stream let go would have reopened by now.
+  await page.waitForTimeout(6000);
+  await expect(live(page)).toHaveText("Live");
+  // One stream for the whole visit: no navigation, and no double effect of React in dev, reopened it.
+  expect(streams).toHaveLength(1);
+});

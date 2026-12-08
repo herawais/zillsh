@@ -42,8 +42,9 @@ function subscribeStatus(listener: () => void) {
 }
 
 /**
- * The live connection: "live" while the stream is open, "reconnecting" while it
- * is not, null when there is none (outside a team, or before it first answers).
+ * The live connection: "live" while the stream is open, "reconnecting" once it
+ * has been down for 2 seconds, null when there is none (outside a team, or before
+ * it first answers).
  */
 export function useLiveStatus(): LiveStatus | null {
   return useSyncExternalStore(
