@@ -7,9 +7,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 /**
- * The top of every page with a session: the Zill mark, the team switcher, the
- * current team's sections, then the live indicator, the notification bell and
- * the user menu. The team comes from the URL; outside a team the sections are
+ * The top of every page with a session: the Zill mark and the current team's
+ * sections on the left; the live indicator, the team switcher, the notification
+ * bell and the user menu on the right (the owner moved the switcher there). The team comes from the URL; outside a team the sections are
  * shown disabled.
  *
  * The slots may be server components that read the request: each waits behind
@@ -39,13 +39,13 @@ export function AppHeader({
           </span>
           Zill
         </Link>
-        <Suspense fallback={<Skeleton className="h-8 w-28" />}>{teamSwitcher}</Suspense>
         {/* The sections read the URL, which is known only at request time. */}
         <Suspense fallback={<Sections />}>
           <HeaderNav />
         </Suspense>
         <div className="flex items-center gap-3">
           {live}
+          <Suspense fallback={<Skeleton className="h-8 w-28" />}>{teamSwitcher}</Suspense>
           <Suspense fallback={<div className="size-9" />}>{notifications}</Suspense>
           <Suspense fallback={<Skeleton className="size-8 rounded-full" />}>{userMenu}</Suspense>
         </div>

@@ -37,7 +37,7 @@ export function TeamSwitcher({ teams }: { teams: { id: string; name: string }[] 
         )}
         <ChevronDown />
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="min-w-56">
+      <DropdownMenuContent align="end" className="min-w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Teams</DropdownMenuLabel>
           {teams.map((team) => (
