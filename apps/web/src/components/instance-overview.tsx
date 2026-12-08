@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { BackUpNow } from "@/components/backup-controls";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
+import { ActivityFeed } from "@/components/live/activity-feed";
 import { InstanceCpu } from "@/components/metrics";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { serverApi } from "@/lib/api/client";
@@ -47,13 +48,7 @@ export async function InstanceOverview({
         <Backups teamId={teamId} instance={instance} backups={backups} base={base} role={role} now={now} />
       </div>
       <aside aria-label="Activity" className="min-w-0 flex-[1_1_320px]">
-        {/* T-044: <ActivityFeed teamId={teamId} instanceId={instanceId} limit={10} /> goes here. */}
-        <Card>
-          <Header title="Activity" />
-          <CardContent className="text-[13px] text-muted-foreground">
-            What happens to this instance shows here.
-          </CardContent>
-        </Card>
+        <ActivityFeed teamId={teamId} instanceId={instanceId} />
       </aside>
     </div>
   );
