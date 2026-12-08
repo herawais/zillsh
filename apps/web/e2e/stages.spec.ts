@@ -52,7 +52,7 @@ test("an owner makes main production; a staging branch gets a neutralized copy o
   await test.step("make main production, typing its name to confirm", async () => {
     await page.goto("/");
     await page.getByRole("link", { name: "Projects" }).click();
-    await page.getByRole("link", { name: project }).click();
+    await page.getByRole("link", { name: project, exact: true }).click();
     await expect(page.getByRole("heading", { name: project })).toBeVisible();
     projectPath = new URL(page.url()).pathname;
 
@@ -86,7 +86,7 @@ test("an owner makes main production; a staging branch gets a neutralized copy o
     await page.getByRole("textbox", { name: "Branch" }).fill("staging");
     await page.getByRole("button", { name: "Deploy branch" }).click();
     await buildSucceeds(page, "staging", /^Fresh$/, 15);
-    await page.getByRole("link", { name: project }).click();
+    await page.getByRole("link", { name: project, exact: true }).click();
     await expect(branchRow(page, "staging")).toContainText("Development");
   });
 
@@ -133,7 +133,7 @@ test("branches are grouped by stage, the production branch first with its label"
   await page.getByRole("textbox", { name: "Branch" }).fill("feature");
   await page.getByRole("button", { name: "Deploy branch" }).click();
   await expect(page.getByRole("heading", { name: "Build of feature" })).toBeVisible();
-  await page.getByRole("link", { name: project }).click();
+  await page.getByRole("link", { name: project, exact: true }).click();
 
   const branches = branchRows(page);
   await expect(branches).toHaveCount(4); // the header and three branches
