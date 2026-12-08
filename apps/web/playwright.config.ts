@@ -17,7 +17,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /(projects|monitoring|devtools|stages|backups)\.spec\.ts/,
+      testIgnore: /(projects|monitoring|devtools|stages|backups|pipeline)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -60,6 +60,14 @@ export default defineConfig({
       testMatch: /backups\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["stages"],
+    },
+    // Last, after "backups": it builds the branches that "deploy" and "stages" made,
+    // watching their cards change live, while no other playbook runs.
+    {
+      name: "pipeline",
+      testMatch: /pipeline\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["backups"],
     },
   ],
 });

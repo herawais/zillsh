@@ -55,6 +55,33 @@ export async function trustAndBootstrap(page: Page, name: string) {
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
 
+/** One of a project's tabs: Pipeline, Builds, Backups, Activity or Settings. */
+export function projectTab(page: Page, name: string) {
+  return page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name, exact: true });
+}
+
+/** A branch's card on the project's pipeline, in the column of `stage` when it is given. */
+export function pipelineCard(page: Page, branch: string, stage?: "Development" | "Staging" | "Production") {
+  const scope = stage ? page.getByRole("region", { name: stage, exact: true }) : page;
+  return scope.getByRole("article", { name: branch, exact: true });
+}
+
+/** On a project's page: deploys `branch` by name with the header's "Deploy a branch", and waits for its build. */
+export async function deployBranch(page: Page, branch: string) {
+  await page.getByRole("button", { name: "Deploy a branch" }).click();
+  const dialog = page.getByRole("dialog", { name: "Deploy a branch" });
+  await dialog.getByRole("combobox", { name: "Branch" }).fill(branch);
+  await dialog.getByRole("button", { name: "Deploy", exact: true }).click();
+  await expect(page.getByRole("heading", { name: `Build of ${branch}` })).toBeVisible();
+}
+
+/** On a project's pipeline: deploys `branch` from its card's "⋯", and waits for its build. */
+export async function deployFromCard(page: Page, branch: string) {
+  await pipelineCard(page, branch).getByRole("button", { name: `Actions for ${branch}` }).click();
+  await page.getByRole("menuitem", { name: "Deploy", exact: true }).click();
+  await expect(page.getByRole("heading", { name: `Build of ${branch}` })).toBeVisible();
+}
+
 /**
  * A new developer in the team of `ownerPage`, logged in in a browser of their own.
  * They join through the API; e2e/teams.spec.ts covers inviting through the UI.

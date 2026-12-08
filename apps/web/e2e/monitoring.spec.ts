@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addServer, onTestServer, trustAndBootstrap } from "./helpers";
+import { addServer, deployBranch, onTestServer, trustAndBootstrap } from "./helpers";
 import { teamUrl, teamPathOf } from "./test-user";
 
 // Runs in the "monitor" project, after "deploy": it bootstraps the test server too,
@@ -69,9 +69,7 @@ test("a failed build shows a notification in the bell; marking it read clears th
     await page.getByRole("combobox", { name: "Odoo version" }).selectOption("17.0");
     await page.getByRole("button", { name: "Create project" }).click();
     await page.getByRole("link", { name: "Open the project" }).click();
-    await page.getByRole("textbox", { name: "Branch" }).fill("main");
-    await page.getByRole("button", { name: "Deploy branch" }).click();
-    await expect(page.getByRole("heading", { name: "Build of main" })).toBeVisible();
+    await deployBranch(page, "main");
     await expect(page.getByText("Failed", { exact: true }).filter({ visible: true })).toBeVisible({
       timeout: 3 * 60_000,
     });

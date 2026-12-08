@@ -1,6 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { addServer, newDeveloper, onTestServer, sampleAddons, trustAndBootstrap } from "./helpers";
+import {
+  addServer,
+  deployBranch,
+  newDeveloper,
+  onTestServer,
+  pipelineCard,
+  projectTab,
+  sampleAddons,
+  trustAndBootstrap,
+} from "./helpers";
 import { teamUrl } from "./test-user";
 
 // Runs in the "deploy" project, after the others: e2e/servers.spec.ts bootstraps the
@@ -74,9 +83,7 @@ test("deploying main shows the build's log, then a running instance that serves 
   test.setTimeout(20 * 60_000); // a first deploy of Odoo 17.0 takes about 10 minutes
 
   await page.goto(projectPath);
-  await page.getByRole("textbox", { name: "Branch" }).fill("main");
-  await page.getByRole("button", { name: "Deploy branch" }).click();
-  await expect(page.getByRole("heading", { name: "Build of main" })).toBeVisible();
+  await deployBranch(page, "main");
 
   const log = page.getByLabel("Build log").filter({ visible: true });
   const shown = async () => ((await log.textContent()) ?? "").replace("Waiting for output…", "").length;
@@ -88,10 +95,10 @@ test("deploying main shows the build's log, then a running instance that serves 
   });
   expect(await shown()).toBeGreaterThan(first);
 
-  await page.getByRole("link", { name: fixture.name }).click();
-  const main = page.getByRole("row").filter({ hasText: instanceHost });
+  await projectTab(page, "Pipeline").click();
+  const main = pipelineCard(page, "main", "Development");
   await expect(main).toContainText("Running");
-  await expect(main.getByRole("link", { name: instanceHost })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Open Odoo" })).toHaveAttribute("href", `http://${instanceHost}`);
 
   // The instance answers through the test server's Nginx under its host name.
   const login = execFileSync("curl", ["-s", "-H", `Host: ${instanceHost}`, "http://testserver/web/login"]);
@@ -115,10 +122,14 @@ test("a developer sees the project and its instances but no deploy controls", as
   await expect(devPage.getByRole("link", { name: "New project" })).toHaveCount(0);
   await devPage.getByRole("link", { name: fixture.name }).click();
   await expect(devPage.getByRole("heading", { name: fixture.name })).toBeVisible();
-  await expect(devPage.getByRole("heading", { name: "Branches" })).toBeVisible();
-  await expect(devPage.getByRole("link", { name: instanceHost })).toBeVisible();
-  // "Deploy", "Deploy <branch>" and "Deploy branch"; "Copy Deploy key" is for everyone.
+  const main = pipelineCard(devPage, "main", "Development");
+  await expect(main.getByRole("link", { name: "Open Odoo" })).toHaveAttribute("href", `http://${instanceHost}`);
+  // No "Deploy a branch", and no card menu with Deploy in it.
   await expect(devPage.getByRole("button", { name: /^Deploy/ })).toHaveCount(0);
-  await expect(devPage.getByRole("textbox", { name: "Branch" })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Actions for main" })).toHaveCount(0);
+  // The deploy key is for everyone, to add it to the repository.
+  await projectTab(devPage, "Settings").click();
+  await expect(devPage.getByRole("textbox", { name: "Deploy key" })).toHaveValue(/^ssh-ed25519 /);
+  await expect(devPage.getByRole("button", { name: "Save" })).toHaveCount(0);
   await other.close();
 });

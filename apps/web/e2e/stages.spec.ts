@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { newMember, odoo, sampleAddons } from "./helpers";
+import { deployBranch, deployFromCard, newMember, odoo, pipelineCard, projectTab, sampleAddons } from "./helpers";
 
 // Runs in the "stages" project, last: it takes the project and the main instance
 // that e2e/projects.spec.ts deployed, and makes main production.
@@ -31,17 +31,9 @@ async function buildSucceeds(page: Page, branch: string, database: string | RegE
   await expect(line).toBeVisible();
 }
 
-/** The rows of the project page's Branches table, its header first. */
-function branchRows(page: Page) {
-  return page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Branches" }) })
-    .getByRole("row");
-}
-
-function branchRow(page: Page, branch: string) {
-  return branchRows(page).filter({ has: page.getByRole("cell", { name: branch, exact: true }) });
-}
+/** The cards in one of the pipeline's columns. */
+const column = (page: Page, stage: "Development" | "Staging" | "Production") =>
+  page.getByRole("region", { name: stage, exact: true }).getByRole("article");
 
 test("an owner makes main production; a staging branch gets a neutralized copy of its data", async ({
   page,
@@ -65,11 +57,12 @@ test("an owner makes main production; a staging branch gets a neutralized copy o
     await confirm.click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole("status").filter({ hasText: "main is now production" })).toBeVisible();
-    await expect(branchRow(page, "main")).toContainText("Production");
+    // The card moves to the Production column, with the production card's readings.
+    await expect(pipelineCard(page, "main", "Production")).toContainText("Memory");
   });
 
   await test.step("deploy main: production keeps its database", async () => {
-    await branchRow(page, "main").getByRole("button", { name: "Deploy main" }).click();
+    await deployFromCard(page, "main");
     await buildSucceeds(page, "main", /^Kept/, 10);
   });
 
@@ -83,20 +76,19 @@ test("an owner makes main production; a staging branch gets a neutralized copy o
   await test.step("a developer's branch, staging, is deployed as development", async () => {
     sampleAddons("branch", "staging");
     await page.goto(projectPath);
-    await page.getByRole("textbox", { name: "Branch" }).fill("staging");
-    await page.getByRole("button", { name: "Deploy branch" }).click();
+    await deployBranch(page, "staging");
     await buildSucceeds(page, "staging", /^Fresh$/, 15);
-    await page.getByRole("link", { name: project, exact: true }).click();
-    await expect(branchRow(page, "staging")).toContainText("Development");
+    await projectTab(page, "Pipeline").click();
+    await expect(pipelineCard(page, "staging", "Development")).toContainText("Running");
   });
 
   await test.step("make staging a staging branch and deploy it: a copy of production", async () => {
     await page.getByRole("button", { name: "Actions for staging" }).click();
     await page.getByRole("menuitem", { name: "Make staging" }).click();
     await expect(page.getByRole("status").filter({ hasText: "staging is now staging" })).toBeVisible();
-    await expect(branchRow(page, "staging")).toContainText("Staging");
+    await expect(pipelineCard(page, "staging", "Staging")).toBeVisible();
 
-    await branchRow(page, "staging").getByRole("button", { name: "Deploy staging" }).click();
+    await deployFromCard(page, "staging");
     await buildSucceeds(page, "staging", `Copied from production (${hostname("main")}), then neutralized`, 10);
   });
 
@@ -115,32 +107,31 @@ test("an admin may change other stages, but cannot make a branch production", as
   await adminPage.goto(projectPath);
   await expect(adminPage.getByRole("heading", { name: project })).toBeVisible();
 
-  // Production is the owners' alone: no menu at all on main.
-  await expect(branchRow(adminPage, "main").getByRole("button", { name: "Deploy main" })).toBeVisible();
-  await expect(adminPage.getByRole("button", { name: "Actions for main" })).toHaveCount(0);
+  // Production's stage and removal are the owners' alone: an admin may only deploy main.
+  await adminPage.getByRole("button", { name: "Actions for main" }).click();
+  await expect(adminPage.getByRole("menuitem")).toHaveText(["Deploy"]);
+  await adminPage.keyboard.press("Escape");
 
   await adminPage.getByRole("button", { name: "Actions for staging" }).click();
   await expect(adminPage.getByRole("menuitem", { name: "Make development" })).toBeVisible();
-  await expect(adminPage.getByRole("menuitem", { name: "Remove branch" })).toBeVisible();
+  await expect(adminPage.getByRole("menuitem", { name: "Remove branch…" })).toBeVisible();
   await expect(adminPage.getByRole("menuitem", { name: /production/i })).toHaveCount(0);
   await other.close();
 });
 
-test("branches are grouped by stage, the production branch first with its label", async ({ page }) => {
-  // A development branch named before main and staging: listed after both.
+test("branches are grouped by stage: each card in its stage's column, Development to Production", async ({
+  page,
+}) => {
   sampleAddons("branch", "feature");
   await page.goto(projectPath);
-  await page.getByRole("textbox", { name: "Branch" }).fill("feature");
-  await page.getByRole("button", { name: "Deploy branch" }).click();
-  await expect(page.getByRole("heading", { name: "Build of feature" })).toBeVisible();
-  await page.getByRole("link", { name: project, exact: true }).click();
+  await deployBranch(page, "feature");
+  await projectTab(page, "Pipeline").click();
 
-  const branches = branchRows(page);
-  await expect(branches).toHaveCount(4); // the header and three branches
-  await expect(branches.nth(1)).toContainText("main");
-  await expect(branches.nth(1).getByText("Production", { exact: true })).toBeVisible();
-  await expect(branches.nth(2)).toContainText("staging");
-  await expect(branches.nth(2).getByText("Staging", { exact: true })).toBeVisible();
-  await expect(branches.nth(3)).toContainText("feature");
-  await expect(branches.nth(3).getByText("Development", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([/^Development/, /^Staging/, /^Production/]);
+  await expect(column(page, "Development")).toHaveCount(1);
+  await expect(pipelineCard(page, "feature", "Development")).toBeVisible();
+  await expect(column(page, "Staging")).toHaveCount(1);
+  await expect(pipelineCard(page, "staging", "Staging")).toBeVisible();
+  await expect(column(page, "Production")).toHaveCount(1);
+  await expect(pipelineCard(page, "main", "Production")).toBeVisible();
 });
