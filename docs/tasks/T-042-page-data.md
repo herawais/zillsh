@@ -2,7 +2,7 @@
 id: T-042
 title: Data for the new pages
 area: api
-status: todo
+status: done
 depends_on: []
 ---
 
