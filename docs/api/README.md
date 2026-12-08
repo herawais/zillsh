@@ -22,7 +22,7 @@ These lists take `?limit=` (1 to 100, 25 when left out), `&offset=` (0 or more) 
 |---|---|---|---|
 | `GET /teams` (your teams) | | name | name |
 | `GET /teams/:teamId/projects` | `odooVersion`, `serverId` | name, repository | name |
-| `GET /teams/:teamId/servers` | | name, host | name |
+| `GET /teams/:teamId/servers` | `status` | name, host | name |
 | `GET /teams/:teamId/servers/:serverId/runs` | | playbook | newest first |
 | `GET /teams/:teamId/projects/:projectId/builds` | `branch`, `status` (the run's) | branch, commit, commit message | newest first |
 | `GET /teams/:teamId/backups` | `instanceId`, `projectId`, `status` | source host name | newest first |
@@ -31,7 +31,7 @@ These lists take `?limit=` (1 to 100, 25 when left out), `&offset=` (0 or more) 
 | `GET /teams/:teamId/invites` (pending) | | role | newest first |
 
 - `q` matches anywhere in those fields, ignoring case. `%` and `_` match only themselves.
-- Filters take exact values: `odooVersion` one of `16.0`, `17.0`, `18.0`, `19.0`; `serverId` and `projectId` UUIDs; `instanceId` an instance id; `status` one of `queued`, `running`, `success`, `failed`.
+- Filters take exact values: `odooVersion` one of `16.0`, `17.0`, `18.0`, `19.0`; `serverId` and `projectId` UUIDs; `instanceId` an instance id; `status` one of `queued`, `running`, `success`, `failed` for builds and backups, and one of `new`, `bootstrapping`, `ready`, `unreachable`, `failed` for servers.
 - `X-Total-Count` counts the rows matching every filter and `q`, ignoring `limit` and `offset`, inside the team.
 - A `limit` over 100 or under 1, a negative or fractional `offset`, a longer `q`, a filter value outside those above, or an unknown query parameter is 400.
 - There is no "all": a caller that needs every row, such as a picker, pages through, or passes `limit=100`.

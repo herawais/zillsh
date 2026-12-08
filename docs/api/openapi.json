@@ -1652,6 +1652,21 @@
             }
           },
           {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "new",
+                "bootstrapping",
+                "ready",
+                "unreachable",
+                "failed"
+              ]
+            }
+          },
+          {
             "name": "teamId",
             "required": true,
             "in": "path",

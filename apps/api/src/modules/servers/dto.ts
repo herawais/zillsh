@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -9,10 +10,11 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { PageQuery } from '../../common/pagination.js';
 import { HOST, SSH_USER } from '../../engine/ssh/rules.js';
 import type { RunStatus, ServerStatus } from './entities.js';
 
-const SERVER_STATUSES = [
+const SERVER_STATUSES: ServerStatus[] = [
   'new',
   'bootstrapping',
   'ready',
@@ -156,4 +158,11 @@ export class ScannedHostKeyDto {
     example: 'SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU',
   })
   fingerprint: string;
+}
+
+export class ServersQuery extends PageQuery {
+  @ApiPropertyOptional({ enum: SERVER_STATUSES })
+  @IsOptional()
+  @IsIn(SERVER_STATUSES)
+  status?: ServerStatus;
 }

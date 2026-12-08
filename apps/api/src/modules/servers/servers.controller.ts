@@ -43,6 +43,7 @@ import {
   RunSummaryDto,
   ScannedHostKeyDto,
   ServerDto,
+  ServersQuery,
   ServerSummaryDto,
 } from './dto.js';
 import { ServersService } from './servers.service.js';
@@ -60,7 +61,7 @@ export class ServersController {
   @ApiPage(ServerSummaryDto, 'By name. `q` searches the name and the host')
   async list(
     @CurrentMembership() me: Membership,
-    @Query() query: PageQuery,
+    @Query() query: ServersQuery,
     @Res({ passthrough: true }) res: Response,
   ): Promise<ServerSummaryDto[]> {
     const { rows, total } = await this.servers.list(me.teamId, query);

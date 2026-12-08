@@ -146,7 +146,7 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
       ).body.id as string;
     serverA = await server(teamA, 'Needle one', 'a.example.test');
     serverBeta = await server(teamA, 'Beta', 'needle.example.test');
-    await server(teamA, 'Gamma', 'g.example.test');
+    const gamma = await server(teamA, 'Gamma', 'g.example.test');
     serverB = await server(
       teamB,
       'Needle B',
@@ -249,6 +249,16 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
       shopB,
       await instance(shopB, 'main'),
       'needle-b.other.test',
+    );
+
+    // Server statuses, as bootstraps and health checks would leave them.
+    await ctx.dataSource.query(
+      `UPDATE servers SET status = 'ready' WHERE id = ANY($1)`,
+      [[serverA, serverBeta, serverB]],
+    );
+    await ctx.dataSource.query(
+      `UPDATE servers SET status = 'unreachable' WHERE id = $1`,
+      [gamma],
     );
 
     // Activity: more than a default page; every third row matches.
@@ -506,6 +516,26 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
     // Another team's server matches nothing here.
     expect((await page(`${path}?serverId=${serverB}`)).total).toBe(0);
     for (const bad of ['odooVersion=15.0', 'odooVersion=17', 'serverId=abc'])
+      await get(`${path}?${bad}`).expect(400);
+  });
+
+  it('servers filter by status before counting', async () => {
+    const path = `/teams/${teamA}/servers`;
+    const ready = await page(`${path}?status=ready`);
+    // Team B's ready server never counts.
+    expect(ready.rows.map((r) => r.name)).toEqual(['Beta', 'Needle one']);
+    expect(ready.rows.every((r) => r.status === 'ready')).toBe(true);
+    expect(ready.total).toBe(2);
+    expect(await page(`${path}?status=ready&limit=1&offset=1`)).toEqual({
+      rows: ready.rows.slice(1),
+      total: 2,
+    });
+    const one = await page(`${path}?status=ready&q=one`);
+    expect(one.rows.map((r) => r.name)).toEqual(['Needle one']);
+    expect(one.total).toBe(1);
+    expect((await page(`${path}?status=unreachable`)).total).toBe(1);
+    expect((await page(`${path}?status=new`)).total).toBe(0);
+    for (const bad of ['status=online', 'status=Ready'])
       await get(`${path}?${bad}`).expect(400);
   });
 

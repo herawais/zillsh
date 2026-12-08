@@ -34,6 +34,7 @@ import type {
   RunSummaryDto,
   ScannedHostKeyDto,
   ServerDto,
+  ServersQuery,
   ServerSummaryDto,
 } from './dto.js';
 import { ACTIVE_RUN, Run, Server } from './entities.js';
@@ -85,19 +86,20 @@ export class ServersService {
     private readonly activity: ActivityService,
   ) {}
 
-  /** By name; `q` searches the name and the host. */
+  /** By name; `q` searches the name and the host. The status filter applies before counting. */
   async list(
     teamId: string,
-    query: PageQuery,
+    query: ServersQuery,
   ): Promise<Page<ServerSummaryDto>> {
+    const where = { teamId, ...(query.status ? { status: query.status } : {}) };
     const like = query.q ? ILike(contains(query.q)) : undefined;
     const [rows, total] = await this.servers.findAndCount({
       where: like
         ? [
-            { teamId, name: like },
-            { teamId, host: like },
+            { ...where, name: like },
+            { ...where, host: like },
           ]
-        : { teamId },
+        : where,
       order: { name: 'ASC', id: 'ASC' },
       ...paging(query),
     });
