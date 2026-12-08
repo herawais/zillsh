@@ -32,7 +32,7 @@ const manualBackup = (page: Page) => page.getByRole("row").filter({ hasText: "Ma
 test("an owner backs up production, changes it, restores it and sees the earlier data; download fetches both files", async ({
   page,
 }) => {
-  test.setTimeout(15 * 60_000);
+  test.setTimeout(25 * 60_000);
   const partner = `Made after the backup ${Date.now()}`;
 
   await test.step("connect T-029's storage", async () => {
@@ -65,7 +65,9 @@ test("an owner backs up production, changes it, restores it and sees the earlier
   await test.step("back up now", async () => {
     expect(instance().count("res.partner", [["name", "=", partner]])).toBe(0);
     await page.getByRole("button", { name: "Back up now" }).click();
-    await expect(manualBackup(page)).toContainText("Succeeded", { timeout: 2 * 60_000 });
+    // Runs on a server go one at a time, and e2e/stages.spec.ts ends by starting the
+    // deploy of a new instance (4 to 6 minutes) on this one: the backup waits for it.
+    await expect(manualBackup(page)).toContainText("Succeeded", { timeout: 10 * 60_000 });
   });
 
   await test.step("change the data, restore the backup, and see the earlier data again", async () => {

@@ -173,7 +173,7 @@ test("the tabs a member may not use are not shown: Mail on production, Shell for
   browser,
 }) => {
   await page.goto(instancePath);
-  await expect.poll(() => tabNames(page)).toEqual(["Log", "Mail", "Shell", "Metrics"]);
+  await expect.poll(() => tabNames(page)).toEqual(["Log", "Mail", "Shell", "Metrics", "Backups"]);
   // T-039's charts are a tab of their own.
   await page.getByRole("tab", { name: "Metrics" }).click();
   await expect(page.getByRole("heading", { name: "Metrics" })).toBeVisible();
@@ -192,16 +192,16 @@ test("the tabs a member may not use are not shown: Mail on production, Shell for
   };
 
   await devPage.goto(instancePath);
-  await expect.poll(() => tabNames(devPage)).toEqual(["Log", "Mail", "Shell", "Metrics"]);
+  await expect.poll(() => tabNames(devPage)).toEqual(["Log", "Mail", "Shell", "Metrics", "Backups"]);
 
   await setStage("production");
   try {
     await page.reload();
     await expect(page.getByText("Stage: production")).toBeVisible();
-    await expect.poll(() => tabNames(page)).toEqual(["Log", "Shell", "Metrics"]);
+    await expect.poll(() => tabNames(page)).toEqual(["Log", "Shell", "Metrics", "Backups"]);
     await devPage.reload();
     await expect(devPage.getByText("Stage: production")).toBeVisible();
-    await expect.poll(() => tabNames(devPage)).toEqual(["Log", "Metrics"]);
+    await expect.poll(() => tabNames(devPage)).toEqual(["Log", "Metrics", "Backups"]);
     // The API agrees: the developer may not open a shell there.
     const refused = await devPage.request.post(`/api/teams/${teamId}/instances/${instanceId}/shell`, {
       data: {},
