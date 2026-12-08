@@ -27,7 +27,7 @@ test("an owner adds the test server, which bootstraps to Ready; a developer only
   page,
   browser,
 }) => {
-  test.setTimeout(10 * 60_000); // a fresh bootstrap takes about three minutes
+  test.setTimeout(15 * 60_000); // a fresh bootstrap takes about three minutes, up to ten
 
   await test.step("add the server, install its key over SSH, and confirm the host key", async () => {
     const publicKey = await addServer(page, "web-1");
@@ -43,8 +43,10 @@ test("an owner adds the test server, which bootstraps to Ready; a developer only
     // A long task (installing Odoo's Python versions) prints nothing for a while, so compare at the end.
     const first = await shown();
 
+    // A bootstrap is mostly downloads, which slow down while another test server on
+    // this machine downloads too: the wait proves it reaches Ready, not how fast.
     await expect(page.getByText("Ready", { exact: true }).filter({ visible: true })).toBeVisible({
-      timeout: 5 * 60_000,
+      timeout: 10 * 60_000,
     });
     expect(await shown()).toBeGreaterThan(first);
     for (const label of ["Ubuntu", "PostgreSQL", "Nginx", "uv"]) {

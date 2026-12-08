@@ -39,7 +39,7 @@ test("after a minute of collection, the test server's page shows a memory chart 
 test("a failed build shows a notification in the bell; marking it read clears the count", async ({
   page,
 }) => {
-  test.setTimeout(10 * 60_000);
+  test.setTimeout(15 * 60_000); // a bootstrap (up to ten minutes) and a failed build
   await newTeam(page, "Watch");
   const teamPath = new URL(page.url()).pathname;
   const bell = (name: string | RegExp) => page.getByRole("button", { name });
@@ -54,8 +54,10 @@ test("a failed build shows a notification in the bell; marking it read clears th
     const publicKey = await addServer(page, "watch-server", teamPath);
     onTestServer("mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys", `${publicKey}\n`);
     await trustAndBootstrap(page, "watch-server");
+    // A bootstrap is mostly downloads, which slow down while another test server on
+    // this machine downloads too: the wait proves it reaches Ready, not how fast.
     await expect(page.getByText("Ready", { exact: true }).filter({ visible: true })).toBeVisible({
-      timeout: 5 * 60_000,
+      timeout: 10 * 60_000,
     });
   });
 

@@ -18,7 +18,7 @@ let projectPath = "";
 test("an owner sets the base domain, bootstraps the test server and creates the fixture's project", async ({
   page,
 }) => {
-  test.setTimeout(10 * 60_000); // the bootstrap takes a few minutes
+  test.setTimeout(15 * 60_000); // the bootstrap takes a few minutes, up to ten
 
   await test.step("set the team's base domain", async () => {
     await page.goto("/");
@@ -33,8 +33,10 @@ test("an owner sets the base domain, bootstraps the test server and creates the 
     const publicKey = await addServer(page, "build-server");
     onTestServer("mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys", `${publicKey}\n`);
     await trustAndBootstrap(page, "build-server");
+    // A bootstrap is mostly downloads, which slow down while another test server on
+    // this machine downloads too: the wait proves it reaches Ready, not how fast.
     await expect(page.getByText("Ready", { exact: true }).filter({ visible: true })).toBeVisible({
-      timeout: 5 * 60_000,
+      timeout: 10 * 60_000,
     });
   });
 
