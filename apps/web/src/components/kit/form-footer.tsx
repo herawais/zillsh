@@ -9,8 +9,21 @@ import { useHydrated } from "@/hooks/use-hydrated";
  * the left, then Cancel, then Save on the right. Save submits the enclosing
  * form and is enabled only when something changed; ⌘S or Ctrl+S does the same.
  * While there are unsaved changes, reloading or closing the page asks first.
+ * A form that creates something names its submit after it ("Create project").
  */
-export function FormFooter({ dirty, saving, onCancel }: { dirty: boolean; saving: boolean; onCancel(): void }) {
+export function FormFooter({
+  dirty,
+  saving,
+  onCancel,
+  submitLabel = "Save",
+  savingLabel = "Saving…",
+}: {
+  dirty: boolean;
+  saving: boolean;
+  onCancel(): void;
+  submitLabel?: string;
+  savingLabel?: string;
+}) {
   const hydrated = useHydrated();
   const footer = useRef<HTMLDivElement>(null);
   const latest = useRef({ dirty, saving });
@@ -60,7 +73,7 @@ export function FormFooter({ dirty, saving, onCancel }: { dirty: boolean; saving
         Cancel
       </Button>
       <Button type="submit" className="h-9 px-4 font-semibold" disabled={!hydrated || !dirty || saving}>
-        {saving ? "Saving…" : "Save"}
+        {saving ? savingLabel : submitLabel}
       </Button>
     </div>
   );
