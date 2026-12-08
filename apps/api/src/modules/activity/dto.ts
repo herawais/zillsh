@@ -84,7 +84,12 @@ export class ActivityQueryDto {
   @Matches(ACTIVITY_ID, { message: 'before must be an activity id' })
   before?: string;
 
-  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 50 })
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 1,
+    maximum: 100,
+    default: 50,
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()

@@ -941,6 +941,149 @@
         ]
       }
     },
+    "/teams/{teamId}/activity": {
+      "get": {
+        "operationId": "ActivityController_list",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": false,
+            "in": "query",
+            "description": "The project's rows and its server's rows",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "instanceId",
+            "required": false,
+            "in": "query",
+            "description": "The instance's rows, rows naming it as related, and its server's rows",
+            "schema": {
+              "example": "a1b2c3d4",
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "description": "Only rows older than this id, to load more",
+            "schema": {
+              "example": "42",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "activity"
+        ]
+      }
+    },
+    "/teams/{teamId}/events": {
+      "get": {
+        "operationId": "ActivityController_events",
+        "parameters": [
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "description": "Replay the activity after this id. The Last-Event-ID header wins when both are sent",
+            "schema": {
+              "example": "42",
+              "type": "string"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "description": "Replay the activity after this id. EventSource sends it when it reconnects",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent events: see docs/api/events.md"
+          },
+          "400": {
+            "description": "Not an activity id"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "429": {
+            "description": "You have 10 streams open, or this API process has 1,000"
+          },
+          "503": {
+            "description": "Redis could not be reached"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "activity"
+        ]
+      }
+    },
     "/teams/{teamId}/backup-storage": {
       "get": {
         "operationId": "BackupsController_getStorage",
@@ -3220,6 +3363,119 @@
           "name",
           "email",
           "teams"
+        ]
+      },
+      "ActorDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "ActivityDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "42",
+            "description": "Grows with every row; also the live stream's event id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "build.queued",
+              "build.started",
+              "build.succeeded",
+              "build.failed",
+              "instance.removal_queued",
+              "instance.removed",
+              "instance.removal_failed",
+              "stage.changed",
+              "backup.queued",
+              "backup.succeeded",
+              "backup.failed",
+              "restore.queued",
+              "restore.succeeded",
+              "restore.failed",
+              "server.bootstrap_queued",
+              "server.bootstrap_succeeded",
+              "server.bootstrap_failed",
+              "server.unreachable",
+              "server.recovered",
+              "alert.raised",
+              "alert.resolved",
+              "member.joined",
+              "member.removed"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Short, built from names every member sees"
+          },
+          "link": {
+            "type": "string",
+            "nullable": true,
+            "description": "A dashboard path"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "branch": {
+            "type": "string",
+            "nullable": true
+          },
+          "instanceId": {
+            "type": "string",
+            "nullable": true
+          },
+          "relatedInstanceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Another instance the event touched, for example production for a staging build that copied its database"
+          },
+          "serverId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "actor": {
+            "nullable": true,
+            "description": "Null for pushes, the schedule and alerts",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ActorDto"
+              }
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "message",
+          "link",
+          "projectId",
+          "branch",
+          "instanceId",
+          "relatedInstanceId",
+          "serverId",
+          "actor",
+          "createdAt"
         ]
       },
       "StorageDto": {

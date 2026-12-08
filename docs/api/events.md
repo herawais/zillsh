@@ -1,0 +1,135 @@
+# Live events and activity
+
+What happens in a team (a build finishing, a server going quiet, a member leaving) reaches every open dashboard tab of that team without a reload. The API writes this contract; the dashboard reads it. The REST parts are in `openapi.json`; this page covers the event stream, which OpenAPI cannot describe.
+
+- `GET /teams/:teamId/activity` lists the **Activity** log: one row per thing that happened, kept 90 days.
+- `GET /teams/:teamId/events` is a **server-sent event stream** (`text/event-stream`) of the team's new activity, plus lighter `changed` signals.
+
+Both need a session and membership of the team: anyone else gets 404. Every member, whatever the role, may read both.
+
+## Opening the stream
+
+```ts
+const source = new EventSource(`/api/teams/${teamId}/events`);
+source.addEventListener("activity", (e) => {
+  const activity = JSON.parse(e.data); // an ActivityDto, as GET activity returns it
+});
+source.addEventListener("changed", (e) => {
+  const { kind, id, projectId } = JSON.parse(e.data);
+});
+source.addEventListener("reset", () => {/* reload the page's data */});
+source.onopen = () => {/* Live */};
+source.onerror = () => {/* Reconnecting, or closed: check source.readyState */};
+```
+
+The browser sends its cookies on the same origin, and the dashboard's `/api` forwarding streams without buffering and passes `Last-Event-ID` through.
+
+To resume in a **new** `EventSource` (for example after the tab was hidden and its stream closed), pass the last id it saw: `/api/teams/:teamId/events?after=<id>`. When both are sent, the `Last-Event-ID` header wins. Either must be a whole number, else 400.
+
+## Frames
+
+| Frame | `id:` | `data:` | When |
+|---|---|---|---|
+| `event: activity` | the activity's id | the activity, exactly as `GET activity` returns it | a row was recorded, and on replay |
+| `event: changed` | none | `{"kind": …, "id": …, "projectId"?: …}` | something a page shows changed, without being history |
+| `event: ready` | the team's newest activity id, `0` before the first | `{}` | first, on a stream opened without a cursor |
+| `event: reset` | the team's newest activity id | `{}` | first, when more than 500 rows were missed |
+| `: ping` (a comment) | | | every 15 seconds, so proxies keep the stream open |
+
+Every frame that changes the browser's position carries an `id:`, so `EventSource`'s own reconnect, and `?after=`, always resume from the right place. `ready` exists only to give a fresh stream that position before any activity arrives; most pages can ignore it.
+
+### Activity
+
+```json
+{
+  "id": "42",
+  "kind": "build.succeeded",
+  "message": "Build of main on Shop succeeded",
+  "link": "/teams/…/projects/…/builds/…",
+  "projectId": "…", "branch": "main", "instanceId": "k3x9m2pa",
+  "relatedInstanceId": null, "serverId": "…",
+  "actor": { "id": "…", "name": "Mia" },
+  "createdAt": "2026-12-08T12:14:22.363Z"
+}
+```
+
+- `id` grows with every row (a string: it is a 64-bit number).
+- `message` is short, built from names every member can see: branch, project, server, commit subject, host name. Never a secret, a key or log text.
+- `link` is a dashboard path, or null. Today they point at the v1 pages: `/teams/:t/projects/:p/builds/:b`, `/teams/:t/projects/:p/instances/:i`, `/teams/:t/projects/:p`, `/teams/:t/servers/:s`, `/teams/:t/members`.
+- `actor` is who did it, or who queued the job whose outcome this is. Null for pushes, the backup schedule and alerts.
+- `relatedInstanceId` is another instance the event touched: production, for a staging build that copied its database, or for a restore of production's backup into staging.
+
+| Kind | Recorded by | Carries |
+|---|---|---|
+| `build.queued` | api: a click (actor) or a push (no actor; the message names the commit) | project, branch, instance, server |
+| `build.started`, `build.succeeded`, `build.failed` | engine (T-041) | project, branch, instance, server; `build.succeeded` names production as related when it copied its database |
+| `instance.removal_queued` | api | project, branch, instance, server |
+| `instance.removed`, `instance.removal_failed` | engine | project, branch, instance, server |
+| `stage.changed` | api | project, branch; instance and server once the branch has an instance |
+| `backup.queued` | api: a click (actor) or the schedule (no actor) | project, branch, instance, server |
+| `backup.succeeded`, `backup.failed` | engine | the same |
+| `restore.queued` | api | the target's project, branch, instance and server; the backup's instance as related |
+| `restore.succeeded`, `restore.failed` | engine | the same |
+| `server.bootstrap_queued` | api | server |
+| `server.bootstrap_succeeded`, `server.bootstrap_failed` | engine | server |
+| `server.unreachable`, `server.recovered` | alerts (engine → `AlertsService`) | server |
+| `alert.raised`, `alert.resolved` | alerts: disk or memory above 90 %, or back under | server |
+| `member.joined` | api: an invite accepted (the actor is the new member) | none |
+| `member.removed` | api: removed, or left (the actor is who removed them) | none |
+
+**Toast kinds** (`TOAST_KINDS` in `apps/api/src/modules/activity/kinds.ts`): `build.succeeded`, `build.failed`, `backup.succeeded`, `backup.failed`, `restore.succeeded`, `restore.failed`, `alert.raised`, `server.unreachable`. Queued kinds and `stage.changed` are the echo of a click: the page updates, nothing toasts.
+
+### Changed
+
+A `changed` frame says "refetch what shows this". It carries no id and is never replayed, because a page reloads its data once on every (re)connect anyway.
+
+| `kind` | `id` is | Sent when |
+|---|---|---|
+| `instance` | the instance's id | its status changes (engine) |
+| `build` | the build's id, with `projectId` | its current step changes, at most every 3 s (engine) |
+| `server` | the server's id | its status changes during a bootstrap (engine) |
+| `backup` | the backup's id | its status changes (engine) |
+| `notification` | the notification's id | a notification is raised: refresh the bell |
+| `member` | the user's id | a member is removed or leaves |
+
+## Replay and reset
+
+On connect the stream subscribes first, then sends:
+
+1. With a cursor (`Last-Event-ID` or `?after=`): every row of the team after it, oldest first. If more than **500** rows were missed, one `reset` instead, carrying the newest id: reload the page's data, as on a first load.
+2. Without a cursor: `ready`, carrying the newest id.
+3. Then live events, as they happen. Events that arrived during the replay are held back and sent after it, without repeats, so nothing falls between the two.
+
+Activity outlives the instance it names (no foreign key), but rows older than 90 days are pruned: a cursor older than that replays what is left.
+
+## Closing and errors
+
+The API ends the stream when:
+
+- the user is no longer a member of the team: it re-checks every 60 seconds, and at once when a member is removed (`changed` `member`). The browser's reconnect then gets 404, and `EventSource` stops.
+- Redis drops, or the API stops. `EventSource` reconnects by itself with `Last-Event-ID` and replays what it missed.
+
+Errors come before the stream starts, as JSON with the status:
+
+| Status | Why |
+|---|---|
+| 400 | `Last-Event-ID` or `after` is not an activity id |
+| 404 | not logged in to this team, or not a member |
+| 429 | this user has **10** streams open, or this API process has **1,000** |
+| 503 | Redis could not be reached |
+
+`EventSource` does not retry after a non-200 answer: its `readyState` becomes `CLOSED`, and the page has to open a new one (with a pause, and `?after=`).
+
+The caps count per API process. Over plain HTTP/1.1 a browser holds at most 6 connections per origin, so a page keeps one stream per visible tab (see the design).
+
+## The activity list
+
+`GET /teams/:teamId/activity?projectId=&instanceId=&before=&limit=`, newest first:
+
+- no filter: the whole team
+- `projectId`: the project's rows, and its server's server-level rows (alerts, bootstrap: rows with a server and neither a project nor an instance)
+- `instanceId`: the instance's rows, rows naming it as related, and its server's server-level rows
+- `before=<id>`: only older rows, to load more at the bottom
+- `limit`: 1 to 100, 50 when left out
+
+Every filter stays inside the team.

@@ -81,7 +81,7 @@ export class ActivityController {
   @ApiOkResponse({ description: 'Server-sent events: see docs/api/events.md' })
   @ApiBadRequestResponse({ description: 'Not an activity id' })
   @ApiTooManyRequestsResponse({
-    description: 'You have 10 streams open, or this Zill has 1,000',
+    description: 'You have 10 streams open, or this API process has 1,000',
   })
   @ApiServiceUnavailableResponse({ description: 'Redis could not be reached' })
   async events(
