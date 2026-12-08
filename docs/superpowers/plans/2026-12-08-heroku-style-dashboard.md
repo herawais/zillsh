@@ -67,6 +67,13 @@
 
 ## Order and parallelism
 
+**Lean mode (owner, 2026-12-08), for the rest of M7:**
+- T-048 and T-044 to T-047 skip the deploy specs, since they don't touch the engine.
+- One web agent takes T-044, T-045, T-046 and T-047 in sequence, with targeted browser specs per task, and the owner merges each.
+- The full browser suite runs once, at the end of T-047.
+- Scope is frozen: new UI requests are listed for after M7.
+
+
 T-040, T-042 and T-043 start together. T-048 (pagination in the API) starts as soon as it's planned; T-044 builds the `Pager` and needs T-048 for the Servers and Members lists. T-041 needs T-040. T-044 needs T-040 and T-043. T-045 and T-046 need T-042, T-043 and T-044, and run in parallel, with their e2e runs one at a time. T-047 needs T-045 and T-046.
 
 ---
