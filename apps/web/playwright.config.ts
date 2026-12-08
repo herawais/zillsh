@@ -15,7 +15,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /(projects|monitoring|devtools)\.spec\.ts/,
+      testIgnore: /(projects|monitoring|devtools|stages)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -42,6 +42,14 @@ export default defineConfig({
       testMatch: /devtools\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["monitor"],
+    },
+    // Last, after "devtools": it makes the main instance that "deploy" made
+    // production, whose mail is then sent and whose shell developers lose.
+    {
+      name: "stages",
+      testMatch: /stages\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["devtools"],
     },
   ],
 });

@@ -2,6 +2,11 @@ import { execFileSync } from "node:child_process";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { teamUrl } from "./test-user";
 
+/** Runs T-018's fixture script: publish, authorize '<key>', commit ['<message>'] or branch <name>. */
+export function sampleAddons(...args: string[]) {
+  return execFileSync("../../infra/ansible/tests/sample-addons.sh", args).toString().trim();
+}
+
 // The e2e service reaches the test server as ubuntu with the dev key (see AGENTS.md).
 export function onTestServer(command: string, input: string) {
   execFileSync(
@@ -54,14 +59,25 @@ export async function trustAndBootstrap(page: Page, name: string) {
  * A new developer in the team of `ownerPage`, logged in in a browser of their own.
  * They join through the API; e2e/teams.spec.ts covers inviting through the UI.
  */
-export async function newDeveloper(
+export function newDeveloper(
   ownerPage: Page,
   browser: Browser,
   teamId: string,
   account: { name: string; email: string },
 ) {
+  return newMember(ownerPage, browser, teamId, account, "developer");
+}
+
+/** Like newDeveloper, with the role given. */
+export async function newMember(
+  ownerPage: Page,
+  browser: Browser,
+  teamId: string,
+  account: { name: string; email: string },
+  role: "admin" | "developer",
+) {
   const invite = await ownerPage.request.post(`/api/teams/${teamId}/invites`, {
-    data: { role: "developer" },
+    data: { role },
   });
   expect(invite.status()).toBe(201);
   const { token } = await invite.json();
@@ -74,4 +90,53 @@ export async function newDeveloper(
   });
   expect(joined.status()).toBe(200);
   return context;
+}
+
+type RpcValue = string | number | boolean | RpcValue[] | { [key: string]: RpcValue };
+
+function rpcValue(value: RpcValue): string {
+  if (typeof value === "number") return `<value><int>${value}</int></value>`;
+  if (typeof value === "boolean") return `<value><boolean>${value ? 1 : 0}</boolean></value>`;
+  if (typeof value === "string") {
+    const text = value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    return `<value><string>${text}</string></value>`;
+  }
+  if (Array.isArray(value)) return `<value><array><data>${value.map(rpcValue).join("")}</data></array></value>`;
+  const members = Object.entries(value).map(([name, member]) => `<member><name>${name}</name>${rpcValue(member)}</member>`);
+  return `<value><struct>${members.join("")}</struct></value>`;
+}
+
+/** Calls Odoo's XML-RPC through the test server's Nginx under `hostname`; returns a scalar answer as text. */
+function xmlRpc(hostname: string, service: "common" | "object", method: string, params: RpcValue[]) {
+  const call = `<?xml version="1.0"?><methodCall><methodName>${method}</methodName><params>${params
+    .map((param) => `<param>${rpcValue(param)}</param>`)
+    .join("")}</params></methodCall>`;
+  const answer = execFileSync(
+    "curl",
+    ["-sSf", "-H", `Host: ${hostname}`, "-H", "Content-Type: text/xml", "--data-binary", "@-", `http://testserver/xmlrpc/2/${service}`],
+    { input: call },
+  ).toString();
+  const fault = answer.match(/<name>faultString<\/name>\s*<value>\s*(?:<string>)?([^<]*)/);
+  if (fault) throw new Error(`Odoo answered ${method} with a fault: ${fault[1]}`);
+  const value = answer.match(/<params>\s*<param>\s*<value>\s*(?:<(\w+)>([^<]*)<\/\1>|([^<]*)<\/value>)/);
+  if (!value) throw new Error(`Odoo's answer to ${method} is not a single value: ${answer}`);
+  return value[2] ?? value[3];
+}
+
+/**
+ * Odoo's external API on instance `instanceId`, served under `hostname`, as the
+ * admin a fresh database has (admin / admin). Its database is zill_<instance id>.
+ */
+export function odoo(hostname: string, instanceId: string) {
+  const db = `zill_${instanceId}`;
+  const uid = Number(xmlRpc(hostname, "common", "login", [db, "admin", "admin"]));
+  if (!uid) throw new Error(`Cannot log in to ${hostname} as admin`);
+  const execute = (model: string, method: string, args: RpcValue[]) =>
+    xmlRpc(hostname, "object", "execute_kw", [db, uid, "admin", model, method, args]);
+  return {
+    create: (model: string, values: Record<string, RpcValue>) => Number(execute(model, "create", [values])),
+    count: (model: string, domain: RpcValue[]) => Number(execute(model, "search_count", [domain])),
+    /** A system parameter's value, or "0" (False) when it is not set. */
+    param: (key: string) => execute("ir.config_parameter", "get_param", [key]),
+  };
 }

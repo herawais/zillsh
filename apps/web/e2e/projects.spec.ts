@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { addServer, newDeveloper, onTestServer, trustAndBootstrap } from "./helpers";
+import { addServer, newDeveloper, onTestServer, sampleAddons, trustAndBootstrap } from "./helpers";
 import { teamUrl } from "./test-user";
 
 // Runs in the "deploy" project, after the others: e2e/servers.spec.ts bootstraps the
@@ -10,11 +10,6 @@ import { teamUrl } from "./test-user";
 // T-018's fixture repository on the test server (see infra/ansible/AGENTS.md).
 const fixture = { name: "sample-addons", gitUrl: "git@testserver:/srv/git/sample_addons.git" };
 const instanceHost = "main-sample-addons.zill.test";
-
-/** Runs T-018's fixture script: publish, authorize '<key>' or commit ['<message>']. */
-function sampleAddons(...args: string[]) {
-  return execFileSync("../../infra/ansible/tests/sample-addons.sh", args).toString().trim();
-}
 
 test.describe.configure({ mode: "serial" });
 
