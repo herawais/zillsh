@@ -11,10 +11,11 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M4 Backups** | Production is backed up on a schedule to S3-compatible storage. Restore or download a backup from the dashboard |
 | **M5 Developer tools** | Open a web shell on an instance. Read mail caught from non-production instances. Tail the Odoo log |
 | **M6 Monitoring and alerts** | See CPU, memory and disk per server and instance. Get notified when a build fails or a server runs low |
+| **M7 Heroku-style dashboard, live** | A simple, clean dashboard where the same things are always in the same place, and everything updates live: build cards, activity, notifications and toasts |
 
 ## Status
 
-M0 to M6 are done: every task from T-001 to T-039 is on `main`, each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
+M7 is in progress (T-040 to T-047). M0 to M6 are done: every task from T-001 to T-039 is on `main`, each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
 
 ## After v1: known gaps and follow-ups
 

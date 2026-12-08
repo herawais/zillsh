@@ -2,6 +2,23 @@
 
 The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
+## M7: Heroku-style dashboard, live
+
+Design: [docs/superpowers/specs/2026-12-08-heroku-style-dashboard-design.md](../superpowers/specs/2026-12-08-heroku-style-dashboard-design.md). Plan: [docs/superpowers/plans/2026-12-08-heroku-style-dashboard.md](../superpowers/plans/2026-12-08-heroku-style-dashboard.md), which each task points to.
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-040 Activity log and live event stream](T-040-activity-stream.md) | api | none |
+| [T-041 Activity at engine transitions](T-041-engine-activity.md) | engine | T-040 |
+| [T-042 Data for the new pages](T-042-page-data.md) | api | none |
+| [T-043 Layout kit, header and the simple pages](T-043-web-kit.md) | web | none |
+| [T-044 Live layer, toasts and activity feed](T-044-web-live.md) | web | T-040, T-043 |
+| [T-045 Project record: pipeline, builds, backups, activity, settings](T-045-web-project.md) | web | T-042, T-043, T-044 |
+| [T-046 Instance record: overview and tabs](T-046-web-instance.md) | web | T-042, T-043, T-044 |
+| [T-047 Team activity and layout enforcement](T-047-web-enforcement.md) | web | T-045, T-046 |
+
+T-040, T-042 and T-043 start at once. Web e2e suites run one at a time on the shared machine. M7 is done when T-047's full e2e suite passes.
+
 ## M6: monitoring and alerts
 
 | Task | Area | Depends on |
