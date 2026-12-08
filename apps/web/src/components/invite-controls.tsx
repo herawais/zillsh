@@ -71,37 +71,3 @@ export function CreateInvite({ teamId, roles }: { teamId: string; roles: Role[] 
     </div>
   );
 }
-
-export function RevokeInvite({ teamId, inviteId, label }: { teamId: string; inviteId: string; label: string }) {
-  const router = useRouter();
-  const hydrated = useHydrated();
-  const { pending, error, run } = useApiCall();
-
-  return (
-    <>
-      <Button
-        variant="outline"
-        size="sm"
-        aria-label={label}
-        disabled={!hydrated || pending}
-        onClick={() =>
-          run(
-            () =>
-              api.DELETE(
-                "/teams/{teamId}/invites/{inviteId}",
-                { params: { path: { teamId, inviteId } } },
-              ),
-            () => router.refresh(),
-          )
-        }
-      >
-        Revoke
-      </Button>
-      {error && (
-        <p role="alert" className="mt-1 text-sm whitespace-normal text-destructive">
-          {error}
-        </p>
-      )}
-    </>
-  );
-}

@@ -32,7 +32,7 @@ test("a later save leaves the secret out, keeping the stored one, and shows the 
   expect(screen.getByLabelText("Secret key")).toHaveProperty("value", "");
   expect(screen.getByText(/Leave it empty to keep the stored one/)).toBeDefined();
   fireEvent.change(screen.getByLabelText("Daily"), { target: { value: "14" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save storage" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
   expect(put).toHaveBeenCalledWith("/teams/{teamId}/backup-storage", {
     params: { path: { teamId: "t1" } },
@@ -55,7 +55,7 @@ test("the first save sends the secret key and confirms the check", async () => {
   ]) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   }
-  fireEvent.click(screen.getByRole("button", { name: "Save storage" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
   expect(put.mock.calls[0][1].body).toMatchObject({ secretKey: "zill-dev-secret-key", keepDaily: 7 });
   expect(await screen.findByText(/wrote a test object/)).toBeDefined();

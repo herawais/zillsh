@@ -1,0 +1,187 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { CreateInvite } from "@/components/invite-controls";
+import { ConfirmDialog } from "@/components/kit/confirm-dialog";
+import { DataList } from "@/components/kit/data-list";
+import { ListToolbar } from "@/components/kit/list-toolbar";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { useApiCall } from "@/hooks/use-api-call";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { api } from "@/lib/api/client";
+import { orThrow } from "@/lib/api/error-message";
+import type { components } from "@/lib/api/schema";
+import { canManage, grantableRoles, type Role } from "@/lib/roles";
+import { formatDate } from "@/lib/utils";
+
+type Member = components["schemas"]["MemberDto"];
+type Invite = components["schemas"]["InviteDto"];
+
+/**
+ * The team's Members tab: the members, with the role changes and removals the
+ * viewer's role allows, then the pending invites for those who may invite.
+ */
+export function TeamMembers({
+  team,
+  members,
+  invites,
+  meId,
+}: {
+  team: { id: string; name: string; role: Role };
+  members: Member[];
+  /** Null for those who may not invite. */
+  invites: Invite[] | null;
+  meId: string;
+}) {
+  const router = useRouter();
+  const hydrated = useHydrated();
+  const roleChange = useApiCall();
+  const revoke = useApiCall();
+  const [query, setQuery] = useState("");
+  const [removing, setRemoving] = useState<Member | null>(null);
+  const teamId = team.id;
+
+  const needle = query.trim().toLowerCase();
+  const shown = members.filter((member) => `${member.name} ${member.email}`.toLowerCase().includes(needle));
+  const editable = (member: Member) => member.userId !== meId && canManage(team.role, member.role);
+  const memberPath = (member: Member) => ({ path: { teamId, userId: member.userId } });
+  const roles = grantableRoles(team.role);
+
+  function changeRole(member: Member, role: Role) {
+    roleChange.run(
+      () => api.PATCH("/teams/{teamId}/members/{userId}", { params: memberPath(member), body: { role } }),
+      () => router.refresh(),
+    );
+  }
+
+  async function remove(member: Member) {
+    await orThrow(api.DELETE("/teams/{teamId}/members/{userId}", { params: memberPath(member) }));
+    if (member.userId === meId) router.replace("/"); // left the team
+    router.refresh();
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <ListToolbar
+        search={{ placeholder: "Search members", value: query, onChange: setQuery }}
+        count={`${shown.length} ${shown.length === 1 ? "member" : "members"}`}
+      />
+      {roleChange.error && (
+        <Alert variant="destructive">
+          <AlertDescription>{roleChange.error}</AlertDescription>
+        </Alert>
+      )}
+      <DataList
+        columns={[
+          {
+            header: "Name",
+            cell: (member) => (
+              <span className="font-medium">
+                {member.name}
+                {member.userId === meId && <span className="font-normal text-muted-foreground"> (you)</span>}
+              </span>
+            ),
+          },
+          { header: "Email", cell: (member) => member.email },
+          {
+            header: "Role",
+            cell: (member) =>
+              editable(member) ? (
+                <NativeSelect
+                  aria-label={`Role of ${member.name}`}
+                  value={member.role}
+                  disabled={!hydrated || roleChange.pending}
+                  onChange={(event) => changeRole(member, event.target.value as Role)}
+                >
+                  {roles.map((role) => (
+                    <NativeSelectOption key={role} value={role}>
+                      {role}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              ) : (
+                member.role
+              ),
+          },
+        ]}
+        rows={shown}
+        rowKey={(member) => member.userId}
+        rowLabel={(member) => member.name}
+        rowMenu={(member) =>
+          member.userId === meId
+            ? [{ label: "Leave team…", destructive: true, onClick: () => setRemoving(member) }]
+            : editable(member)
+              ? [{ label: "Remove from team…", destructive: true, onClick: () => setRemoving(member) }]
+              : []
+        }
+        empty="No members match the search."
+      />
+      {removing && (
+        <ConfirmDialog
+          key={removing.userId}
+          open
+          onOpenChange={(open) => !open && setRemoving(null)}
+          {...(removing.userId === meId
+            ? {
+                title: `Leave ${team.name}?`,
+                description: "You lose access to its servers and projects. To come back, you need a new invite.",
+                confirmLabel: "Leave team",
+              }
+            : {
+                title: `Remove ${removing.name} from ${team.name}?`,
+                description: "They lose access to this team's servers and projects at once.",
+                confirmLabel: "Remove member",
+              })}
+          destructive
+          onConfirm={() => remove(removing)}
+        />
+      )}
+
+      {invites && (
+        <section aria-label="Invites" className="flex flex-col gap-4 pt-4">
+          <div className="flex flex-col gap-1">
+            <h2 className="text-[15px] font-semibold">Invites</h2>
+            <p className="text-[13px] text-muted-foreground">
+              An invite link works once and expires after 7 days. Zill sends no email: copy the link and share it
+              yourself.
+            </p>
+          </div>
+          <CreateInvite teamId={teamId} roles={roles} />
+          {revoke.error && (
+            <Alert variant="destructive">
+              <AlertDescription>{revoke.error}</AlertDescription>
+            </Alert>
+          )}
+          <DataList
+            columns={[
+              { header: "Role", cell: (invite) => invite.role },
+              { header: "Created", cell: (invite) => formatDate(invite.createdAt) },
+              { header: "Expires", cell: (invite) => formatDate(invite.expiresAt) },
+            ]}
+            rows={invites}
+            rowKey={(invite) => invite.id}
+            rowLabel={(invite) => `the ${invite.role} invite created ${formatDate(invite.createdAt)}`}
+            rowMenu={(invite) => [
+              {
+                label: "Revoke invite",
+                destructive: true,
+                disabled: revoke.pending,
+                onClick: () =>
+                  revoke.run(
+                    () =>
+                      api.DELETE("/teams/{teamId}/invites/{inviteId}", {
+                        params: { path: { teamId, inviteId: invite.id } },
+                      }),
+                    () => router.refresh(),
+                  ),
+              },
+            ]}
+            empty="No pending invites."
+          />
+        </section>
+      )}
+    </div>
+  );
+}
