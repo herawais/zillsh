@@ -1,0 +1,77 @@
+import { Clock, LoaderCircle } from "lucide-react";
+import type { components } from "@/lib/api/schema";
+import { cn } from "@/lib/utils";
+
+type Schemas = components["schemas"];
+type Tone = "good" | "warning" | "critical" | "neutral";
+
+const tones: Record<Tone, { pill: string; dot: string }> = {
+  good: { pill: "bg-status-good-surface text-status-good-text", dot: "bg-status-good" },
+  warning: { pill: "bg-status-warning-surface text-status-warning-text", dot: "bg-status-warning" },
+  critical: { pill: "bg-status-critical-surface text-status-critical-text", dot: "bg-status-critical" },
+  neutral: { pill: "bg-status-neutral-surface text-status-neutral-text", dot: "bg-status-neutral" },
+};
+
+// The color follows the word; anything not listed is grey.
+const toneOf: Record<string, Tone> = {
+  running: "good",
+  succeeded: "good",
+  ready: "good",
+  building: "warning",
+  bootstrapping: "warning",
+  queued: "warning",
+  removing: "warning",
+  restoring: "warning",
+  failed: "critical",
+  unreachable: "critical",
+};
+const busy = new Set(["building", "bootstrapping", "removing", "restoring"]);
+
+/**
+ * A status in words, with a dot or spinner and a color as a supplement, never
+ * color alone. Pass the word to show, for example `statusWords.server[s.status]`.
+ */
+export function StatusPill({ status }: { status: string }) {
+  const word = status.toLowerCase();
+  const tone = tones[toneOf[word] ?? "neutral"];
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs leading-4 font-semibold whitespace-nowrap",
+        tone.pill,
+      )}
+    >
+      {busy.has(word) ? (
+        <LoaderCircle aria-hidden className="size-3 animate-spin" />
+      ) : word === "queued" ? (
+        <Clock aria-hidden className="size-3" />
+      ) : (
+        <span aria-hidden className={cn("size-1.5 rounded-full", tone.dot)} />
+      )}
+      {status}
+    </span>
+  );
+}
+
+/** The words for the API's statuses. An instance being deployed and a running build are "Building". */
+export const statusWords = {
+  server: {
+    new: "New",
+    bootstrapping: "Bootstrapping",
+    ready: "Ready",
+    unreachable: "Unreachable",
+    failed: "Failed",
+  } satisfies Record<Schemas["ServerDto"]["status"], string>,
+  instance: {
+    deploying: "Building",
+    running: "Running",
+    failed: "Failed",
+    removing: "Removing",
+  } satisfies Record<Schemas["InstanceDto"]["status"], string>,
+  build: {
+    queued: "Queued",
+    running: "Building",
+    success: "Succeeded",
+    failed: "Failed",
+  } satisfies Record<Schemas["BuildDto"]["status"], string>,
+};
