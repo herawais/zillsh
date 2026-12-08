@@ -1,25 +1,38 @@
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { CreateTeamForm } from "@/components/create-team-form";
-import { Skeleton } from "@/components/ui/skeleton";
-import { getCurrentUser } from "@/lib/current-user";
+import { ListPage } from "@/components/kit/list-page";
+import { PageSkeleton } from "@/components/kit/page-skeleton";
+import { TeamsList } from "@/components/teams-list";
+import { serverApi } from "@/lib/api/client";
 
-export default function Home() {
+export const metadata: Metadata = { title: "Teams" };
+
+export default function TeamsPage() {
   return (
-    <Suspense fallback={<Skeleton className="h-48 max-w-md" />}>
-      <FirstTeam />
+    <Suspense fallback={<PageSkeleton />}>
+      <Teams />
     </Suspense>
   );
 }
 
-// Opens the user's first team, or asks for one when they have none.
-async function FirstTeam() {
-  const { teams } = await getCurrentUser();
-  if (teams.length > 0) redirect(`/teams/${teams[0].id}`);
+// The user's teams, by name. Someone in none is asked here to create one.
+async function Teams() {
+  const { data: teams, response } = await serverApi((await cookies()).toString()).GET("/teams");
+  if (response.status === 401) redirect("/login");
+  if (!teams) throw new Error(`GET teams answered ${response.status}`);
+
   return (
-    <CreateTeamForm
-      title="Create your first team"
-      description="Servers and projects belong to a team. You can invite others to it later."
-    />
+    <ListPage
+      header={{
+        breadcrumb: [{ label: "Teams" }],
+        title: "Teams",
+        meta: "Servers, projects and members belong to a team",
+        actions: { primary: { label: "New team", href: "/teams/new" } },
+      }}
+    >
+      <TeamsList teams={teams.map(({ id, name, role, baseDomain }) => ({ id, name, role, baseDomain }))} />
+    </ListPage>
   );
 }

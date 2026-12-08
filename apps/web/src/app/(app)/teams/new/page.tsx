@@ -1,13 +1,8 @@
 import type { Metadata } from "next";
-import { CreateTeamForm } from "@/components/create-team-form";
+import { NewTeam } from "@/components/new-team";
 
-export const metadata: Metadata = { title: "Create team" };
+export const metadata: Metadata = { title: "New team" };
 
 export default function NewTeamPage() {
-  return (
-    <CreateTeamForm
-      title="Create team"
-      description="You become its owner, and can invite others to it."
-    />
-  );
+  return <NewTeam />;
 }
