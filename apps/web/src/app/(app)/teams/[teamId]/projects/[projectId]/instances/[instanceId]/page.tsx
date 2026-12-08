@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { InstanceBackups } from "@/components/instance-backups";
 import { InstanceTabs } from "@/components/instance-tabs";
 import { InstanceStatus } from "@/components/status";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -67,7 +68,21 @@ async function Instance({ params }: Params) {
           <span className="text-muted-foreground">Stage: {branch.stage}</span>
         </p>
       </div>
-      <InstanceTabs teamId={teamId} instanceId={instance.id} stage={branch.stage} role={team.role} />
+      <InstanceTabs
+        teamId={teamId}
+        instanceId={instance.id}
+        stage={branch.stage}
+        role={team.role}
+        backups={
+          <InstanceBackups
+            teamId={teamId}
+            projectId={projectId}
+            branch={branch.name}
+            instance={instance}
+            role={team.role}
+          />
+        }
+      />
     </div>
   );
 }

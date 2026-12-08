@@ -50,5 +50,6 @@ test("shows the API's validation messages", async () => {
   fill("twelve chars!");
 
   expect(await screen.findByText("email must be an email. name should not be empty")).toBeDefined();
-  expect(screen.getByRole("button", { name: "Create account" })).toHaveProperty("disabled", false);
+  // The message shows before the transition ends; the button comes back with it.
+  expect(await screen.findByRole("button", { name: "Create account" })).toHaveProperty("disabled", false);
 });

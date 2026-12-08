@@ -58,6 +58,7 @@ apps/web/
    │  ├─ team-nav.tsx    the team switcher and the current team's pages
    │  ├─ notification-bell.tsx  the header's bell: the current team's notifications
    │  ├─ metrics.tsx     server and instance charts
+   │  ├─ instance-backups.tsx  an instance's backups, with backup-controls.tsx
    │  └─ ui/             shadcn/ui components
    ├─ hooks/             use-api-call.ts, use-hydrated.ts
    └─ lib/
@@ -110,7 +111,7 @@ Playwright runs in the `e2e` service against `http://web:3000`. The suite always
 
 ```sh
 dc down -v                          # delete the database, queue and keys; reset the test server
-dc up -d --wait postgres redis testserver
+dc up -d --wait postgres redis testserver s3
 dc up -d api web                    # the API migrates itself when it starts
 dc run --rm e2e sh -c 'until curl -sf http://web:3000/api/health; do sleep 1; done'
 dc run --rm e2e npx playwright test # or one file: npx playwright test e2e/<file>
@@ -126,7 +127,7 @@ Every spec follows this state convention:
 - **A second browser** is `browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })`. Without the empty state it inherits the project's and is logged in as the owner.
 - **The test server** is reachable from the `e2e` service as `ubuntu@testserver` with the dev key. `e2e/helpers.ts` runs commands there (`onTestServer`), adds and bootstraps it through the UI (`addServer`, `trustAndBootstrap`), and adds a developer or an admin to a team (`newDeveloper`, `newMember`). Servers that specs bootstrap there stay for the rest of the run.
 - **The fixture repository and Odoo:** `sampleAddons(...)` runs T-018's `sample-addons.sh` (`publish`, `authorize`, `commit`, `branch <name>`). `odoo(hostname, instanceId)` calls an instance's XML-RPC as `admin` / `admin` through the test server's Nginx, to create and count records and read system parameters.
-- **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `deploy` Playwright project, which starts after `chromium` (see `playwright.config.ts`). The `monitor` project starts after `deploy`, for the same reason; it also reads the readings of `web-1` from `e2e/servers.spec.ts`. The `stages` project runs last, because it makes `deploy`'s `main` instance production.
+- **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `deploy` Playwright project, which starts after `chromium` (see `playwright.config.ts`). The `monitor` project starts after `deploy`, for the same reason; it also reads the readings of `web-1` from `e2e/servers.spec.ts`. The `stages` project then makes `deploy`'s `main` instance production, and the `backups` project, last, backs it up and restores it.
 - **A spec that needs its own notifications or settings** creates a team of its own, named after "Ops" alphabetically, as `e2e/monitoring.spec.ts` does.
 - **A deployed instance** comes from `e2e/projects.spec.ts`, which deploys the fixture's `main` in the `deploy` project. Specs that need one run in the `devtools` project, after `monitor` (whose bootstrap must not run meanwhile), as `e2e/devtools.spec.ts` does, and open the instance from the project's page.
 
@@ -134,7 +135,7 @@ Writing specs against this app:
 
 - **Locate with `getByRole`.** Next.js keeps pages you navigated away from in the DOM, hidden. `getByRole` skips hidden elements; `getByLabel` and `getByText` do not, and may match the hidden copy, so add `.filter({ visible: true })` to them, as for password fields, which have no role: `getByLabel("Password", { exact: true }).filter({ visible: true })`.
 - **After a client-side navigation, wait for the new page** (its heading) before typing: until it renders, the old page's fields are still showing.
-- `expect` waits 15 seconds, because `next dev` compiles a page on its first visit.
+- A test may take 60 seconds and `expect` waits 30, because `next dev` compiles a page on its first visit, slowly when other stacks share the machine.
 
 A new dependency with an install script stops `pnpm install` until it is approved or denied in `pnpm-workspace.yaml`. That file belongs to the platform area: say so in your Notes.
 

@@ -21,18 +21,20 @@ afterEach(cleanup);
 const tabNames = () => screen.getAllByRole("tab").map((tab) => tab.textContent);
 
 test.each([
-  ["development", "developer", ["Log", "Mail", "Shell", "Metrics"]],
-  ["staging", "developer", ["Log", "Mail", "Shell", "Metrics"]],
-  ["production", "developer", ["Log", "Metrics"]],
-  ["production", "admin", ["Log", "Shell", "Metrics"]],
-  ["production", "owner", ["Log", "Shell", "Metrics"]],
+  ["development", "developer", ["Log", "Mail", "Shell", "Metrics", "Backups"]],
+  ["staging", "developer", ["Log", "Mail", "Shell", "Metrics", "Backups"]],
+  ["production", "developer", ["Log", "Metrics", "Backups"]],
+  ["production", "admin", ["Log", "Shell", "Metrics", "Backups"]],
+  ["production", "owner", ["Log", "Shell", "Metrics", "Backups"]],
 ] as const)("on %s, %s sees %j", (stage, role, expected) => {
-  render(<InstanceTabs teamId="t1" instanceId="k3x9m2pa" stage={stage} role={role} />);
+  render(<InstanceTabs teamId="t1" instanceId="k3x9m2pa" stage={stage} role={role} backups={null} />);
   expect(tabNames()).toEqual(expected);
 });
 
 test("opens on the log, and only the open tab is mounted: leaving the shell closes it", () => {
-  render(<InstanceTabs teamId="t1" instanceId="k3x9m2pa" stage="development" role="owner" />);
+  render(
+    <InstanceTabs teamId="t1" instanceId="k3x9m2pa" stage="development" role="owner" backups={<p>The backups</p>} />,
+  );
   expect(screen.getByText("The log")).toBeDefined();
   expect(screen.queryByText("The shell")).toBeNull();
 
@@ -44,4 +46,7 @@ test("opens on the log, and only the open tab is mounted: leaving the shell clos
   expect(screen.getByText("The metrics")).toBeDefined();
   expect(screen.queryByText("The shell")).toBeNull();
   expect(shellClosed).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("tab", { name: "Backups" }));
+  expect(screen.getByText("The backups")).toBeDefined();
 });

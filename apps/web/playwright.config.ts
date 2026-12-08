@@ -4,8 +4,10 @@ import { adminState } from "./e2e/test-user";
 // Runs in the e2e service against a fresh dev stack; see "End-to-end tests" in AGENTS.md.
 export default defineConfig({
   testDir: "e2e",
-  // next dev compiles a page on its first visit, which can take several seconds.
-  expect: { timeout: 15_000 },
+  // next dev compiles a page on its first visit: several seconds, and on a busy machine
+  // (other stacks running beside this one) more than the defaults allow.
+  timeout: 60_000,
+  expect: { timeout: 30_000 },
   use: {
     baseURL: process.env.ZILL_E2E_BASE_URL, // http://web:3000 in the e2e service
     trace: "retain-on-failure",
@@ -15,7 +17,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /(projects|monitoring|devtools|stages)\.spec\.ts/,
+      testIgnore: /(projects|monitoring|devtools|stages|backups)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -50,6 +52,14 @@ export default defineConfig({
       testMatch: /stages\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["devtools"],
+    },
+    // Last, after "stages", which leaves main production: it backs main up and
+    // restores it, while no other playbook runs on the test server.
+    {
+      name: "backups",
+      testMatch: /backups\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["stages"],
     },
   ],
 });
