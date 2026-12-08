@@ -47,7 +47,7 @@ export function CreateInvite({ teamId, roles }: { teamId: string; roles: Role[] 
             ))}
           </NativeSelect>
         </Field>
-        <Button type="submit" disabled={!hydrated || pending}>
+        <Button type="submit" className="h-9 px-3.5 font-semibold" disabled={!hydrated || pending}>
           {pending ? "Creating link…" : "Create invite link"}
         </Button>
       </form>

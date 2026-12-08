@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 /**
  * The bottom of a record's settings: each destructive action with what it does.
+ * As wide as the column it is in (720px in the Settings template).
  * Its `action` is usually a ConfirmDialog whose trigger is the action's label;
  * the same dialog the record's "⋯" menu opens.
  */
@@ -14,7 +15,7 @@ export function DangerZone({
     <section
       data-danger-zone
       aria-label="Danger zone"
-      className="flex w-full max-w-[720px] flex-col gap-3.5 rounded-xl border border-destructive/40 bg-card p-5"
+      className="flex w-full flex-col gap-3.5 rounded-xl border border-destructive/40 bg-card p-5"
     >
       <h2 className="text-[15px] font-semibold text-destructive">Danger zone</h2>
       {items.map((item) => (

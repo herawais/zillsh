@@ -205,10 +205,8 @@ export function ServerView({
         {canManage && !server.hostKeyFingerprint && (
           <ConnectServer teamId={teamId} server={server} onBootstrapped={started} />
         )}
-      </div>
 
-      {canManage && (
-        <>
+        {canManage && (
           <DangerZone
             items={[
               {
@@ -218,8 +216,10 @@ export function ServerView({
               },
             ]}
           />
-          <DeleteServerDialog teamId={teamId} server={server} open={deleting} onOpenChange={setDeleting} />
-        </>
+        )}
+      </div>
+      {canManage && (
+        <DeleteServerDialog teamId={teamId} server={server} open={deleting} onOpenChange={setDeleting} />
       )}
     </div>
   );
