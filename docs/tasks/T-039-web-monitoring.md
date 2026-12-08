@@ -2,7 +2,7 @@
 id: T-039
 title: Monitoring and notifications in the dashboard
 area: web
-status: todo
+status: done
 depends_on: [T-036, T-038]
 ---
 
@@ -38,7 +38,11 @@ Anything after v1.
 
 ## Notes
 
-**In progress: criterion 2 waits for T-021.** Every deliverable is built, stacked on T-023 (`web/T-023-web-projects`) as the owner asked. Criteria 1 and 3 pass in `e2e/monitoring.spec.ts` on a fresh stack (the whole suite: 16 passed, 1 skipped, the deploy waiting for T-021). Criterion 2 asks for a failed *build*, and no build can fail before T-021's deploy jobs. Until then the same test uses a failed *bootstrap*, which T-038 notifies alike: the bell shows it, and marking it read clears the count. Once T-021 is on main, the test switches to a build of a branch the fixture lacks. Lint, the unit tests (29) and the build pass. Rebased with T-023 on main at the API's `webhookUrl` change.
+**Done.** Every criterion is proven by `e2e/monitoring.spec.ts` on a fresh stack with the test server, in a full suite run with T-023's deploy: 17 tests passed in 11.2 minutes. Lint, the unit tests (29) and the build pass. The branch is stacked on T-023 (`web/T-023-web-projects`), as the owner asked, and is rebased on it after T-021.
+
+1. On the page of `web-1`, which `e2e/servers.spec.ts` bootstrapped and which has collected readings since, the Memory chart is drawn with its latest value ("Now 59%, 4.6 GB of 7.7 GB"). The table view lists the same values.
+2. In a team of its own, the test bootstraps a server and creates a project whose deploy key is never authorized on the fixture's git server. Deploying `main` fails at fetching the repository; the bell then reads "Notifications, 1 unread" and lists "Build of main on unauthorized-addons failed". "Mark read" clears the count.
+3. Saving a webhook URL shows its secret. After a reload the URL is shown, the secret is not.
 
 **Built:**
 
@@ -55,7 +59,9 @@ Anything after v1.
   - With fewer than three readings the chart draws 8 px dots ringed in the surface color, since one reading draws no line. The test found this: a freshly ready server showed an empty chart.
 - **Status colors** (good, warning, critical) are tokens in `globals.css`, from the same palette, used only beside an icon and a word. Recharts came with shadcn/ui's `chart`, along with its `popover` and `toggle-group`.
 - **Instance page route:** the API has no endpoint for one instance, so the page finds it among its project's branches; hence the project in the route.
-- **Specs:** `e2e/monitoring.spec.ts` runs in a new `monitor` Playwright project after `chromium`, beside `deploy`. Criterion 1 reads the readings of `web-1`, which `e2e/servers.spec.ts` bootstrapped. The bell and webhook tests each create their own team, so they meet no other spec's notifications. `addServer` in `e2e/helpers.ts` now takes the team to add the server to.
+- **Specs:** `e2e/monitoring.spec.ts` runs in a new `monitor` Playwright project after `deploy`, because it bootstraps the test server too and must not run at the same time as another bootstrap or deploy. Criterion 1 reads the readings of `web-1`. The bell and webhook tests each create their own team, so they meet no other spec's notifications. `addServer` in `e2e/helpers.ts` now takes the team to add the server to.
+- **Before T-021,** a failed bootstrap stood in for the failed build. It went once builds could fail.
+- **Stalls:** two earlier runs stalled with a BullMQ job that lost its lock. The owner traced this to the Mac's maintenance sleep freezing the Docker VM, and to other agents' deploys filling the CPU; runs pass with sleep blocked.
 
 **Outside the web area:** nothing. `pnpm-lock.yaml` gains Recharts 3.8.0 and its d3 dependencies, additions only, for the `apps/web` importer.
 
