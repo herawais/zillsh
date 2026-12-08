@@ -2,7 +2,7 @@
 
 An open-source, self-hosted alternative to odoo.sh.
 
-> **Status:** foundations only (milestone M0). The control plane installs and runs, but it cannot manage servers or Odoo yet. See the [roadmap](docs/roadmap.md).
+> **Status:** v1 is feature-complete (milestones M0 to M6) and tested end to end against a disposable Ubuntu server. It has not run against real servers in production yet. See the [roadmap](docs/roadmap.md) for known gaps.
 
 Connect a git repository of Odoo addons, push a branch, and Zill builds and runs it on your own servers. Every branch gets its own Odoo instance with a URL and an SSL certificate. Development, staging and production stages work the way they do on odoo.sh, and an existing odoo.sh repository deploys unchanged.
 
@@ -18,7 +18,7 @@ Hosted alternatives to odoo.sh exist, but none is open source. Zill is for Odoo 
 
 Details: [architecture overview](docs/architecture/overview.md).
 
-## Planned for v1
+## What v1 does
 
 - Push to deploy, with one instance per branch
 - Development, staging and production stages, with a neutralized copy of production for staging

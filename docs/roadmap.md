@@ -12,11 +12,23 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M5 Developer tools** | Open a web shell on an instance. Read mail caught from non-production instances. Tail the Odoo log |
 | **M6 Monitoring and alerts** | See CPU, memory and disk per server and instance. Get notified when a build fails or a server runs low |
 
-## Current milestones: M1 to M6
+## Status
 
-M1 (T-007 to T-016) is finishing: it is done when T-016's end-to-end test passes, from a fresh install to the test server shown as ready. M2 (T-017 to T-023) runs alongside it: it is done when T-023's end-to-end test deploys a branch and reaches its Odoo instance. M3 (T-024 to T-027) is planned: it is done when T-027's end-to-end test shows production's data in a neutralized staging copy. M4 (T-028 to T-032) is planned: it is done when T-032's end-to-end test restores a production backup. M5 (T-033 to T-036) and M6 (T-037 to T-039) are planned too; v1 is done when T-039's end-to-end test passes. Tasks and dependencies are in [tasks/](tasks/README.md).
+M0 to M6 are done: every task from T-001 to T-039 is on `main`, each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
 
-M0 is done: T-001 to T-006.
+## After v1: known gaps and follow-ups
+
+Found while building v1, none blocking. Each becomes a task when the owner plans it.
+
+- **Odoo Enterprise source** (open decision 7) and **rolling out an Odoo source update** (open decision 9) are not built. Instances run Community from the shared checkout.
+- **Mailpit's API has no authentication.** Any user on a server can read every caught mail there and send with any tag. A server belongs to one team, and every member may read its caught mail anyway, so the exposure stays inside the team. Fix: Mailpit's `--ui-auth-file` with root-only credentials, sent by the devtools API.
+- **Backups don't record their Odoo version.** The restore playbook refuses a backup of another version after downloading it. Storing the version would let the API refuse it before the run.
+- **A restore needs free disk for a second copy** of the database and filestore: it unpacks beside the live data, then swaps, for seconds of downtime.
+- **One engine process.** Runs on a server go one at a time through an in-memory lock, and the startup sweep fails runs a previous process left running. Running several engine processes needs a Postgres advisory lock per server and run ownership first (`ponytail:` comments mark both).
+- **A run killed on its timeout** (`ZILL_PLAYBOOK_TIMEOUT`, 60 minutes) leaves its remote processes running until they end.
+- **Let's Encrypt is untested end to end.** The test server has no public DNS; the HTTPS site was tested with a planted certificate.
+- **The test server image lacks `libnss-systemd`,** so Mailpit's dynamic user shows as a missing user to `find -nouser`.
+- **CI** waits for a remote (open decision 13).
 
 ## Not in v1
 
