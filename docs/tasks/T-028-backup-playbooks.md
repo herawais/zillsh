@@ -2,7 +2,7 @@
 id: T-028
 title: Backup and restore playbooks
 area: ansible
-status: todo
+status: done
 depends_on: [T-018]
 ---
 
