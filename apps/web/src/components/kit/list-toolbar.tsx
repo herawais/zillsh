@@ -2,22 +2,27 @@
 
 import { Search } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { Pager } from "@/components/kit/pager";
 import { Input } from "@/components/ui/input";
 
 /**
  * The toolbar of every list, directly under the page header or the tabs: the
- * search first, on the left, then filters, then the count on the right. "/"
- * anywhere outside a field focuses the search.
+ * search first, on the left, then filters, then the count on the right, or on a
+ * paginated list the pager in its place. "/" anywhere outside a field focuses the
+ * search.
  */
 export function ListToolbar({
   search,
   filters,
   count,
+  pager,
 }: {
   search: { placeholder: string; value: string; onChange(value: string): void };
   filters?: ReactNode;
   /** For example "3 servers". */
   count?: string;
+  /** A paginated list: its full count, and rows a page (25). Replaces `count`. */
+  pager?: { total: number; pageSize?: number };
 }) {
   const input = useRef<HTMLInputElement>(null);
 
@@ -53,7 +58,11 @@ export function ListToolbar({
         </kbd>
       </label>
       {filters}
-      {count && <span className="ml-auto text-[13px] text-muted-foreground">{count}</span>}
+      {pager ? (
+        <Pager {...pager} />
+      ) : (
+        count && <span className="ml-auto text-[13px] text-muted-foreground">{count}</span>
+      )}
     </div>
   );
 }
