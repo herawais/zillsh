@@ -85,7 +85,7 @@ export function ProjectsList({
         rowMenu={
           canManage
             ? (project) => [
-                { label: "Open", href: href(project) },
+                { label: "Settings", href: `${href(project)}/settings` },
                 { label: "Remove project…", destructive: true, onClick: () => setRemoving(project) },
               ]
             : undefined
