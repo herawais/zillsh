@@ -172,6 +172,7 @@ export class ProjectsController {
       branch,
       body.stage,
       me.role,
+      me.userId,
     );
   }
 

@@ -14,6 +14,7 @@ import {
   MoreThan,
   Repository,
 } from 'typeorm';
+import { ActivityService } from '../activity/activity.service.js';
 import { AuthService } from '../auth/auth.service.js';
 import { normalizeEmail, User } from '../users/user.entity.js';
 import {
@@ -49,6 +50,7 @@ export class TeamsService {
     @InjectRepository(Invite) private readonly invites: Repository<Invite>,
     private readonly dataSource: DataSource,
     private readonly auth: AuthService,
+    private readonly activity: ActivityService,
   ) {}
 
   async teamsOf(userId: string): Promise<TeamDto[]> {
@@ -142,9 +144,9 @@ export class TeamsService {
   }
 
   async removeMember(actor: Membership, userId: string): Promise<void> {
+    const leaving = userId === actor.userId;
     await this.dataSource.transaction(async (manager) => {
       const target = await this.findMember(manager, actor.teamId, userId);
-      const leaving = target.userId === actor.userId;
       if (!leaving && actor.role === 'developer')
         throw new ForbiddenException(
           'Your role in this team does not allow this',
@@ -155,6 +157,18 @@ export class TeamsService {
         await this.keepAnOwner(manager, actor.teamId);
       await manager.delete(Membership, target.id);
     });
+    const { name } = await this.dataSource.manager.findOneByOrFail(User, {
+      id: userId,
+    });
+    await this.activity.record({
+      teamId: actor.teamId,
+      kind: 'member.removed',
+      message: leaving ? `${name} left the team` : `${name} was removed`,
+      link: `/teams/${actor.teamId}/members`,
+      actorId: actor.userId,
+    });
+    // Their open streams re-check at once, and close.
+    await this.activity.changed(actor.teamId, { kind: 'member', id: userId });
   }
 
   async createInvite(actor: Membership, role: Role): Promise<CreatedInviteDto> {
@@ -216,7 +230,7 @@ export class TeamsService {
     details: AcceptInviteDto,
   ): Promise<{ team: TeamDto; newSession?: string }> {
     const invite = await this.usableInvite(token);
-    return this.dataSource.transaction(async (manager) => {
+    const joined = await this.dataSource.transaction(async (manager) => {
       let member = user;
       if (!member) {
         if (!details.name || !details.email || !details.password)
@@ -262,12 +276,23 @@ export class TeamsService {
       });
       const team = toTeam(invite.team, invite.role);
       return user
-        ? { team }
+        ? { member, team }
         : {
+            member,
             team,
             newSession: await this.auth.createSession(member.id, manager),
           };
     });
+    const { member, ...result } = joined;
+    // After the commit, so the new account exists for everyone reading it.
+    await this.activity.record({
+      teamId: invite.teamId,
+      kind: 'member.joined',
+      message: `${member.name} joined as ${invite.role}`,
+      link: `/teams/${invite.teamId}/members`,
+      actorId: member.id,
+    });
+    return result;
   }
 
   private async usableInvite(token: string): Promise<Invite> {

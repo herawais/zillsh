@@ -19,6 +19,7 @@ import {
   HostKeyScanError,
   SshTools,
 } from '../../engine/ssh/ssh-tools.js';
+import { ActivityService } from '../activity/activity.service.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import type {
   FactsDto,
@@ -75,6 +76,7 @@ export class ServersService {
     private readonly dataSource: DataSource,
     private readonly secrets: SecretBox,
     private readonly ssh: SshTools,
+    private readonly activity: ActivityService,
   ) {}
 
   async list(teamId: string): Promise<ServerSummaryDto[]> {
@@ -132,7 +134,7 @@ export class ServersService {
     userId: string,
     confirmedFingerprint?: string,
   ): Promise<RunDto> {
-    const run = await this.dataSource.transaction(async (manager) => {
+    const { run, name } = await this.dataSource.transaction(async (manager) => {
       const server = await manager.findOne(Server, {
         where: { id: serverId, teamId },
         lock: { mode: 'pessimistic_write' },
@@ -156,7 +158,7 @@ export class ServersService {
       }
       server.status = 'bootstrapping';
       await manager.save(server);
-      return manager.save(
+      const run = await manager.save(
         manager.create(Run, {
           serverId,
           playbook: 'server_bootstrap',
@@ -164,6 +166,7 @@ export class ServersService {
           createdBy: userId,
         }),
       );
+      return { run, name: server.name };
     });
 
     const job: ServerBootstrapJob = { serverId, runId: run.id };
@@ -185,6 +188,14 @@ export class ServersService {
         'Could not queue the bootstrap. Try again.',
       );
     }
+    await this.activity.record({
+      teamId,
+      kind: 'server.bootstrap_queued',
+      message: `Bootstrap of server ${name} queued`,
+      link: `/teams/${teamId}/servers/${serverId}`,
+      serverId,
+      actorId: userId,
+    });
     return { ...toRunSummary(run), log: run.log, logLength: run.log.length };
   }
 

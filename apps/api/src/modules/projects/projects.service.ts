@@ -20,6 +20,7 @@ import {
   type InstanceRemoveJob,
 } from '../../engine/jobs.js';
 import { SshTools } from '../../engine/ssh/ssh-tools.js';
+import { ActivityService } from '../activity/activity.service.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Run, Server } from '../servers/entities.js';
 import type { Team } from '../teams/entities.js';
@@ -112,6 +113,7 @@ export class ProjectsService {
     private readonly dataSource: DataSource,
     private readonly secrets: SecretBox,
     private readonly ssh: SshTools,
+    private readonly activity: ActivityService,
   ) {}
 
   async list(teamId: string): Promise<ProjectSummaryDto[]> {
@@ -205,8 +207,8 @@ export class ProjectsService {
   ): Promise<BuildDto> {
     if (!isBranchName(branchName))
       throw new NotFoundException('Not a valid branch name');
-    const { build, run } = await this.dataSource.transaction(
-      async (manager) => {
+    const { build, run, instance, projectName } =
+      await this.dataSource.transaction(async (manager) => {
         const project = await manager.findOne(Project, {
           where: { id: projectId, teamId },
           relations: { team: true },
@@ -256,12 +258,25 @@ export class ProjectsService {
             createdBy: userId,
           }),
         );
-        return { build, run };
-      },
-    );
+        return { build, run, instance, projectName: project.name };
+      });
 
     const job: InstanceDeployJob = { buildId: build.id, runId: run.id };
     await this.enqueue(INSTANCE_DEPLOY, job, run.id);
+    const pushed = commit
+      ? `: ${commitMessage ? `${commitMessage} ` : ''}(${commit.slice(0, 7)})`
+      : '';
+    await this.activity.record({
+      teamId,
+      kind: 'build.queued',
+      message: `Build of ${branchName} on ${projectName} queued${pushed}`,
+      link: `/teams/${teamId}/projects/${projectId}/builds/${build.id}`,
+      projectId,
+      branch: branchName,
+      instanceId: instance.id,
+      serverId: instance.serverId,
+      actorId: userId,
+    });
     return toBuild(build, branchName, run);
   }
 
@@ -271,6 +286,7 @@ export class ProjectsService {
     branchName: string,
     stage: Stage,
     role: Role,
+    userId: string,
   ): Promise<BranchDto> {
     const project = await this.find(teamId, projectId, { team: true });
     const branch = await this.dataSource.manager.findOneBy(Branch, {
@@ -284,6 +300,7 @@ export class ProjectsService {
     )
       throw new ForbiddenException('Only owners choose the production branch');
     if (branch.stage !== stage) {
+      const from = branch.stage;
       branch.stage = stage;
       try {
         await this.dataSource.manager.save(branch);
@@ -298,6 +315,20 @@ export class ProjectsService {
           );
         throw error;
       }
+      const instance = await this.dataSource.manager.findOneBy(Instance, {
+        branchId: branch.id,
+      });
+      await this.activity.record({
+        teamId,
+        kind: 'stage.changed',
+        message: `${branch.name} on ${project.name} moved from ${from} to ${stage}`,
+        link: `/teams/${teamId}/projects/${projectId}${instance ? `/instances/${instance.id}` : ''}`,
+        projectId,
+        branch: branch.name,
+        instanceId: instance?.id,
+        serverId: instance?.serverId,
+        actorId: userId,
+      });
     }
     return this.toBranch(branch, project.team);
   }
@@ -379,7 +410,7 @@ export class ProjectsService {
   ): Promise<RemovalDto> {
     const userId = actor?.userId ?? null;
     const removal = await this.dataSource.transaction(async (manager) => {
-      await this.find(teamId, projectId, {}, manager);
+      const project = await this.find(teamId, projectId, {}, manager);
       const branch = await manager.findOneBy(Branch, {
         projectId,
         name: branchName,
@@ -412,12 +443,24 @@ export class ProjectsService {
           createdBy: userId,
         }),
       );
-      return { instanceId: instance.id, runId: run.id };
+      return { instance, runId: run.id, projectName: project.name };
     });
     if (!removal || removal === 'kept') return {};
-    const job: InstanceRemoveJob = removal;
-    await this.enqueue(INSTANCE_REMOVE, job, removal.runId);
-    return { runId: removal.runId };
+    const { instance, runId } = removal;
+    const job: InstanceRemoveJob = { instanceId: instance.id, runId };
+    await this.enqueue(INSTANCE_REMOVE, job, runId);
+    await this.activity.record({
+      teamId,
+      kind: 'instance.removal_queued',
+      message: `Removal of ${branchName} on ${removal.projectName} queued`,
+      link: `/teams/${teamId}/projects/${projectId}`,
+      projectId,
+      branch: branchName,
+      instanceId: instance.id,
+      serverId: instance.serverId,
+      actorId: userId,
+    });
+    return { runId };
   }
 
   async remove(teamId: string, projectId: string, role: Role): Promise<void> {

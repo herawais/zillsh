@@ -10,6 +10,7 @@ import {
   NOTIFICATION_DELIVER,
   type NotificationDeliverJob,
 } from '../../engine/jobs.js';
+import { ActivityService } from '../activity/activity.service.js';
 import { Team } from '../teams/entities.js';
 import { type AlertKind, Notification, type Severity } from './entities.js';
 
@@ -25,6 +26,7 @@ export class AlertsService {
   constructor(
     private readonly dataSource: DataSource,
     @InjectQueue(ENGINE_QUEUE) private readonly queue: Queue,
+    private readonly activity: ActivityService,
   ) {}
 
   /** A run ended failed: a build, a bootstrap, a removal, a backup. */
@@ -130,6 +132,10 @@ export class AlertsService {
         link,
       }),
     );
+    await this.activity.changed(teamId, {
+      kind: 'notification',
+      id: notification.id,
+    });
     const team = await this.dataSource.manager.findOneBy(Team, { id: teamId });
     if (team?.webhookUrl) {
       const job: NotificationDeliverJob = { notificationId: notification.id };
@@ -190,5 +196,19 @@ export class AlertsService {
       message(server.name),
       `/teams/${server.team_id}/servers/${serverId}`,
     );
+    await this.activity.record({
+      teamId: server.team_id,
+      kind:
+        kind === 'unreachable'
+          ? open
+            ? 'server.unreachable'
+            : 'server.recovered'
+          : open
+            ? 'alert.raised'
+            : 'alert.resolved',
+      message: message(server.name),
+      link: `/teams/${server.team_id}/servers/${serverId}`,
+      serverId,
+    });
   }
 }

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ActivityModule } from '../activity/activity.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { Invite, Membership, Team } from './entities.js';
 import { TeamGuard } from './team.guard.js';
@@ -12,7 +13,11 @@ import {
 import { TeamsService } from './teams.service.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Team, Membership, Invite]), AuthModule],
+  imports: [
+    TypeOrmModule.forFeature([Team, Membership, Invite]),
+    AuthModule,
+    ActivityModule,
+  ],
   controllers: [
     TeamsController,
     MembersController,

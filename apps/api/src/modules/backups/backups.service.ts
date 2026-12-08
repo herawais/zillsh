@@ -17,6 +17,7 @@ import {
   type InstanceBackupJob,
   type InstanceRestoreJob,
 } from '../../engine/jobs.js';
+import { ActivityService } from '../activity/activity.service.js';
 import { Branch, Instance, Project } from '../projects/entities.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Run } from '../servers/entities.js';
@@ -66,6 +67,7 @@ export class BackupsService {
     @InjectQueue(ENGINE_QUEUE) private readonly queue: Queue,
     private readonly dataSource: DataSource,
     private readonly secrets: SecretBox,
+    private readonly activity: ActivityService,
   ) {}
 
   async getStorage(teamId: string): Promise<StorageDto> {
@@ -129,8 +131,8 @@ export class BackupsService {
     userId: string | null,
     kind: 'manual' | 'scheduled' = 'manual',
   ): Promise<BackupDto> {
-    const { backup, run } = await this.dataSource.transaction(
-      async (manager) => {
+    const { backup, run, projectName, serverId } =
+      await this.dataSource.transaction(async (manager) => {
         const storage = await manager.findOneBy(BackupStorage, { teamId });
         if (!storage)
           throw new ConflictException("Set up the team's backup storage first");
@@ -173,11 +175,26 @@ export class BackupsService {
             createdBy: userId,
           }),
         );
-        return { backup, run };
-      },
-    );
+        return {
+          backup,
+          run,
+          projectName: project.name,
+          serverId: instance.serverId,
+        };
+      });
     const job: InstanceBackupJob = { backupId: backup.id, runId: run.id };
     await this.enqueue(INSTANCE_BACKUP, job, run.id);
+    await this.activity.record({
+      teamId,
+      kind: 'backup.queued',
+      message: `${kind === 'scheduled' ? 'Scheduled backup' : 'Backup'} of ${branchName} on ${projectName} queued`,
+      link: `/teams/${teamId}/projects/${projectId}/instances/${backup.instanceId}`,
+      projectId,
+      branch: branchName,
+      instanceId: backup.instanceId,
+      serverId,
+      actorId: userId,
+    });
     return toBackup(backup);
   }
 
@@ -188,7 +205,7 @@ export class BackupsService {
     confirm: string,
     userId: string,
   ) {
-    const { run } = await this.dataSource.transaction(async (manager) => {
+    const queued = await this.dataSource.transaction(async (manager) => {
       const backup = await manager.findOneBy(Backup, { id: backupId, teamId });
       if (!backup) throw new NotFoundException('Backup not found');
       if (backup.status !== 'success')
@@ -221,10 +238,26 @@ export class BackupsService {
           createdBy: userId,
         }),
       );
-      return { run };
+      return { run, backup, instance };
     });
+    const { run, backup, instance } = queued;
     const job: InstanceRestoreJob = { backupId, instanceId, runId: run.id };
     await this.enqueue(INSTANCE_RESTORE, job, run.id);
+    const { branch } = instance;
+    await this.activity.record({
+      teamId,
+      kind: 'restore.queued',
+      message: `Restore into ${branch.name} on ${branch.project.name} queued, from a backup of ${backup.sourceHostname}`,
+      link: `/teams/${teamId}/projects/${branch.projectId}/instances/${instanceId}`,
+      projectId: branch.projectId,
+      branch: branch.name,
+      instanceId,
+      // The backup's instance: production's feed shows its copy going to staging.
+      relatedInstanceId:
+        backup.sourceInstanceId === instanceId ? null : backup.sourceInstanceId,
+      serverId: instance.serverId,
+      actorId: userId,
+    });
     return { runId: run.id };
   }
 

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EngineModule } from '../../engine/engine.module.js';
+import { ActivityModule } from '../activity/activity.module.js';
 import { SecretsModule } from '../secrets/secrets.module.js';
 import { TeamsModule } from '../teams/teams.module.js';
 import { Branch, Build, Instance, Project } from './entities.js';
@@ -17,6 +18,7 @@ import { ProjectsService } from './projects.service.js';
     TeamsModule,
     EngineModule,
     SecretsModule,
+    ActivityModule,
   ],
   controllers: [ProjectsController, InstancesController, WebhooksController],
   providers: [ProjectsService],
