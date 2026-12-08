@@ -32,7 +32,8 @@ export function DataList<T>({
   rowKey?(row: T): string;
   /** Names the row's "⋯" button: "Actions for <label>". */
   rowLabel?(row: T): string;
-  rowHref?(row: T): string;
+  /** The row's record; a row without one (undefined) opens nothing. */
+  rowHref?(row: T): string | undefined;
   rowMenu?(row: T): MenuItem[];
   empty: ReactNode;
   state?: "loading" | "error";

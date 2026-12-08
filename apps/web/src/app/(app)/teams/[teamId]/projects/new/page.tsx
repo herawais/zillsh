@@ -31,7 +31,7 @@ async function New({ params }: Pick<PageProps<"/teams/[teamId]/projects/new">, "
     return <PageHeader breadcrumb={breadcrumb} title="New project" meta="Only owners and admins can create projects." />;
   }
   const { data: servers = [] } = await serverApi((await cookies()).toString()).GET("/teams/{teamId}/servers", {
-    params: { path: { teamId: team.id } },
+    params: { path: { teamId: team.id }, query: { limit: 100 } }, // the select offers every server
   });
   if (servers.length === 0) {
     return (

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
+import { useListParam } from "@/components/kit/pager";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { components } from "@/lib/api/schema";
@@ -22,29 +22,31 @@ export type BuildRow = {
   took: string | null;
 };
 
-/** A project's builds, newest first: search by branch or commit, filter by status, open one. */
-export function BuildsList({ builds }: { builds: BuildRow[] }) {
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<Status | "all">("all");
-
-  const needle = query.trim().toLowerCase();
-  const shown = builds.filter(
-    (build) =>
-      (status === "all" || build.status === status) &&
-      `${build.branch} ${build.commit ?? ""} ${build.commitMessage ?? ""}`.toLowerCase().includes(needle),
-  );
+/**
+ * A page of a project's builds, newest first: search by branch, commit or message
+ * and filter by status (the API does, through ?q= and ?status=), page through
+ * them, open one.
+ */
+export function BuildsList({
+  builds,
+  total,
+  searching,
+}: {
+  builds: BuildRow[];
+  /** All the builds the search and filter match, on every page. */
+  total: number;
+  searching: boolean;
+}) {
+  const [query, setQuery] = useListParam("q", 300);
+  const [status, setStatus] = useListParam("status");
 
   return (
     <>
       <ListToolbar
         search={{ placeholder: "Search builds", value: query, onChange: setQuery }}
         filters={
-          <NativeSelect
-            aria-label="Status"
-            value={status}
-            onChange={(event) => setStatus(event.target.value as Status | "all")}
-          >
-            <NativeSelectOption value="all">All statuses</NativeSelectOption>
+          <NativeSelect aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <NativeSelectOption value="">All statuses</NativeSelectOption>
             {Object.entries(statusWords.build).map(([value, word]) => (
               <NativeSelectOption key={value} value={value}>
                 {word}
@@ -52,7 +54,7 @@ export function BuildsList({ builds }: { builds: BuildRow[] }) {
             ))}
           </NativeSelect>
         }
-        count={`${shown.length} ${shown.length === 1 ? "build" : "builds"}`}
+        pager={{ total }}
       />
       <DataList
         columns={[
@@ -71,10 +73,10 @@ export function BuildsList({ builds }: { builds: BuildRow[] }) {
           { header: "Queued", cell: (build) => build.queued },
           { header: "Took", cell: (build) => build.took ?? "–", align: "end" },
         ]}
-        rows={shown}
+        rows={builds}
         rowKey={(build) => build.id}
         rowHref={(build) => build.href}
-        empty={builds.length === 0 ? "No builds yet." : "No builds match the search."}
+        empty={searching ? "No builds match the search." : "No builds yet."}
       />
     </>
   );

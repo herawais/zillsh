@@ -6,39 +6,41 @@ import { PageSkeleton } from "@/components/kit/page-skeleton";
 import { ProjectsList } from "@/components/projects-list";
 import { serverApi } from "@/lib/api/client";
 import { getTeam } from "@/lib/current-user";
+import { pageOf, totalOf } from "@/lib/paging";
 import { canManageProjects } from "@/lib/roles";
 import { formatDate } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Projects" };
 
-export default function ProjectsPage({ params }: PageProps<"/teams/[teamId]/projects">) {
+type Props = Pick<PageProps<"/teams/[teamId]/projects">, "params" | "searchParams">;
+
+const odooVersions = ["19.0", "18.0", "17.0", "16.0"] as const;
+
+export default function ProjectsPage({ params, searchParams }: Props) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <Projects params={params} />
+      <Projects params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Projects({ params }: Pick<PageProps<"/teams/[teamId]/projects">, "params">) {
-  const { teamId } = await params;
+async function Projects({ params, searchParams }: Props) {
+  const [{ teamId }, { page, q, odooVersion }] = await Promise.all([params, searchParams]);
   const team = await getTeam(teamId);
   const client = serverApi((await cookies()).toString());
-  const inTeam = { params: { path: { teamId } } };
+  const { offset, limit } = pageOf(page);
+  const search = (Array.isArray(q) ? q[0] : q)?.trim() || undefined;
+  // Only the versions Zill knows; anything else lists them all.
+  const version = odooVersions.find((known) => known === (Array.isArray(odooVersion) ? odooVersion[0] : odooVersion));
   const [projects, servers] = await Promise.all([
-    client.GET("/teams/{teamId}/projects", inTeam),
-    client.GET("/teams/{teamId}/servers", inTeam),
+    client.GET("/teams/{teamId}/projects", {
+      params: { path: { teamId }, query: { limit, offset, q: search, odooVersion: version } },
+    }),
+    // Only for the server names in the rows.
+    client.GET("/teams/{teamId}/servers", { params: { path: { teamId }, query: { limit: 100 } } }),
   ]);
   if (!projects.data) throw new Error(`GET projects answered ${projects.response.status}`);
   const serverName = new Map(servers.data?.map((server) => [server.id, server.name]));
-  // The list has no branch counts: each project's own response has its branches.
-  const branchCounts = await Promise.all(
-    projects.data.map(async (project) => {
-      const { data } = await client.GET("/teams/{teamId}/projects/{projectId}", {
-        params: { path: { teamId, projectId: project.id } },
-      });
-      return data?.branches.length ?? null;
-    }),
-  );
   const canManage = canManageProjects(team.role);
 
   return (
@@ -52,15 +54,17 @@ async function Projects({ params }: Pick<PageProps<"/teams/[teamId]/projects">, 
     >
       <ProjectsList
         teamId={teamId}
-        projects={projects.data.map((project, index) => ({
+        projects={projects.data.map((project) => ({
           id: project.id,
           name: project.name,
           gitUrl: project.gitUrl,
           odooVersion: project.odooVersion,
           server: serverName.get(project.serverId) ?? "unknown",
-          branches: branchCounts[index],
+          branches: project.branchCount,
           created: formatDate(project.createdAt),
         }))}
+        total={totalOf(projects.response)}
+        searching={search !== undefined || version !== undefined}
         canManage={canManage}
       />
     </ListPage>

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
+import { useListParam } from "@/components/kit/pager";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { components } from "@/lib/api/schema";
@@ -12,8 +12,9 @@ type Status = components["schemas"]["BackupDto"]["status"];
 /** A backup as its row shows it, with its time and sizes already in words (formatted by the server). */
 export type BackupRow = {
   id: string;
-  /** Its instance, where it can be downloaded or restored. */
-  href: string;
+  /** Its instance, where it can be downloaded or restored; none once the instance is removed. */
+  href?: string;
+  /** Its branch, or its host name once the instance is removed. */
   branch: string;
   kind: "scheduled" | "manual";
   status: Status;
@@ -22,27 +23,31 @@ export type BackupRow = {
   files: string;
 };
 
-/** The backups of a project's instances, newest first: search by branch, filter by status. */
-export function ProjectBackups({ backups }: { backups: BackupRow[] }) {
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<Status | "all">("all");
-
-  const needle = query.trim().toLowerCase();
-  const shown = backups.filter(
-    (backup) => (status === "all" || backup.status === status) && backup.branch.toLowerCase().includes(needle),
-  );
+/**
+ * A page of the backups of a project's instances, newest first: search by host
+ * name, which holds the branch's, and filter by status (the API does, through
+ * ?q= and ?status=), page through them, open one's instance.
+ */
+export function ProjectBackups({
+  backups,
+  total,
+  searching,
+}: {
+  backups: BackupRow[];
+  /** All the backups the search and filter match, on every page. */
+  total: number;
+  searching: boolean;
+}) {
+  const [query, setQuery] = useListParam("q", 300);
+  const [status, setStatus] = useListParam("status");
 
   return (
     <>
       <ListToolbar
         search={{ placeholder: "Search backups", value: query, onChange: setQuery }}
         filters={
-          <NativeSelect
-            aria-label="Status"
-            value={status}
-            onChange={(event) => setStatus(event.target.value as Status | "all")}
-          >
-            <NativeSelectOption value="all">All statuses</NativeSelectOption>
+          <NativeSelect aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <NativeSelectOption value="">All statuses</NativeSelectOption>
             {Object.entries(statusWords.backup).map(([value, word]) => (
               <NativeSelectOption key={value} value={value}>
                 {word}
@@ -50,7 +55,7 @@ export function ProjectBackups({ backups }: { backups: BackupRow[] }) {
             ))}
           </NativeSelect>
         }
-        count={`${shown.length} ${shown.length === 1 ? "backup" : "backups"}`}
+        pager={{ total }}
       />
       <DataList
         columns={[
@@ -61,13 +66,13 @@ export function ProjectBackups({ backups }: { backups: BackupRow[] }) {
           { header: "Database", cell: (backup) => backup.database, align: "end" },
           { header: "Files", cell: (backup) => backup.files, align: "end" },
         ]}
-        rows={shown}
+        rows={backups}
         rowKey={(backup) => backup.id}
         rowHref={(backup) => backup.href}
         empty={
-          backups.length === 0
-            ? "No backups yet. Production is backed up daily once the team has backup storage."
-            : "No backups match the search."
+          searching
+            ? "No backups match the search."
+            : "No backups yet. Production is backed up daily once the team has backup storage."
         }
       />
     </>

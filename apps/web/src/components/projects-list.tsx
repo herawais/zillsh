@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
+import { useListParam } from "@/components/kit/pager";
 import { RemoveProjectDialog } from "@/components/remove-project-dialog";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { components } from "@/lib/api/schema";
@@ -22,26 +23,28 @@ export type ProjectRow = {
 
 const odooVersions: OdooVersion[] = ["19.0", "18.0", "17.0", "16.0"];
 
-/** The team's projects: search by name or repository, filter by Odoo version, open one, or remove it. */
+/**
+ * A page of the team's projects, by name: search by name or repository and filter
+ * by Odoo version (the API does, through ?q= and ?odooVersion=), page through
+ * them, open one, or remove it.
+ */
 export function ProjectsList({
   teamId,
   projects,
+  total,
+  searching,
   canManage,
 }: {
   teamId: string;
   projects: ProjectRow[];
+  /** All the projects the search and filter match, on every page. */
+  total: number;
+  searching: boolean;
   canManage: boolean;
 }) {
-  const [query, setQuery] = useState("");
-  const [version, setVersion] = useState<OdooVersion | "all">("all");
+  const [query, setQuery] = useListParam("q", 300);
+  const [version, setVersion] = useListParam("odooVersion");
   const [removing, setRemoving] = useState<ProjectRow | null>(null);
-
-  const needle = query.trim().toLowerCase();
-  const shown = projects.filter(
-    (project) =>
-      (version === "all" || project.odooVersion === version) &&
-      `${project.name} ${project.gitUrl}`.toLowerCase().includes(needle),
-  );
   const href = (project: ProjectRow) => `/teams/${teamId}/projects/${project.id}`;
 
   return (
@@ -49,12 +52,8 @@ export function ProjectsList({
       <ListToolbar
         search={{ placeholder: "Search projects", value: query, onChange: setQuery }}
         filters={
-          <NativeSelect
-            aria-label="Odoo version"
-            value={version}
-            onChange={(event) => setVersion(event.target.value as OdooVersion | "all")}
-          >
-            <NativeSelectOption value="all">All versions</NativeSelectOption>
+          <NativeSelect aria-label="Odoo version" value={version} onChange={(event) => setVersion(event.target.value)}>
+            <NativeSelectOption value="">All versions</NativeSelectOption>
             {odooVersions.map((value) => (
               <NativeSelectOption key={value} value={value}>
                 Odoo {value}
@@ -62,7 +61,7 @@ export function ProjectsList({
             ))}
           </NativeSelect>
         }
-        count={`${shown.length} ${shown.length === 1 ? "project" : "projects"}`}
+        pager={{ total }}
       />
       <DataList
         columns={[
@@ -78,7 +77,7 @@ export function ProjectsList({
           { header: "Branches", cell: (project) => project.branches ?? "–", align: "end" },
           { header: "Created", cell: (project) => project.created, align: "end" },
         ]}
-        rows={shown}
+        rows={projects}
         rowKey={(project) => project.id}
         rowLabel={(project) => project.name}
         rowHref={href}
@@ -90,7 +89,7 @@ export function ProjectsList({
               ]
             : undefined
         }
-        empty={projects.length === 0 ? "No projects yet." : "No projects match the search."}
+        empty={searching ? "No projects match the search." : "No projects yet."}
       />
       {removing && (
         <RemoveProjectDialog
