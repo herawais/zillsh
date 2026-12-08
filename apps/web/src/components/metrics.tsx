@@ -102,6 +102,97 @@ export function InstanceMetrics({ teamId, instanceId }: { teamId: string; instan
 }
 
 /**
+ * The instance's CPU over the last hour as one small line, for its Overview,
+ * with the latest reading beside its title. The Metrics tab has the full charts
+ * and the table of values. Asks again every minute, as readings arrive.
+ */
+export function InstanceCpu({ teamId, instanceId }: { teamId: string; instanceId: string }) {
+  const [points, setPoints] = useState<Point[]>();
+  const titleId = useId();
+
+  useEffect(() => {
+    let stopped = false;
+    async function fetchPoints() {
+      const { data } = await api
+        .GET("/teams/{teamId}/instances/{instanceId}/metrics", {
+          params: { path: { teamId, instanceId }, query: { range: "1h" } },
+        })
+        .catch(() => ({ data: undefined }));
+      if (!stopped && data) setPoints(data.filter((point) => point.cpu != null));
+    }
+    fetchPoints();
+    const timer = setInterval(fetchPoints, 60_000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [teamId, instanceId]);
+
+  const cores = (value: number) => `${value.toFixed(2)} cores`;
+  const latest = points?.at(-1)?.cpu;
+  const highest = points?.length ? Math.max(...points.map((point) => point.cpu!)) : undefined;
+
+  return (
+    <figure aria-labelledby={titleId} className="flex flex-col gap-1.5">
+      <figcaption className="flex justify-between gap-2 text-[13px]">
+        <span id={titleId} className="font-medium">
+          CPU, last hour
+        </span>
+        {latest != null && <span className="text-muted-foreground">{cores(latest)} now</span>}
+      </figcaption>
+      {!points ? (
+        <Skeleton className="h-12" />
+      ) : points.length === 0 ? (
+        <p className="text-[13px] text-muted-foreground">
+          No readings in the last hour yet. Zill reads them every minute.
+        </p>
+      ) : (
+        <>
+          <p className="sr-only">
+            Now {cores(latest!)}, at most {cores(highest!)} in the last hour.
+          </p>
+          <ChartContainer
+            config={{ value: { label: "CPU", color: "var(--chart-1)" } }}
+            className="aspect-auto h-12 w-full"
+          >
+            <AreaChart
+              data={points.map((point) => ({ t: point.t, value: point.cpu }))}
+              margin={{ top: 2, right: 0, bottom: 2, left: 0 }}
+            >
+              <YAxis hide domain={[0, "auto"]} />
+              <ChartTooltip
+                content={
+                  <ChartTooltipContent
+                    indicator="line"
+                    labelFormatter={(_, payload) => {
+                      const t = payload?.[0]?.payload?.t;
+                      return typeof t === "string" ? fullTime(t) : null;
+                    }}
+                    formatter={(value) => (
+                      <span className="font-medium text-foreground">{cores(Number(value))}</span>
+                    )}
+                  />
+                }
+              />
+              <Area
+                dataKey="value"
+                type="monotone"
+                stroke="var(--color-value)"
+                strokeWidth={2}
+                fill="var(--color-value)"
+                fillOpacity={0.1}
+                dot={points.length < 3 ? { r: 3, fill: "var(--color-value)", fillOpacity: 1 } : false}
+                isAnimationActive={false}
+              />
+            </AreaChart>
+          </ChartContainer>
+        </>
+      )}
+    </figure>
+  );
+}
+
+/**
  * Charts of one range, with the range switch above them and a table of the same
  * values. Readings arrive every minute, so it asks again every minute; while a
  * new range loads, the previous charts stay, dimmed.

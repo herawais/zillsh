@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { InstanceMetrics, ServerMetrics } from "./metrics";
+import { InstanceCpu, InstanceMetrics, ServerMetrics } from "./metrics";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api: { GET: get } }));
@@ -62,4 +62,28 @@ test("an instance's memory and CPU, and a word when there are no readings yet", 
   expect(get).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}/metrics", {
     params: { path: { teamId: "t1", instanceId: "k3x9m2pa" }, query: { range: "1h" } },
   });
+});
+
+test("the Overview's CPU line: the last hour, the latest reading, and a summary to read", async () => {
+  get.mockResolvedValue({
+    data: [
+      { t: "2026-12-08T10:00:00.000Z", cpu: 0.8, memoryUsed: GB },
+      { t: "2026-12-08T10:01:00.000Z", cpu: null, memoryUsed: GB },
+      { t: "2026-12-08T10:02:00.000Z", cpu: 0.3, memoryUsed: GB },
+    ],
+  });
+  render(<InstanceCpu teamId="t1" instanceId="k3x9m2pa" />);
+
+  const figure = await screen.findByRole("figure", { name: "CPU, last hour" });
+  expect(get).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}/metrics", {
+    params: { path: { teamId: "t1", instanceId: "k3x9m2pa" }, query: { range: "1h" } },
+  });
+  await vi.waitFor(() => expect(figure.textContent).toContain("0.30 cores now"));
+  expect(figure.textContent).toContain("Now 0.30 cores, at most 0.80 cores in the last hour.");
+});
+
+test("the CPU line says so when there are no readings yet", async () => {
+  get.mockResolvedValue({ data: [] });
+  render(<InstanceCpu teamId="t1" instanceId="k3x9m2pa" />);
+  expect(await screen.findByText(/No readings in the last hour yet/)).toBeDefined();
 });
