@@ -60,6 +60,12 @@ describe('server bootstrap job', () => {
     db
       .getRepository(Run)
       .save({ serverId, playbook: 'server_bootstrap', status });
+  /** The server's activity: bootstrap outcomes are server-level rows. */
+  const activityOf = (serverId: string) =>
+    db.query(
+      'SELECT kind, project_id, instance_id FROM activities WHERE server_id = $1 ORDER BY id',
+      [serverId],
+    );
   const reload = async (serverId: string, runId: string) => ({
     server: await db.getRepository(Server).findOneByOrFail({ id: serverId }),
     run: await db.getRepository(Run).findOneByOrFail({ id: runId }),
@@ -140,6 +146,15 @@ describe('server bootstrap job', () => {
       ).toBeGreaterThan(1);
       expect(current.run.log).toContain('PLAY RECAP');
       expect(current.run.log).not.toContain(devKey.split('\n')[1]);
+      await vi.waitFor(async () =>
+        expect(await activityOf(server.id)).toEqual([
+          {
+            kind: 'server.bootstrap_succeeded',
+            project_id: null,
+            instance_id: null,
+          },
+        ]),
+      );
     },
     10 * MINUTE,
   );
@@ -161,6 +176,9 @@ describe('server bootstrap job', () => {
         expect(after.server.status).toBe('unreachable');
         expect(after.run.log).toContain(reason);
         expect(after.run.log).not.toContain(devKey.split('\n')[1]);
+        expect(await activityOf(server.id)).toMatchObject([
+          { kind: 'server.bootstrap_failed' },
+        ]);
       }
     },
     2 * MINUTE,
@@ -173,6 +191,7 @@ describe('server bootstrap job', () => {
     const after = await reload(server.id, run.id);
     expect(after.run).toMatchObject({ status: 'failed', log: '' });
     expect(after.server.status).toBe('failed');
+    expect(await activityOf(server.id)).toEqual([]);
   });
 
   it('fails runs a restart interrupted, but leaves queued runs alone', async () => {

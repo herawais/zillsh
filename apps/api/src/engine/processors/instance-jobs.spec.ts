@@ -18,6 +18,8 @@ import {
 } from '../../../test/testserver.js';
 import { loadConfig } from '../../config/config.js';
 import { databaseOptions } from '../../config/database.js';
+import type { LiveEvent } from '../../modules/activity/kinds.js';
+import { LiveEvents } from '../../modules/activity/live-events.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { ENGINE_QUEUE } from '../engine.module.js';
 import { SERVER_BOOTSTRAP } from '../jobs.js';
@@ -31,6 +33,8 @@ import { EngineWorkersModule } from './engine-workers.module.js';
 const MINUTE = 60_000;
 const FIRST_COMMIT = 'c523b2815122a0d4a111e7fd033b1a567903192c';
 const password = 'a long enough password';
+/** The engine records and signals just after a run's status changes: wait for it. */
+const SOON = { timeout: 10_000, interval: 200 };
 
 type RunRow = {
   status: string;
@@ -46,8 +50,39 @@ describe('instance deploy and remove jobs', () => {
   let owner: string;
   let teamId: string;
   let serverId: string;
+  let ownerId: string;
+  // Every event the team's open dashboards would get, with when it arrived.
+  const events: { at: number; event: LiveEvent }[] = [];
+  let unsubscribe: (() => Promise<void>) | undefined;
 
   const team = (path: string) => `/teams/${teamId}${path}`;
+  /** The instance's activity, oldest first. */
+  const activityOf = async (instanceId: string) =>
+    (await db.query(
+      `SELECT kind, link, actor_id, server_id, related_instance_id FROM activities
+       WHERE team_id = $1 AND instance_id = $2 ORDER BY id`,
+      [teamId, instanceId],
+    )) as {
+      kind: string;
+      link: string;
+      actor_id: string | null;
+      server_id: string | null;
+      related_instance_id: string | null;
+    }[];
+  /** The instance's activity kinds, once there are at least `count`. */
+  const kindsOf = async (instanceId: string, count: number) => {
+    let kinds: string[] = [];
+    await vi.waitFor(async () => {
+      kinds = (await activityOf(instanceId)).map((a) => a.kind);
+      expect(kinds.length).toBeGreaterThanOrEqual(count);
+    }, SOON);
+    return kinds;
+  };
+  const changed = (kind: string, id: string) =>
+    events.filter(
+      ({ event }) =>
+        event.type === 'changed' && event.kind === kind && event.id === id,
+    );
   const run = async (runId: string): Promise<RunRow> =>
     (
       await db.query(
@@ -141,6 +176,14 @@ describe('instance deploy and remove jobs', () => {
         .set('Cookie', owner)
         .send({ name: 'Ops' })
     ).body.id;
+    [{ id: ownerId }] = await db.query(
+      `SELECT id FROM users WHERE email = 'owner@example.test'`,
+    );
+    unsubscribe = await ctx.app
+      .get(LiveEvents, { strict: false })
+      .subscribe(teamId, (event) =>
+        events.push({ at: performance.now(), event }),
+      );
     await request(ctx.http)
       .patch(team(''))
       .set('Cookie', owner)
@@ -165,6 +208,7 @@ describe('instance deploy and remove jobs', () => {
   }, 2 * MINUTE);
 
   afterAll(async () => {
+    await unsubscribe?.();
     await workers?.close();
     await ctx?.app.close();
   });
@@ -222,6 +266,50 @@ describe('instance deploy and remove jobs', () => {
       expect(login.status).toBe(200);
       expect(login.body).toContain('name="login"');
 
+      // T-041: the build's activity, in order, by who queued it.
+      expect(await kindsOf(first.instance_id, 3)).toEqual([
+        'build.queued',
+        'build.started',
+        'build.succeeded',
+      ]);
+      expect((await activityOf(first.instance_id))[2]).toMatchObject({
+        link: team(`/projects/${project.id}/builds/${first.id}`),
+        actor_id: ownerId,
+        server_id: serverId,
+        related_instance_id: null,
+      });
+      // The bootstrap's outcome is a server-level row (no project, no instance).
+      expect(
+        await db.query(
+          `SELECT kind, project_id, instance_id FROM activities WHERE server_id = $1 AND kind LIKE 'server.%'`,
+          [serverId],
+        ),
+      ).toEqual([
+        {
+          kind: 'server.bootstrap_succeeded',
+          project_id: null,
+          instance_id: null,
+        },
+      ]);
+      expect(changed('server', serverId)).toHaveLength(1);
+      // Live: the instance's status changes (deploying, running), and the
+      // build's step signal. The throttle is 3 s; each signal waits for its
+      // log write first, which adds jitter, so only a storm fails the gap.
+      await vi.waitFor(
+        () => expect(changed('instance', first.instance_id).length).toBe(2),
+        SOON,
+      );
+      const steps = changed('build', first.id);
+      expect(steps.length).toBeGreaterThan(2);
+      for (let i = 1; i < steps.length; i++)
+        expect(steps[i].at - steps[i - 1].at).toBeGreaterThan(1000);
+      expect(steps[0].event).toEqual({
+        type: 'changed',
+        kind: 'build',
+        id: first.id,
+        projectId: project.id,
+      });
+
       // Criterion 2: a new commit, deployed again.
       const second = fixture('commit', 'Second build');
       const again = await deploy(project.id);
@@ -254,6 +342,11 @@ describe('instance deploy and remove jobs', () => {
         [teamId],
       );
       expect(alert?.message).toMatch(/Build of main on Unknown key failed/);
+      expect(await kindsOf(refused.instance_id, 3)).toEqual([
+        'build.queued',
+        'build.started',
+        'build.failed',
+      ]);
 
       // Criterion 3: removal deletes the instance and branch, and leaves nothing on the server.
       for (const p of [project.id, unknown.id]) {
@@ -271,6 +364,24 @@ describe('instance deploy and remove jobs', () => {
         expect((await settled(r.id, 5)).status).toBe('success');
       expect(await db.query('SELECT id FROM branches')).toEqual([]);
       expect(await db.query('SELECT id FROM instances')).toEqual([]);
+      // Activity outlives the instance it names.
+      for (const id of [first.instance_id, refused.instance_id]) {
+        await vi.waitFor(
+          async () =>
+            expect((await activityOf(id)).at(-1)?.kind).toBe(
+              'instance.removed',
+            ),
+          SOON,
+        );
+        expect((await activityOf(id)).slice(-2)).toMatchObject([
+          { kind: 'instance.removal_queued' },
+          { kind: 'instance.removed', actor_id: ownerId, server_id: serverId },
+        ]);
+      }
+      // Events carry ids, kinds and short messages: never log text or a key.
+      expect(JSON.stringify(events)).not.toMatch(
+        /TASK \[|PLAY RECAP|PRIVATE KEY/,
+      );
       for (const id of [first.instance_id, refused.instance_id]) {
         const trace = await onServer(
           [

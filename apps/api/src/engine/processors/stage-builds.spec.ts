@@ -258,6 +258,17 @@ describe('builds by stage', () => {
       const copy = await build(shop, 'staging', 'staging');
       expect(copy.instanceId).not.toBe(first.instanceId);
       expect(copy.result).toMatchObject({ database: 'copied' });
+      // T-041: its build.succeeded names production, so production's feed shows the copy.
+      await vi.waitFor(
+        async () =>
+          expect(
+            await db.query(
+              `SELECT related_instance_id FROM activities WHERE kind = 'build.succeeded' AND instance_id = $1`,
+              [copy.instanceId],
+            ),
+          ).toEqual([{ related_instance_id: first.instanceId }]),
+        { timeout: 10_000, interval: 200 },
+      );
       const param = (id: string, key: string) =>
         sql(id, `SELECT value FROM ir_config_parameter WHERE key = '${key}'`);
       expect(await param(copy.instanceId, 'zill.survivor')).toBe('yes');

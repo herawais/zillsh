@@ -7,7 +7,7 @@ import { getQueueToken } from '@nestjs/bullmq';
 import type { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import type { Queue } from 'bullmq';
+import type { Job, Queue } from 'bullmq';
 import { lookup } from 'node:dns/promises';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
@@ -26,9 +26,10 @@ import { databaseOptions } from '../../config/database.js';
 import { BackupStorage } from '../../modules/backups/entities.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { ENGINE_QUEUE } from '../engine.module.js';
-import { SERVER_BOOTSTRAP } from '../jobs.js';
+import { METRICS_PRUNE, SERVER_BOOTSTRAP } from '../jobs.js';
 import { SshExec } from '../ssh/ssh-exec.js';
 import { BackupSchedule, InstanceBackup } from './backup-jobs.js';
+import { EngineProcessor } from './engine.processor.js';
 import { EngineWorkersModule } from './engine-workers.module.js';
 
 // Backs up and restores T-018's fixture on the compose test server, into T-029's storage:
@@ -291,6 +292,24 @@ describe('backup and restore jobs', () => {
     await db.query('DELETE FROM backups');
   });
 
+  it('the daily prune deletes activity older than 90 days and keeps newer', async () => {
+    await db.query(
+      `INSERT INTO activities (team_id, kind, message, created_at)
+       VALUES ($1, 'member.joined', 'Prune: 91 days old', now() - interval '91 days'),
+              ($1, 'member.joined', 'Prune: 89 days old', now() - interval '89 days')`,
+      [teamId],
+    );
+    // The job the daily scheduler adds, through the queue's processor.
+    await workers
+      .get(EngineProcessor)
+      .process({ name: METRICS_PRUNE, data: {} } as Job);
+    expect(
+      await db.query(
+        `SELECT message FROM activities WHERE message LIKE 'Prune: %'`,
+      ),
+    ).toEqual([{ message: 'Prune: 89 days old' }]);
+  });
+
   it(
     'backs up a deployed instance and restores its data',
     async () => {
@@ -397,6 +416,32 @@ describe('backup and restore jobs', () => {
       ).toBe('running');
       const login = await viaNginx(hostname);
       expect(login.status).toBe(200);
+
+      // T-041: both outcomes recorded, by who queued them, on the instance and its server.
+      const [{ id: ownerId }] = await db.query(
+        `SELECT id FROM users WHERE email = 'owner@example.test'`,
+      );
+      const activity = () =>
+        db.query(
+          `SELECT kind, actor_id, server_id, related_instance_id FROM activities
+           WHERE instance_id = $1 AND (kind LIKE 'backup.%' OR kind LIKE 'restore.%') ORDER BY id`,
+          [id],
+        );
+      await vi.waitFor(async () => expect(await activity()).toHaveLength(4), {
+        timeout: 10_000,
+        interval: 200,
+      });
+      const recorded = {
+        actor_id: ownerId,
+        server_id: serverId,
+        related_instance_id: null,
+      };
+      expect(await activity()).toEqual([
+        { kind: 'backup.queued', ...recorded },
+        { kind: 'backup.succeeded', ...recorded },
+        { kind: 'restore.queued', ...recorded },
+        { kind: 'restore.succeeded', ...recorded },
+      ]);
 
       await request(ctx.http)
         .delete(team(`/projects/${shop.id}/branches/main`))
