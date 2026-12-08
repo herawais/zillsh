@@ -26,7 +26,7 @@ test.beforeAll(async ({ browser }) => {
   await page.goto("/");
   await expect(page).toHaveURL(teamUrl);
   await page.getByRole("link", { name: "Projects" }).click();
-  await page.getByRole("link", { name: project }).click();
+  await page.getByRole("link", { name: project, exact: true }).click();
   await page.getByRole("link", { name: "main", exact: true }).click();
   await expect(page.getByRole("heading", { name: "main", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: instanceHost })).toBeVisible();
@@ -162,8 +162,8 @@ test("in the Shell tab, whoami shows the instance's user; closing the tab or lea
   const second = ((await (await open).json()) as { sessionId: string }).sessionId;
   await expect(shell).toContainText("$");
   end = ended(second);
-  await page.getByRole("link", { name: project }).click();
-  await expect(page.getByRole("heading", { name: project })).toBeVisible();
+  await page.getByRole("link", { name: project, exact: true }).click();
+  await expect(page.getByRole("heading", { name: project, exact: true })).toBeVisible();
   expect((await end).status()).toBe(204);
   await refusesInput(second);
 });
