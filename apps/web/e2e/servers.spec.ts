@@ -39,12 +39,13 @@ test("an owner adds the test server, which bootstraps to Ready; a developer only
     const log = page.getByLabel("Run log").filter({ visible: true });
     const shown = async () => ((await log.textContent()) ?? "").replace("Waiting for output…", "").length;
     await expect.poll(shown, { timeout: 60_000 }).toBeGreaterThan(0);
+    // A long task (installing Odoo's Python versions) prints nothing for a while, so compare at the end.
     const first = await shown();
-    await expect.poll(shown, { timeout: 60_000 }).toBeGreaterThan(first);
 
     await expect(page.getByText("Ready", { exact: true }).filter({ visible: true })).toBeVisible({
       timeout: 5 * 60_000,
     });
+    expect(await shown()).toBeGreaterThan(first);
     for (const label of ["Ubuntu", "PostgreSQL", "Nginx", "uv"]) {
       const fact = page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("+ dd");
       await expect(fact).toHaveText(/\d/);

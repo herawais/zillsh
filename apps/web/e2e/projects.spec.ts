@@ -84,11 +84,12 @@ test("deploying main shows the build's log, then a running instance that serves 
   const log = page.getByLabel("Build log").filter({ visible: true });
   const shown = async () => ((await log.textContent()) ?? "").replace("Waiting for output…", "").length;
   await expect.poll(shown, { timeout: 2 * 60_000 }).toBeGreaterThan(0);
+  // A long task (cloning Odoo) prints nothing for minutes, so compare at the end.
   const first = await shown();
-  await expect.poll(shown, { timeout: 60_000 }).toBeGreaterThan(first);
   await expect(page.getByText("Succeeded", { exact: true }).filter({ visible: true })).toBeVisible({
     timeout: 15 * 60_000,
   });
+  expect(await shown()).toBeGreaterThan(first);
 
   await page.getByRole("link", { name: fixture.name }).click();
   const main = page.getByRole("row").filter({ hasText: instanceHost });

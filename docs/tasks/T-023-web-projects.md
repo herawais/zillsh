@@ -43,7 +43,7 @@ Stages (M3), backups (M4), the web shell and mail (M5).
 **Done.** Every criterion is proven by `e2e/projects.spec.ts` on a fresh stack with the test server. The whole suite passed: 14 tests in 10.2 minutes, the deploy test taking 7.1 of them. Lint, the unit tests (24) and the build pass. The branch is rebased on main after T-021 and T-024.
 
 1. The owner sets the base domain `zill.test`, adds and bootstraps the test server with T-016's helpers, and creates the project for the fixture at Odoo 17.0. The test then publishes the fixture and authorizes the shown deploy key on its git server with `infra/ansible/tests/sample-addons.sh`.
-2. "Deploy branch" with `main` opens the build's page. The test sees the log grow twice, then "Succeeded"; back on the project page, `main` is "Running" with a link to `main-sample-addons.zill.test`.
+2. "Deploy branch" with `main` opens the build's page. The test sees the log appear, waits for "Succeeded", and checks the log is longer than it first saw (cloning Odoo prints nothing for minutes, so sampling within a minute was flaky). Back on the project page, `main` is "Running" with a link to `main-sample-addons.zill.test`.
 3. `curl -H 'Host: main-sample-addons.zill.test' http://testserver/web/login` from the `e2e` service returns Odoo's login form.
 4. A developer sees the project and the instance's link, but no "New project", "Deploy" or deploy form.
 
