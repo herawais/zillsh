@@ -1,6 +1,7 @@
 import { getQueueToken } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { createHmac } from 'node:crypto';
+import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import request from 'supertest';
 import { ENGINE_QUEUE } from '../src/engine/engine.module.js';
@@ -24,10 +25,11 @@ interface Frame {
 type App = Awaited<ReturnType<typeof createTestApp>>;
 
 async function listen(app: App) {
+  const server = app.http as Server;
   await new Promise<void>((resolve) =>
-    app.http.listen(0, '127.0.0.1', () => resolve()),
+    server.listen(0, '127.0.0.1', () => resolve()),
   );
-  return `http://127.0.0.1:${(app.http.address() as AddressInfo).port}`;
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
 /** Opens an event stream with fetch and collects its frames as they arrive. */
