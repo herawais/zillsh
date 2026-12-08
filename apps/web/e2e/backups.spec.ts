@@ -20,14 +20,21 @@ test.describe.configure({ mode: "serial" });
 
 let instancePath = "";
 
-/** Opens main's instance page on its Backups tab. */
+/** Opens main's instance page on its Backups tab, a link in the record's tabs. */
 async function openBackups(page: Page) {
   await page.goto(instancePath);
-  await page.getByRole("tab", { name: "Backups" }).click();
-  await expect(page.getByRole("heading", { name: "Backups" })).toBeVisible();
+  const backups = page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Backups" });
+  await backups.click();
+  await expect(backups).toHaveAttribute("aria-current", "page");
 }
 
 const manualBackup = (page: Page) => page.getByRole("row").filter({ hasText: "Manual" }).first();
+
+/** Picks `item` in the row's "⋯" menu. */
+async function rowAction(page: Page, item: string) {
+  await manualBackup(page).getByRole("button", { name: /^Actions for / }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
 
 test("an owner backs up production, changes it, restores it and sees the earlier data; download fetches both files", async ({
   page,
@@ -57,7 +64,7 @@ test("an owner backs up production, changes it, restores it and sees the earlier
     await page.getByRole("link", { name: "Projects" }).click();
     await page.getByRole("link", { name: project, exact: true }).click();
     await page.getByRole("link", { name: "main", exact: true }).click();
-    await expect(page.getByText("Stage: production")).toBeVisible();
+    await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText("Production");
     instancePath = new URL(page.url()).pathname;
     await openBackups(page);
   });
@@ -65,7 +72,9 @@ test("an owner backs up production, changes it, restores it and sees the earlier
 
   await test.step("back up now", async () => {
     expect(instance().count("res.partner", [["name", "=", partner]])).toBe(0);
-    await page.getByRole("button", { name: "Back up now" }).click();
+    // The record's actions are in its header; "Back up now" is in the "⋯".
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Back up now" }).click();
     // Runs on a server go one at a time, and e2e/stages.spec.ts ends by starting the
     // deploy of a new instance (4 to 6 minutes) on this one: the backup waits for it.
     await expect(manualBackup(page)).toContainText("Succeeded", { timeout: 10 * 60_000 });
@@ -75,7 +84,7 @@ test("an owner backs up production, changes it, restores it and sees the earlier
     expect(instance().create("res.partner", { name: partner })).toBeGreaterThan(0);
     expect(instance().count("res.partner", [["name", "=", partner]])).toBe(1);
 
-    await manualBackup(page).getByRole("button", { name: /^Restore / }).click();
+    await rowAction(page, "Restore…");
     const dialog = page.getByRole("alertdialog");
     await dialog.getByRole("textbox", { name: /to confirm/ }).fill(instanceHost);
     await dialog.getByRole("button", { name: "Restore" }).click();
@@ -96,9 +105,11 @@ test("an owner backs up production, changes it, restores it and sees the earlier
 
   await test.step("download offers two links that fetch the files", async () => {
     await openBackups(page);
-    await manualBackup(page).getByRole("button", { name: /^Download / }).click();
-    const database = await manualBackup(page).getByRole("link", { name: "Database" }).getAttribute("href");
-    const files = await manualBackup(page).getByRole("link", { name: "Files" }).getAttribute("href");
+    await rowAction(page, "Download");
+    const links = page.getByRole("alertdialog", { name: /^Download the backup of / });
+    await expect(links).toContainText("15 minutes");
+    const database = await links.getByRole("link", { name: "Database" }).getAttribute("href");
+    const files = await links.getByRole("link", { name: "Files" }).getAttribute("href");
 
     // Pre-signed for http://s3:7070, which only the services reach: fetched from here.
     const dump = Buffer.from(await (await fetch(database!)).arrayBuffer());
@@ -124,6 +135,9 @@ test("a developer sees the backups but no buttons to make, download or restore t
   await openBackups(devPage);
 
   await expect(manualBackup(devPage)).toContainText("Succeeded");
-  await expect(devPage.getByRole("button", { name: /Back up|Download|Restore/ })).toHaveCount(0);
+  await expect(devPage.getByRole("button", { name: /Back up|Download|Restore|^Actions for / })).toHaveCount(0);
+  // Nor in the record's "⋯", which keeps only what a developer may do.
+  await devPage.getByRole("button", { name: "More actions" }).click();
+  await expect(devPage.getByRole("menuitem")).toHaveText(["Copy instance URL"]);
   await other.close();
 });

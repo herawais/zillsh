@@ -18,7 +18,13 @@ let teamId = "";
 let projectId = "";
 let instanceId = "";
 
-const tabNames = (page: Page) => page.getByRole("tab").allTextContents();
+/** The instance record's tabs: links in its "Sections" navigation, each its own URL. */
+const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
+const tab = (page: Page, name: string) => sections(page).getByRole("link", { name, exact: true });
+const tabNames = (page: Page) => sections(page).getByRole("link").allTextContents();
+/** The stage pill in the page header. */
+const stageShown = (page: Page, stage: string) =>
+  expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText(stage);
 
 test.beforeAll(async ({ browser }) => {
   // Opens the instance's page the way a user does: from the branch on the project page.
@@ -28,7 +34,7 @@ test.beforeAll(async ({ browser }) => {
   await page.getByRole("link", { name: "Projects" }).click();
   await page.getByRole("link", { name: project, exact: true }).click();
   await page.getByRole("link", { name: "main", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "main", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "main", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: instanceHost })).toBeVisible();
   instancePath = new URL(page.url()).pathname;
   [, , teamId, , projectId, , instanceId] = instancePath.split("/");
@@ -37,7 +43,8 @@ test.beforeAll(async ({ browser }) => {
 
 test("the Log tab shows Odoo's startup lines, and new lines as they come", async ({ page }) => {
   await page.goto(instancePath);
-  await expect(page.getByRole("tab", { name: "Log", selected: true })).toBeVisible();
+  await tab(page, "Logs").click();
+  await expect(tab(page, "Logs")).toHaveAttribute("aria-current", "page");
   const log = page.getByLabel("Odoo log").filter({ visible: true });
   await expect(log).toContainText(/odoo: Odoo version 17\.0/);
   await expect(log).toContainText(/odoo\.service\.server: HTTP service \(werkzeug\) running on/);
@@ -95,7 +102,7 @@ test("a password reset requested on the instance's login page appears in the Mai
 
   await test.step("find it in the Mail tab and open it", async () => {
     await page.goto(instancePath);
-    await page.getByRole("tab", { name: "Mail" }).click();
+    await tab(page, "Mail").click();
     // Sent to admin's address, which comes from Odoo's demo data.
     const message = page
       .getByRole("row")
@@ -118,7 +125,7 @@ test("a password reset requested on the instance's login page appears in the Mai
   });
 });
 
-test("in the Shell tab, whoami shows the instance's user; closing the tab or leaving the page ends the session", async ({
+test("in the Shell tab, whoami shows the instance's user; leaving the tab or the page ends the session", async ({
   page,
 }) => {
   const shellPath = `/api/teams/${teamId}/instances/${instanceId}/shell`;
@@ -141,7 +148,7 @@ test("in the Shell tab, whoami shows the instance's user; closing the tab or lea
 
   await page.goto(instancePath);
   let open = opened();
-  await page.getByRole("tab", { name: "Shell" }).click();
+  await tab(page, "Shell").click();
   const first = ((await (await open).json()) as { sessionId: string }).sessionId;
 
   const shell = page.getByRole("region", { name: "Shell" });
@@ -153,17 +160,18 @@ test("in the Shell tab, whoami shows the instance's user; closing the tab or lea
   await expect(shell.getByText(`zill_${instanceId}`, { exact: true }).first()).toBeVisible();
 
   let end = ended(first);
-  await page.getByRole("tab", { name: "Log" }).click();
+  await tab(page, "Logs").click();
   expect((await end).status()).toBe(204);
   await refusesInput(first);
 
   open = opened();
-  await page.getByRole("tab", { name: "Shell" }).click();
+  await tab(page, "Shell").click();
   const second = ((await (await open).json()) as { sessionId: string }).sessionId;
   await expect(shell).toContainText("$");
   end = ended(second);
+  // The breadcrumb's link to the project.
   await page.getByRole("link", { name: project, exact: true }).click();
-  await expect(page.getByRole("heading", { name: project, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: project, exact: true })).toBeVisible();
   expect((await end).status()).toBe(204);
   await refusesInput(second);
 });
@@ -172,10 +180,11 @@ test("the tabs a member may not use are not shown: Mail on production, Shell for
   page,
   browser,
 }) => {
+  const all = ["Overview", "Builds", "Logs", "Mail", "Shell", "Metrics", "Backups", "Settings"];
   await page.goto(instancePath);
-  await expect.poll(() => tabNames(page)).toEqual(["Log", "Mail", "Shell", "Metrics", "Backups"]);
+  await expect.poll(() => tabNames(page)).toEqual(all);
   // T-039's charts are a tab of their own.
-  await page.getByRole("tab", { name: "Metrics" }).click();
+  await tab(page, "Metrics").click();
   await expect(page.getByRole("heading", { name: "Metrics" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Time range" })).toBeVisible();
 
@@ -192,16 +201,24 @@ test("the tabs a member may not use are not shown: Mail on production, Shell for
   };
 
   await devPage.goto(instancePath);
-  await expect.poll(() => tabNames(devPage)).toEqual(["Log", "Mail", "Shell", "Metrics", "Backups"]);
+  await expect.poll(() => tabNames(devPage)).toEqual(all);
 
   await setStage("production");
   try {
     await page.reload();
-    await expect(page.getByText("Stage: production")).toBeVisible();
-    await expect.poll(() => tabNames(page)).toEqual(["Log", "Shell", "Metrics", "Backups"]);
+    await stageShown(page, "Production");
+    await expect.poll(() => tabNames(page)).toEqual(all.filter((name) => name !== "Mail"));
     await devPage.reload();
-    await expect(devPage.getByText("Stage: production")).toBeVisible();
-    await expect.poll(() => tabNames(devPage)).toEqual(["Log", "Metrics", "Backups"]);
+    await stageShown(devPage, "Production");
+    await expect
+      .poll(() => tabNames(devPage))
+      .toEqual(all.filter((name) => name !== "Mail" && name !== "Shell"));
+    // The hidden tabs' own URLs say why instead of opening anything.
+    await devPage.goto(`${instancePath}/shell`);
+    await expect(devPage.getByText("Developers cannot open a shell on production.")).toBeVisible();
+    await expect(devPage.getByRole("region", { name: "Shell" })).toHaveCount(0);
+    await devPage.goto(`${instancePath}/mail`);
+    await expect(devPage.getByText("Production sends its mail for real, so none is caught here.")).toBeVisible();
     // The API agrees: the developer may not open a shell there.
     const refused = await devPage.request.post(`/api/teams/${teamId}/instances/${instanceId}/shell`, {
       data: {},
