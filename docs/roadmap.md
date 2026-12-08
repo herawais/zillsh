@@ -32,6 +32,8 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
 - **The test server image lacks `libnss-systemd`,** so Mailpit's dynamic user shows as a missing user to `find -nouser`.
 - **The fixture repository doesn't install `auth_signup`,** so the dashboard's mail test installs it over JSON-RPC before requesting a password reset. Making `zill_sample` depend on it removes that step.
 - **The build page reads its database line from Ansible's log** (T-027). The API now returns `database` on each build (`fresh`, `kept` or `copied`). Switch the dashboard to it after regenerating the client, so a renamed playbook task can't silently break the line.
+- **Runs interrupted by a restart record no activity** (T-041): `StaleRuns` fails them without a `*.failed` row or a live signal.
+- **`build.queued` is recorded after the job is queued** (T-041): a worker that starts instantly could record `build.started` first. Recording before enqueueing fixes it.
 - **CI** waits for a remote (open decision 13).
 
 ## Not in v1
