@@ -29,7 +29,7 @@ Everything in `apps/web/`.
 - **Accessibility:** every control has a label, everything works with the keyboard, and status is never shown by color alone.
 - **Words:** UI text uses the terms from [domain-model.md](../../docs/architecture/domain-model.md). A Build is a build, an Instance is an instance.
 - **Secrets:** a stored secret is never shown again. The dashboard shows the public part or a placeholder.
-- **Tests:** component tests next to the component as `*.test.tsx`, run by Vitest in jsdom. jsdom lacks some browser APIs; stub them in the test file, as `app-shell.test.tsx` does for `matchMedia`. Other code is tested in `*.test.ts`; start the file with `// @vitest-environment node` when it needs Node rather than a browser, as `route.test.ts` does. Browser tests are Playwright specs in `e2e/`; see End-to-end tests.
+- **Tests:** component tests next to the component as `*.test.tsx`, run by Vitest in jsdom. jsdom lacks some browser APIs; stub them in the test file, as `metrics.test.tsx` does for `ResizeObserver`. Other code is tested in `*.test.ts`; start the file with `// @vitest-environment node` when it needs Node rather than a browser, as `route.test.ts` does. Browser tests are Playwright specs in `e2e/`; see End-to-end tests.
 - **Versions:** Next.js 16, React 19, Tailwind 4, shadcn/ui 4 with the `base-nova` style. **These components are built on Base UI, not Radix.** Compose with the `render` prop, not `asChild`. Read a component's file before using it.
 - **Themes:** light, dark and system, through `next-themes`. Style with Tailwind's `dark:` variant and the CSS variables in `globals.css`; never hard-code colors.
 - **Statuses** are words with an icon, colored only as a supplement: `status.tsx` for servers, instances and runs; the `status-good`, `status-warning` and `status-critical` tokens for anything else.
@@ -48,19 +48,19 @@ apps/web/
 └─ src/
    ├─ proxy.ts           redirects to /login and /setup before a page renders
    ├─ app/               routes (App Router)
-   │  ├─ (app)/          pages that need a session, inside the shell
+   │  ├─ (app)/          pages that need a session, under the header
    │  │  ├─ page.tsx     opens the first team, or asks to create one
-   │  │  └─ teams/       /teams/new, and /teams/[teamId]/ with projects, servers, members, settings
-   │  ├─ (auth)/         /login, /setup and /invite/[token], centered, without the shell
+   │  │  └─ teams/       /teams/new, and /teams/[teamId]/ with projects, servers, and settings/ (General, Members, Backup storage, Notifications)
+   │  ├─ (auth)/         /login, /setup and /invite/[token], centered, without the header
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
-   │  ├─ app-shell.tsx   sidebar, header and page area
-   │  ├─ team-nav.tsx    the team switcher and the current team's pages
+   │  ├─ app-header.tsx  the header: Zill mark, team-switcher.tsx, the team's sections, live slot, bell, user menu
+   │  ├─ kit/            the layout kit: templates, page header, lists, forms, menus, dialogs, pills
    │  ├─ notification-bell.tsx  the header's bell: the current team's notifications
    │  ├─ metrics.tsx     server and instance charts
    │  ├─ instance-backups.tsx  an instance's backups, with backup-controls.tsx
    │  └─ ui/             shadcn/ui components
-   ├─ hooks/             use-api-call.ts, use-hydrated.ts
+   ├─ hooks/             use-api-call.ts, use-hydrated.ts, use-dirty-form.ts
    └─ lib/
       ├─ current-user.ts getCurrentUser() and getTeam() for server components
       ├─ roles.ts        the role table: what each role may do
@@ -71,9 +71,9 @@ apps/web/
 
 New pages go in `src/app/(app)/`. `src/proxy.ts` sends a visitor without a session cookie to `/login?next=<page>`, and the login form returns there. It also shows `/setup` only while the API says setup is needed, and sends `/login` there in that case. These are optimistic checks; the API checks the session on every call.
 
-In a server component, `getCurrentUser()` returns the user and their teams from `GET /auth/me`, and redirects to `/login` when the session is no longer valid. It reads the request, so with Cache Components it must run behind a `<Suspense>` boundary, as the user menu in `(app)/layout.tsx` does. It is asked once per request however many components call it.
+In a server component, `getCurrentUser()` returns the user and their teams from `GET /auth/me`, and redirects to `/login` when the session is no longer valid. It reads the request, so with Cache Components it must run behind a `<Suspense>` boundary, as the header's user menu does (`AppHeader` waits for each slot behind its own boundary). It is asked once per request however many components call it.
 
-**Team pages** live under `src/app/(app)/teams/[teamId]/`. Each starts with `getTeam(teamId)`, which returns the team with the user's role, or shows `not-found.tsx` when the user is not a member. Offer controls by `lib/roles.ts`, which mirrors the API's role table; the API stays the authority. The sidebar's team switcher reads the team from the URL, so a new team page needs no wiring; add it to `team-nav.tsx` if it belongs in the sidebar.
+**Team pages** live under `src/app/(app)/teams/[teamId]/`. Each starts with `getTeam(teamId)`, which returns the team with the user's role, or shows `not-found.tsx` when the user is not a member. Offer controls by `lib/roles.ts`, which mirrors the API's role table; the API stays the authority. The header's team switcher and sections read the team from the URL, so a new team page needs no wiring; add it to the sections in `app-header.tsx` if it belongs in the header.
 
 ## Talking to the API
 
