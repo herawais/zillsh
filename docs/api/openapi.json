@@ -1382,6 +1382,20 @@
             }
           },
           {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "running",
+                "success",
+                "failed"
+              ]
+            }
+          },
+          {
             "name": "teamId",
             "required": true,
             "in": "path",
@@ -2130,6 +2144,30 @@
             }
           },
           {
+            "name": "odooVersion",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "16.0",
+                "17.0",
+                "18.0",
+                "19.0"
+              ]
+            }
+          },
+          {
+            "name": "serverId",
+            "required": false,
+            "in": "query",
+            "description": "Projects deployed to this server",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "teamId",
             "required": true,
             "in": "path",
@@ -2619,6 +2657,21 @@
             "description": "Only this branch's builds",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "The build's run status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "running",
+                "success",
+                "failed"
+              ]
             }
           },
           {
@@ -4378,6 +4431,10 @@
             "type": "string",
             "format": "uuid"
           },
+          "branchCount": {
+            "type": "number",
+            "description": "How many branches have been built here"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -4390,6 +4447,7 @@
           "gitUrl",
           "odooVersion",
           "serverId",
+          "branchCount",
           "createdAt"
         ]
       },
@@ -4638,6 +4696,10 @@
             "type": "string",
             "format": "uuid"
           },
+          "branchCount": {
+            "type": "number",
+            "description": "How many branches have been built here"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -4668,6 +4730,7 @@
           "gitUrl",
           "odooVersion",
           "serverId",
+          "branchCount",
           "createdAt",
           "deployKey",
           "webhookUrl",
@@ -4704,6 +4767,10 @@
             "type": "string",
             "format": "uuid"
           },
+          "branchCount": {
+            "type": "number",
+            "description": "How many branches have been built here"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -4730,6 +4797,7 @@
           "gitUrl",
           "odooVersion",
           "serverId",
+          "branchCount",
           "createdAt",
           "deployKey",
           "webhookUrl",
