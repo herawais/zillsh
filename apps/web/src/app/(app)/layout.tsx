@@ -1,8 +1,6 @@
-import { Suspense } from "react";
-import { AppShell } from "@/components/app-shell";
+import { AppHeader } from "@/components/app-header";
 import { NotificationBell } from "@/components/notification-bell";
-import { TeamNav } from "@/components/team-nav";
-import { Skeleton } from "@/components/ui/skeleton";
+import { TeamSwitcher } from "@/components/team-switcher";
 import { UserMenu } from "@/components/user-menu";
 import { getCurrentUser } from "@/lib/current-user";
 
@@ -10,32 +8,21 @@ import { getCurrentUser } from "@/lib/current-user";
 // visitors without a session cookie to /login before they get here.
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
-    <AppShell
-      teamNav={
-        <Suspense fallback={<Skeleton className="m-2 h-12" />}>
-          <CurrentTeamNav />
-        </Suspense>
-      }
-      notifications={
-        // It reads the team from the URL, which is known only at request time.
-        <Suspense fallback={<div className="size-8" />}>
-          <NotificationBell />
-        </Suspense>
-      }
-      userMenu={
-        <Suspense fallback={<Skeleton className="h-8 w-28" />}>
-          <CurrentUserMenu />
-        </Suspense>
-      }
-    >
-      {children}
-    </AppShell>
+    <div className="flex min-h-svh flex-col">
+      {/* The header waits for each of these behind its own Suspense boundary. */}
+      <AppHeader
+        teamSwitcher={<CurrentTeamSwitcher />}
+        notifications={<NotificationBell />}
+        userMenu={<CurrentUserMenu />}
+      />
+      <main className="mx-auto w-full max-w-[1240px] flex-1 px-4 pt-7 pb-12 sm:px-6">{children}</main>
+    </div>
   );
 }
 
-async function CurrentTeamNav() {
+async function CurrentTeamSwitcher() {
   const { teams } = await getCurrentUser();
-  return <TeamNav teams={teams.map(({ id, name }) => ({ id, name }))} />;
+  return <TeamSwitcher teams={teams.map(({ id, name }) => ({ id, name }))} />;
 }
 
 async function CurrentUserMenu() {
