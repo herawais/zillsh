@@ -2,7 +2,7 @@
 id: T-043
 title: Layout kit, header and the simple pages
 area: web
-status: todo
+status: done
 depends_on: []
 ---
 
