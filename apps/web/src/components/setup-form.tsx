@@ -27,7 +27,7 @@ export function SetupForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="text-xl font-bold tracking-tight">
           <h1>Set up Zill</h1>
         </CardTitle>
         <CardDescription>Create the first account. You can invite others later.</CardDescription>

@@ -31,7 +31,7 @@ async function Invite({ params }: Pick<PageProps<"/invite/[token]">, "params">) 
     return (
       <Card>
         <CardHeader>
-          <CardTitle>
+          <CardTitle className="text-xl font-bold tracking-tight">
             <h1>{apiErrorMessage(invite.error)}</h1>
           </CardTitle>
           <CardDescription>

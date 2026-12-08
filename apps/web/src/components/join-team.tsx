@@ -56,7 +56,7 @@ export function JoinTeam({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="text-xl font-bold tracking-tight">
           <h1>Join {teamName}</h1>
         </CardTitle>
         <CardDescription>
