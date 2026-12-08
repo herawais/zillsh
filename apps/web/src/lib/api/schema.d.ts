@@ -292,6 +292,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ActivityController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ActivityController_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/backup-storage": {
         parameters: {
             query?: never;
@@ -497,7 +529,7 @@ export interface paths {
         delete: operations["ProjectsController_remove"];
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["ProjectsController_update"];
         trace?: never;
     };
     "/teams/{teamId}/projects/{projectId}/branches/{branch}/builds": {
@@ -556,6 +588,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["ProjectsController_getBuild"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InstancesController_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -863,6 +911,36 @@ export interface components {
             /** @description Your teams, with your role in each */
             teams: components["schemas"]["TeamDto"][];
         };
+        ActorDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ActivityDto: {
+            /**
+             * @description Grows with every row; also the live stream's event id
+             * @example 42
+             */
+            id: string;
+            /** @enum {string} */
+            kind: "build.queued" | "build.started" | "build.succeeded" | "build.failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "stage.changed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+            /** @description Short, built from names every member sees */
+            message: string;
+            /** @description A dashboard path */
+            link: string | null;
+            /** Format: uuid */
+            projectId: string | null;
+            branch: string | null;
+            instanceId: string | null;
+            /** @description Another instance the event touched, for example production for a staging build that copied its database */
+            relatedInstanceId: string | null;
+            /** Format: uuid */
+            serverId: string | null;
+            /** @description Null for pushes, the schedule and alerts */
+            actor: components["schemas"]["ActorDto"] | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
         StorageDto: {
             endpoint: string;
             region: string;
@@ -1071,6 +1149,18 @@ export interface components {
             status: "deploying" | "running" | "failed" | "removing";
             /** Format: uuid */
             serverId: string;
+            /** @description Memory in use, in bytes: the latest reading of the last 5 minutes */
+            memoryUsed: number | null;
+            /**
+             * @description The instance's memory limit, in bytes
+             * @example 2147483648
+             */
+            memoryLimit: number;
+            /**
+             * Format: date-time
+             * @description When its latest successful backup was made
+             */
+            lastBackupAt: string | null;
         };
         BuildDto: {
             /** Format: uuid */
@@ -1093,6 +1183,16 @@ export interface components {
             startedAt: string | null;
             /** Format: date-time */
             finishedAt: string | null;
+            /**
+             * @description What the deploy did to the database: created it fresh, kept it, or copied production's (staging). Null until the build succeeds
+             * @enum {string|null}
+             */
+            database: "fresh" | "kept" | "copied" | null;
+            /**
+             * @description The playbook task the build is at, from its log. Only while it's running
+             * @example Install the Python packages of Odoo and the repository
+             */
+            currentStep: string | null;
         };
         BranchDto: {
             name: string;
@@ -1139,6 +1239,14 @@ export interface components {
             webhookUrl: string;
             branches: components["schemas"]["BranchDto"][];
         };
+        UpdateProjectDto: {
+            name?: string;
+            /**
+             * @description SSH (uses the deploy key) or HTTPS (public repositories)
+             * @example git@github.com:acme/addons.git
+             */
+            gitUrl?: string;
+        };
         StageDto: {
             /**
              * @description Takes effect at the branch's next build
@@ -1174,10 +1282,60 @@ export interface components {
             startedAt: string | null;
             /** Format: date-time */
             finishedAt: string | null;
+            /**
+             * @description What the deploy did to the database: created it fresh, kept it, or copied production's (staging). Null until the build succeeds
+             * @enum {string|null}
+             */
+            database: "fresh" | "kept" | "copied" | null;
+            /**
+             * @description The playbook task the build is at, from its log. Only while it's running
+             * @example Install the Python packages of Odoo and the repository
+             */
+            currentStep: string | null;
             /** @description The log from logOffset on */
             log: string;
             /** @description The whole log's length, the next logOffset */
             logLength: number;
+        };
+        InstanceDetailDto: {
+            /** @example k3x9m2pa */
+            id: string;
+            /** @example main-acme-addons.zill.test */
+            hostname: string;
+            /** @example https://main-acme-addons.zill.test */
+            url: string;
+            /** @enum {string} */
+            status: "deploying" | "running" | "failed" | "removing";
+            /** Format: uuid */
+            serverId: string;
+            /** @description Memory in use, in bytes: the latest reading of the last 5 minutes */
+            memoryUsed: number | null;
+            /**
+             * @description The instance's memory limit, in bytes
+             * @example 2147483648
+             */
+            memoryLimit: number;
+            /**
+             * Format: date-time
+             * @description When its latest successful backup was made
+             */
+            lastBackupAt: string | null;
+            /** @enum {string} */
+            stage: "development" | "staging" | "production";
+            /** @description The branch's name */
+            branch: string;
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            serverName: string;
+            /** @enum {string} */
+            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
+            /** @enum {string} */
+            pythonVersion: "3.10" | "3.12";
+            /** @example zill_k3x9m2pa */
+            database: string;
+            /** @description The branch's latest build */
+            currentBuild: components["schemas"]["BuildDto"] | null;
         };
         LogDto: {
             /** @description Oldest first, as journalctl prints them */
@@ -1915,6 +2073,97 @@ export interface operations {
             };
         };
     };
+    ActivityController_list: {
+        parameters: {
+            query?: {
+                /** @description The project's rows and its server's rows */
+                projectId?: string;
+                /** @description The instance's rows, rows naming it as related, and its server's rows */
+                instanceId?: string;
+                /** @description Only rows older than this id, to load more */
+                before?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityDto"][];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ActivityController_events: {
+        parameters: {
+            query?: {
+                /** @description Replay the activity after this id. The Last-Event-ID header wins when both are sent */
+                after?: string;
+            };
+            header?: {
+                /** @description Replay the activity after this id. EventSource sends it when it reconnects */
+                "Last-Event-ID"?: string;
+            };
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent events: see docs/api/events.md */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an activity id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You have 10 streams open, or this API process has 1,000 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Redis could not be reached */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     BackupsController_getStorage: {
         parameters: {
             query?: never;
@@ -2577,6 +2826,53 @@ export interface operations {
             };
         };
     };
+    ProjectsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectDto"];
+            };
+        };
+        responses: {
+            /** @description The project; its slug and host names never change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A project with that name exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ProjectsController_build: {
         parameters: {
             query?: never;
@@ -2761,6 +3057,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BuildLogDto"];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceDetailDto"];
                 };
             };
             /** @description Not in your team */

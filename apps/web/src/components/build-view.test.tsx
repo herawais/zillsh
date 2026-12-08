@@ -21,6 +21,8 @@ const build = {
   createdAt: "",
   startedAt: null,
   finishedAt: null,
+  database: null,
+  currentStep: null,
 };
 
 test("while the build runs it asks every second, appends only new lines, and stops at the end", async () => {

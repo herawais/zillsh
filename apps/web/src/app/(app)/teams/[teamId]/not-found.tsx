@@ -1,17 +1,18 @@
-import Link from "next/link";
+import { ListPage } from "@/components/kit/list-page";
 
-// Shown for a team that does not exist and for one the user does not belong to,
-// alike, so the page does not tell which teams exist.
+// Shown for a page that does not exist, a team that does not exist, and a team the user
+// does not belong to, alike, so the page does not tell which teams exist.
 export default function TeamNotFound() {
   return (
-    <div className="space-y-2">
-      <h1 className="text-2xl font-semibold tracking-tight">Team not found</h1>
-      <p className="text-muted-foreground">
-        This team does not exist, or you are not a member of it.{" "}
-        <Link href="/" className="underline underline-offset-4">
-          Go to your teams
-        </Link>
-      </p>
-    </div>
+    <ListPage
+      header={{
+        breadcrumb: [{ label: "Your teams", href: "/" }],
+        title: "Page not found",
+        meta: "This page does not exist, or you do not have access to it.",
+        actions: { primary: { label: "Go to your teams", href: "/" } },
+      }}
+    >
+      {null}
+    </ListPage>
   );
 }

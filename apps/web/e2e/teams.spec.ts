@@ -106,7 +106,7 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
     await expect(page.getByRole("button", { name: "Team Staging" })).toBeVisible();
 
     await devPage.goto(new URL(page.url()).pathname);
-    await expect(devPage.getByRole("heading", { name: "Team not found" })).toBeVisible();
+    await expect(devPage.getByRole("heading", { name: "Page not found" })).toBeVisible();
   });
   await other.close();
 
