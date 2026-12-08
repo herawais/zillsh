@@ -1,8 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
-import { AutoRefresh } from "@/components/auto-refresh";
+import { useId, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -120,20 +119,9 @@ export function RestoreBackup({
   const { pending, error, run } = useApiCall();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
-  const [watching, setWatching] = useState(false);
   const id = useId();
 
-  // The instance turns "deploying" only once the restore starts, seconds later: until
-  // then this keeps the page fresh, and the section's own refresh takes over.
-  useEffect(() => {
-    if (!watching) return;
-    const timer = setTimeout(() => setWatching(false), 30_000);
-    return () => clearTimeout(timer);
-  }, [watching]);
-
   return (
-    <>
-    {watching && <AutoRefresh every={2000} />}
     <AlertDialog
       open={open}
       onOpenChange={(next) => {
@@ -173,7 +161,6 @@ export function RestoreBackup({
                   }),
                 () => {
                   setOpen(false);
-                  setWatching(true);
                   router.refresh();
                 },
               )
@@ -184,6 +171,5 @@ export function RestoreBackup({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-    </>
   );
 }

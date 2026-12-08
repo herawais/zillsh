@@ -3,7 +3,6 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AutoRefresh } from "@/components/auto-refresh";
 import { BranchMenu } from "@/components/branch-menu";
 import { CopyField } from "@/components/copy-field";
 import { DeployButton, DeployForm } from "@/components/deploy-controls";
@@ -55,14 +54,9 @@ async function Project({ params }: Params) {
   const recent = (builds.data ?? []).slice(0, 10);
   const canDeploy = canManageProjects(team.role);
   const base = `/teams/${teamId}/projects/${projectId}`;
-  // While something changes on its own, show it as it happens.
-  const changing =
-    branches.some((branch) => branch.instance?.status === "deploying" || branch.instance?.status === "removing") ||
-    recent.some((build) => build.status === "queued" || build.status === "running");
 
   return (
     <div className="max-w-4xl space-y-8">
-      {changing && <AutoRefresh every={2000} />}
       <div className="space-y-2">
         <Link
           href={`/teams/${teamId}/projects`}

@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { emitLiveEvent } from "./live/use-live-events";
 import { NotificationBell } from "./notification-bell";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
@@ -40,4 +41,27 @@ test("shows the unread count, lists the notifications, and marking all read clea
     params: { path: { teamId: "t1" } },
   });
   expect(await screen.findByRole("button", { name: "Notifications" })).toBeDefined();
+});
+
+test("loads again when the stream says a notification was raised, and never polls", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval"] });
+  try {
+    get.mockResolvedValue({ data: { items: [], unread: 0 } });
+    render(<NotificationBell />);
+    expect(await screen.findByRole("button", { name: "Notifications" })).toBeDefined();
+    expect(get).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(5 * 60_000));
+    expect(get).toHaveBeenCalledTimes(1);
+
+    // Other changes are not the bell's; a raised notification and a reconnect are.
+    act(() => emitLiveEvent({ type: "changed", kind: "instance", id: "k3x9m2pa" }));
+    expect(get).toHaveBeenCalledTimes(1);
+    get.mockResolvedValue({ data: { items: [failed], unread: 1 } });
+    act(() => emitLiveEvent({ type: "changed", kind: "notification", id: "n1" }));
+    expect(await screen.findByRole("button", { name: "Notifications, 1 unread" })).toBeDefined();
+    act(() => emitLiveEvent({ type: "reset" }));
+    expect(get).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import { AutoRefresh } from "@/components/auto-refresh";
 import { BackUpNow, DownloadBackup, RestoreBackup } from "@/components/backup-controls";
 import { RunStatus } from "@/components/status";
 import {
@@ -51,13 +50,9 @@ export async function InstanceBackups({
   });
   const canBackUp = role !== "developer";
   const canRestore = role === "owner";
-  // A backup or a restore changes things on its own: show it as it happens.
-  const changing =
-    instance.status === "deploying" || backups.some((b) => b.status === "queued" || b.status === "running");
 
   return (
     <section aria-labelledby="backups-heading" className="space-y-4">
-      {changing && <AutoRefresh every={2000} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="backups-heading" className="text-lg font-semibold">
           Backups

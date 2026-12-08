@@ -6,9 +6,11 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { useLiveEvents } from "@/components/live/use-live-events";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { timeAgo } from "@/lib/utils";
 
 type Notification = components["schemas"]["NotificationDto"];
 type List = components["schemas"]["NotificationListDto"] & { teamId: string };
@@ -21,16 +23,11 @@ const severities: Record<Notification["severity"], { label: string; icon: Lucide
   resolved: { label: "Resolved", icon: CircleCheck, tone: "text-status-good" },
 };
 
-const ago = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-
-function when(iso: string) {
-  const minutes = Math.round((new Date(iso).getTime() - Date.now()) / 60_000);
-  if (minutes > -60) return ago.format(minutes, "minute");
-  if (minutes > -24 * 60) return ago.format(Math.round(minutes / 60), "hour");
-  return ago.format(Math.round(minutes / (24 * 60)), "day");
-}
-
-/** The current team's notifications: the unread count, the list, and marking them read. */
+/**
+ * The current team's notifications: the unread count, the list, and marking them
+ * read. It loads them again when the team's stream says one was raised, and after
+ * a reconnect.
+ */
 export function NotificationBell() {
   const { teamId } = useParams<{ teamId?: string }>();
   const hydrated = useHydrated();
@@ -48,12 +45,12 @@ export function NotificationBell() {
   useEffect(() => {
     if (!teamId) return;
     const first = setTimeout(load); // after the effect, not inside it
-    const timer = setInterval(load, 30_000);
-    return () => {
-      clearTimeout(first);
-      clearInterval(timer);
-    };
+    return () => clearTimeout(first);
   }, [teamId, load]);
+
+  useLiveEvents((event) => {
+    if (event.type === "reset" || (event.type === "changed" && event.kind === "notification")) load();
+  });
 
   async function markRead(call: () => Promise<unknown>) {
     setBusy(true);
@@ -119,7 +116,7 @@ export function NotificationBell() {
                         {item.message}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {label}, {when(item.createdAt)}
+                        {label}, {timeAgo(item.createdAt)}
                         {!item.read && ", unread"}
                       </p>
                       <div className="flex gap-3 text-xs">
