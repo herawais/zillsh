@@ -292,6 +292,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/backup-storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BackupsController_getStorage"];
+        put: operations["BackupsController_setStorage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BackupsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/projects/{projectId}/branches/{branch}/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BackupsController_backUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/backups/{backupId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BackupsController_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/backups/{backupId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BackupsController_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/servers": {
         parameters: {
             query?: never;
@@ -494,86 +574,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["WebhooksController_receive"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/teams/{teamId}/backup-storage": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["BackupsController_getStorage"];
-        put: operations["BackupsController_setStorage"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/teams/{teamId}/backups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["BackupsController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/teams/{teamId}/projects/{projectId}/branches/{branch}/backups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["BackupsController_backUp"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/teams/{teamId}/backups/{backupId}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["BackupsController_restore"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/teams/{teamId}/backups/{backupId}/download": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["BackupsController_download"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -863,6 +863,74 @@ export interface components {
             /** @description Your teams, with your role in each */
             teams: components["schemas"]["TeamDto"][];
         };
+        StorageDto: {
+            endpoint: string;
+            region: string;
+            bucket: string;
+            prefix: string;
+            accessKey: string;
+            keepDaily: number;
+            keepWeekly: number;
+            keepMonthly: number;
+        };
+        StorageInputDto: {
+            /** @example https://s3.eu-central-1.amazonaws.com */
+            endpoint: string;
+            /** @example eu-central-1 */
+            region: string;
+            /** @example acme-backups */
+            bucket: string;
+            /**
+             * @description Objects are stored under it
+             * @example zill
+             */
+            prefix?: string;
+            accessKey: string;
+            /** @description Required the first time; omit it to keep the stored one */
+            secretKey?: string;
+            /** @default 7 */
+            keepDaily: number;
+            /** @default 4 */
+            keepWeekly: number;
+            /** @default 3 */
+            keepMonthly: number;
+        };
+        BackupDto: {
+            /** Format: uuid */
+            id: string;
+            /** @description Null once the instance is removed */
+            instanceId: string | null;
+            /** @description The instance's host name when it was backed up */
+            hostname: string;
+            /** @enum {string} */
+            kind: "scheduled" | "manual";
+            /** @enum {string} */
+            status: "queued" | "running" | "success" | "failed";
+            /** Format: uuid */
+            runId: string | null;
+            databaseBytes: number | null;
+            filestoreBytes: number | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RestoreDto: {
+            /**
+             * @description The instance to restore into
+             * @example k3x9m2pa
+             */
+            instanceId: string;
+            /** @description The target instance's host name, typed to confirm */
+            confirm: string;
+        };
+        QueuedRunDto: {
+            /** Format: uuid */
+            runId: string;
+        };
+        DownloadDto: {
+            database: string;
+            filestore: string;
+            expiresInSeconds: number;
+        };
         ServerSummaryDto: {
             /** Format: uuid */
             id: string;
@@ -1110,74 +1178,6 @@ export interface components {
             log: string;
             /** @description The whole log's length, the next logOffset */
             logLength: number;
-        };
-        StorageDto: {
-            endpoint: string;
-            region: string;
-            bucket: string;
-            prefix: string;
-            accessKey: string;
-            keepDaily: number;
-            keepWeekly: number;
-            keepMonthly: number;
-        };
-        StorageInputDto: {
-            /** @example https://s3.eu-central-1.amazonaws.com */
-            endpoint: string;
-            /** @example eu-central-1 */
-            region: string;
-            /** @example acme-backups */
-            bucket: string;
-            /**
-             * @description Objects are stored under it
-             * @example zill
-             */
-            prefix?: string;
-            accessKey: string;
-            /** @description Required the first time; omit it to keep the stored one */
-            secretKey?: string;
-            /** @default 7 */
-            keepDaily: number;
-            /** @default 4 */
-            keepWeekly: number;
-            /** @default 3 */
-            keepMonthly: number;
-        };
-        BackupDto: {
-            /** Format: uuid */
-            id: string;
-            /** @description Null once the instance is removed */
-            instanceId: string | null;
-            /** @description The instance's host name when it was backed up */
-            hostname: string;
-            /** @enum {string} */
-            kind: "scheduled" | "manual";
-            /** @enum {string} */
-            status: "queued" | "running" | "success" | "failed";
-            /** Format: uuid */
-            runId: string | null;
-            databaseBytes: number | null;
-            filestoreBytes: number | null;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        RestoreDto: {
-            /**
-             * @description The instance to restore into
-             * @example k3x9m2pa
-             */
-            instanceId: string;
-            /** @description The target instance's host name, typed to confirm */
-            confirm: string;
-        };
-        QueuedRunDto: {
-            /** Format: uuid */
-            runId: string;
-        };
-        DownloadDto: {
-            database: string;
-            filestore: string;
-            expiresInSeconds: number;
         };
         LogDto: {
             /** @description Oldest first, as journalctl prints them */
@@ -1915,6 +1915,237 @@ export interface operations {
             };
         };
     };
+    BackupsController_getStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Never includes the secret key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageDto"];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupsController_setStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageInputDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The storage refused a test write; the message says why */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupsController_list: {
+        parameters: {
+            query?: {
+                instanceId?: string;
+            };
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first, at most 200 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupDto"][];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupsController_backUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+                branch: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The queued backup */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No storage yet, or the instance is not running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupsController_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backupId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreDto"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuedRunDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not finished, or another project's backup into production */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BackupsController_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backupId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pre-signed links, valid 15 minutes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ServersController_list: {
         parameters: {
             query?: never;
@@ -2561,237 +2792,6 @@ export interface operations {
             };
             /** @description The signature is missing or not valid */
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    BackupsController_getStorage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Never includes the secret key */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StorageDto"];
-                };
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    BackupsController_setStorage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StorageInputDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StorageDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The storage refused a test write; the message says why */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    BackupsController_list: {
-        parameters: {
-            query?: {
-                instanceId?: string;
-            };
-            header?: never;
-            path: {
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Newest first, at most 200 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BackupDto"][];
-                };
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    BackupsController_backUp: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                branch: string;
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The queued backup */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BackupDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No storage yet, or the instance is not running */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    BackupsController_restore: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                backupId: string;
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RestoreDto"];
-            };
-        };
-        responses: {
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["QueuedRunDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not finished, or another project's backup into production */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    BackupsController_download: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                backupId: string;
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Pre-signed links, valid 15 minutes */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DownloadDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not in your team */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
