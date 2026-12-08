@@ -2114,6 +2114,8 @@ export interface operations {
                 instanceId?: string;
                 /** @description Only rows older than this id, to load more. offset is ignored with it */
                 before?: string;
+                /** @description One kind (`build.failed`) or a group, the part before the dot (`build`) */
+                kind?: "build" | "instance" | "stage" | "backup" | "restore" | "server" | "alert" | "member" | "build.queued" | "build.started" | "build.succeeded" | "build.failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "stage.changed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             };
             header?: never;
             path: {
