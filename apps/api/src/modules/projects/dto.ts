@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  PartialType,
+  PickType,
+} from '@nestjs/swagger';
 import {
   IsIn,
   IsString,
@@ -44,6 +49,11 @@ export class NewProjectDto {
   serverId: string;
 }
 
+/** Name and repository; the slug, and so every host name, never changes. */
+export class UpdateProjectDto extends PartialType(
+  PickType(NewProjectDto, ['name', 'gitUrl'] as const),
+) {}
+
 const INSTANCE_STATUSES = ['deploying', 'running', 'failed', 'removing'];
 const RUN_STATUSES = ['queued', 'running', 'success', 'failed'];
 
@@ -62,6 +72,27 @@ export class InstanceDto {
 
   @ApiProperty({ format: 'uuid' })
   serverId: string;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'Memory in use, in bytes: the latest reading of the last 5 minutes',
+  })
+  memoryUsed: number | null;
+
+  @ApiProperty({
+    example: 2147483648,
+    description: "The instance's memory limit, in bytes",
+  })
+  memoryLimit: number;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: 'When its latest successful backup was made',
+  })
+  lastBackupAt: Date | null;
 }
 
 export class BuildDto {
@@ -102,6 +133,15 @@ export class BuildDto {
       "What the deploy did to the database: created it fresh, kept it, or copied production's (staging). Null until the build succeeds",
   })
   database: 'fresh' | 'kept' | 'copied' | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Install the Python packages of Odoo and the repository',
+    description:
+      "The playbook task the build is at, from its log. Only while it's running",
+  })
+  currentStep: string | null;
 }
 
 export class BuildLogDto extends BuildDto {
@@ -124,6 +164,39 @@ export class BranchDto {
 
   @ApiProperty({ type: BuildDto, nullable: true })
   latestBuild: BuildDto | null;
+}
+
+export class InstanceDetailDto extends InstanceDto {
+  @ApiProperty({ enum: ['development', 'staging', 'production'] })
+  stage: Stage;
+
+  @ApiProperty({ description: "The branch's name" })
+  branch: string;
+
+  @ApiProperty({ format: 'uuid' })
+  projectId: string;
+
+  @ApiProperty()
+  projectName: string;
+
+  @ApiProperty()
+  serverName: string;
+
+  @ApiProperty({ enum: ODOO_VERSIONS })
+  odooVersion: OdooVersion;
+
+  @ApiProperty({ enum: ['3.10', '3.12'] })
+  pythonVersion: '3.10' | '3.12';
+
+  @ApiProperty({ example: 'zill_k3x9m2pa' })
+  database: string;
+
+  @ApiProperty({
+    type: BuildDto,
+    nullable: true,
+    description: "The branch's latest build",
+  })
+  currentBuild: BuildDto | null;
 }
 
 export class ProjectSummaryDto {

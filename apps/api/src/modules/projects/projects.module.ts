@@ -4,6 +4,7 @@ import { EngineModule } from '../../engine/engine.module.js';
 import { SecretsModule } from '../secrets/secrets.module.js';
 import { TeamsModule } from '../teams/teams.module.js';
 import { Branch, Build, Instance, Project } from './entities.js';
+import { InstancesController } from './instances.controller.js';
 import {
   ProjectsController,
   WebhooksController,
@@ -17,7 +18,7 @@ import { ProjectsService } from './projects.service.js';
     EngineModule,
     SecretsModule,
   ],
-  controllers: [ProjectsController, WebhooksController],
+  controllers: [ProjectsController, InstancesController, WebhooksController],
   providers: [ProjectsService],
 })
 export class ProjectsModule {}

@@ -361,4 +361,260 @@ describe('projects, branches, builds and webhooks', () => {
       .set('Cookie', owner)
       .expect(409);
   });
+
+  const branchOf = async (name: string, projectId = project.id) =>
+    (
+      await request(ctx.http)
+        .get(projects(`/${projectId}`))
+        .set('Cookie', developer)
+        .expect(200)
+    ).body.branches.find((b: { name: string }) => b.name === name);
+
+  it('a running build reports its current step', async () => {
+    const queued = (
+      await request(ctx.http)
+        .post(projects(`/${project.id}/branches/steps/builds`))
+        .set('Cookie', owner)
+        .expect(202)
+    ).body;
+    expect(queued.currentStep).toBeNull();
+    await ctx.dataSource.query(
+      `UPDATE runs SET status = 'running', log = $2 WHERE id = $1`,
+      [
+        queued.runId,
+        [
+          'PLAY [Deploy an Odoo instance] ***',
+          'TASK [Gathering Facts] ***',
+          'ok: [testserver]',
+          'TASK [odoo_instance : Install the Python packages of Odoo and the repository] ***',
+          '',
+        ].join('\n'),
+      ],
+    );
+    const step = 'Install the Python packages of Odoo and the repository';
+    const shown = await request(ctx.http)
+      .get(projects(`/${project.id}/builds/${queued.id}`))
+      .set('Cookie', developer)
+      .expect(200);
+    expect(shown.body.currentStep).toBe(step);
+    expect((await latestBuild('steps')).currentStep).toBe(step);
+    expect((await branchOf('steps')).latestBuild.currentStep).toBe(step);
+
+    await ctx.dataSource.query(
+      `UPDATE runs SET status = 'success' WHERE id = $1`,
+      [queued.runId],
+    );
+    expect((await latestBuild('steps')).currentStep).toBeNull();
+  });
+
+  it("the project's branches carry memory, its limit and the last backup", async () => {
+    const { instance } = await branchOf('main');
+    expect(instance).toMatchObject({
+      memoryUsed: null,
+      memoryLimit: 2147483648,
+      lastBackupAt: null,
+    });
+
+    const reading = (
+      instanceId: string | null,
+      minutesAgo: number,
+      bytes = 1,
+    ) =>
+      ctx.dataSource.query(
+        `INSERT INTO metrics (server_id, instance_id, at, memory_used)
+         VALUES ($1, $2, now() - make_interval(mins => $3), $4)`,
+        [serverId, instanceId, minutesAgo, bytes],
+      );
+    await reading(instance.id, 10, 111); // older than 5 minutes
+    expect((await branchOf('main')).instance.memoryUsed).toBeNull();
+    await reading(instance.id, 3, 500_000_000);
+    await reading(instance.id, 1, 612_000_000);
+    await reading(null, 0, 999); // the server's own reading
+    await reading((await branchOf('p1')).instance.id, 0, 777);
+    expect((await branchOf('main')).instance.memoryUsed).toBe(612_000_000);
+
+    const backup = async (status: string, hoursAgo: number): Promise<Date> =>
+      (
+        await ctx.dataSource.query(
+          `INSERT INTO backups (team_id, instance_id, source_instance_id, source_hostname, project_id, kind, key, status, created_at)
+           VALUES ($1, $2, $2, $3, $4, 'manual', $5, $6, now() - make_interval(hours => $7))
+           RETURNING created_at`,
+          [
+            teamId,
+            instance.id,
+            instance.hostname,
+            project.id,
+            `test/${status}-${hoursAgo}`,
+            status,
+            hoursAgo,
+          ],
+        )
+      )[0].created_at;
+    await backup('success', 30);
+    const last = await backup('success', 2);
+    await backup('failed', 1);
+    await backup('running', 0);
+    expect(new Date((await branchOf('main')).instance.lastBackupAt)).toEqual(
+      last,
+    );
+  });
+
+  it('the instance endpoint returns its header data, 404 for another team', async () => {
+    const main = await branchOf('main');
+    const instanceUrl = (team: string, id: string) =>
+      `/teams/${team}/instances/${id}`;
+    const res = await request(ctx.http)
+      .get(instanceUrl(teamId, main.instance.id))
+      .set('Cookie', developer)
+      .expect(200);
+    expect(res.body).toEqual({
+      ...main.instance,
+      stage: 'development',
+      branch: 'main',
+      projectId: project.id,
+      projectName: 'Acme Addons',
+      serverName: 'Box',
+      odooVersion: '17.0',
+      pythonVersion: '3.10',
+      database: `zill_${main.instance.id}`,
+      currentBuild: main.latestBuild,
+    });
+    expect(res.body.memoryUsed).toBe(612_000_000);
+
+    const eighteen = (
+      await request(ctx.http)
+        .post(projects())
+        .set('Cookie', owner)
+        .send({
+          name: 'Eighteen',
+          gitUrl: 'git@testserver:/srv/git/sample_addons.git',
+          odooVersion: '18.0',
+          serverId,
+        })
+        .expect(201)
+    ).body;
+    await request(ctx.http)
+      .post(projects(`/${eighteen.id}/branches/main/builds`))
+      .set('Cookie', owner)
+      .expect(202);
+    const newer = (await branchOf('main', eighteen.id)).instance;
+    expect(
+      (
+        await request(ctx.http)
+          .get(instanceUrl(teamId, newer.id))
+          .set('Cookie', owner)
+          .expect(200)
+      ).body,
+    ).toMatchObject({
+      pythonVersion: '3.12',
+      memoryUsed: null,
+      lastBackupAt: null,
+      currentBuild: { status: 'queued', currentStep: null },
+    });
+
+    const third = (
+      await request(ctx.http)
+        .post('/teams')
+        .set('Cookie', owner)
+        .send({ name: 'Third' })
+        .expect(201)
+    ).body.id;
+    await request(ctx.http)
+      .get(instanceUrl(third, main.instance.id))
+      .set('Cookie', owner)
+      .expect(404);
+    await request(ctx.http)
+      .get(instanceUrl(teamId, main.instance.id))
+      .set('Cookie', outsider)
+      .expect(404);
+    for (const id of ['zzzzzzzz', 'Not-An-Id'])
+      await request(ctx.http)
+        .get(instanceUrl(teamId, id))
+        .set('Cookie', owner)
+        .expect(404);
+  });
+
+  it('PATCH renames a project and changes its repository, keeps its slug, refuses developers', async () => {
+    const path = projects(`/${project.id}`);
+    const before = (await request(ctx.http).get(path).set('Cookie', owner))
+      .body;
+    const hostnames = (p: { branches: { instance: { hostname: string } }[] }) =>
+      p.branches.map((branch) => branch.instance?.hostname);
+
+    await request(ctx.http)
+      .patch(path)
+      .set('Cookie', developer)
+      .send({ name: 'By a developer' })
+      .expect(403);
+    await request(ctx.http)
+      .patch(path)
+      .set('Cookie', outsider)
+      .send({ name: 'By an outsider' })
+      .expect(404);
+    for (const body of [
+      { name: '' },
+      { name: 'x'.repeat(65) },
+      { gitUrl: 'not a repository' },
+      { gitUrl: '--upload-pack=touch /tmp/x' },
+      { slug: 'other' },
+      { odooVersion: '18.0' },
+    ])
+      await request(ctx.http)
+        .patch(path)
+        .set('Cookie', owner)
+        .send(body)
+        .expect(400);
+    await request(ctx.http)
+      .patch(path)
+      .set('Cookie', owner)
+      .send({ name: 'eighteen' })
+      .expect(409);
+    await request(ctx.http)
+      .patch(path)
+      .set('Cookie', owner)
+      .send({ name: 'Acme Addons' })
+      .expect(200);
+
+    const res = await request(ctx.http)
+      .patch(path)
+      .set('Cookie', admin)
+      .send({
+        name: '  Acme Renamed ',
+        gitUrl: 'https://example.com/acme/addons.git',
+      })
+      .expect(200);
+    expect(res.body).toMatchObject({
+      id: project.id,
+      name: 'Acme Renamed',
+      slug: 'acme-addons',
+      gitUrl: 'https://example.com/acme/addons.git',
+      odooVersion: '17.0',
+      deployKey: before.deployKey,
+      webhookUrl: before.webhookUrl,
+    });
+    expect(hostnames(res.body)).toEqual(hostnames(before));
+    expect(res.text).not.toContain(project.webhookSecret);
+    const [row] = await ctx.dataSource.query(
+      'SELECT name, slug, git_url FROM projects WHERE id = $1',
+      [project.id],
+    );
+    expect(row).toEqual({
+      name: 'Acme Renamed',
+      slug: 'acme-addons',
+      git_url: 'https://example.com/acme/addons.git',
+    });
+
+    // Neither its new name nor the one its slug came from can be taken.
+    for (const name of ['acme renamed', 'Acme Addons'])
+      await request(ctx.http)
+        .post(projects())
+        .set('Cookie', owner)
+        .send({
+          name,
+          gitUrl: 'https://example.com/acme/other.git',
+          odooVersion: '17.0',
+          serverId,
+        })
+        .expect(409);
+  });
 });

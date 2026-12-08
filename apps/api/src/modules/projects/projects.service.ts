@@ -28,13 +28,22 @@ import type {
   BuildDto,
   BuildLogDto,
   CreatedProjectDto,
-  InstanceDto,
+  InstanceDetailDto,
   NewProjectDto,
   ProjectDto,
   ProjectSummaryDto,
   RemovalDto,
+  UpdateProjectDto,
 } from './dto.js';
-import { Branch, Build, Instance, Project, type Stage } from './entities.js';
+import { currentStepOf } from './current-step.js';
+import {
+  Branch,
+  Build,
+  Instance,
+  type OdooVersion,
+  Project,
+  type Stage,
+} from './entities.js';
 import type { Role } from '../teams/roles.js';
 import { instanceHostname, isBranchName, projectSlug } from './git.js';
 import { readWebhook, verifyWebhook } from './webhook.js';
@@ -43,6 +52,16 @@ const FIRST_PORT = 8100;
 const LAST_PORT = 8998;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+const INSTANCE_ID = /^[a-z0-9]{8}$/;
+/** Each instance's systemd MemoryMax, 2 GB (open decision 19). */
+const MEMORY_LIMIT = 2147483648;
+/** The Python each Odoo version runs on (open decision 19). */
+const PYTHON_VERSIONS: Record<OdooVersion, '3.10' | '3.12'> = {
+  '16.0': '3.10',
+  '17.0': '3.10',
+  '18.0': '3.12',
+  '19.0': '3.12',
+};
 
 const newInstanceId = () =>
   Array.from({ length: 8 }, () => ID_CHARS[randomInt(ID_CHARS.length)]).join(
@@ -79,6 +98,7 @@ const toBuild = (build: Build, branch: string, run: Run) => ({
   startedAt: run.startedAt,
   finishedAt: run.finishedAt,
   database: databaseOf(run),
+  currentStep: run.status === 'running' ? currentStepOf(run.log) : null,
 });
 
 @Injectable()
@@ -129,10 +149,7 @@ export class ProjectsService {
     });
     if (!server) throw new NotFoundException('Server not found in this team');
     const slug = projectSlug(input.name);
-    if (await this.projects.existsBy({ teamId, slug }))
-      throw new ConflictException(
-        'This team already has a project with that name',
-      );
+    await this.refuseTakenName(teamId, input.name);
 
     const deployKey = await this.ssh.generateKeyPair();
     const webhookSecret = randomBytes(32).toString('hex');
@@ -156,6 +173,24 @@ export class ProjectsService {
       branches: [],
       webhookSecret,
     };
+  }
+
+  /** Renames a project or changes its repository. Its slug never changes. */
+  async update(
+    teamId: string,
+    projectId: string,
+    input: UpdateProjectDto,
+  ): Promise<ProjectDto> {
+    const project = await this.find(teamId, projectId);
+    const changes: Partial<Pick<Project, 'name' | 'gitUrl'>> = {};
+    if (typeof input.name === 'string') {
+      await this.refuseTakenName(teamId, input.name, project.id);
+      changes.name = input.name.trim();
+    }
+    if (typeof input.gitUrl === 'string') changes.gitUrl = input.gitUrl;
+    if (Object.keys(changes).length)
+      await this.projects.update(project.id, changes);
+    return this.get(teamId, projectId);
   }
 
   /** Queues a build of a branch, creating the branch and its instance when new. */
@@ -299,6 +334,35 @@ export class ProjectsService {
       ...toBuild(build, build.branch.name, build.run),
       log: build.run.log.slice(logOffset),
       logLength: build.run.log.length,
+    };
+  }
+
+  /** An instance with its branch, project and server, for its own page. */
+  async getInstance(
+    teamId: string,
+    instanceId: string,
+  ): Promise<InstanceDetailDto> {
+    const instance = INSTANCE_ID.test(instanceId)
+      ? await this.dataSource.manager.findOne(Instance, {
+          where: { id: instanceId, branch: { project: { teamId } } },
+          relations: { branch: { project: { team: true } }, server: true },
+        })
+      : null;
+    if (!instance) throw new NotFoundException('Instance not found');
+    const { branch } = instance;
+    const { project } = branch;
+    const latest = await this.latestBuild(branch.id);
+    return {
+      ...(await this.toInstance(instance, project.team)),
+      stage: branch.stage,
+      branch: branch.name,
+      projectId: project.id,
+      projectName: project.name,
+      serverName: instance.server.name,
+      odooVersion: project.odooVersion,
+      pythonVersion: PYTHON_VERSIONS[project.odooVersion],
+      database: `zill_${instance.id}`,
+      currentBuild: latest && toBuild(latest, branch.name, latest.run),
     };
   }
 
@@ -502,6 +566,26 @@ export class ProjectsService {
     return project;
   }
 
+  /** Two names clash when they match, ignoring case, or make the same slug. */
+  private async refuseTakenName(
+    teamId: string,
+    name: string,
+    exceptId?: string,
+  ) {
+    const query = this.projects
+      .createQueryBuilder('p')
+      .where('p.team_id = :teamId', { teamId })
+      .andWhere('(p.slug = :slug OR lower(p.name) = lower(:name))', {
+        slug: projectSlug(name),
+        name: name.trim(),
+      });
+    if (exceptId) query.andWhere('p.id <> :exceptId', { exceptId });
+    if (await query.getExists())
+      throw new ConflictException(
+        'This team already has a project with that name',
+      );
+  }
+
   private webhookUrl(projectId: string) {
     return `${this.publicUrl}/api/webhooks/git/${projectId}`;
   }
@@ -510,26 +594,46 @@ export class ProjectsService {
     const instance = await this.dataSource.manager.findOneBy(Instance, {
       branchId: branch.id,
     });
-    const latest = await this.builds.findOne({
-      where: { branchId: branch.id },
-      relations: { run: true },
-      order: { createdAt: 'DESC' },
-    });
+    const latest = await this.latestBuild(branch.id);
     return {
       name: branch.name,
       stage: branch.stage,
-      instance: instance && this.toInstance(instance, team),
+      instance: instance && (await this.toInstance(instance, team)),
       latestBuild: latest && toBuild(latest, branch.name, latest.run),
     };
   }
 
-  private toInstance(instance: Instance, team: Team): InstanceDto {
+  private latestBuild(branchId: string) {
+    return this.builds.findOne({
+      where: { branchId },
+      relations: { run: true },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  // A plain object, not an InstanceDto, so getInstance can spread it.
+  private async toInstance(instance: Instance, team: Team) {
+    const [usage]: {
+      memory_used: string | null;
+      last_backup_at: Date | null;
+    }[] = await this.dataSource.query(
+      `SELECT
+           (SELECT memory_used FROM metrics
+            WHERE server_id = $2 AND instance_id = $1 AND at > now() - interval '5 minutes'
+            ORDER BY at DESC LIMIT 1) AS memory_used,
+           (SELECT max(created_at) FROM backups
+            WHERE instance_id = $1 AND status = 'success') AS last_backup_at`,
+      [instance.id, instance.serverId],
+    );
     return {
       id: instance.id,
       hostname: instance.hostname,
       url: `${team.tls === 'letsencrypt' ? 'https' : 'http'}://${instance.hostname}`,
       status: instance.status,
       serverId: instance.serverId,
+      memoryUsed: usage.memory_used === null ? null : Number(usage.memory_used),
+      memoryLimit: MEMORY_LIMIT,
+      lastBackupAt: usage.last_backup_at,
     };
   }
 }

@@ -47,6 +47,7 @@ import {
   ProjectSummaryDto,
   RemovalDto,
   StageDto,
+  UpdateProjectDto,
 } from './dto.js';
 import { ProjectsService } from './projects.service.js';
 
@@ -90,6 +91,22 @@ export class ProjectsController {
     @Param('projectId') projectId: string,
   ): Promise<ProjectDto> {
     return this.projects.get(me.teamId, projectId);
+  }
+
+  @Patch(':projectId')
+  @TeamRoles(...MANAGERS)
+  @ApiOkResponse({
+    type: ProjectDto,
+    description: 'The project; its slug and host names never change',
+  })
+  @ApiConflictResponse({ description: 'A project with that name exists' })
+  @ApiForbiddenResponse()
+  update(
+    @CurrentMembership() me: Membership,
+    @Param('projectId') projectId: string,
+    @Body() body: UpdateProjectDto,
+  ): Promise<ProjectDto> {
+    return this.projects.update(me.teamId, projectId, body);
   }
 
   @Delete(':projectId')

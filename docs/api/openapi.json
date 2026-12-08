@@ -1810,6 +1810,67 @@
           "projects"
         ]
       },
+      "patch": {
+        "operationId": "ProjectsController_update",
+        "parameters": [
+          {
+            "name": "projectId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The project; its slug and host names never change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "A project with that name exists"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      },
       "delete": {
         "operationId": "ProjectsController_remove",
         "parameters": [
@@ -2147,6 +2208,53 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BuildLogDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}": {
+      "get": {
+        "operationId": "InstancesController_get",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceDetailDto"
                 }
               }
             }
@@ -3728,6 +3836,22 @@
           "serverId": {
             "type": "string",
             "format": "uuid"
+          },
+          "memoryUsed": {
+            "type": "number",
+            "nullable": true,
+            "description": "Memory in use, in bytes: the latest reading of the last 5 minutes"
+          },
+          "memoryLimit": {
+            "type": "number",
+            "example": 2147483648,
+            "description": "The instance's memory limit, in bytes"
+          },
+          "lastBackupAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When its latest successful backup was made"
           }
         },
         "required": [
@@ -3735,7 +3859,10 @@
           "hostname",
           "url",
           "status",
-          "serverId"
+          "serverId",
+          "memoryUsed",
+          "memoryLimit",
+          "lastBackupAt"
         ]
       },
       "BuildDto": {
@@ -3800,6 +3927,12 @@
             ],
             "nullable": true,
             "description": "What the deploy did to the database: created it fresh, kept it, or copied production's (staging). Null until the build succeeds"
+          },
+          "currentStep": {
+            "type": "string",
+            "nullable": true,
+            "example": "Install the Python packages of Odoo and the repository",
+            "description": "The playbook task the build is at, from its log. Only while it's running"
           }
         },
         "required": [
@@ -3813,7 +3946,8 @@
           "createdAt",
           "startedAt",
           "finishedAt",
-          "database"
+          "database",
+          "currentStep"
         ]
       },
       "BranchDto": {
@@ -3983,6 +4117,21 @@
           "branches"
         ]
       },
+      "UpdateProjectDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "gitUrl": {
+            "type": "string",
+            "example": "git@github.com:acme/addons.git",
+            "description": "SSH (uses the deploy key) or HTTPS (public repositories)"
+          }
+        }
+      },
       "StageDto": {
         "type": "object",
         "properties": {
@@ -4073,6 +4222,12 @@
             "nullable": true,
             "description": "What the deploy did to the database: created it fresh, kept it, or copied production's (staging). Null until the build succeeds"
           },
+          "currentStep": {
+            "type": "string",
+            "nullable": true,
+            "example": "Install the Python packages of Odoo and the repository",
+            "description": "The playbook task the build is at, from its log. Only while it's running"
+          },
           "log": {
             "type": "string",
             "description": "The log from logOffset on"
@@ -4094,8 +4249,126 @@
           "startedAt",
           "finishedAt",
           "database",
+          "currentStep",
           "log",
           "logLength"
+        ]
+      },
+      "InstanceDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "k3x9m2pa"
+          },
+          "hostname": {
+            "type": "string",
+            "example": "main-acme-addons.zill.test"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://main-acme-addons.zill.test"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "deploying",
+              "running",
+              "failed",
+              "removing"
+            ]
+          },
+          "serverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "memoryUsed": {
+            "type": "number",
+            "nullable": true,
+            "description": "Memory in use, in bytes: the latest reading of the last 5 minutes"
+          },
+          "memoryLimit": {
+            "type": "number",
+            "example": 2147483648,
+            "description": "The instance's memory limit, in bytes"
+          },
+          "lastBackupAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When its latest successful backup was made"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "development",
+              "staging",
+              "production"
+            ]
+          },
+          "branch": {
+            "type": "string",
+            "description": "The branch's name"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "serverName": {
+            "type": "string"
+          },
+          "odooVersion": {
+            "type": "string",
+            "enum": [
+              "16.0",
+              "17.0",
+              "18.0",
+              "19.0"
+            ]
+          },
+          "pythonVersion": {
+            "type": "string",
+            "enum": [
+              "3.10",
+              "3.12"
+            ]
+          },
+          "database": {
+            "type": "string",
+            "example": "zill_k3x9m2pa"
+          },
+          "currentBuild": {
+            "nullable": true,
+            "description": "The branch's latest build",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BuildDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "hostname",
+          "url",
+          "status",
+          "serverId",
+          "memoryUsed",
+          "memoryLimit",
+          "lastBackupAt",
+          "stage",
+          "branch",
+          "projectId",
+          "projectName",
+          "serverName",
+          "odooVersion",
+          "pythonVersion",
+          "database",
+          "currentBuild"
         ]
       },
       "LogDto": {
