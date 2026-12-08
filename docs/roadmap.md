@@ -30,6 +30,7 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
 - **Let's Encrypt is untested end to end.** The test server has no public DNS; the HTTPS site was tested with a planted certificate.
 - **The test server image lacks `libnss-systemd`,** so Mailpit's dynamic user shows as a missing user to `find -nouser`.
 - **The fixture repository doesn't install `auth_signup`,** so the dashboard's mail test installs it over JSON-RPC before requesting a password reset. Making `zill_sample` depend on it removes that step.
+- **The build page reads its database line from Ansible's log** (T-027). The API now returns `database` on each build (`fresh`, `kept` or `copied`). Switch the dashboard to it after regenerating the client, so a renamed playbook task can't silently break the line.
 - **CI** waits for a remote (open decision 13).
 
 ## Not in v1
