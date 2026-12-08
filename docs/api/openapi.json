@@ -3790,6 +3790,16 @@
             "format": "date-time",
             "type": "string",
             "nullable": true
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "fresh",
+              "kept",
+              "copied"
+            ],
+            "nullable": true,
+            "description": "What the deploy did to the database: created it fresh, kept it, or copied production's (staging). Null until the build succeeds"
           }
         },
         "required": [
@@ -3802,7 +3812,8 @@
           "runId",
           "createdAt",
           "startedAt",
-          "finishedAt"
+          "finishedAt",
+          "database"
         ]
       },
       "BranchDto": {
@@ -4052,6 +4063,16 @@
             "type": "string",
             "nullable": true
           },
+          "database": {
+            "type": "string",
+            "enum": [
+              "fresh",
+              "kept",
+              "copied"
+            ],
+            "nullable": true,
+            "description": "What the deploy did to the database: created it fresh, kept it, or copied production's (staging). Null until the build succeeds"
+          },
           "log": {
             "type": "string",
             "description": "The log from logOffset on"
@@ -4072,6 +4093,7 @@
           "createdAt",
           "startedAt",
           "finishedAt",
+          "database",
           "log",
           "logLength"
         ]

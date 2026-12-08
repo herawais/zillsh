@@ -60,6 +60,13 @@ const toSummary = (p: Project) => ({
   createdAt: p.createdAt,
 });
 
+const DATABASE_RESULTS = ['fresh', 'kept', 'copied'] as const;
+/** The deploy playbook's `database` result (playbook-contract.md), when the run succeeded. */
+const databaseOf = (run: Run) => {
+  const value = run.status === 'success' ? run.result?.database : undefined;
+  return DATABASE_RESULTS.find((d) => d === value) ?? null;
+};
+
 const toBuild = (build: Build, branch: string, run: Run) => ({
   id: build.id,
   branch,
@@ -71,6 +78,7 @@ const toBuild = (build: Build, branch: string, run: Run) => ({
   createdAt: build.createdAt,
   startedAt: run.startedAt,
   finishedAt: run.finishedAt,
+  database: databaseOf(run),
 });
 
 @Injectable()

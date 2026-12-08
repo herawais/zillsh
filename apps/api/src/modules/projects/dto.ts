@@ -94,6 +94,14 @@ export class BuildDto {
 
   @ApiProperty({ type: Date, nullable: true })
   finishedAt: Date | null;
+
+  @ApiProperty({
+    enum: ['fresh', 'kept', 'copied'],
+    nullable: true,
+    description:
+      "What the deploy did to the database: created it fresh, kept it, or copied production's (staging). Null until the build succeeds",
+  })
+  database: 'fresh' | 'kept' | 'copied' | null;
 }
 
 export class BuildLogDto extends BuildDto {

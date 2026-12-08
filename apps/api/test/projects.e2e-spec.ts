@@ -329,6 +329,28 @@ describe('projects, branches, builds and webhooks', () => {
     expect(run.body).toMatchObject({ log: '', logLength: 18 });
   });
 
+  it("says what a successful deploy did to the database, from the run's result", async () => {
+    const build = await latestBuild('main');
+    const read = async () =>
+      (
+        await request(ctx.http)
+          .get(projects(`/${project.id}/builds/${build.id}`))
+          .set('Cookie', owner)
+          .expect(200)
+      ).body.database;
+    expect(await read()).toBeNull();
+    await ctx.dataSource.query(
+      `UPDATE runs SET status = 'success', result = '{"database": "copied"}' WHERE id = $1`,
+      [build.runId],
+    );
+    expect(await read()).toBe('copied');
+    await ctx.dataSource.query(
+      `UPDATE runs SET result = '{"database": "something else"}' WHERE id = $1`,
+      [build.runId],
+    );
+    expect(await read()).toBeNull();
+  });
+
   it('refuses to delete a project with instances, or the server it uses', async () => {
     await request(ctx.http)
       .delete(projects(`/${project.id}`))
