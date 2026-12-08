@@ -1,0 +1,65 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { FormFooter } from "./form-footer";
+
+afterEach(cleanup);
+
+function Form({ dirty, saving = false, onSubmit = vi.fn(), onCancel = vi.fn() }: {
+  dirty: boolean;
+  saving?: boolean;
+  onSubmit?: () => void;
+  onCancel?: () => void;
+}) {
+  return (
+    <form
+      method="post"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      <input aria-label="Name" />
+      <FormFooter dirty={dirty} saving={saving} onCancel={onCancel} />
+    </form>
+  );
+}
+
+const ctrlS = (init: KeyboardEventInit = { ctrlKey: true }) =>
+  act(async () => fireEvent.keyDown(document, { key: "s", ...init }));
+
+test("FormFooter disables Save until dirty and saves on Ctrl+S", async () => {
+  const onSubmit = vi.fn();
+  const onCancel = vi.fn();
+  const { rerender } = render(<Form dirty={false} onSubmit={onSubmit} onCancel={onCancel} />);
+
+  const save = screen.getByRole("button", { name: "Save" });
+  expect(save).toHaveProperty("disabled", true);
+  expect(save.getAttribute("type")).toBe("submit");
+  expect(screen.queryByText("Unsaved changes")).toBeNull();
+  await ctrlS();
+  expect(onSubmit).not.toHaveBeenCalled();
+
+  rerender(<Form dirty onSubmit={onSubmit} onCancel={onCancel} />);
+  expect(screen.getByRole("button", { name: "Save" })).toHaveProperty("disabled", false);
+  expect(screen.getByText("Unsaved changes")).toBeDefined();
+
+  // Cancel comes before Save, and is a plain button.
+  const buttons = screen.getAllByRole("button").map((button) => button.textContent);
+  expect(buttons).toEqual(["Cancel", "Save"]);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(onCancel).toHaveBeenCalledOnce();
+  expect(onSubmit).not.toHaveBeenCalled();
+
+  await ctrlS();
+  expect(onSubmit).toHaveBeenCalledOnce();
+  await ctrlS({ metaKey: true }); // ⌘S on a Mac
+  expect(onSubmit).toHaveBeenCalledTimes(2);
+});
+
+test("FormFooter does not save twice while saving", async () => {
+  const onSubmit = vi.fn();
+  render(<Form dirty saving onSubmit={onSubmit} />);
+  expect(screen.getByRole("button", { name: "Saving…" })).toHaveProperty("disabled", true);
+  await ctrlS();
+  expect(onSubmit).not.toHaveBeenCalled();
+});
