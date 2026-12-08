@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { LogPanel } from "@/components/log-panel";
-import { RunStatus } from "@/components/status";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { databaseOutcome, type DatabaseOutcome } from "@/lib/build-database";
@@ -68,10 +68,10 @@ export function BuildView({
     <div className="space-y-6">
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h2 className="text-lg font-semibold">
             Build of <span className="font-mono">{build.branch}</span>
-          </h1>
-          <RunStatus status={build.status} />
+          </h2>
+          <StatusPill status={statusWords.build[build.status]} />
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
           <dt className="text-muted-foreground">Commit</dt>
