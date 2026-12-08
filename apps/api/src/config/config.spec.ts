@@ -16,9 +16,19 @@ describe('loadConfig', () => {
       secureCookies: false,
       secretKey: Buffer.alloc(32, 7),
       publicUrl: 'https://zill.example.test',
+      activityRecheckMs: 60_000,
     });
     expect(loadConfig({ ...base, NODE_ENV: 'production' }).secureCookies).toBe(
       true,
+    );
+  });
+
+  it('reads ACTIVITY_RECHECK_MS', () => {
+    expect(
+      loadConfig({ ...base, ACTIVITY_RECHECK_MS: '1000' }).activityRecheckMs,
+    ).toBe(1000);
+    expect(() => loadConfig({ ...base, ACTIVITY_RECHECK_MS: 'soon' })).toThrow(
+      'ACTIVITY_RECHECK_MS must be',
     );
   });
 

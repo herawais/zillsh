@@ -10,6 +10,8 @@ export interface ApiConfig {
   secretKey: Buffer;
   /** How people and git providers reach Zill, without a trailing slash. */
   publicUrl: string;
+  /** How often an open event stream re-checks its user's membership. */
+  activityRecheckMs: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
@@ -36,6 +38,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   else if (!/^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(publicUrl))
     errors.push('ZILL_PUBLIC_URL must be an http:// or https:// URL');
 
+  const activityRecheckMs = Number(env.ACTIVITY_RECHECK_MS || 60_000);
+  if (!Number.isInteger(activityRecheckMs) || activityRecheckMs < 100)
+    errors.push(
+      'ACTIVITY_RECHECK_MS must be a whole number of milliseconds, at least 100',
+    );
+
   if (errors.length)
     throw new Error(`Invalid configuration: ${errors.join('; ')}`);
   return {
@@ -44,5 +52,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     secureCookies: env.NODE_ENV === 'production',
     secretKey,
     publicUrl,
+    activityRecheckMs,
   };
 }

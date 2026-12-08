@@ -19,5 +19,7 @@ export const testEnv = (env: NodeJS.ProcessEnv): Record<string, string> =>
       REDIS_URL: withPath(env.REDIS_URL, '/1'),
       // App instances started by tests process no jobs (introduced by T-011).
       ZILL_ENGINE_WORKERS: 'false',
+      // Open event streams re-check membership every second (introduced by T-040).
+      ACTIVITY_RECHECK_MS: '1000',
     }).filter((entry): entry is [string, string] => entry[1] !== undefined),
   );

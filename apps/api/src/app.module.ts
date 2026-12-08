@@ -5,6 +5,7 @@ import { databaseOptions } from './config/database.js';
 import { workersEnabled } from './engine/engine.config.js';
 import { EngineModule } from './engine/engine.module.js';
 import { EngineWorkersModule } from './engine/processors/engine-workers.module.js';
+import { ActivityModule } from './modules/activity/activity.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BackupsModule } from './modules/backups/backups.module.js';
 import { DevtoolsModule } from './modules/devtools/devtools.module.js';
@@ -27,6 +28,7 @@ import { TeamsModule } from './modules/teams/teams.module.js';
     ProjectsModule,
     BackupsModule,
     MonitoringModule,
+    ActivityModule,
     DevtoolsModule,
     HealthModule,
   ],
