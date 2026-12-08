@@ -7,17 +7,10 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
+  /* Inter for text, JetBrains Mono for commits and code: next/font sets both on <html>. */
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-jetbrains-mono);
+  --font-heading: var(--font-inter);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -30,7 +23,20 @@
   --color-status-good: var(--status-good);
   --color-status-warning: var(--status-warning);
   --color-status-critical: var(--status-critical);
+  --color-status-neutral: var(--status-neutral);
   --color-on-status: var(--on-status);
+  --color-status-good-surface: var(--status-good-surface);
+  --color-status-good-text: var(--status-good-text);
+  --color-status-warning-surface: var(--status-warning-surface);
+  --color-status-warning-text: var(--status-warning-text);
+  --color-status-critical-surface: var(--status-critical-surface);
+  --color-status-critical-text: var(--status-critical-text);
+  --color-status-neutral-surface: var(--status-neutral-surface);
+  --color-status-neutral-text: var(--status-neutral-text);
+  --color-stage-production-surface: var(--stage-production-surface);
+  --color-stage-production-text: var(--stage-production-text);
+  --color-stage-staging-surface: var(--stage-staging-surface);
+  --color-stage-staging-text: var(--stage-staging-text);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -43,87 +49,103 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  /* 8px for buttons and fields (rounded-lg), 12px for cards and surfaces (rounded-xl). */
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-xl: calc(var(--radius) * 1.5);
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * The mockups' look: a neutral grey ground, white surfaces with 1px borders, and one
+ * accent, indigo #4338CA, as --primary. Every token has a dark-mode pair below.
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --background: #f6f7f9;
+  --foreground: #101828;
+  --card: #ffffff;
+  --card-foreground: #101828;
+  --popover: #ffffff;
+  --popover-foreground: #101828;
+  --primary: #4338ca;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f4f7;
+  --secondary-foreground: #344054;
+  --muted: #f2f4f7;
+  --muted-foreground: #475467;
+  --accent: #f2f4f7;
+  --accent-foreground: #101828;
+  --destructive: #b42318;
+  --border: #e4e7ec;
+  --input: #d0d5dd;
+  --ring: #4338ca;
   --chart-1: #257de0; /* validated for the light card surface (dataviz) */
   /* Status colors (dataviz palette), the same in both themes; always shown with an icon and words. */
   --status-good: #0aac23;
   --status-warning: #fbb315;
   --status-critical: #dc3c3d;
+  --status-neutral: #98a2b3;
   --on-status: #ffffff;
+  /* Status and stage pills: a tinted surface with darker text, always with the word. */
+  --status-good-surface: #ecfdf3;
+  --status-good-text: #067647;
+  --status-warning-surface: #fffaeb;
+  --status-warning-text: #b54708;
+  --status-critical-surface: #fef3f2;
+  --status-critical-text: #b42318;
+  --status-neutral-surface: #f2f4f7;
+  --status-neutral-text: #344054;
+  --stage-production-surface: #eef2ff;
+  --stage-production-text: #3730a3;
+  --stage-staging-surface: #ecfdff;
+  --stage-staging-text: #0e7490;
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --radius: 0.5rem;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
+  --background: #0c0e14;
+  --foreground: #f2f4f7;
+  --card: #161922;
+  --card-foreground: #f2f4f7;
+  --popover: #1c202b;
+  --popover-foreground: #f2f4f7;
+  --primary: #818cf8;
+  --primary-foreground: #0c0e14;
+  --secondary: #232837;
+  --secondary-foreground: #e4e7ec;
+  --muted: #232837;
+  --muted-foreground: #98a2b3;
+  --accent: #232837;
+  --accent-foreground: #f2f4f7;
+  --destructive: #f97066;
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --ring: #818cf8;
   --chart-1: #338ced; /* validated for the dark card surface (dataviz) */
+  --status-neutral: #667085;
+  --status-good-surface: #0d2a1c;
+  --status-good-text: #75e0a7;
+  --status-warning-surface: #2e2108;
+  --status-warning-text: #fdb022;
+  --status-critical-surface: #2f1414;
+  --status-critical-text: #fda29b;
+  --status-neutral-surface: #232837;
+  --status-neutral-text: #d0d5dd;
+  --stage-production-surface: #1e1b4b;
+  --stage-production-text: #c7d2fe;
+  --stage-staging-surface: #082f3a;
+  --stage-staging-text: #67e8f9;
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
 }
 
 @layer base {
@@ -131,7 +153,7 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-sm text-foreground;
   }
   html {
     @apply font-sans;
