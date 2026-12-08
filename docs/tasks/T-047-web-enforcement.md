@@ -34,10 +34,13 @@ Anything another M7 task owns (see the plan's File Structure).
 
 ## Notes
 
-**In progress (phase 1 of 2).** Waiting for T-044, T-045 and T-046 on `main`; the status stays `todo` until then. Lint, unit tests (91, 33 files), `tsc` over `src/` and `e2e/`, and the build pass. No browser test has run yet.
+**In progress (phase 1 of 2).** Waiting for T-044, T-045 and T-046 on `main`; the status stays `todo` until then. Lint, unit tests (93, 33 files), `tsc` over `src/` and `e2e/`, and the build pass. No browser test has run yet.
 
-- **On the kit:** the teams list at `/` (a List page), New team (the Form template, Cancel then Create team), and the invite page (the auth layout, with the kit's page header, a form section and the form footer).
-- **`/` lists the user's teams** rather than opening the first one, as the plan's "teams list `(app)/page.tsx` as a `ListPage`", paginated in phase 2, asks. T-015's criterion holds: after setup, the list asks for a first team, and creating Ops lands on it. Specs that relied on the redirect open Ops from the list with `openTeam(page)`. The owner may prefer the redirect kept and the list elsewhere; that would revert `14113c9` and move the page.
+- **On the kit:** the teams list (a List page), New team (the Form template, Cancel then Create team), and the invite page (the auth layout, with the kit's page header, a form section and the form footer).
+- **`/` opens the team used last** (the team switcher remembers it in a cookie, `zill_team`, which holds only a team id and counts only for a team the user is in), or else the first team. With no team it asks for a first team on the New team form, as T-015 tests. The owner's call, after a first version that put the list at `/`.
+- **The teams list is `/teams`**, reached from the switcher's All teams, above New team (formerly Create team). The not-found pages link to it.
+- **Lists have a kind:** the page's one primary list (`data-list="primary"`, the default) has the toolbar and, when paginated, the pager; a secondary list in a record's tab (pending invites on Members) is `kind="secondary"`, under a `ListHeading` with its count instead of a toolbar. Both sit in the list card and align.
 - **Lint:** `no-restricted-imports` refuses `components/ui/*` in `src/app/**/page.tsx` and `layout.tsx`. It flags exactly the three pages T-045 and T-046 replace, listed as exceptions until they land.
 - **`e2e/layout.spec.ts`** (draft, not run), in a `layout` project after `backups`. Besides the plan's checks, the alignment covers toolbars and list cards (the owner's catch on Projects against Servers), measured against the header's visible edges: the Zill mark and the user menu.
-- **Phase 2:** the Activity page on server-side search, filters and the pager with `?projectId=`/`?instanceId=`; teams and a server's runs paginated; the exception list emptied; the full suite.
+- **Specs:** as on `main`, plus `/` opening the team used last and falling back to the first (`teams.spec.ts`), and All teams (`shell.spec.ts`).
+- **Phase 2:** the Activity page on server-side search, the project and kind filters (`?kind=` takes a kind or its group, added to the API by the owner) and the pager, reading `?projectId=`/`?instanceId=`; `/teams` and a server's runs paginated; the exception list emptied; the full suite.
