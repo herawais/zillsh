@@ -3,8 +3,9 @@
 // engine reads it).
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource, LessThan } from 'typeorm';
+import { contains, type Page, paging } from '../../common/pagination.js';
 import { Activity } from './activity.entity.js';
-import type { ActivityDto } from './dto.js';
+import type { ActivityDto, ActivityQueryDto } from './dto.js';
 import type { ActivityKind, Change, LiveEvent } from './kinds.js';
 import { LiveEvents } from './live-events.js';
 
@@ -107,16 +108,14 @@ export class ActivityService {
     });
   }
 
-  /** Newest first. Every filter stays inside the team. */
+  /**
+   * Newest first; `q` searches the message. Every filter stays inside the team.
+   * The total counts every row the filters (`before` included) match.
+   */
   async list(
     teamId: string,
-    filter: {
-      projectId?: string;
-      instanceId?: string;
-      before?: string;
-      limit?: number;
-    } = {},
-  ): Promise<ActivityDto[]> {
+    filter: ActivityQueryDto = {},
+  ): Promise<Page<ActivityDto>> {
     const params: unknown[] = [teamId];
     const param = (value: unknown) => `$${params.push(value)}`;
     const where = ['a.team_id = $1'];
@@ -138,12 +137,18 @@ export class ActivityService {
       );
     }
     if (filter.before) where.push(`a.id < ${param(filter.before)}`);
-    const limit = Math.min(Math.max(filter.limit ?? 50, 1), 100);
+    if (filter.q) where.push(`a.message ILIKE ${param(contains(filter.q))}`);
+    const matching = `WHERE ${where.join(' AND ')}`;
+    const [{ total }] = (await this.dataSource.query(
+      `SELECT count(*)::int AS total FROM activities a ${matching}`,
+      params,
+    )) as { total: number }[];
+    const { take, skip } = paging(filter);
     const rows = (await this.dataSource.query(
-      `${SELECT} WHERE ${where.join(' AND ')} ORDER BY a.id DESC LIMIT ${param(limit)}`,
+      `${SELECT} ${matching} ORDER BY a.id DESC LIMIT ${param(take)} OFFSET ${param(filter.before ? 0 : skip)}`,
       params,
     )) as ActivityRow[];
-    return rows.map(toActivity);
+    return { rows: rows.map(toActivity), total };
   }
 
   /** The team's rows after `afterId`, oldest first, or 'reset' when more than 500 were missed. */

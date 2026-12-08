@@ -6,6 +6,7 @@ import {
 } from '@nestjs/swagger';
 import {
   IsIn,
+  IsOptional,
   IsString,
   IsUUID,
   Length,
@@ -18,6 +19,7 @@ import {
   type OdooVersion,
   type Stage,
 } from './entities.js';
+import { PageQuery } from '../../common/pagination.js';
 import { GIT_URL } from './git.js';
 
 export class NewProjectDto {
@@ -257,4 +259,11 @@ export class RemovalDto {
     description: 'The run removing the instance, if it had one',
   })
   runId?: string;
+}
+
+export class BuildsQuery extends PageQuery {
+  @ApiPropertyOptional({ description: "Only this branch's builds" })
+  @IsOptional()
+  @IsString()
+  branch?: string;
 }

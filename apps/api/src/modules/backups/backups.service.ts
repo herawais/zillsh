@@ -9,7 +9,8 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, ILike, Repository } from 'typeorm';
+import { contains, type Page, paging } from '../../common/pagination.js';
 import { ENGINE_QUEUE } from '../../engine/engine.module.js';
 import {
   INSTANCE_BACKUP,
@@ -23,6 +24,7 @@ import { SecretBox } from '../secrets/secret-box.js';
 import { Run } from '../servers/entities.js';
 import type {
   BackupDto,
+  BackupsQuery,
   DownloadDto,
   StorageDto,
   StorageInputDto,
@@ -114,13 +116,20 @@ export class BackupsService {
     return toStorage(saved);
   }
 
-  async list(teamId: string, instanceId?: string): Promise<BackupDto[]> {
-    const rows = await this.backups.find({
-      where: { teamId, ...(instanceId ? { instanceId } : {}) },
-      order: { createdAt: 'DESC' },
-      take: 200,
+  /** Newest first; `q` searches the source host name. */
+  async list(teamId: string, query: BackupsQuery): Promise<Page<BackupDto>> {
+    const { instanceId, projectId, q } = query;
+    const [rows, total] = await this.backups.findAndCount({
+      where: {
+        teamId,
+        ...(instanceId ? { instanceId } : {}),
+        ...(projectId ? { projectId } : {}),
+        ...(q ? { sourceHostname: ILike(contains(q)) } : {}),
+      },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      ...paging(query),
     });
-    return rows.map(toBackup);
+    return { rows: rows.map(toBackup), total };
   }
 
   /** A backup of a branch's instance, made now (or by the schedule, T-031). */

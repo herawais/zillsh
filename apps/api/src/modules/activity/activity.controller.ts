@@ -25,6 +25,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Response } from 'express';
 import { Repository } from 'typeorm';
+import { ApiPage, sendPage } from '../../common/pagination.js';
 import { loadConfig } from '../../config/config.js';
 import { Membership } from '../teams/entities.js';
 import { CurrentMembership, TeamGuard } from '../teams/team.guard.js';
@@ -62,12 +63,17 @@ export class ActivityController {
   ) {}
 
   @Get('activity')
-  @ApiOkResponse({ type: [ActivityDto], description: 'Newest first' })
-  list(
+  @ApiPage(
+    ActivityDto,
+    'Newest first. `q` searches the message. With `before`, the total counts the rows older than it',
+  )
+  async list(
     @CurrentMembership() me: Membership,
     @Query() query: ActivityQueryDto,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<ActivityDto[]> {
-    return this.activity.list(me.teamId, query);
+    const { rows, total } = await this.activity.list(me.teamId, query);
+    return sendPage(res, rows, total);
   }
 
   @Get('events')

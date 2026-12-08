@@ -11,6 +11,7 @@ import {
   Query,
   type RawBodyRequest,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -27,7 +28,8 @@ import {
   ApiUnauthorizedResponse,
   ApiParam,
 } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { ApiPage, PageQuery, sendPage } from '../../common/pagination.js';
 import { CurrentUser, Public } from '../auth/guards.js';
 import type { Membership } from '../teams/entities.js';
 import { MANAGERS } from '../teams/roles.js';
@@ -41,6 +43,7 @@ import {
   BranchDto,
   BuildDto,
   BuildLogDto,
+  BuildsQuery,
   CreatedProjectDto,
   NewProjectDto,
   ProjectDto,
@@ -64,9 +67,17 @@ export class ProjectsController {
   constructor(private readonly projects: ProjectsService) {}
 
   @Get()
-  @ApiOkResponse({ type: [ProjectSummaryDto] })
-  list(@CurrentMembership() me: Membership): Promise<ProjectSummaryDto[]> {
-    return this.projects.list(me.teamId);
+  @ApiPage(
+    ProjectSummaryDto,
+    'By name. `q` searches the name and the repository',
+  )
+  async list(
+    @CurrentMembership() me: Membership,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ProjectSummaryDto[]> {
+    const { rows, total } = await this.projects.list(me.teamId, query);
+    return sendPage(res, rows, total);
   }
 
   @Post()
@@ -197,14 +208,22 @@ export class ProjectsController {
   }
 
   @Get(':projectId/builds')
-  @ApiQuery({ name: 'branch', required: false })
-  @ApiOkResponse({ type: [BuildDto], description: 'Newest first, at most 100' })
-  builds(
+  @ApiPage(
+    BuildDto,
+    'Newest first. `q` searches the branch, the commit and its message',
+  )
+  async builds(
     @CurrentMembership() me: Membership,
     @Param('projectId') projectId: string,
-    @Query('branch') branch?: string,
+    @Query() query: BuildsQuery,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<BuildDto[]> {
-    return this.projects.listBuilds(me.teamId, projectId, branch);
+    const { rows, total } = await this.projects.listBuilds(
+      me.teamId,
+      projectId,
+      query,
+    );
+    return sendPage(res, rows, total);
   }
 
   @Get(':projectId/builds/:buildId')

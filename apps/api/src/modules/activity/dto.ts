@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsUUID, Matches, Max, Min } from 'class-validator';
+import { IsOptional, IsUUID, Matches } from 'class-validator';
+import { PageQuery } from '../../common/pagination.js';
 import { ACTIVITY_KINDS, type ActivityKind } from './kinds.js';
 
 /** An activity id: a positive whole number, as a string. */
@@ -58,7 +58,7 @@ export class ActivityDto {
   @ApiProperty() createdAt: Date;
 }
 
-export class ActivityQueryDto {
+export class ActivityQueryDto extends PageQuery {
   @ApiPropertyOptional({
     format: 'uuid',
     description: "The project's rows and its server's rows",
@@ -78,24 +78,12 @@ export class ActivityQueryDto {
 
   @ApiPropertyOptional({
     example: '42',
-    description: 'Only rows older than this id, to load more',
+    description:
+      'Only rows older than this id, to load more. offset is ignored with it',
   })
   @IsOptional()
   @Matches(ACTIVITY_ID, { message: 'before must be an activity id' })
   before?: string;
-
-  @ApiPropertyOptional({
-    type: 'integer',
-    minimum: 1,
-    maximum: 100,
-    default: 50,
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  limit?: number;
 }
 
 export class EventsQueryDto {

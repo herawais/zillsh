@@ -10,7 +10,13 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
 import { randomBytes, randomInt } from 'node:crypto';
-import { DataSource, type EntityManager, Repository } from 'typeorm';
+import { DataSource, type EntityManager, ILike, Repository } from 'typeorm';
+import {
+  contains,
+  type Page,
+  type PageQuery,
+  paging,
+} from '../../common/pagination.js';
 import { loadConfig } from '../../config/config.js';
 import { ENGINE_QUEUE } from '../../engine/engine.module.js';
 import {
@@ -116,12 +122,23 @@ export class ProjectsService {
     private readonly activity: ActivityService,
   ) {}
 
-  async list(teamId: string): Promise<ProjectSummaryDto[]> {
-    const rows = await this.projects.find({
-      where: { teamId },
-      order: { name: 'ASC' },
+  /** By name; `q` searches the name and the repository. */
+  async list(
+    teamId: string,
+    query: PageQuery,
+  ): Promise<Page<ProjectSummaryDto>> {
+    const like = query.q ? ILike(contains(query.q)) : undefined;
+    const [rows, total] = await this.projects.findAndCount({
+      where: like
+        ? [
+            { teamId, name: like },
+            { teamId, gitUrl: like },
+          ]
+        : { teamId },
+      order: { name: 'ASC', id: 'ASC' },
+      ...paging(query),
     });
-    return rows.map(toSummary);
+    return { rows: rows.map(toSummary), total };
   }
 
   async get(teamId: string, projectId: string): Promise<ProjectDto> {
@@ -333,19 +350,34 @@ export class ProjectsService {
     return this.toBranch(branch, project.team);
   }
 
+  /** Newest first; `q` searches the branch, commit and commit message. */
   async listBuilds(
     teamId: string,
     projectId: string,
-    branch?: string,
-  ): Promise<BuildDto[]> {
+    query: PageQuery & { branch?: string },
+  ): Promise<Page<BuildDto>> {
     await this.find(teamId, projectId);
-    const rows = await this.builds.find({
-      where: { branch: { projectId, ...(branch ? { name: branch } : {}) } },
-      relations: { branch: true, run: true },
-      order: { createdAt: 'DESC' },
-      take: 100,
-    });
-    return rows.map((b) => toBuild(b, b.branch.name, b.run));
+    const builds = this.builds
+      .createQueryBuilder('build')
+      .innerJoinAndSelect('build.branch', 'branch')
+      .innerJoinAndSelect('build.run', 'run')
+      .where('branch.projectId = :projectId', { projectId });
+    if (query.branch)
+      builds.andWhere('branch.name = :branch', { branch: query.branch });
+    if (query.q)
+      builds.andWhere(
+        '(branch.name ILIKE :q OR build.commit ILIKE :q OR build.commitMessage ILIKE :q)',
+        { q: contains(query.q) },
+      );
+    // Both joins are many-to-one, so LIMIT counts builds.
+    const { take, skip } = paging(query);
+    const [rows, total] = await builds
+      .orderBy('build.createdAt', 'DESC')
+      .addOrderBy('build.id', 'DESC')
+      .limit(take)
+      .offset(skip)
+      .getManyAndCount();
+    return { rows: rows.map((b) => toBuild(b, b.branch.name, b.run)), total };
   }
 
   // ponytail: loads the whole log and slices it; fine while logs are a few MB.

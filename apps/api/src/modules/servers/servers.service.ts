@@ -8,7 +8,13 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, ILike, In, Repository } from 'typeorm';
+import {
+  contains,
+  type Page,
+  type PageQuery,
+  paging,
+} from '../../common/pagination.js';
 import { ENGINE_QUEUE } from '../../engine/engine.module.js';
 import {
   SERVER_BOOTSTRAP,
@@ -79,12 +85,23 @@ export class ServersService {
     private readonly activity: ActivityService,
   ) {}
 
-  async list(teamId: string): Promise<ServerSummaryDto[]> {
-    const rows = await this.servers.find({
-      where: { teamId },
-      order: { name: 'ASC' },
+  /** By name; `q` searches the name and the host. */
+  async list(
+    teamId: string,
+    query: PageQuery,
+  ): Promise<Page<ServerSummaryDto>> {
+    const like = query.q ? ILike(contains(query.q)) : undefined;
+    const [rows, total] = await this.servers.findAndCount({
+      where: like
+        ? [
+            { teamId, name: like },
+            { teamId, host: like },
+          ]
+        : { teamId },
+      order: { name: 'ASC', id: 'ASC' },
+      ...paging(query),
     });
-    return rows.map(toSummary);
+    return { rows: rows.map(toSummary), total };
   }
 
   async create(teamId: string, input: NewServerDto): Promise<ServerDto> {
@@ -199,13 +216,22 @@ export class ServersService {
     return { ...toRunSummary(run), log: run.log, logLength: run.log.length };
   }
 
-  async listRuns(teamId: string, serverId: string): Promise<RunSummaryDto[]> {
+  /** Newest first; `q` searches the playbook. */
+  async listRuns(
+    teamId: string,
+    serverId: string,
+    query: PageQuery,
+  ): Promise<Page<RunSummaryDto>> {
     await this.find(teamId, serverId);
-    const rows = await this.runs.find({
-      where: { serverId },
-      order: { createdAt: 'DESC' },
+    const [rows, total] = await this.runs.findAndCount({
+      where: {
+        serverId,
+        ...(query.q ? { playbook: ILike(contains(query.q)) } : {}),
+      },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      ...paging(query),
     });
-    return rows.map(toRunSummary);
+    return { rows: rows.map(toRunSummary), total };
   }
 
   async getRun(

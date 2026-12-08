@@ -10,10 +10,18 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
   DataSource,
   type EntityManager,
+  type FindOperator,
+  ILike,
   IsNull,
   MoreThan,
   Repository,
 } from 'typeorm';
+import {
+  contains,
+  type Page,
+  type PageQuery,
+  paging,
+} from '../../common/pagination.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { AuthService } from '../auth/auth.service.js';
 import { normalizeEmail, User } from '../users/user.entity.js';
@@ -53,13 +61,22 @@ export class TeamsService {
     private readonly activity: ActivityService,
   ) {}
 
-  async teamsOf(userId: string): Promise<TeamDto[]> {
-    const rows = await this.memberships.find({
-      where: { userId },
-      relations: { team: true },
-      order: { team: { name: 'ASC' } },
-    });
-    return rows.map((m) => toTeam(m.team, m.role));
+  /** The user's teams by name; `q` searches the name. */
+  async teamsOf(userId: string, query: PageQuery): Promise<Page<TeamDto>> {
+    const teams = this.memberships
+      .createQueryBuilder('m')
+      .innerJoinAndSelect('m.team', 'team')
+      .where('m.userId = :userId', { userId });
+    if (query.q) teams.andWhere('team.name ILIKE :q', { q: contains(query.q) });
+    // The join is many-to-one, so LIMIT counts teams.
+    const { take, skip } = paging(query);
+    const [rows, total] = await teams
+      .orderBy('team.name', 'ASC')
+      .addOrderBy('team.id', 'ASC')
+      .limit(take)
+      .offset(skip)
+      .getManyAndCount();
+    return { rows: rows.map((m) => toTeam(m.team, m.role)), total };
   }
 
   async create(userId: string, name: string): Promise<TeamDto> {
@@ -108,19 +125,34 @@ export class TeamsService {
     }
   }
 
-  async members(teamId: string): Promise<MemberDto[]> {
-    const rows = await this.memberships.find({
-      where: { teamId },
-      relations: { user: true },
-      order: { createdAt: 'ASC' },
-    });
-    return rows.map((m) => ({
-      userId: m.userId,
-      name: m.user.name,
-      email: m.user.email,
-      role: m.role,
-      joinedAt: m.createdAt,
-    }));
+  /** By name; `q` searches the name and the email. */
+  async members(teamId: string, query: PageQuery): Promise<Page<MemberDto>> {
+    const members = this.memberships
+      .createQueryBuilder('m')
+      .innerJoinAndSelect('m.user', 'user')
+      .where('m.teamId = :teamId', { teamId });
+    if (query.q)
+      members.andWhere('(user.name ILIKE :q OR user.email ILIKE :q)', {
+        q: contains(query.q),
+      });
+    // The join is many-to-one, so LIMIT counts members.
+    const { take, skip } = paging(query);
+    const [rows, total] = await members
+      .orderBy('user.name', 'ASC')
+      .addOrderBy('user.email', 'ASC')
+      .limit(take)
+      .offset(skip)
+      .getManyAndCount();
+    return {
+      rows: rows.map((m) => ({
+        userId: m.userId,
+        name: m.user.name,
+        email: m.user.email,
+        role: m.role,
+        joinedAt: m.createdAt,
+      })),
+      total,
+    };
   }
 
   async changeRole(
@@ -193,12 +225,25 @@ export class TeamsService {
     };
   }
 
-  async pendingInvites(teamId: string): Promise<InviteDto[]> {
-    const rows = await this.invites.find({
-      where: { teamId, acceptedAt: IsNull(), expiresAt: MoreThan(new Date()) },
-      order: { createdAt: 'DESC' },
+  /** Newest first; `q` searches the role. */
+  async pendingInvites(
+    teamId: string,
+    query: PageQuery,
+  ): Promise<Page<InviteDto>> {
+    const [rows, total] = await this.invites.findAndCount({
+      where: {
+        teamId,
+        acceptedAt: IsNull(),
+        expiresAt: MoreThan(new Date()),
+        // A role is a string in the database, so it is searched as one.
+        ...(query.q
+          ? { role: ILike(contains(query.q)) as FindOperator<Role> }
+          : {}),
+      },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      ...paging(query),
     });
-    return rows.map(toInvite);
+    return { rows: rows.map(toInvite), total };
   }
 
   async revokeInvite(teamId: string, inviteId: string): Promise<void> {

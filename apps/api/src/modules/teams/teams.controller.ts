@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -24,6 +25,7 @@ import {
   ApiParam,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { ApiPage, PageQuery, sendPage } from '../../common/pagination.js';
 import { loadConfig } from '../../config/config.js';
 import { AuthService } from '../auth/auth.service.js';
 import { CurrentUser, Public } from '../auth/guards.js';
@@ -52,12 +54,17 @@ export class TeamsController {
   constructor(private readonly teams: TeamsService) {}
 
   @Get()
-  @ApiOkResponse({
-    type: [TeamDto],
-    description: 'Your teams, with your role in each',
-  })
-  list(@CurrentUser() user: User): Promise<TeamDto[]> {
-    return this.teams.teamsOf(user.id);
+  @ApiPage(
+    TeamDto,
+    'Your teams, with your role in each, by name. `q` searches the name',
+  )
+  async list(
+    @CurrentUser() user: User,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<TeamDto[]> {
+    const { rows, total } = await this.teams.teamsOf(user.id, query);
+    return sendPage(res, rows, total);
   }
 
   @Post()
@@ -108,10 +115,15 @@ export class MembersController {
   constructor(private readonly teams: TeamsService) {}
 
   @Get()
-  @ApiOkResponse({ type: [MemberDto] })
+  @ApiPage(MemberDto, 'By name. `q` searches the name and the email')
   @ApiNotFoundResponse()
-  list(@CurrentMembership() me: Membership): Promise<MemberDto[]> {
-    return this.teams.members(me.teamId);
+  async list(
+    @CurrentMembership() me: Membership,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<MemberDto[]> {
+    const { rows, total } = await this.teams.members(me.teamId, query);
+    return sendPage(res, rows, total);
   }
 
   @Patch(':userId')
@@ -163,12 +175,17 @@ export class InvitesController {
   }
 
   @Get()
-  @ApiOkResponse({
-    type: [InviteDto],
-    description: 'Pending invites, without their tokens',
-  })
-  list(@CurrentMembership() me: Membership): Promise<InviteDto[]> {
-    return this.teams.pendingInvites(me.teamId);
+  @ApiPage(
+    InviteDto,
+    'Pending invites, without their tokens, newest first. `q` searches the role',
+  )
+  async list(
+    @CurrentMembership() me: Membership,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<InviteDto[]> {
+    const { rows, total } = await this.teams.pendingInvites(me.teamId, query);
+    return sendPage(res, rows, total);
   }
 
   @Delete(':inviteId')

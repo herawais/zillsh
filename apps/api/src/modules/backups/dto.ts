@@ -3,12 +3,14 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Length,
   Matches,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
+import { PageQuery } from '../../common/pagination.js';
 import type { BackupStatus } from './entities.js';
 
 export class StorageInputDto {
@@ -171,4 +173,19 @@ export class DownloadDto {
 export class QueuedRunDto {
   @ApiProperty({ format: 'uuid' })
   runId: string;
+}
+
+export class BackupsQuery extends PageQuery {
+  @ApiPropertyOptional({
+    example: 'a1b2c3d4',
+    description: "The instance's backups",
+  })
+  @IsOptional()
+  @Matches(/^[a-z0-9]{8}$/, { message: 'instanceId is not an instance id' })
+  instanceId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: "The project's backups" })
+  @IsOptional()
+  @IsUUID()
+  projectId?: string;
 }

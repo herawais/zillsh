@@ -8,6 +8,7 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -17,11 +18,12 @@ import {
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
-  ApiQuery,
   ApiTags,
   ApiUnprocessableEntityResponse,
   ApiParam,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { ApiPage, sendPage } from '../../common/pagination.js';
 import { CurrentUser } from '../auth/guards.js';
 import type { Membership } from '../teams/entities.js';
 import { MANAGERS } from '../teams/roles.js';
@@ -34,6 +36,7 @@ import type { User } from '../users/user.entity.js';
 import { BackupsService } from './backups.service.js';
 import {
   BackupDto,
+  BackupsQuery,
   DownloadDto,
   QueuedRunDto,
   RestoreDto,
@@ -74,16 +77,14 @@ export class BackupsController {
   }
 
   @Get('backups')
-  @ApiQuery({ name: 'instanceId', required: false })
-  @ApiOkResponse({
-    type: [BackupDto],
-    description: 'Newest first, at most 200',
-  })
-  list(
+  @ApiPage(BackupDto, 'Newest first. `q` searches the source host name')
+  async list(
     @CurrentMembership() me: Membership,
-    @Query('instanceId') instanceId?: string,
+    @Query() query: BackupsQuery,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<BackupDto[]> {
-    return this.backups.list(me.teamId, instanceId);
+    const { rows, total } = await this.backups.list(me.teamId, query);
+    return sendPage(res, rows, total);
   }
 
   @Post('projects/:projectId/branches/:branch/backups')

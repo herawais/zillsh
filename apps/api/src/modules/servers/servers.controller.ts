@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -24,6 +25,8 @@ import {
   ApiUnprocessableEntityResponse,
   ApiParam,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { ApiPage, PageQuery, sendPage } from '../../common/pagination.js';
 import { CurrentUser } from '../auth/guards.js';
 import type { Membership } from '../teams/entities.js';
 import { MANAGERS } from '../teams/roles.js';
@@ -54,9 +57,14 @@ export class ServersController {
   constructor(private readonly servers: ServersService) {}
 
   @Get()
-  @ApiOkResponse({ type: [ServerSummaryDto] })
-  list(@CurrentMembership() me: Membership): Promise<ServerSummaryDto[]> {
-    return this.servers.list(me.teamId);
+  @ApiPage(ServerSummaryDto, 'By name. `q` searches the name and the host')
+  async list(
+    @CurrentMembership() me: Membership,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ServerSummaryDto[]> {
+    const { rows, total } = await this.servers.list(me.teamId, query);
+    return sendPage(res, rows, total);
   }
 
   @Post()
@@ -123,12 +131,19 @@ export class ServersController {
   }
 
   @Get(':serverId/runs')
-  @ApiOkResponse({ type: [RunSummaryDto], description: 'Newest first' })
-  listRuns(
+  @ApiPage(RunSummaryDto, 'Newest first. `q` searches the playbook')
+  async listRuns(
     @CurrentMembership() me: Membership,
     @Param('serverId', ParseUUIDPipe) serverId: string,
+    @Query() query: PageQuery,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<RunSummaryDto[]> {
-    return this.servers.listRuns(me.teamId, serverId);
+    const { rows, total } = await this.servers.listRuns(
+      me.teamId,
+      serverId,
+      query,
+    );
+    return sendPage(res, rows, total);
   }
 
   @Get(':serverId/runs/:runId')
