@@ -4,7 +4,11 @@ import { BackupsList, type BackupRow } from "./backups-list";
 
 const { get, post, refresh } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), refresh: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api: { GET: get, POST: post } }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh, replace: vi.fn() }),
+  usePathname: () => "/teams/t1/projects/p1/instances/k3x9m2pa/backups",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 afterEach(() => {
   cleanup();
@@ -30,7 +34,9 @@ const backup = (overrides: Partial<BackupRow> = {}): BackupRow => ({
 const instance = { id: "k3x9m2pa", hostname: "main-acme.zill.test" };
 
 function list(rights: { canDownload: boolean; canRestore: boolean }, rows = [backup()]) {
-  render(<BackupsList teamId="t1" instance={instance} backups={rows} {...rights} />);
+  render(
+    <BackupsList teamId="t1" instance={instance} backups={rows} total={rows.length} searching={false} {...rights} />,
+  );
 }
 
 async function openMenu() {

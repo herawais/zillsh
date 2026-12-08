@@ -5,17 +5,17 @@ import { SectionSkeleton } from "@/components/kit/page-skeleton";
 
 export const metadata: Metadata = { title: "Instance builds" };
 
-type Props = Pick<PageProps<"/teams/[teamId]/projects/[projectId]/instances/[instanceId]/builds">, "params">;
+type Props = Pick<PageProps<"/teams/[teamId]/projects/[projectId]/instances/[instanceId]/builds">, "params" | "searchParams">;
 
-export default function BuildsPage({ params }: Props) {
+export default function BuildsPage({ params, searchParams }: Props) {
   return (
     <Suspense fallback={<SectionSkeleton />}>
-      <Builds params={params} />
+      <Builds params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Builds({ params }: Props) {
-  const { teamId, projectId, instanceId } = await params;
-  return <InstanceBuilds teamId={teamId} projectId={projectId} instanceId={instanceId} />;
+async function Builds({ params, searchParams }: Props) {
+  const [{ teamId, projectId, instanceId }, query] = await Promise.all([params, searchParams]);
+  return <InstanceBuilds teamId={teamId} projectId={projectId} instanceId={instanceId} query={query} />;
 }
