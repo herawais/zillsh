@@ -89,19 +89,28 @@ describe('builds by stage', () => {
        ORDER BY b.created_at DESC LIMIT 1`,
       [projectId, branch],
     );
-    const deadline = Date.now() + 20 * MINUTE;
-    let run: { status: string; log: string };
+    const deadline = performance.now() + 20 * MINUTE;
+    let run: {
+      status: string;
+      log: string;
+      result: Record<string, unknown> | null;
+    };
     do {
       await new Promise((r) => setTimeout(r, 1000));
-      [run] = await db.query('SELECT status, log FROM runs WHERE id = $1', [
-        row.run_id,
-      ]);
+      [run] = await db.query(
+        'SELECT status, log, result FROM runs WHERE id = $1',
+        [row.run_id],
+      );
     } while (
       ['queued', 'running'].includes(run.status) &&
-      Date.now() < deadline
+      performance.now() < deadline
     );
     expect(run.status, run.log.slice(-3000)).toBe('success');
-    return { instanceId: row.instance_id as string, log: run.log };
+    return {
+      instanceId: row.instance_id as string,
+      log: run.log,
+      result: run.result,
+    };
   };
   const newProject = async (name: string) => {
     const created = (
@@ -129,6 +138,12 @@ describe('builds by stage', () => {
         'The test server is not running: docker compose -f compose.dev.yml up -d --wait testserver',
       );
     });
+    // A run that crashed may have left instances running: their ports would answer for ours.
+    await new SshExec().run(target, [
+      'sh',
+      '-c',
+      "sudo -n systemctl stop 'zill-odoo@*' 2>/dev/null; true",
+    ]);
     ctx = await createTestApp();
     db = ctx.dataSource;
     queue = ctx.app.get<Queue>(getQueueToken(ENGINE_QUEUE));
@@ -205,14 +220,14 @@ describe('builds by stage', () => {
         await request(ctx.http)
           .delete(team(`/projects/${projectId}/branches/${name}`))
           .set('Cookie', owner);
-    const deadline = Date.now() + 5 * MINUTE;
+    const deadline = performance.now() + 5 * MINUTE;
     while (
       (
         await db.query(
           `SELECT 1 FROM runs WHERE status IN ('queued', 'running')`,
         )
       ).length &&
-      Date.now() < deadline
+      performance.now() < deadline
     )
       await new Promise((r) => setTimeout(r, 1000));
     await workers?.close();
@@ -237,6 +252,24 @@ describe('builds by stage', () => {
           "SELECT value FROM ir_config_parameter WHERE key = 'zill.survivor'",
         ),
       ).toBe('yes');
+
+      // Criterion 2: a staging branch of the same project gets a neutralized copy of production.
+      fixture('branch', 'staging');
+      const copy = await build(shop, 'staging', 'staging');
+      expect(copy.instanceId).not.toBe(first.instanceId);
+      expect(copy.result).toMatchObject({ database: 'copied' });
+      const param = (id: string, key: string) =>
+        sql(id, `SELECT value FROM ir_config_parameter WHERE key = '${key}'`);
+      expect(await param(copy.instanceId, 'zill.survivor')).toBe('yes');
+      expect(await param(copy.instanceId, 'database.is_neutralized')).toMatch(
+        /^true$/i,
+      );
+      expect(await demo(copy.instanceId)).toBe('f');
+      // Production is only read: not neutralized, and its own secret kept.
+      expect(await param(first.instanceId, 'database.is_neutralized')).toBe('');
+      expect(await param(copy.instanceId, 'database.secret')).not.toBe(
+        await param(first.instanceId, 'database.secret'),
+      );
 
       const lab = await newProject('Lab');
       const dev = await build(lab, 'main');

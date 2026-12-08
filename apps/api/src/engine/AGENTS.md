@@ -78,7 +78,7 @@ The engine reads its environment only in `engine.config.ts`:
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `REDIS_URL`             | BullMQ's Redis                                                                                                            |
 | `ZILL_ANSIBLE_DIR`      | The folder holding `ansible.cfg` and `playbooks/`: `infra/ansible` in the repo, wherever the image puts it in production  |
-| `ZILL_PLAYBOOK_TIMEOUT` | Seconds before a playbook run is killed. Default 1800                                                                     |
+| `ZILL_PLAYBOOK_TIMEOUT` | Seconds before a playbook run is killed. Default 3600: a first deploy on a busy server can build packages for 30 minutes |
 | `ZILL_ENGINE_WORKERS`   | `false` turns off job processing and the startup sweep in this process. Default `true`. The API's tests set it to `false` |
 
 ## Rules

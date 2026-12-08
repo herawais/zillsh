@@ -6,7 +6,7 @@ describe('loadEngineConfig', () => {
     ZILL_ANSIBLE_DIR: '/ansible',
   };
 
-  it('reads a valid environment, with a 30 minute default timeout', () => {
+  it('reads a valid environment, with a 60 minute default timeout', () => {
     expect(loadEngineConfig(valid)).toEqual({
       redis: {
         host: 'redis',
@@ -16,7 +16,7 @@ describe('loadEngineConfig', () => {
         db: 0,
       },
       ansibleDir: '/ansible',
-      playbookTimeoutMs: 1_800_000,
+      playbookTimeoutMs: 3_600_000,
     });
   });
 

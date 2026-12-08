@@ -24,7 +24,7 @@ The engine runs this command with the **Ansible project folder as its working di
 ansible-playbook -i <run>/inventory.yml -e @<run>/vars.json playbooks/<name>.yml
 ```
 
-The engine kills a run that exceeds its timeout (`ZILL_PLAYBOOK_TIMEOUT`, default 30 minutes) and records it as failed.
+The engine kills a run that exceeds its timeout (`ZILL_PLAYBOOK_TIMEOUT`, default 60 minutes: a first deploy on a busy server can spend 30 building Python packages) and records it as failed.
 
 The inventory sets `ansible_host`, `ansible_port`, `ansible_user`, `ansible_ssh_private_key_file`, and SSH arguments that point at the run's `known_hosts` with strict host key checking.
 

@@ -50,7 +50,7 @@ export function loadEngineConfig(
   if (!isAbsolute(ansibleDir))
     errors.push('ZILL_ANSIBLE_DIR must be an absolute path');
 
-  const timeout = Number(env.ZILL_PLAYBOOK_TIMEOUT || 1800);
+  const timeout = Number(env.ZILL_PLAYBOOK_TIMEOUT || 3600);
   if (!Number.isInteger(timeout) || timeout < 1)
     errors.push('ZILL_PLAYBOOK_TIMEOUT must be a whole number of seconds');
 
