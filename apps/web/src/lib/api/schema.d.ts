@@ -1120,6 +1120,8 @@ export interface components {
             odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
             /** Format: uuid */
             serverId: string;
+            /** @description How many branches have been built here */
+            branchCount: number;
             /** Format: date-time */
             createdAt: string;
         };
@@ -1211,6 +1213,8 @@ export interface components {
             odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
             /** Format: uuid */
             serverId: string;
+            /** @description How many branches have been built here */
+            branchCount: number;
             /** Format: date-time */
             createdAt: string;
             /** @description Add it to the repository as a read-only deploy key */
@@ -1231,6 +1235,8 @@ export interface components {
             odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
             /** Format: uuid */
             serverId: string;
+            /** @description How many branches have been built here */
+            branchCount: number;
             /** Format: date-time */
             createdAt: string;
             /** @description Add it to the repository as a read-only deploy key */
@@ -1594,16 +1600,23 @@ export interface operations {
     };
     TeamsController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Case-insensitive search for this text; what it searches is in the response description */
+                q?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Your teams, with your role in each */
+            /** @description Your teams, with your role in each, by name. `q` searches the name */
             200: {
                 headers: {
+                    /** @description How many rows match the query, ignoring limit and offset */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1706,7 +1719,12 @@ export interface operations {
     };
     MembersController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Case-insensitive search for this text; what it searches is in the response description */
+                q?: string;
+            };
             header?: never;
             path: {
                 teamId: string;
@@ -1715,8 +1733,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description By name. `q` searches the name and the email */
             200: {
                 headers: {
+                    /** @description How many rows match the query, ignoring limit and offset */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1805,7 +1826,12 @@ export interface operations {
     };
     InvitesController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Case-insensitive search for this text; what it searches is in the response description */
+                q?: string;
+            };
             header?: never;
             path: {
                 teamId: string;
@@ -1814,9 +1840,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Pending invites, without their tokens */
+            /** @description Pending invites, without their tokens, newest first. `q` searches the role */
             200: {
                 headers: {
+                    /** @description How many rows match the query, ignoring limit and offset */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2076,13 +2104,16 @@ export interface operations {
     ActivityController_list: {
         parameters: {
             query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Case-insensitive search for this text; what it searches is in the response description */
+                q?: string;
                 /** @description The project's rows and its server's rows */
                 projectId?: string;
                 /** @description The instance's rows, rows naming it as related, and its server's rows */
                 instanceId?: string;
-                /** @description Only rows older than this id, to load more */
+                /** @description Only rows older than this id, to load more. offset is ignored with it */
                 before?: string;
-                limit?: number;
             };
             header?: never;
             path: {
@@ -2092,9 +2123,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Newest first */
+            /** @description Newest first. `q` searches the message. With `before`, the total counts the rows older than it */
             200: {
                 headers: {
+                    /** @description How many rows match the query, ignoring limit and offset */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2241,7 +2274,15 @@ export interface operations {
     BackupsController_list: {
         parameters: {
             query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Case-insensitive search for this text; what it searches is in the response description */
+                q?: string;
+                /** @description The instance's backups */
                 instanceId?: string;
+                /** @description The project's backups */
+                projectId?: string;
+                status?: "queued" | "running" | "success" | "failed";
             };
             header?: never;
             path: {
@@ -2251,9 +2292,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Newest first, at most 200 */
+            /** @description Newest first. `q` searches the source host name */
             200: {
                 headers: {
+                    /** @description How many rows match the query, ignoring limit and offset */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2397,7 +2440,13 @@ export interface operations {
     };
     ServersController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Case-insensitive search for this text; what it searches is in the response description */
+                q?: string;
+                status?: "new" | "bootstrapping" | "ready" | "unreachable" | "failed";
+            };
             header?: never;
             path: {
                 teamId: string;
@@ -2406,8 +2455,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description By name. `q` searches the name and the host */
             200: {
                 headers: {
+                    /** @description How many rows match the query, ignoring limit and offset */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2623,7 +2675,12 @@ export interface operations {
     };
     ServersController_listRuns: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Case-insensitive search for this text; what it searches is in the response description */
+                q?: string;
+            };
             header?: never;
             path: {
                 serverId: string;
@@ -2633,9 +2690,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Newest first */
+            /** @description Newest first. `q` searches the playbook */
             200: {
                 headers: {
+                    /** @description How many rows match the query, ignoring limit and offset */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2685,7 +2744,15 @@ export interface operations {
     };
     ProjectsController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Case-insensitive search for this text; what it searches is in the response description */
+                q?: string;
+                odooVersion?: "16.0" | "17.0" | "18.0" | "19.0";
+                /** @description Projects deployed to this server */
+                serverId?: string;
+            };
             header?: never;
             path: {
                 teamId: string;
@@ -2694,8 +2761,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description By name. `q` searches the name and the repository */
             200: {
                 headers: {
+                    /** @description How many rows match the query, ignoring limit and offset */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -3006,7 +3076,14 @@ export interface operations {
     ProjectsController_builds: {
         parameters: {
             query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Case-insensitive search for this text; what it searches is in the response description */
+                q?: string;
+                /** @description Only this branch's builds */
                 branch?: string;
+                /** @description The build's run status */
+                status?: "queued" | "running" | "success" | "failed";
             };
             header?: never;
             path: {
@@ -3017,9 +3094,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Newest first, at most 100 */
+            /** @description Newest first. `q` searches the branch, the commit and its message */
             200: {
                 headers: {
+                    /** @description How many rows match the query, ignoring limit and offset */
+                    "X-Total-Count"?: number;
                     [name: string]: unknown;
                 };
                 content: {
