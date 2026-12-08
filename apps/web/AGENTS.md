@@ -49,12 +49,12 @@ apps/web/
    ├─ proxy.ts           redirects to /login and /setup before a page renders
    ├─ app/               routes (App Router)
    │  ├─ (app)/          pages that need a session, under the header
-   │  │  ├─ page.tsx     opens the first team, or asks to create one
+   │  │  ├─ page.tsx     the user's teams; someone in none is asked to create one
    │  │  └─ teams/       /teams/new, and /teams/[teamId]/ with projects, servers, and settings/ (General, Members, Backup storage, Notifications)
    │  ├─ (auth)/         /login, /setup and /invite/[token], centered, without the header
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
-   │  ├─ app-header.tsx  the header: Zill mark, team-switcher.tsx, the team's sections, live slot, bell, user menu
+   │  ├─ app-header.tsx  the header: Zill mark and the team's sections; live slot, team-switcher.tsx, bell, user menu
    │  ├─ kit/            the layout kit: templates, page header, lists, forms, menus, dialogs, pills
    │  ├─ notification-bell.tsx  the header's bell: the current team's notifications
    │  ├─ instance-record.tsx  an instance's header, "⋯" menu and tabs; each tab is a page under projects/[projectId]/instances/[instanceId]/, its content an instance-*.tsx
@@ -67,6 +67,23 @@ apps/web/
       ├─ roles.ts        the role table: what each role may do
       └─ api/            schema.d.ts, generated from docs/api/openapi.json, and client.ts
 ```
+
+## Page layout
+
+The owner's hard rule: the same thing is always in the same place, so every page has the same structure. Pages are composed from the kit in `src/components/kit/` (its API is in T-043's Notes). A `page.tsx` or `layout.tsx` under `src/app/` imports kit templates and organisms and feature components, never an atom from `components/ui/`: lint refuses it. `e2e/layout.spec.ts` walks every page and checks the positions below.
+
+- **Templates:** a list is a `ListPage`; a record is a `RecordPage`, in the record's `layout.tsx`; a form is a `PageHeader`, then one column at most 720px wide of `FormSection`s, then the `FormFooter`; Settings ends with a `DangerZone`.
+- **Page header,** exactly one per page: the breadcrumb at top left, the title and its pills below it, one line of meta. Actions on the right: secondary ones, then the one primary action, then "⋯". Its left edge and its last action's right edge line up with the app header's content edges (the Zill mark and the user menu).
+- **Delete and remove** appear only as the last, red item of a "⋯" menu (`destructive: true`), in a `DangerZone`, or in a `ConfirmDialog`, never as a button beside other actions.
+- **Lists:**
+  - a `ListToolbar` directly under the header or the tabs: the search first, then filters, then the count, or on a paginated list the pager at its right end; "/" focuses the search
+  - every list that shows rows has its own toolbar, and toolbar and list card span the content width
+  - a row opens its record, and its own actions are in a "⋯" at its end
+  - empty, loading and error states show inside the `DataList` card, never as bare text
+- **Paginated lists** (25 a page, the page in `?page=`, search and filters on the server): teams, Projects, Servers, Builds and Backups (of a project and of an instance), the team's Activity, Members and invites, a server's runs. Not paginated: the pipeline, the bell, and an Overview's activity feed.
+- **Record tabs** sit under the header: links with `aria-current="page"`, the overview first, Settings last.
+- **Forms:** labels above the fields, help text below, errors under their field. The footer reads "Unsaved changes", then Cancel, then Save (or "Create …") on the right, enabled once something changed; `⌘S`/`Ctrl+S` saves. Dialogs end the same way.
+- **Something the kit lacks** is added to `src/components/kit/` with a test, rather than placed in a page by hand.
 
 ## Sessions
 
@@ -123,12 +140,12 @@ The `until curl` line waits until the dashboard is up and reaches the API. The w
 Every spec follows this state convention:
 
 - **The `setup` project runs first.** `e2e/auth.setup.ts` completes `/setup` through the UI as the account in `e2e/test-user.ts`, creates its first team (`firstTeam`, "Ops"), and saves the logged-in state to `e2e/.auth/admin.json` (git-ignored).
-- **Every other project depends on `setup`** and starts logged in as that account, the owner of that team. `/` opens the user's first team by name, so name other teams after "Ops" alphabetically. Specs that need more users create them through invites, as `e2e/teams.spec.ts` does.
+- **Every other project depends on `setup`** and starts logged in as that account, the owner of that team. `/` lists the user's teams; `openTeam(page)` in `e2e/helpers.ts` opens "Ops" from it, or another team by name. Specs that need more users create them through invites, as `e2e/teams.spec.ts` does.
 - **Never log out of the shared session.** A spec that logs out first logs in on its own, in a context without the saved state (`test.use({ storageState: { cookies: [], origins: [] } })`), as `e2e/auth.spec.ts` does.
 - **A second browser** is `browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })`. Without the empty state it inherits the project's and is logged in as the owner.
 - **The test server** is reachable from the `e2e` service as `ubuntu@testserver` with the dev key. `e2e/helpers.ts` runs commands there (`onTestServer`), adds and bootstraps it through the UI (`addServer`, `trustAndBootstrap`), and adds a developer or an admin to a team (`newDeveloper`, `newMember`). Servers that specs bootstrap there stay for the rest of the run.
 - **The fixture repository and Odoo:** `sampleAddons(...)` runs T-018's `sample-addons.sh` (`publish`, `authorize`, `commit`, `branch <name>`). `odoo(hostname, instanceId)` calls an instance's XML-RPC as `admin` / `admin` through the test server's Nginx, to create and count records and read system parameters.
-- **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `deploy` Playwright project, which starts after `chromium` (see `playwright.config.ts`). The `monitor` project starts after `deploy`, for the same reason; it also reads the readings of `web-1` from `e2e/servers.spec.ts`. The `stages` project then makes `deploy`'s `main` instance production, and the `backups` project, last, backs it up and restores it.
+- **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `deploy` Playwright project, which starts after `chromium` (see `playwright.config.ts`). The `monitor` project starts after `deploy`, for the same reason; it also reads the readings of `web-1` from `e2e/servers.spec.ts`. The `stages` project then makes `deploy`'s `main` instance production, and the `backups` project backs it up and restores it. The `pipeline` project then builds branches and watches their cards change live, and the `layout` project, last, walks every page on what they all leave (`e2e/layout.spec.ts`).
 - **A spec that needs its own notifications or settings** creates a team of its own, named after "Ops" alphabetically, as `e2e/monitoring.spec.ts` does.
 - **A deployed instance** comes from `e2e/projects.spec.ts`, which deploys the fixture's `main` in the `deploy` project. Specs that need one run in the `devtools` project, after `monitor` (whose bootstrap must not run meanwhile), as `e2e/devtools.spec.ts` does, or in the `instance` project after it, as `e2e/instance.spec.ts` does, and open the instance from the project's page.
 
