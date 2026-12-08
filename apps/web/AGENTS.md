@@ -49,8 +49,8 @@ apps/web/
    ├─ proxy.ts           redirects to /login and /setup before a page renders
    ├─ app/               routes (App Router)
    │  ├─ (app)/          pages that need a session, under the header
-   │  │  ├─ page.tsx     the user's teams; someone in none is asked to create one
-   │  │  └─ teams/       /teams/new, and /teams/[teamId]/ with projects, servers, and settings/ (General, Members, Backup storage, Notifications)
+   │  │  ├─ page.tsx     opens the team used last (lib/last-team.ts), or the first; with none, asks to create one
+   │  │  └─ teams/       /teams (the teams list), /teams/new, and /teams/[teamId]/ with projects, servers, and settings/ (General, Members, Backup storage, Notifications)
    │  ├─ (auth)/         /login, /setup and /invite/[token], centered, without the header
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
@@ -76,11 +76,12 @@ The owner's hard rule: the same thing is always in the same place, so every page
 - **Page header,** exactly one per page: the breadcrumb at top left, the title and its pills below it, one line of meta. Actions on the right: secondary ones, then the one primary action, then "⋯". Its left edge and its last action's right edge line up with the app header's content edges (the Zill mark and the user menu).
 - **Delete and remove** appear only as the last, red item of a "⋯" menu (`destructive: true`), in a `DangerZone`, or in a `ConfirmDialog`, never as a button beside other actions.
 - **Lists:**
-  - a `ListToolbar` directly under the header or the tabs: the search first, then filters, then the count, or on a paginated list the pager at its right end; "/" focuses the search
-  - every list that shows rows has its own toolbar, and toolbar and list card span the content width
+  - a page has one primary list (`DataList`, `data-list="primary"`), under a `ListToolbar` directly under the header or the tabs: the search first, then filters, then the count, or on a paginated list the pager at its right end; "/" focuses the search
+  - a record's tab may add secondary lists (pending invites on Members): `kind="secondary"`, under a `ListHeading` with their count instead of a toolbar
+  - toolbars and list cards, primary and secondary, span the content width
   - a row opens its record, and its own actions are in a "⋯" at its end
   - empty, loading and error states show inside the `DataList` card, never as bare text
-- **Paginated lists** (25 a page, the page in `?page=`, search and filters on the server): teams, Projects, Servers, Builds and Backups (of a project and of an instance), the team's Activity, Members and invites, a server's runs. Not paginated: the pipeline, the bell, and an Overview's activity feed.
+- **Paginated lists** (25 a page, the page in `?page=`, search and filters on the server): the teams list (`/teams`), Projects, Servers, Builds and Backups (of a project and of an instance), the team's Activity, Members, a server's runs. Not paginated: the pipeline, the bell, and an Overview's activity feed.
 - **Record tabs** sit under the header: links with `aria-current="page"`, the overview first, Settings last.
 - **Forms:** labels above the fields, help text below, errors under their field. The footer reads "Unsaved changes", then Cancel, then Save (or "Create …") on the right, enabled once something changed; `⌘S`/`Ctrl+S` saves. Dialogs end the same way.
 - **Something the kit lacks** is added to `src/components/kit/` with a test, rather than placed in a page by hand.
@@ -140,7 +141,7 @@ The `until curl` line waits until the dashboard is up and reaches the API. The w
 Every spec follows this state convention:
 
 - **The `setup` project runs first.** `e2e/auth.setup.ts` completes `/setup` through the UI as the account in `e2e/test-user.ts`, creates its first team (`firstTeam`, "Ops"), and saves the logged-in state to `e2e/.auth/admin.json` (git-ignored).
-- **Every other project depends on `setup`** and starts logged in as that account, the owner of that team. `/` lists the user's teams; `openTeam(page)` in `e2e/helpers.ts` opens "Ops" from it, or another team by name. Specs that need more users create them through invites, as `e2e/teams.spec.ts` does.
+- **Every other project depends on `setup`** and starts logged in as that account, the owner of that team. `/` opens the team used last in that browser (the team switcher remembers it in a cookie), or else the user's first team by name, so name other teams after "Ops" alphabetically. A spec that opened another team and then goes to `/` lands on that one. Specs that need more users create them through invites, as `e2e/teams.spec.ts` does.
 - **Never log out of the shared session.** A spec that logs out first logs in on its own, in a context without the saved state (`test.use({ storageState: { cookies: [], origins: [] } })`), as `e2e/auth.spec.ts` does.
 - **A second browser** is `browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })`. Without the empty state it inherits the project's and is logged in as the owner.
 - **The test server** is reachable from the `e2e` service as `ubuntu@testserver` with the dev key. `e2e/helpers.ts` runs commands there (`onTestServer`), adds and bootstraps it through the UI (`addServer`, `trustAndBootstrap`), and adds a developer or an admin to a team (`newDeveloper`, `newMember`). Servers that specs bootstrap there stay for the rest of the run.
