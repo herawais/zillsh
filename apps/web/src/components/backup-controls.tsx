@@ -1,35 +1,28 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useState } from "react";
+import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { useApiCall } from "@/hooks/use-api-call";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
+import { apiErrorMessage, orThrow } from "@/lib/api/error-message";
 
-function ErrorText({ error }: { error?: string }) {
-  return error ? (
-    <p role="alert" className="mt-1 text-sm whitespace-normal text-destructive">
-      {error}
-    </p>
-  ) : null;
-}
-
-/** Queues a manual backup of a branch's instance. */
+/**
+ * Queues a manual backup of a branch's instance. A secondary button: the page
+ * header's primary action is the only primary one on a page.
+ */
 export function BackUpNow({ teamId, projectId, branch }: { teamId: string; projectId: string; branch: string }) {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -37,6 +30,8 @@ export function BackUpNow({ teamId, projectId, branch }: { teamId: string; proje
   return (
     <div>
       <Button
+        variant="outline"
+        className="h-9 px-3.5 font-semibold"
         disabled={!hydrated || pending}
         onClick={() =>
           run(
@@ -59,117 +54,117 @@ export function BackUpNow({ teamId, projectId, branch }: { teamId: string; proje
   );
 }
 
-/** Asks for a backup's two pre-signed links (valid 15 minutes) and shows them. */
-export function DownloadBackup({ teamId, backupId, label }: { teamId: string; backupId: string; label: string }) {
-  const hydrated = useHydrated();
-  const { pending, error, run } = useApiCall();
-  const [links, setLinks] = useState<{ database: string; filestore: string }>();
+/** A backup a dialog acts on, with the time it was made, as its list shows it. */
+export type BackupRef = { id: string; label: string };
 
-  if (links) {
-    return (
-      <span className="inline-flex flex-wrap gap-3 text-sm">
-        <a href={links.database} download className="underline underline-offset-4">
-          Database
-        </a>
-        <a href={links.filestore} download className="underline underline-offset-4">
-          Files
-        </a>
-        <span className="text-muted-foreground">for 15 minutes</span>
-      </span>
-    );
-  }
+type Links = { database: string; filestore: string };
+
+/**
+ * A backup's two files, as pre-signed links valid 15 minutes, asked for when the
+ * dialog opens. Opened from the backup's row menu; `backup` null closes it.
+ */
+export function DownloadBackupDialog({
+  teamId,
+  backup,
+  onClose,
+}: {
+  teamId: string;
+  backup: BackupRef | null;
+  onClose(): void;
+}) {
+  return (
+    <AlertDialog open={backup !== null} onOpenChange={(open) => !open && onClose()}>
+      <AlertDialogContent className="sm:max-w-md">
+        {/* Mounted only while open: every opening asks for fresh links. */}
+        {backup && <DownloadLinks teamId={teamId} backup={backup} />}
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function DownloadLinks({ teamId, backup }: { teamId: string; backup: BackupRef }) {
+  const [links, setLinks] = useState<Links>();
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    let stopped = false;
+    api
+      .GET("/teams/{teamId}/backups/{backupId}/download", { params: { path: { teamId, backupId: backup.id } } })
+      .then(({ data, error }) => !stopped && (data ? setLinks(data) : setError(apiErrorMessage(error))))
+      .catch(() => !stopped && setError("The dashboard cannot be reached. Try again."));
+    return () => {
+      stopped = true;
+    };
+  }, [teamId, backup.id]);
+
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        aria-label={`Download ${label}`}
-        disabled={!hydrated || pending}
-        onClick={() =>
-          run(
-            () =>
-              api.GET("/teams/{teamId}/backups/{backupId}/download", {
-                params: { path: { teamId, backupId } },
-              }),
-            setLinks,
-          )
-        }
-      >
-        Download
-      </Button>
-      <ErrorText error={error} />
+      <AlertDialogHeader>
+        <AlertDialogTitle>Download the backup of {backup.label}</AlertDialogTitle>
+        <AlertDialogDescription>
+          The database and the files are two downloads. Each link works for 15 minutes.
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : links ? (
+        <p className="flex gap-4 text-sm">
+          <a href={links.database} download className="font-semibold text-primary underline-offset-4 hover:underline">
+            Database
+          </a>
+          <a href={links.filestore} download className="font-semibold text-primary underline-offset-4 hover:underline">
+            Files
+          </a>
+        </p>
+      ) : (
+        <p role="status" className="text-sm text-muted-foreground">
+          Getting the links…
+        </p>
+      )}
+      <AlertDialogFooter>
+        <AlertDialogCancel>Close</AlertDialogCancel>
+      </AlertDialogFooter>
     </>
   );
 }
 
-/** Restores a backup into an instance, after its host name is typed. */
-export function RestoreBackup({
+/**
+ * Restores a backup into an instance, after its host name is typed. Opened from
+ * the backup's row menu; `backup` null closes it.
+ */
+export function RestoreBackupDialog({
   teamId,
-  backupId,
+  backup,
   instance,
-  label,
+  onClose,
 }: {
   teamId: string;
-  backupId: string;
+  backup: BackupRef | null;
   instance: { id: string; hostname: string };
-  label: string;
+  onClose(): void;
 }) {
   const router = useRouter();
-  const hydrated = useHydrated();
-  const { pending, error, run } = useApiCall();
-  const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState("");
-  const id = useId();
-
   return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        setTyped("");
+    <ConfirmDialog
+      title={`Restore the backup of ${backup?.label ?? ""}?`}
+      description="The instance's database and files are replaced by the backup's. Whatever changed since is lost."
+      confirmLabel="Restore"
+      destructive
+      typeToConfirm={instance.hostname}
+      open={backup !== null}
+      onOpenChange={(open) => !open && onClose()}
+      onConfirm={async () => {
+        if (!backup) return;
+        await orThrow(
+          api.POST("/teams/{teamId}/backups/{backupId}/restore", {
+            params: { path: { teamId, backupId: backup.id } },
+            body: { instanceId: instance.id, confirm: instance.hostname },
+          }),
+        );
+        router.refresh();
       }}
-    >
-      <AlertDialogTrigger render={<Button variant="outline" size="sm" />} disabled={!hydrated} aria-label={`Restore ${label}`}>
-        Restore
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Restore the backup of {label}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            The instance&apos;s database and files are replaced by the backup&apos;s. Whatever
-            changed since is lost.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <Field>
-          <FieldLabel htmlFor={`${id}-confirm`}>
-            Type <span className="font-mono">{instance.hostname}</span> to confirm
-          </FieldLabel>
-          <Input id={`${id}-confirm`} autoComplete="off" value={typed} onChange={(event) => setTyped(event.target.value)} />
-        </Field>
-        <ErrorText error={error} />
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            disabled={pending || typed !== instance.hostname}
-            onClick={() =>
-              run(
-                () =>
-                  api.POST("/teams/{teamId}/backups/{backupId}/restore", {
-                    params: { path: { teamId, backupId } },
-                    body: { instanceId: instance.id, confirm: typed },
-                  }),
-                () => {
-                  setOpen(false);
-                  router.refresh();
-                },
-              )
-            }
-          >
-            {pending ? "Restoring…" : "Restore"}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    />
   );
 }

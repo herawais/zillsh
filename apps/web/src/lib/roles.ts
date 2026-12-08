@@ -27,6 +27,16 @@ export function canManageProjects(me: Role): boolean {
   return me !== "developer";
 }
 
+/** Whether `me` may back an instance up, and download its backups. Everyone sees them (T-030). */
+export function canBackUp(me: Role): boolean {
+  return me !== "developer";
+}
+
+/** Whether `me` may restore a backup into an instance (T-030). */
+export function canRestore(me: Role): boolean {
+  return me === "owner";
+}
+
 /** Whether `me` may open a shell on the instance of a branch in `stage` (T-035). */
 export function canOpenShell(me: Role, stage: components["schemas"]["BranchDto"]["stage"]): boolean {
   return me !== "developer" || stage !== "production";
