@@ -2,7 +2,7 @@
 id: T-040
 title: Activity log and live event stream
 area: api
-status: todo
+status: done
 depends_on: []
 ---
 
