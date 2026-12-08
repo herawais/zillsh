@@ -27,17 +27,6 @@ export function AppHeader({
   notifications: ReactNode;
   userMenu: ReactNode;
 }) {
-  const { teamId } = useParams<{ teamId?: string }>();
-  const pathname = usePathname();
-  const base = teamId ? `/teams/${teamId}` : undefined;
-  const sections = [
-    { label: "Projects", href: base && `${base}/projects` },
-    { label: "Servers", href: base && `${base}/servers` },
-    { label: "Activity", href: base && `${base}/activity` },
-    // The team record: its first tab, and every tab under /settings.
-    { label: "Settings", href: base && `${base}/settings/general`, under: base && `${base}/settings` },
-  ];
-
   return (
     <header className="border-b bg-card">
       <div className="mx-auto flex min-h-14 max-w-[1240px] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2 sm:px-6">
@@ -51,27 +40,10 @@ export function AppHeader({
           Zill
         </Link>
         <Suspense fallback={<Skeleton className="h-8 w-28" />}>{teamSwitcher}</Suspense>
-        <nav aria-label="Main" className="flex grow flex-wrap gap-x-5 gap-y-1">
-          {sections.map(({ label, href, under }) =>
-            href ? (
-              <Link
-                key={label}
-                href={href}
-                aria-current={inSection(pathname, under ?? href) ? "page" : undefined}
-                className={cn(
-                  "text-muted-foreground hover:text-foreground",
-                  inSection(pathname, under ?? href) && "font-semibold text-foreground",
-                )}
-              >
-                {label}
-              </Link>
-            ) : (
-              <span key={label} aria-disabled="true" className="text-muted-foreground/60">
-                {label}
-              </span>
-            ),
-          )}
-        </nav>
+        {/* The sections read the URL, which is known only at request time. */}
+        <Suspense fallback={<Sections />}>
+          <HeaderNav />
+        </Suspense>
         <div className="flex items-center gap-3">
           {live}
           <Suspense fallback={<div className="size-9" />}>{notifications}</Suspense>
@@ -79,6 +51,49 @@ export function AppHeader({
         </div>
       </div>
     </header>
+  );
+}
+
+/** The current team's sections, from the URL. */
+function HeaderNav() {
+  const { teamId } = useParams<{ teamId?: string }>();
+  const pathname = usePathname();
+  return <Sections teamId={teamId} pathname={pathname} />;
+}
+
+/** The sections of team `teamId`, or disabled ones outside a team. */
+function Sections({ teamId, pathname = "" }: { teamId?: string; pathname?: string }) {
+  const base = teamId ? `/teams/${teamId}` : undefined;
+  const sections = [
+    { label: "Projects", href: base && `${base}/projects` },
+    { label: "Servers", href: base && `${base}/servers` },
+    { label: "Activity", href: base && `${base}/activity` },
+    // The team record: its first tab, and every tab under /settings.
+    { label: "Settings", href: base && `${base}/settings/general`, under: base && `${base}/settings` },
+  ];
+  return (
+    <nav aria-label="Main" className="flex grow flex-wrap gap-x-5 gap-y-1">
+      {sections.map(({ label, href, under }) => {
+        if (!href) {
+          return (
+            <span key={label} aria-disabled="true" className="text-muted-foreground/60">
+              {label}
+            </span>
+          );
+        }
+        const current = inSection(pathname, under ?? href);
+        return (
+          <Link
+            key={label}
+            href={href}
+            aria-current={current ? "page" : undefined}
+            className={cn("text-muted-foreground hover:text-foreground", current && "font-semibold text-foreground")}
+          >
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
