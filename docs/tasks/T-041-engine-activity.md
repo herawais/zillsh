@@ -2,7 +2,7 @@
 id: T-041
 title: Activity at engine transitions
 area: engine
-status: todo
+status: done
 depends_on: [T-040]
 ---
 
