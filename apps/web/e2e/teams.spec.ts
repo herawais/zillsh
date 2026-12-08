@@ -101,7 +101,7 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
 
   await test.step("a team the developer does not belong to is not found", async () => {
     await page.getByRole("button", { name: `Team ${firstTeam}` }).click();
-    await page.getByRole("menuitem", { name: "Create team" }).click();
+    await page.getByRole("menuitem", { name: "New team" }).click();
     await page.getByRole("textbox", { name: "Team name" }).fill("Staging");
     await page.getByRole("button", { name: "Create team" }).click();
     await expect(page).toHaveURL(teamUrl);
@@ -144,6 +144,13 @@ test("an owner renames a team, and deletes it after typing its name", async ({ p
   await page.getByRole("textbox", { name: "Team name" }).fill("Temp");
   await page.getByRole("button", { name: "Create team" }).click();
   await expect(page).toHaveURL(teamUrl);
+  const tempUrl = page.url();
+
+  // The home page opens the team used last, now this one. The switcher remembers it
+  // once hydrated, when its button is enabled.
+  await expect(page.getByRole("button", { name: "Team Temp" })).toBeEnabled();
+  await page.goto("/");
+  await expect(page).toHaveURL(tempUrl);
 
   await page.getByRole("link", { name: "Settings" }).click();
   const save = page.getByRole("button", { name: "Save", exact: true });
@@ -160,7 +167,7 @@ test("an owner renames a team, and deletes it after typing its name", async ({ p
   await dialog.getByRole("textbox", { name: "Type Scratch to confirm" }).fill("Scratch");
   await deleteButton.click();
 
-  // Back on the home page, which opens the first team's Projects.
+  // Back on the home page, which opens the first team's Projects: the one used last is gone.
   await expect(page).toHaveURL(teamUrl);
   await expect(page.getByRole("button", { name: `Team ${firstTeam}` })).toBeVisible();
 });

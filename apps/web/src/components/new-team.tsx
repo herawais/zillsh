@@ -12,8 +12,8 @@ import { useApiCall } from "@/hooks/use-api-call";
 import { useDirtyForm } from "@/hooks/use-dirty-form";
 import { api } from "@/lib/api/client";
 
-/** Creates a team, owned by the user, and opens it. */
-export function NewTeam() {
+/** Creates a team, owned by the user, and opens it. `first` for someone in no team yet. */
+export function NewTeam({ first = false }: { first?: boolean }) {
   const router = useRouter();
   const id = useId();
   const { formRef, dirty } = useDirtyForm();
@@ -34,9 +34,13 @@ export function NewTeam() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        breadcrumb={[{ label: "Teams", href: "/" }, { label: "New team" }]}
-        title="New team"
-        meta="You become its owner, and can invite others to it."
+        breadcrumb={[{ label: "Teams", href: "/teams" }, { label: "New team" }]}
+        title={first ? "Create your first team" : "New team"}
+        meta={
+          first
+            ? "Servers and projects belong to a team. You can invite others to it later."
+            : "You become its owner, and can invite others to it."
+        }
       />
       <form method="post" ref={formRef} onSubmit={onSubmit} className="flex w-full max-w-[720px] flex-col gap-5">
         <FormSection title="The team" description="Its servers, projects and members are its own.">
@@ -53,7 +57,7 @@ export function NewTeam() {
         <FormFooter
           dirty={dirty}
           saving={pending}
-          onCancel={() => router.push("/")}
+          onCancel={() => router.push("/teams")}
           submitLabel="Create team"
           savingLabel="Creating…"
         />

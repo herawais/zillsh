@@ -6,10 +6,10 @@ export default function TeamNotFound() {
   return (
     <ListPage
       header={{
-        breadcrumb: [{ label: "Your teams", href: "/" }],
+        breadcrumb: [{ label: "Your teams", href: "/teams" }],
         title: "Page not found",
         meta: "This page does not exist, or you do not have access to it.",
-        actions: { primary: { label: "Go to your teams", href: "/" } },
+        actions: { primary: { label: "Go to your teams", href: "/teams" } },
       }}
     >
       {null}

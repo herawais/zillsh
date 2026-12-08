@@ -12,7 +12,7 @@ const teams = [
   { id: "t2", name: "Staging" },
 ];
 
-test("inside a team, it names the team and lists the others with Create team", async () => {
+test("inside a team, it names the team and lists the others, then All teams and New team", async () => {
   params.value = { teamId: "t1" };
   render(<TeamSwitcher teams={teams} />);
 
@@ -21,9 +21,21 @@ test("inside a team, it names the team and lists the others with Create team", a
   expect(items.map((item) => [item.textContent, item.getAttribute("href")])).toEqual([
     ["Ops", "/teams/t1"],
     ["Staging", "/teams/t2"],
-    ["Create team", "/teams/new"],
+    ["All teams", "/teams"],
+    ["New team", "/teams/new"],
   ]);
   expect(items[0].getAttribute("aria-current")).toBe("true");
+});
+
+test("it remembers the current team as the one / opens, but not a team the user is not in", () => {
+  document.cookie = "zill_team=; path=/; max-age=0";
+  params.value = { teamId: "t9" };
+  const { rerender } = render(<TeamSwitcher teams={teams} />);
+  expect(document.cookie).not.toContain("zill_team=");
+
+  params.value = { teamId: "t2" };
+  rerender(<TeamSwitcher teams={teams} />);
+  expect(document.cookie).toContain("zill_team=t2");
 });
 
 test("outside a team, it asks for one", () => {

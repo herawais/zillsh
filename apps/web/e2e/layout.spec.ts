@@ -1,13 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openTeam } from "./helpers";
-import { admin } from "./test-user";
+import { admin, teamUrl } from "./test-user";
 
 // The layout system's fixed positions (the design's "Layout system (hard rule)"),
 // checked on every page an owner reaches. Runs last, on what the projects before it
 // leave: web-1 and its runs, the deployed project with its main instance, its
 // builds, backups and activity. A fresh team of its own gives the empty lists.
 
-/** A page to check; `paginated` when each of its lists must show a pager. */
+/** A page to check; `paginated` when its primary list must show a pager. */
 type Entry = { name: string; path: string; paginated?: boolean };
 
 const widths = [1280, 1920];
@@ -15,10 +14,11 @@ const widths = [1280, 1920];
 test("every page keeps the layout's positions", async ({ page }) => {
   test.setTimeout(20 * 60_000); // about 25 pages, each compiled on its first visit by next dev
 
-  await openTeam(page);
+  await page.goto("/"); // opens the last team used, Ops here
+  await expect(page).toHaveURL(teamUrl);
   const team = new URL(page.url()).pathname;
   const entries: Entry[] = [
-    { name: "Teams", path: "/", paginated: true },
+    { name: "Teams", path: "/teams", paginated: true },
     { name: "Projects", path: `${team}/projects`, paginated: true },
     { name: "Servers", path: `${team}/servers`, paginated: true },
     { name: "Activity", path: `${team}/activity`, paginated: true },
@@ -60,7 +60,8 @@ test("every page keeps the layout's positions", async ({ page }) => {
 /** The href of the first row of the list at `path`: the record it opens. */
 async function firstRowLink(page: Page, path: string) {
   await page.goto(path);
-  const href = await page.locator("[data-list] tbody tr").first().locator("a[href]").first().getAttribute("href");
+  const rows = page.locator('[data-list="primary"] tbody tr');
+  const href = await rows.first().locator("a[href]").first().getAttribute("href");
   expect(href, `${path} lists something to open`).toBeTruthy();
   return href!;
 }
@@ -81,25 +82,32 @@ async function recordTabs(page: Page, path: string, record: string, paginated: s
   );
 }
 
-/** Every visible list card in page order, with whether a toolbar of its own comes right before it. */
+/**
+ * Every visible list card in page order: its kind (data-list="primary" or
+ * "secondary"), its rows, its text, and the toolbar right before it, if any, with
+ * the right edges of the toolbar and of its pager.
+ */
 function listsOf(page: Page) {
   return page.evaluate(() => {
     const shown = (element: Element) => element.getClientRects().length > 0;
-    const lists: { rows: number; text: string; bordered: boolean; toolbar: boolean }[] = [];
-    let toolbar = false; // a toolbar belongs to the list after it
+    type Bar = { right: number; pager?: number };
+    const lists: { kind: string | null; rows: number; text: string; bordered: boolean; toolbar?: Bar }[] = [];
+    let toolbar: Bar | undefined; // a toolbar belongs to the list after it
     for (const element of document.querySelectorAll("[data-list], [data-list-toolbar]")) {
       if (!shown(element)) continue;
       if (element.matches("[data-list-toolbar]")) {
-        toolbar = true;
+        const pager = element.querySelector("[data-pager]");
+        toolbar = { right: element.getBoundingClientRect().right, pager: pager?.getBoundingClientRect().right };
         continue;
       }
       lists.push({
+        kind: element.getAttribute("data-list"),
         rows: element.querySelectorAll("tbody tr").length,
         text: element.textContent?.trim() ?? "",
         bordered: parseFloat(getComputedStyle(element).borderTopWidth) >= 1,
         toolbar,
       });
-      toolbar = false;
+      toolbar = undefined;
     }
     return lists;
   });
@@ -157,25 +165,25 @@ async function check(page: Page, { name, path, paginated }: Entry) {
     );
     expect.soft(searchFirst, `${name}: search first in every toolbar`).toEqual(searchFirst.map(() => true));
 
-    // Lists: a list that shows rows has its toolbar; an empty one shows its state in its card.
-    for (const [index, list] of (await listsOf(page)).entries()) {
-      if (list.rows > 0) expect.soft(list.toolbar, `${name}: list ${index + 1} has its toolbar`).toBe(true);
-      else expect.soft(list.text, `${name}: empty list ${index + 1} shows its state`).not.toBe("");
-      expect.soft(list.bordered, `${name}: list ${index + 1} is a card`).toBe(true);
+    // Lists: at most one primary list, with its toolbar once it shows rows; a secondary
+    // list has a heading with its count instead; an empty list shows its state in its card.
+    const lists = await listsOf(page);
+    const primary = lists.filter((list) => list.kind === "primary");
+    expect.soft(primary.length, `${name}: at most one primary list`).toBeLessThanOrEqual(1);
+    for (const [index, list] of lists.entries()) {
+      const which = `${name}: list ${index + 1} (${list.kind})`;
+      expect.soft(["primary", "secondary"], `${which} is primary or secondary`).toContain(list.kind);
+      if (list.kind === "primary" && list.rows > 0) expect.soft(list.toolbar, `${which} has its toolbar`).toBeDefined();
+      if (list.kind === "secondary") expect.soft(list.toolbar, `${which} has a heading, no toolbar`).toBeUndefined();
+      if (list.rows === 0) expect.soft(list.text, `${which} shows its empty state`).not.toBe("");
+      expect.soft(list.bordered, `${which} is a card`).toBe(true);
     }
 
-    // A paginated list's pager sits at the right end of its toolbar, always.
+    // A paginated page's primary list shows its pager at the right end of its toolbar, always.
     if (paginated) {
-      const bars = await toolbars.evaluateAll((all) =>
-        all.map((bar) => ({
-          right: bar.getBoundingClientRect().right,
-          pager: bar.querySelector("[data-pager]")?.getBoundingClientRect().right,
-        })),
-      );
-      expect.soft(bars.length, `${name}: a toolbar`).toBeGreaterThan(0);
-      for (const bar of bars) {
-        expect.soft(bar.pager, `${name}: a pager in the toolbar`).toBeDefined();
-        if (bar.pager === undefined) continue;
+      const bar = primary[0]?.toolbar;
+      expect.soft(bar?.pager, `${name}: a pager in the primary list's toolbar`).toBeDefined();
+      if (bar?.pager !== undefined) {
         expect.soft(Math.abs(bar.right - bar.pager), `${name}: pager at the right end`).toBeLessThanOrEqual(1);
       }
     }

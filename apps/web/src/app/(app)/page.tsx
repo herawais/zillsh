@@ -1,38 +1,25 @@
-import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { ListPage } from "@/components/kit/list-page";
 import { PageSkeleton } from "@/components/kit/page-skeleton";
-import { TeamsList } from "@/components/teams-list";
-import { serverApi } from "@/lib/api/client";
+import { NewTeam } from "@/components/new-team";
+import { getCurrentUser } from "@/lib/current-user";
+import { LAST_TEAM_COOKIE } from "@/lib/last-team";
 
-export const metadata: Metadata = { title: "Teams" };
-
-export default function TeamsPage() {
+export default function Home() {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <Teams />
+      <LastTeam />
     </Suspense>
   );
 }
 
-// The user's teams, by name. Someone in none is asked here to create one.
-async function Teams() {
-  const { data: teams, response } = await serverApi((await cookies()).toString()).GET("/teams");
-  if (response.status === 401) redirect("/login");
-  if (!teams) throw new Error(`GET teams answered ${response.status}`);
-
-  return (
-    <ListPage
-      header={{
-        breadcrumb: [{ label: "Teams" }],
-        title: "Teams",
-        meta: "Servers, projects and members belong to a team",
-        actions: { primary: { label: "New team", href: "/teams/new" } },
-      }}
-    >
-      <TeamsList teams={teams.map(({ id, name, role, baseDomain }) => ({ id, name, role, baseDomain }))} />
-    </ListPage>
-  );
+// Opens the team used last, which the team switcher remembers, or else the first
+// team; someone in none is asked to create one. The teams list is /teams.
+async function LastTeam() {
+  const [{ teams }, jar] = await Promise.all([getCurrentUser(), cookies()]);
+  const last = jar.get(LAST_TEAM_COOKIE)?.value;
+  const team = teams.find(({ id }) => id === last) ?? teams[0];
+  if (team) redirect(`/teams/${team.id}`);
+  return <NewTeam first />;
 }

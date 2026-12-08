@@ -13,6 +13,13 @@ test("the home page opens the first team under the header", async ({ page }) => 
   }
   await expect(page.getByRole("button", { name: "Notifications" })).toBeVisible();
 
+  // Every team is listed at /teams, from the switcher's All teams.
+  await page.getByRole("button", { name: `Team ${firstTeam}` }).click();
+  await page.getByRole("menuitem", { name: "All teams" }).click();
+  await expect(page).toHaveURL("/teams");
+  await expect(page.getByRole("heading", { name: "Teams" })).toBeVisible();
+  await expect(page.getByRole("link", { name: firstTeam, exact: true })).toBeVisible();
+
   // The theme is in the user menu.
   await page.getByRole("button", { name: admin.name }).click();
   await page.getByRole("menuitemradio", { name: "Dark" }).click();
