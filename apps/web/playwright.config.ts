@@ -17,7 +17,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /(projects|monitoring|devtools|stages|backups|pipeline)\.spec\.ts/,
+      testIgnore: /(projects|monitoring|devtools|instance|stages|backups|pipeline)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -45,13 +45,21 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["monitor"],
     },
-    // Last, after "devtools": it makes the main instance that "deploy" made
+    // The instance record's Overview and tabs, on the same instance. After "devtools",
+    // which makes it production for a while, so the tabs it expects stay put.
+    {
+      name: "instance",
+      testMatch: /instance\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["devtools"],
+    },
+    // After "instance": it makes the main instance that "deploy" made
     // production, whose mail is then sent and whose shell developers lose.
     {
       name: "stages",
       testMatch: /stages\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["devtools"],
+      dependencies: ["instance"],
     },
     // Last, after "stages", which leaves main production: it backs main up and
     // restores it, while no other playbook runs on the test server.
