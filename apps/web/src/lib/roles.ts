@@ -32,6 +32,25 @@ export function canOpenShell(me: Role, stage: components["schemas"]["BranchDto"]
   return me !== "developer" || stage !== "production";
 }
 
+export type Stage = components["schemas"]["BranchDto"]["stage"];
+
+/**
+ * The stages `me` may give a branch now in `current` (T-025): owners any;
+ * admins development and staging, never to or from production.
+ */
+export function settableStages(me: Role, current: Stage): Stage[] {
+  const all: Stage[] = ["production", "staging", "development"];
+  if (me === "owner") return all.filter((stage) => stage !== current);
+  if (me === "admin" && current !== "production")
+    return all.filter((stage) => stage !== current && stage !== "production");
+  return [];
+}
+
+/** Whether `me` may remove a branch and its instance. Only owners remove production. */
+export function canRemoveBranch(me: Role, stage: Stage): boolean {
+  return me === "owner" || (me === "admin" && stage !== "production");
+}
+
 /** "an admin", "a developer": for sentences like "You are invited as an admin". */
 export function withArticle(role: Role): string {
   return `${role === "owner" || role === "admin" ? "an" : "a"} ${role}`;

@@ -4,8 +4,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { BranchMenu } from "@/components/branch-menu";
 import { CopyField } from "@/components/copy-field";
 import { DeployButton, DeployForm } from "@/components/deploy-controls";
+import { byStage, StageBadge } from "@/components/stage";
 import { InstanceStatus, RunStatus } from "@/components/status";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -48,7 +50,8 @@ async function Project({ params }: Params) {
     params: { path: { teamId, serverId: project.data.serverId } },
   });
 
-  const { branches } = project.data;
+  const branches = byStage(project.data.branches);
+  const production = branches.find((branch) => branch.stage === "production")?.name ?? null;
   const recent = (builds.data ?? []).slice(0, 10);
   const canDeploy = canManageProjects(team.role);
   const base = `/teams/${teamId}/projects/${projectId}`;
@@ -85,6 +88,7 @@ async function Project({ params }: Params) {
             <TableHeader>
               <TableRow>
                 <TableHead>Branch</TableHead>
+                <TableHead>Stage</TableHead>
                 <TableHead>Instance</TableHead>
                 <TableHead>Latest build</TableHead>
                 {canDeploy && (
@@ -96,7 +100,7 @@ async function Project({ params }: Params) {
             </TableHeader>
             <TableBody>
               {branches.map((branch) => (
-                <TableRow key={branch.name}>
+                <TableRow key={branch.name} className={branch.stage === "production" ? "bg-muted/50" : undefined}>
                   <TableCell className="font-mono">
                     {branch.instance ? (
                       <Link
@@ -108,6 +112,9 @@ async function Project({ params }: Params) {
                     ) : (
                       branch.name
                     )}
+                  </TableCell>
+                  <TableCell>
+                    <StageBadge stage={branch.stage} />
                   </TableCell>
                   <TableCell>
                     {branch.instance ? (
@@ -144,6 +151,14 @@ async function Project({ params }: Params) {
                   {canDeploy && (
                     <TableCell className="text-right">
                       <DeployButton teamId={teamId} projectId={projectId} branch={branch.name} />
+                      <BranchMenu
+                        teamId={teamId}
+                        projectId={projectId}
+                        branch={branch.name}
+                        stage={branch.stage}
+                        role={team.role}
+                        production={production}
+                      />
                     </TableCell>
                   )}
                 </TableRow>
