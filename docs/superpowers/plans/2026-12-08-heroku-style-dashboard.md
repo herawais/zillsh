@@ -17,6 +17,10 @@
 - **Docker Compose only;** every command in this plan runs through `dc` (AGENTS.md).
 - **Actions** sit at the top right of the page header, primary rightmost, then a "⋯" menu. Delete and remove only as the last, red item of a "⋯" menu, in a danger zone, or in a confirm dialog.
 - **Search** is the first control of the list toolbar, on the left; "/" focuses it.
+- **Pagination:**
+  - The pager sits at the right end of the list toolbar ("1–25 of 132 ‹ ›"), always shown on a paginated list.
+  - 25 per page, the page in the URL as `?page=`, search and filters on the server.
+  - The API takes `?limit=` (default 25, max 100), `&offset=` and `&q=`, and returns the total in an `X-Total-Count` header, with response bodies unchanged.
 - **Form footer:** "Unsaved changes" on the left, then Cancel, then Save on the right. Save is enabled only when dirty, and `⌘S`/`Ctrl+S` saves.
 - **Record tabs:** each is its own URL, a link with `aria-current="page"`. The first is the overview (Overview; Pipeline for a project), the last is Settings.
 - **Accent:** indigo `#4338CA` as `--primary`. Fonts: Inter (text) and JetBrains Mono (commits and code) through `next/font`.
@@ -63,7 +67,7 @@
 
 ## Order and parallelism
 
-T-040, T-042 and T-043 start together. T-041 needs T-040. T-044 needs T-040 and T-043. T-045 and T-046 need T-042, T-043 and T-044, and run in parallel, with their e2e runs one at a time. T-047 needs T-045 and T-046.
+T-040, T-042 and T-043 start together. T-048 (pagination in the API) starts as soon as it's planned; T-044 builds the `Pager` and needs T-048 for the Servers and Members lists. T-041 needs T-040. T-044 needs T-040 and T-043. T-045 and T-046 need T-042, T-043 and T-044, and run in parallel, with their e2e runs one at a time. T-047 needs T-045 and T-046.
 
 ---
 
@@ -249,13 +253,23 @@ T-040, T-042 and T-043 start together. T-041 needs T-040. T-044 needs T-040 and 
   - `useLiveStatus(): 'live' | 'reconnecting'`
   - `useLiveEvents(handler: (e: LiveEvent) => void): void`
   - `LiveEvent = { type: 'activity'; activity: ActivityDto } | { type: 'changed'; kind: string; id: string; projectId?: string } | { type: 'reset' }`
-  - `ActivityFeed({ teamId: string; projectId?: string; instanceId?: string; limit?: number })`: fetches `GET activity` and refetches on an `activity` event; "Load older" at the bottom
+  - `ActivityFeed({ teamId: string; projectId?: string; instanceId?: string; limit?: number })`: fetches `GET activity` and refetches on an `activity` event. In a page's aside it shows the latest `limit` (10) with "View all", which opens the team's Activity filtered to it.
+  - **`Pager({ total: number; pageSize?: number /* 25 */ })`** in `src/components/kit/pager.tsx` (owner's addition):
+    - shows "1–25 of 132" and ‹ ›, reading and writing `?page=` through the router
+    - disables the arrows at the ends and on a single page
+    - `ListToolbar` takes `pager?: { total: number; pageSize?: number }` and renders it in the count's place
+    - `usePage(): { page: number; offset: number; limit: number }` gives pages their query values
+  - T-044 also moves the Servers list and team Members onto the pager and server-side search (T-048's API).
 - **Behavior:**
   - an `EventSource` only while `document.visibilityState === 'visible'`, closed when hidden and reopened on show
   - `router.refresh()` debounced at 1000 ms on any `activity` or `changed` event
   - one refresh on every reopen and on `reset`
   - toasts for the global `TOAST_KINDS`, linking to the activity's `link`, at most 3
 
+- [ ] **Step 0: Failing unit tests for the pager:**
+  - `Pager shows "26–50 of 132" on page 2 and links to pages 1 and 3`
+  - `Pager disables both arrows when everything fits on one page`
+  - `changing the search resets the page to 1`
 - [ ] **Step 1: Failing unit tests** with a fake `EventSource`:
   - `refreshes at most once a second for a burst of events`
   - `closes the stream when the tab is hidden and refreshes once when it is shown again`
@@ -268,6 +282,37 @@ T-040, T-042 and T-043 start together. T-041 needs T-040. T-044 needs T-040 and 
   - `blocking the events route shows Reconnecting, unblocking returns to Live`, with `page.route('**/events*', r => r.abort())`
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** lint, unit tests and the build, then the e2e suite when the machine is free. Commit, Notes, done.
+
+### Task 9 (T-048, api): Pagination and server-side search on list endpoints
+
+**Files:**
+- Create: `src/common/pagination.ts`
+- Modify: the list routes in `projects`, `servers`, `backups`, `activity` and `teams` (members, invites)
+- Test: `test/pagination.e2e-spec.ts`
+
+**Interfaces:**
+- Produces:
+  - **`PageQuery`** (class-validator DTO): `{ limit?: number /* 1..100, default 25 */; offset?: number /* ≥ 0, default 0 */; q?: string /* ≤ 100 chars */ }`
+  - **`sendPage<T>(res: Response, rows: T[], total: number): T[]`**: sets `X-Total-Count`, exposed in OpenAPI with `@ApiHeader`/`@ApiResponse` headers
+- **Endpoints and what `q` searches** (case-insensitive substring, team-scoped as now):
+  - `GET /teams/:teamId/projects`: name or repository
+  - `GET /teams/:teamId/servers`: name or host
+  - `GET /teams/:teamId/projects/:projectId/builds?branch=`: branch, commit or message
+  - `GET /teams/:teamId/backups?instanceId=`: source host name
+  - `GET /teams/:teamId/activity`: message. `before` keeps working, and `offset` is ignored when `before` is given.
+  - `GET /teams/:teamId/members`: name or email
+  - `GET /teams/:teamId/invites`: role
+  - `GET /teams/:teamId/servers/:serverId/runs`: playbook
+- Order: newest first, except Projects, Servers and Members, which are by name.
+- Bodies stay arrays, so today's clients keep working.
+
+- [ ] **Step 1: Failing e2e:**
+  - `each list returns at most limit rows from offset, and X-Total-Count is the full count`
+  - `q filters before counting`
+  - `limit over 100 or a negative offset is 400`
+  - `another team's rows never count`
+- [ ] **Step 2: Implement.** Regenerate OpenAPI.
+- [ ] **Step 3: Run** lint and the whole suite. Commit, Notes, done.
 
 ### Task 6 (T-045, web): Project record: pipeline, builds, backups, activity, settings
 
@@ -299,6 +344,8 @@ T-040, T-042 and T-043 start together. T-041 needs T-040. T-044 needs T-040 and 
   - the form footer
   - a danger zone with Remove project, typed confirmation
 
+- **Pagination:** the Projects list, the Builds tab and the Backups tab use the `Pager` (T-044) with server-side search (T-048).
+
 - [ ] **Step 1: Failing e2e** `pipeline.spec.ts`:
   - `a branch built from another browser context moves from Building to Running on this page without a navigation, with a toast`
   - `a building card shows an indeterminate bar and the current step`
@@ -329,6 +376,7 @@ T-040, T-042 and T-043 start together. T-041 needs T-040. T-044 needs T-040 and 
   - Backups summary with Back up now
   - `ActivityFeed` for the instance on the right
 - **Shell tab:** the session ends on leaving the tab's route (unmount) and on `pagehide`, as today.
+- **Pagination:** the Builds and Backups tabs use the `Pager` (T-044) with server-side search (T-048). The Overview's feed shows the latest 10 with "View all".
 
 - [ ] **Step 1: Failing e2e** `instance.spec.ts`:
   - `Overview shows the current build, resources and the instance's activity`
@@ -348,7 +396,7 @@ T-040, T-042 and T-043 start together. T-041 needs T-040. T-044 needs T-040 and 
 
 **Interfaces:**
 - Consumes: everything above.
-- **The Activity page** is a List page: search by message, filters for project and kind, `ActivityFeed` with "Load older".
+- **The Activity page** is a List page: search by message, filters for project and kind, and the `Pager`. The teams list and a server's runs are paginated too.
 - **Lint:** `no-restricted-imports` for files matching `src/app/**/page.tsx` and `src/app/**/layout.tsx`. It refuses `@/components/ui/*`, with the message "Pages compose kit templates and organisms (see apps/web/AGENTS.md, Layout)".
 
 - [ ] **Step 1: Failing e2e** `layout.spec.ts`, which walks every page a seeded owner can reach: teams, projects list, pipeline and its tabs, an instance and its tabs, servers, a server, team settings and its tabs, activity. On each it asserts:
@@ -359,6 +407,7 @@ T-040, T-042 and T-043 start together. T-041 needs T-040. T-044 needs T-040 and 
   - **alignment** (owner's review: Projects and Servers didn't line up): the page header's left edge and its primary action's right edge equal the app header's content edges within 1 px, at 1280 px and 1920 px wide
   - **an empty list** renders its empty state inside the list's card, never as bare text
   - **a list page** is never missing its `[data-list-toolbar]` (search) once it lists anything
+  - **every paginated list** shows its pager (`[data-pager]`) at the right end of the toolbar
 - [ ] **Step 2: Add the lint rule.** Run `dc run --rm dev pnpm --filter @zill/web lint` and fix every page it flags.
 - [ ] **Step 3: Implement** the Activity page and write the brief's Layout section.
 - [ ] **Step 4: Run** the full e2e suite on a fresh stack (every v1 criterion plus M7's). Commit, Notes, done.

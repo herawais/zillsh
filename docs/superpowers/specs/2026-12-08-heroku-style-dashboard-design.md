@@ -58,7 +58,7 @@ Every screen is composed from the same parts, in atomic design's levels:
 |---|---|
 | Atoms | Button (primary, secondary, danger), input, select, checkbox, status pill, stage pill, icon, avatar |
 | Molecules | Field (label above, input, help text, error below), search box, action bar, "⋯" menu, confirm dialog |
-| Organisms | Page header, list toolbar, data list (table or cards), record tabs, form section, form footer, danger zone, activity feed, card |
+| Organisms | Page header, list toolbar (with its pager), data list (table or cards), record tabs, form section, form footer, danger zone, activity feed, card |
 | Templates | **List page**, **Record page** (tabs), **Form** (a page, a tab or a dialog), **Settings** (form sections and a danger zone) |
 
 Positions that never change:
@@ -73,7 +73,12 @@ Positions that never change:
   - clicking a row or card opens the record
   - its own actions sit in a "⋯" at the end of the row, or in the top right of the card
   - empty, loading and error states appear in the list's own area
-  - more rows load at the bottom
+- **Pagination** (owner's addition):
+  - Paginated lists show a **pager at the right end of the list toolbar**, Odoo-style: "1–25 of 132 ‹ ›". It takes the count's place, and it's always shown on a paginated list, with disabled arrows on a single page, so it never moves.
+  - 25 rows per page. The page is in the URL (`?page=2`), so reload, Back and shared links keep it.
+  - Search and filters run on the server and return to page 1.
+  - **Paginated:** Projects, Servers, Builds and Backups (project and instance), the team's Activity, Members and invites, a server's runs.
+  - **Not paginated:** the pipeline (every branch by stage), the notification bell (latest 100), and an Overview's activity feed (latest 10, with "View all" opening the team's Activity filtered to it).
 - **Record pages:** tabs directly under the header, the first always the record's overview (Overview; for a project, its Pipeline), the last always Settings.
   - Each tab is its own URL, a link with `aria-current="page"` (my call), so a tab can be linked to and reloaded.
   - The team is a record too: the header's Settings opens it, with the tabs General, Members, Backup storage and Notifications. Members moves there from its own page.

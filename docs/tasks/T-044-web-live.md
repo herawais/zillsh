@@ -3,7 +3,7 @@ id: T-044
 title: Live layer, toasts and activity feed
 area: web
 status: todo
-depends_on: [T-040, T-043]
+depends_on: [T-040, T-043, T-048]
 ---
 
 # T-044: Live layer, toasts and activity feed
@@ -25,7 +25,7 @@ As the plan's Task 5 lists them.
 ## Acceptance criteria
 
 1. The five unit tests and the three e2e tests in the plan's Task 5 pass.
-2. No `AutoRefresh` and no bell polling remain.
+2. No `AutoRefresh` and no bell polling remain. The `Pager` exists with its three unit tests, and the Servers list and team Members use it with server-side search (T-048).
 3. Lint, unit tests and the build pass; the full e2e suite passes on a fresh stack (run only when the owner says the machine is free).
 
 ## Out of scope
