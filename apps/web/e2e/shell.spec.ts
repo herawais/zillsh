@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { admin, firstTeam, teamUrl } from "./test-user";
+import { admin, firstTeam, teamUrl, teamPathOf } from "./test-user";
 
 test("the home page opens the first team under the header", async ({ page }) => {
   await page.goto("/");
@@ -24,7 +24,7 @@ test("the home page opens the first team under the header", async ({ page }) => 
 test("the old Members and Settings URLs open the team's settings tabs", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(teamUrl);
-  const teamPath = new URL(page.url()).pathname;
+  const teamPath = teamPathOf(page.url());
 
   await page.goto(`${teamPath}/members`);
   await expect(page).toHaveURL(`${teamPath}/settings/members`);

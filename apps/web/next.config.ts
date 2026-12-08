@@ -12,6 +12,9 @@ const nextConfig: NextConfig = {
   redirects: async () => [
     { source: "/teams/:teamId/members", destination: "/teams/:teamId/settings/members", permanent: false },
     { source: "/teams/:teamId/settings", destination: "/teams/:teamId/settings/general", permanent: false },
+    // A team opens on its Projects list, as Heroku's dashboard opens on its apps (owner's call).
+    // ponytail: an overview dashboard takes this URL after M7.
+    { source: "/teams/:teamId([0-9a-f-]{36})", destination: "/teams/:teamId/projects", permanent: false },
   ],
   turbopack: {
     rules: {

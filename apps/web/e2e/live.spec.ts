@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { addServer, newMember, testServerFingerprint } from "./helpers";
-import { teamUrl } from "./test-user";
+import { teamUrl, teamPathOf } from "./test-user";
 
 // Runs in "chromium". Each test works in a team of its own, named after "Ops", so
 // its events and notifications reach no other spec.
@@ -31,7 +31,7 @@ const refreshOf = (path: string) => (request: Request) => {
 test("the bell shows a failed bootstrap without a reload", async ({ page }) => {
   test.setTimeout(3 * 60_000); // four pages, each compiled on its first visit, and a bootstrap
   await newTeam(page, "Pulse");
-  const teamPath = new URL(page.url()).pathname;
+  const teamPath = teamPathOf(page.url());
   await expect(live(page)).toHaveText("Live");
   await expect(page.getByRole("button", { name: "Notifications" })).toBeVisible();
 

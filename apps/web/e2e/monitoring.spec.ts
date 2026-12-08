@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { addServer, onTestServer, trustAndBootstrap } from "./helpers";
-import { teamUrl } from "./test-user";
+import { teamUrl, teamPathOf } from "./test-user";
 
 // Runs in the "monitor" project, after "deploy": it bootstraps the test server too,
 // so it runs alone. The test server's "web-1", which e2e/servers.spec.ts bootstrapped,
@@ -41,7 +41,7 @@ test("a failed build shows a notification in the bell; marking it read clears th
 }) => {
   test.setTimeout(15 * 60_000); // a bootstrap (up to ten minutes) and a failed build
   await newTeam(page, "Watch");
-  const teamPath = new URL(page.url()).pathname;
+  const teamPath = teamPathOf(page.url());
   const bell = (name: string | RegExp) => page.getByRole("button", { name });
   await expect(bell("Notifications")).toBeVisible();
 
