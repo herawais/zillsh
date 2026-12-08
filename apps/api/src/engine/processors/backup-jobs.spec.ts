@@ -26,6 +26,7 @@ import { databaseOptions } from '../../config/database.js';
 import { BackupStorage } from '../../modules/backups/entities.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { ENGINE_QUEUE } from '../engine.module.js';
+import { SERVER_BOOTSTRAP } from '../jobs.js';
 import { SshExec } from '../ssh/ssh-exec.js';
 import { BackupSchedule, InstanceBackup } from './backup-jobs.js';
 import { EngineWorkersModule } from './engine-workers.module.js';
@@ -293,21 +294,33 @@ describe('backup and restore jobs', () => {
   it(
     'backs up a deployed instance and restores its data',
     async () => {
-      // The production instance of the fixture, deployed for real (T-021).
-      const shop = await project('Shop');
-      fixture('publish');
-      fixture('authorize', shop.deployKey);
-      // Only Shop's deploy runs: the earlier tests' jobs are dropped, their runs forgotten.
-      const [{ run_id: keep }] = await db.query(
-        `SELECT b.run_id FROM builds b JOIN branches br ON br.id = b.branch_id WHERE br.project_id = $1`,
-        [shop.id],
-      );
+      // The earlier tests' jobs never run: drop them, and forget their runs.
+      // Scheduler jobs (metrics, the backup schedule) carry no run and stay.
       for (const job of await queue.getJobs(['wait', 'delayed']))
-        if (job.id !== keep) await job.remove();
+        if ((job.data as { runId?: string }).runId) await job.remove();
       await db.query(
-        `UPDATE runs SET status = 'failed' WHERE status = 'queued' AND id <> $1`,
-        [keep],
+        `UPDATE runs SET status = 'failed' WHERE status = 'queued'`,
       );
+      await queue.resume();
+      // Bootstrap (quick when already done): rclone and Odoo's dependencies.
+      const [{ id: boot }] = await db.query(
+        `INSERT INTO runs (server_id, playbook, status) VALUES ($1, 'server_bootstrap', 'queued') RETURNING id`,
+        [serverId],
+      );
+      await queue.add(
+        SERVER_BOOTSTRAP,
+        { serverId, runId: boot },
+        { jobId: boot },
+      );
+      expect((await settled(boot, 15)).status).toBe('success');
+      // A crashed run may have left instances running: their ports would answer for ours.
+      await onServer("sudo -n systemctl stop 'zill-odoo@*' 2>/dev/null; true");
+
+      // The fixture, deployed for real (T-021): its key is authorized before its job runs.
+      fixture('publish');
+      await queue.pause();
+      const shop = await project('Shop');
+      fixture('authorize', shop.deployKey);
       await queue.resume();
       const [{ run_id: deployRun }] = await db.query(
         `SELECT b.run_id FROM builds b JOIN branches br ON br.id = b.branch_id WHERE br.project_id = $1`,

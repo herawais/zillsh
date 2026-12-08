@@ -82,6 +82,13 @@ export class InstanceBackup {
     if (!outcome.ok) {
       await db.update(Backup, backup.id, { status: 'failed' });
       await this.alerts.runFailed(runId);
+      // A backup that failed during its upload can leave partial objects at its key.
+      await deleteBackups(this.access(storage), [backup.key]).catch(
+        (error: Error) =>
+          this.logger.error(
+            `Partial backup ${backup.key} not deleted: ${error.message}`,
+          ),
+      );
       return;
     }
     await db.update(Backup, backup.id, {
@@ -110,18 +117,21 @@ export class InstanceBackup {
     });
     const ids = expired(scheduled, storage);
     if (!ids.length) return;
-    const access: StorageAccess = {
+    await deleteBackups(
+      this.access(storage),
+      scheduled.filter((b) => ids.includes(b.id)).map((b) => b.key),
+    );
+    await db.delete(Backup, { id: In(ids) });
+  }
+
+  private access(storage: BackupStorage): StorageAccess {
+    return {
       endpoint: storage.endpoint,
       region: storage.region,
       bucket: storage.bucket,
       accessKey: storage.accessKey,
       secretKey: this.secrets.decrypt(storage.secretKey),
     };
-    await deleteBackups(
-      access,
-      scheduled.filter((b) => ids.includes(b.id)).map((b) => b.key),
-    );
-    await db.delete(Backup, { id: In(ids) });
   }
 }
 

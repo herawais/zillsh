@@ -2,7 +2,7 @@
 id: T-031
 title: Backup and restore jobs, schedule and retention
 area: engine
-status: todo
+status: done
 depends_on: [T-028, T-030]
 ---
 
@@ -39,3 +39,25 @@ Tests in `src/engine/` prove each of these against the test server, the fixture 
 Backups of development or staging instances on a schedule.
 
 ## Notes
+
+**Built** (`src/engine/processors/backup-jobs.ts`, `retention.ts`):
+- **`instance.backup`** runs `instance_backup` with T-028's variables. The storage secret is decrypted in memory and passed only in the vars file, as for every playbook. The backup is marked `running`, then `success` with `databaseBytes` and `filestoreBytes` from the result, or `failed`.
+  - A failure raises a `run_failed` notification and deletes whatever partial objects the backup left at its key, as T-028's notes advise.
+  - After a successful scheduled backup, retention runs for that instance.
+- **`instance.restore`** runs `instance_restore`. The instance is `deploying` meanwhile, then `running`, or `failed` with a notification. A restore never runs on an instance that is being removed.
+- **The schedule** is the `backup.schedule` job, registered as a BullMQ job scheduler every hour. It queues a scheduled backup, through `BackupsService.backUp()`, for each production instance that is `running` in a team with storage set up. It skips an instance that has a scheduled backup that is queued, running, or successful in the last 24 hours, so a slow backup is never queued twice. An instance that can't be backed up is logged and the others go on.
+- **Retention:** for each of days, ISO weeks and months (UTC), keep the newest scheduled backup of each of the last N periods that have a backup. Counting only periods with a backup means a server that stopped backing up never loses its last good backups to the calendar. Files are deleted from the storage first, then rows. Manual backups are never touched. A retention error is logged and doesn't fail the backup; the next one retries.
+- **One run at a time per server** (T-021) also covers T-028's warning: a backup and a restore of the same instance never overlap.
+
+**Verified:**
+- `retention.spec.ts` (unit):
+  - ISO week numbers at year boundaries.
+  - 90 daily backups plus a second one today keep exactly 11: 7 days, 2 more weeks and 2 more months.
+  - Old backups survive a pause.
+- `backup-jobs.spec.ts`, against the test server, the fixture and T-029's storage:
+  1. A real backup of the deployed fixture writes `database.dump` and `filestore.tar.gz`, and the backup's sizes match the objects in the storage.
+  2. After changing the company name and deleting a filestore file, a restore brings both back. The instance is `running` and answers on its host name.
+  3. The schedule queues exactly one backup: for the production instance last backed up 25 hours ago. None for the one backed up an hour ago, a development instance, or a production instance that isn't running. A second pass queues nothing.
+  4. Retention against the storage: 90 daily scheduled backups and a manual one. What's left matches the policy, the manual backup stays, and the storage holds exactly the remaining backups' objects.
+
+**Follow-up:** T-028 proposed storing the backup's `odoo_version` (from the result) on `Backup`, so the API could refuse a restore into another Odoo version before it runs. Today the playbook refuses it after downloading, which is safe but slower.
