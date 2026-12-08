@@ -80,7 +80,10 @@ test("an owner sets the base domain, bootstraps the test server and creates the 
 test("deploying main shows the build's log, then a running instance that serves Odoo's login page", async ({
   page,
 }) => {
-  test.setTimeout(20 * 60_000); // a first deploy of Odoo 17.0 takes about 10 minutes
+  // A server's first deploy of Odoo 17.0 takes 10 to 17 minutes here: it clones Odoo and
+  // compiles libsass (no aarch64 wheel for Python 3.10), slower while other stacks share
+  // the machine. The test proves it succeeds, not how fast.
+  test.setTimeout(30 * 60_000);
 
   await page.goto(projectPath);
   await deployBranch(page, "main");
@@ -91,7 +94,7 @@ test("deploying main shows the build's log, then a running instance that serves 
   // A long task (cloning Odoo) prints nothing for minutes, so compare at the end.
   const first = await shown();
   await expect(page.getByText("Succeeded", { exact: true }).filter({ visible: true })).toBeVisible({
-    timeout: 15 * 60_000,
+    timeout: 25 * 60_000,
   });
   expect(await shown()).toBeGreaterThan(first);
 
