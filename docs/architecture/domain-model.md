@@ -57,6 +57,7 @@ erDiagram
 | Instance | id (8 lowercase letters and digits), branch (one at most), server, HTTP and gevent ports (unique per server, from 8100), host name, status (`deploying`, `running`, `failed`, `removing`), current build |
 | Domain | instance, hostname, certificate status |
 | Notification | team, kind, severity (`info`, `warning`, `critical`, `resolved`), message, link, created at; reads per user |
+| Activity | team, kind (`build.queued`, `build.started`, `build.succeeded`, `build.failed`, `stage.changed`, `backup.*`, `restore.*`, `server.*`, `alert.*`, `member.*` and the rest in [events.md](../api/events.md)), project, branch, instance, related instance, server, actor, message, link, created at; kept 90 days. Every event worth showing a person, and the stream's replay source |
 | Alert | server, kind (`unreachable`, `disk`, `memory`), opened at, resolved at; one open per server and kind |
 | Metric | server, instance id (null for the server itself), time, load, memory, disk, CPU seconds; kept 7 days |
 | BackupStorage | team (one each), endpoint, region, bucket, path prefix, access key, secret key (encrypted), retention: daily, weekly and monthly counts (7, 4, 3) |
