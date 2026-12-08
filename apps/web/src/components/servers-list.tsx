@@ -4,34 +4,36 @@ import { useState } from "react";
 import { DeleteServerDialog } from "@/components/delete-server-dialog";
 import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
+import { useListParam } from "@/components/kit/pager";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { components } from "@/lib/api/schema";
 
 /** A server, with the date it was added formatted by the server, so both render the same text. */
 type Server = components["schemas"]["ServerSummaryDto"] & { added: string };
-type Status = Server["status"];
 
-/** The team's servers: search by name or address, filter by status, open one, or delete it. */
+/**
+ * A page of the team's servers, by name: search by name or host and filter by
+ * status (the API does, through ?q= and ?status=), page through them, open one,
+ * or delete it.
+ */
 export function ServersList({
   teamId,
   servers,
+  total,
+  searching,
   canManage,
 }: {
   teamId: string;
   servers: Server[];
+  /** All the servers the search and filter match, on every page. */
+  total: number;
+  searching: boolean;
   canManage: boolean;
 }) {
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<Status | "all">("all");
+  const [query, setQuery] = useListParam("q", 300);
+  const [status, setStatus] = useListParam("status");
   const [deleting, setDeleting] = useState<Server | null>(null);
-
-  const needle = query.trim().toLowerCase();
-  const shown = servers.filter(
-    (server) =>
-      (status === "all" || server.status === status) &&
-      `${server.name} ${server.user}@${server.host}:${server.port}`.toLowerCase().includes(needle),
-  );
   const href = (server: Server) => `/teams/${teamId}/servers/${server.id}`;
 
   return (
@@ -39,12 +41,8 @@ export function ServersList({
       <ListToolbar
         search={{ placeholder: "Search servers", value: query, onChange: setQuery }}
         filters={
-          <NativeSelect
-            aria-label="Status"
-            value={status}
-            onChange={(event) => setStatus(event.target.value as Status | "all")}
-          >
-            <NativeSelectOption value="all">All statuses</NativeSelectOption>
+          <NativeSelect aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <NativeSelectOption value="">All statuses</NativeSelectOption>
             {Object.entries(statusWords.server).map(([value, word]) => (
               <NativeSelectOption key={value} value={value}>
                 {word}
@@ -52,7 +50,7 @@ export function ServersList({
             ))}
           </NativeSelect>
         }
-        count={`${shown.length} ${shown.length === 1 ? "server" : "servers"}`}
+        pager={{ total }}
       />
       <DataList
         columns={[
@@ -68,7 +66,7 @@ export function ServersList({
           { header: "Status", cell: (server) => <StatusPill status={statusWords.server[server.status]} /> },
           { header: "Added", cell: (server) => server.added, align: "end" },
         ]}
-        rows={shown}
+        rows={servers}
         rowKey={(server) => server.id}
         rowLabel={(server) => server.name}
         rowHref={href}
@@ -80,7 +78,7 @@ export function ServersList({
               ]
             : undefined
         }
-        empty={servers.length === 0 ? "No servers yet." : "No servers match the search."}
+        empty={searching ? "No servers match the search." : "No servers yet."}
       />
       {deleting && (
         <DeleteServerDialog

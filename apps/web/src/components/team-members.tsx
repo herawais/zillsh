@@ -6,6 +6,7 @@ import { CreateInvite } from "@/components/invite-controls";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
+import { useListParam } from "@/components/kit/pager";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useApiCall } from "@/hooks/use-api-call";
@@ -20,17 +21,23 @@ type Member = components["schemas"]["MemberDto"];
 type Invite = components["schemas"]["InviteDto"] & { created: string; expires: string };
 
 /**
- * The team's Members tab: the members, with the role changes and removals the
- * viewer's role allows, then the pending invites for those who may invite.
+ * The team's Members tab: a page of the members, by name, searched by name or
+ * email (the API does, through ?q=), with the role changes and removals the
+ * viewer's role allows; then the pending invites for those who may invite.
  */
 export function TeamMembers({
   team,
   members,
+  total,
+  searching,
   invites,
   meId,
 }: {
   team: { id: string; name: string; role: Role };
   members: Member[];
+  /** All the members the search matches, on every page. */
+  total: number;
+  searching: boolean;
   /** Null for those who may not invite. */
   invites: Invite[] | null;
   meId: string;
@@ -39,12 +46,10 @@ export function TeamMembers({
   const hydrated = useHydrated();
   const roleChange = useApiCall();
   const revoke = useApiCall();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useListParam("q", 300);
   const [removing, setRemoving] = useState<Member | null>(null);
   const teamId = team.id;
 
-  const needle = query.trim().toLowerCase();
-  const shown = members.filter((member) => `${member.name} ${member.email}`.toLowerCase().includes(needle));
   const editable = (member: Member) => member.userId !== meId && canManage(team.role, member.role);
   const memberPath = (member: Member) => ({ path: { teamId, userId: member.userId } });
   const roles = grantableRoles(team.role);
@@ -66,7 +71,7 @@ export function TeamMembers({
     <div className="flex flex-col gap-5">
       <ListToolbar
         search={{ placeholder: "Search members", value: query, onChange: setQuery }}
-        count={`${shown.length} ${shown.length === 1 ? "member" : "members"}`}
+        pager={{ total }}
       />
       {roleChange.error && (
         <Alert variant="destructive">
@@ -106,7 +111,7 @@ export function TeamMembers({
               ),
           },
         ]}
-        rows={shown}
+        rows={members}
         rowKey={(member) => member.userId}
         rowLabel={(member) => member.name}
         rowMenu={(member) =>
@@ -116,7 +121,7 @@ export function TeamMembers({
               ? [{ label: "Remove from team…", destructive: true, onClick: () => setRemoving(member) }]
               : []
         }
-        empty="No members match the search."
+        empty={searching ? "No members match the search." : "No members on this page."}
       />
       {removing && (
         <ConfirmDialog

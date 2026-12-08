@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Role } from "@/lib/roles";
 import { TeamMembers } from "./team-members";
@@ -8,7 +8,11 @@ const { api, router } = vi.hoisted(() => ({
   router: { refresh: vi.fn(), replace: vi.fn() },
 }));
 vi.mock("@/lib/api/client", () => ({ api }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  usePathname: () => "/teams/t1/settings/members",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 afterEach(() => {
   cleanup();
@@ -34,6 +38,8 @@ function renderMembers(myRole: Role, danRole: Role, invites: (typeof invite)[] |
         { ...me, role: myRole },
         { ...dan, role: danRole },
       ]}
+      total={2}
+      searching={false}
       invites={invites}
       meId="u1"
     />,
@@ -101,13 +107,15 @@ test("leaving asks first, shows the API's refusal and stays", async () => {
   expect(router.replace).not.toHaveBeenCalled();
 });
 
-test("search narrows the members; invites are revoked from their row's menu", async () => {
+test("search asks the API through the URL; invites are revoked from their row's menu", async () => {
   api.DELETE.mockResolvedValue({ response: { ok: true, status: 204 } });
   renderMembers("owner", "developer", [invite]);
 
+  expect(document.querySelector("[data-pager]")!.textContent).toContain("1–2 of 2");
   fireEvent.change(screen.getByRole("searchbox", { name: "Search members" }), { target: { value: "dan@" } });
-  expect(screen.queryByText("ada@example.com")).toBeNull();
-  expect(screen.getByText("1 member")).toBeDefined();
+  await waitFor(() =>
+    expect(router.replace).toHaveBeenCalledWith("/teams/t1/settings/members?q=dan%40", { scroll: false }),
+  );
 
   const invites = within(screen.getByRole("region", { name: "Invites" }));
   expect(invites.getByRole("button", { name: "Create invite link" })).toBeDefined();
