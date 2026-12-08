@@ -21,6 +21,7 @@ M0 to M6 are done: every task from T-001 to T-039 is on `main`, each proven by i
 Found while building v1, none blocking. Each becomes a task when the owner plans it.
 
 - **Odoo Enterprise source** (open decision 7) and **rolling out an Odoo source update** (open decision 9) are not built. Instances run Community from the shared checkout.
+- **Development instances accept `admin` / `admin`.** They load demo data (open decision 20) and answer on their public host name, as odoo.sh's do. Either document it plainly or give each fresh database a random admin password shown in the dashboard.
 - **Mailpit's API has no authentication.** Any user on a server can read every caught mail there and send with any tag. A server belongs to one team, and every member may read its caught mail anyway, so the exposure stays inside the team. Fix: Mailpit's `--ui-auth-file` with root-only credentials, sent by the devtools API.
 - **Backups don't record their Odoo version.** The restore playbook refuses a backup of another version after downloading it. Storing the version would let the API refuse it before the run.
 - **A restore needs free disk for a second copy** of the database and filestore: it unpacks beside the live data, then swaps, for seconds of downtime.
@@ -28,6 +29,7 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
 - **A run killed on its timeout** (`ZILL_PLAYBOOK_TIMEOUT`, 60 minutes) leaves its remote processes running until they end.
 - **Let's Encrypt is untested end to end.** The test server has no public DNS; the HTTPS site was tested with a planted certificate.
 - **The test server image lacks `libnss-systemd`,** so Mailpit's dynamic user shows as a missing user to `find -nouser`.
+- **The fixture repository doesn't install `auth_signup`,** so the dashboard's mail test installs it over JSON-RPC before requesting a password reset. Making `zill_sample` depend on it removes that step.
 - **CI** waits for a remote (open decision 13).
 
 ## Not in v1
