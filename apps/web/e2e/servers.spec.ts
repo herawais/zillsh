@@ -65,6 +65,9 @@ test("an owner adds the test server, which bootstraps to Ready; a developer only
     await expect(page.getByText("No servers match the search.").filter({ visible: true })).toBeVisible();
     await search.fill("web");
     await expect(page.getByRole("link", { name: "web-1" })).toBeVisible();
+    // The API searched and counted: the pager shows its total for the search.
+    await expect(page).toHaveURL(/[?&]q=web(&|$)/);
+    await expect(page.locator("[data-pager]").filter({ visible: true })).toContainText("1–1 of 1");
     await expect(page.getByRole("button", { name: "Actions for web-1" })).toBeVisible();
   });
 
