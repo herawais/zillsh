@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsUUID, Matches } from 'class-validator';
+import { IsIn, IsOptional, IsUUID, Matches } from 'class-validator';
 import { PageQuery } from '../../common/pagination.js';
-import { ACTIVITY_KINDS, type ActivityKind } from './kinds.js';
+import { ACTIVITY_GROUPS, ACTIVITY_KINDS, type ActivityKind } from './kinds.js';
 
 /** An activity id: a positive whole number, as a string. */
 export const ACTIVITY_ID = /^\d{1,18}$/;
@@ -84,6 +84,17 @@ export class ActivityQueryDto extends PageQuery {
   @IsOptional()
   @Matches(ACTIVITY_ID, { message: 'before must be an activity id' })
   before?: string;
+
+  @ApiPropertyOptional({
+    enum: [...ACTIVITY_GROUPS, ...ACTIVITY_KINDS],
+    description:
+      'One kind (`build.failed`) or a group, the part before the dot (`build`)',
+  })
+  @IsOptional()
+  @IsIn([...ACTIVITY_GROUPS, ...ACTIVITY_KINDS], {
+    message: 'kind is not an activity kind or group',
+  })
+  kind?: string;
 }
 
 export class EventsQueryDto {

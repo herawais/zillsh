@@ -137,6 +137,12 @@ export class ActivityService {
       );
     }
     if (filter.before) where.push(`a.id < ${param(filter.before)}`);
+    if (filter.kind)
+      where.push(
+        filter.kind.includes('.')
+          ? `a.kind = ${param(filter.kind)}`
+          : `a.kind LIKE ${param(`${filter.kind}.%`)}`,
+      );
     if (filter.q) where.push(`a.message ILIKE ${param(contains(filter.q))}`);
     const matching = `WHERE ${where.join(' AND ')}`;
     const [{ total }] = (await this.dataSource.query(

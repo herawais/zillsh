@@ -269,6 +269,11 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
         message: n % 3 ? `Seeded event ${n}` : `Seeded needle ${n}`,
       });
     await activity.record({
+      teamId: teamA,
+      kind: 'backup.failed',
+      message: 'Seeded backup',
+    });
+    await activity.record({
       teamId: teamB,
       kind: 'build.succeeded',
       message: 'Needle elsewhere',
@@ -622,5 +627,20 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
       all.slice(5).filter((r) => has('needle', r.message)),
     );
     expect(searched.total).toBe(searched.rows.length);
+  });
+
+  it('activity: kind filters by one kind or a group, before counting', async () => {
+    const path = `/teams/${teamA}/activity`;
+    const exact = await page(`${path}?kind=backup.failed&limit=100`);
+    expect(exact.rows.map((r) => r.message)).toEqual(['Seeded backup']);
+    expect(exact.total).toBe(1);
+    const group = await page(`${path}?kind=build&limit=100`);
+    expect(group.rows.every((r) => String(r.kind).startsWith('build.'))).toBe(
+      true,
+    );
+    expect(group.total).toBe(group.rows.length);
+    expect(group.rows.some((r) => r.message === 'Seeded backup')).toBe(false);
+    await get(`${path}?kind=nonsense`).expect(400);
+    await get(`${path}?kind=build.`).expect(400);
   });
 });

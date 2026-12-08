@@ -61,3 +61,8 @@ export interface Change {
 /** What crosses Redis to every open stream of a team. */
 export type LiveEvent =
   { type: 'activity'; activity: ActivityDto } | ({ type: 'changed' } & Change);
+
+/** The groups a kind belongs to, the part before its dot: `build`, `backup`, `server`… */
+export const ACTIVITY_GROUPS = [
+  ...new Set(ACTIVITY_KINDS.map((kind) => kind.split('.')[0])),
+];

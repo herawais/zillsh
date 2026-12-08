@@ -134,3 +134,7 @@ The caps count per API process. Over plain HTTP/1.1 a browser holds at most 6 co
 - `limit`: 1 to 100, 25 when left out
 
 Every filter stays inside the team.
+
+## Filtering the activity list
+
+`GET /teams/:teamId/activity` also takes `?kind=`: one kind (`build.failed`) or a group, the part before the dot (`build`, `backup`, `restore`, `server`, `alert`, `member`, `stage`, `instance`). It combines with `projectId`, `instanceId`, `q` and the paging parameters, and applies before `X-Total-Count`.
