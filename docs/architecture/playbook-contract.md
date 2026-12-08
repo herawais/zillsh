@@ -178,7 +178,3 @@ What it does:
 Any failure before step 4 leaves the instance running on its own data, and removes what the restore unpacked.
 
 Result: `{}`.
-
-### Later playbooks
-
-Playbooks for database clones are added here by the tasks that introduce them.
