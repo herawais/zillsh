@@ -83,19 +83,6 @@
   }
 }
 
-/* A bar that moves without claiming how far along it is: a build in progress. */
-@theme {
-  --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
-  @keyframes indeterminate {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(340%);
-    }
-  }
-}
-
 /*
  * The mockups' look: a neutral grey ground, white surfaces with 1px borders, and one
  * accent, indigo #4338CA, as --primary. Every token has a dark-mode pair below.
