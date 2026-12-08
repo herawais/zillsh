@@ -72,24 +72,25 @@ export function BranchMenu({
 
   function apply(action: Action) {
     setDone(undefined);
-    run(
-      () =>
-        action.kind === "stage"
-          ? api.PATCH("/teams/{teamId}/projects/{projectId}/branches/{branch}", {
-              params: { path },
-              body: { stage: action.stage },
-            })
-          : api.DELETE("/teams/{teamId}/projects/{projectId}/branches/{branch}", { params: { path } }),
-      () => {
-        setConfirming(null);
-        setDone(
-          action.kind === "stage"
-            ? `${branch} is now ${action.stage}. It applies from its next build.`
-            : `${branch} is being removed.`,
-        );
-        router.refresh();
-      },
-    );
+    const then = (message: string) => () => {
+      setConfirming(null);
+      setDone(message);
+      router.refresh();
+    };
+    if (action.kind === "stage")
+      run(
+        () =>
+          api.PATCH("/teams/{teamId}/projects/{projectId}/branches/{branch}", {
+            params: { path },
+            body: { stage: action.stage },
+          }),
+        then(`${branch} is now ${action.stage}. It applies from its next build.`),
+      );
+    else
+      run(
+        () => api.DELETE("/teams/{teamId}/projects/{projectId}/branches/{branch}", { params: { path } }),
+        then(`${branch} is being removed.`),
+      );
   }
 
   function choose(action: Action) {
