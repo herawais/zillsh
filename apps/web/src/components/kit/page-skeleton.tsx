@@ -1,0 +1,19 @@
+import { Skeleton } from "@/components/ui/skeleton";
+
+/** What a page shows while its data loads: the page header's shape and a block. */
+export function PageSkeleton() {
+  return (
+    <div className="flex flex-col gap-5" aria-busy>
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-4 w-40" />
+        <Skeleton className="h-8 w-64" />
+      </div>
+      <Skeleton className="h-64 w-full rounded-xl" />
+    </div>
+  );
+}
+
+/** The same for a part of a page, such as a record's tab. */
+export function SectionSkeleton() {
+  return <Skeleton className="h-64 w-full max-w-[720px] rounded-xl" aria-busy />;
+}

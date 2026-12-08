@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ServerView } from "./server-view";
 
@@ -35,7 +35,7 @@ const ready = {
 test("a developer sees the status, facts and log, but no controls", () => {
   render(
     <ServerView
-      teamId="t1"
+      team={{ id: "t1", name: "Ops" }}
       initialServer={ready}
       initialRun={{ ...ready.latestRun, log: "PLAY RECAP\n", logLength: 11 }}
       canManage={false}
@@ -63,7 +63,7 @@ test("while a run is active it asks every 2 seconds, appends only new lines, and
 
   render(
     <ServerView
-      teamId="t1"
+      team={{ id: "t1", name: "Ops" }}
       initialServer={{ ...server, status: "bootstrapping", facts: null, latestRun: running }}
       initialRun={{ ...running, log: "line 1\n", logLength: 7 }}
       canManage
@@ -82,4 +82,25 @@ test("while a run is active it asks every 2 seconds, appends only new lines, and
   get.mockClear();
   await act(() => vi.advanceTimersByTimeAsync(6000));
   expect(get).not.toHaveBeenCalled();
+});
+
+test("an owner bootstraps again from the header; deleting is in its ⋯ menu and the danger zone", async () => {
+  render(
+    <ServerView
+      team={{ id: "t1", name: "Ops" }}
+      initialServer={ready}
+      initialRun={{ ...ready.latestRun, log: "PLAY RECAP\n", logLength: 11 }}
+      canManage
+    />,
+  );
+
+  const primary = document.querySelectorAll("[data-primary-action]");
+  expect(Array.from(primary).map((button) => button.textContent)).toEqual(["Bootstrap again"]);
+  expect(screen.getByRole("navigation", { name: "Breadcrumb" }).textContent).toBe("Ops/Servers/web-1");
+
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "More actions" })));
+  expect(screen.getByRole("menuitem", { name: "Delete server…" }).hasAttribute("data-destructive")).toBe(true);
+
+  const zone = screen.getByRole("region", { name: "Danger zone" });
+  expect(zone.textContent).toContain("Delete server…");
 });

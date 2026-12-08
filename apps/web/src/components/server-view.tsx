@@ -1,28 +1,16 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { DeleteServerDialog } from "@/components/delete-server-dialog";
+import { DangerZone } from "@/components/kit/danger-zone";
+import { PageHeader } from "@/components/kit/page-header";
+import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { LogPanel } from "@/components/log-panel";
 import { ServerMetrics } from "@/components/metrics";
 import { ConnectServer, InstallKey, type Run } from "@/components/connect-server";
-import { ServerStatus } from "@/components/status";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useApiCall } from "@/hooks/use-api-call";
-import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -42,20 +30,19 @@ const factLabels = [
  * asks the API every 2 seconds, appending only the new part of the log.
  */
 export function ServerView({
-  teamId,
+  team,
   initialServer,
   initialRun,
   canManage,
 }: {
-  teamId: string;
+  team: { id: string; name: string };
   initialServer: Server;
   initialRun: Run | null;
   canManage: boolean;
 }) {
-  const router = useRouter();
-  const hydrated = useHydrated();
+  const teamId = team.id;
   const bootstrap = useApiCall();
-  const remove = useApiCall();
+  const [deleting, setDeleting] = useState(false);
   const [server, setServer] = useState(initialServer);
   const [run, setRun] = useState(initialRun);
   // Read by the polling loop, which must not restart on every new line.
@@ -106,151 +93,133 @@ export function ServerView({
     setServer((current) => ({ ...current, status: "bootstrapping" }));
   }
 
-  return (
-    <div className="max-w-3xl space-y-6">
-      <div className="space-y-2">
-        <Link
-          href={`/teams/${teamId}/servers`}
-          className="text-sm text-muted-foreground underline-offset-4 hover:underline"
-        >
-          Servers
-        </Link>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">{server.name}</h1>
-          <ServerStatus status={server.status} />
-        </div>
-        <p className="font-mono text-sm text-muted-foreground">
-          {server.user}@{server.host}:{server.port}
-        </p>
-      </div>
+  function bootstrapAgain() {
+    bootstrap.run(
+      () =>
+        api.POST("/teams/{teamId}/servers/{serverId}/bootstrap", {
+          params: { path: { teamId, serverId } },
+          body: {},
+        }),
+      started,
+    );
+  }
 
-      {canManage && server.hostKeyFingerprint && (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            disabled={!hydrated || active || bootstrap.pending}
-            onClick={() =>
-              bootstrap.run(
-                () =>
-                  api.POST("/teams/{teamId}/servers/{serverId}/bootstrap", {
-                    params: { path: { teamId, serverId } },
-                    body: {},
-                  }),
-                started,
-              )
-            }
-          >
-            {bootstrap.pending ? "Starting…" : "Bootstrap again"}
-          </Button>
-          <AlertDialog>
-            <AlertDialogTrigger render={<Button variant="destructive" />} disabled={!hydrated}>
-              Delete server
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete {server.name}?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Zill forgets this server and its key. Nothing on the server itself changes:
-                  remove Zill&apos;s key from its authorized_keys yourself.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              {remove.error && (
-                <p role="alert" className="text-sm text-destructive">
-                  {remove.error}
-                </p>
-              )}
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  variant="destructive"
-                  disabled={remove.pending}
-                  onClick={() =>
-                    remove.run(
-                      () =>
-                        api.DELETE("/teams/{teamId}/servers/{serverId}", {
-                          params: { path: { teamId, serverId } },
-                        }),
-                      () => {
-                        router.push(`/teams/${teamId}/servers`);
-                        router.refresh();
-                      },
-                    )
-                  }
-                >
-                  {remove.pending ? "Deleting…" : "Delete"}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </div>
-      )}
+  // Bootstrapping again needs the host key trusted; adding it is the connection steps below.
+  const deleteItem = { label: "Delete server…", destructive: true, onClick: () => setDeleting(true) };
+  const actions = !canManage
+    ? undefined
+    : server.hostKeyFingerprint
+      ? {
+          primary: {
+            label: bootstrap.pending ? "Starting…" : "Bootstrap again",
+            onClick: bootstrapAgain,
+            disabled: active || bootstrap.pending,
+          },
+          menu: [deleteItem],
+        }
+      : { menu: [deleteItem] };
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        breadcrumb={[
+          { label: team.name, href: `/teams/${teamId}` },
+          { label: "Servers", href: `/teams/${teamId}/servers` },
+          { label: server.name },
+        ]}
+        title={server.name}
+        pills={<StatusPill status={statusWords.server[server.status]} />}
+        meta={
+          <span className="font-mono">
+            {server.user}@{server.host}:{server.port}
+          </span>
+        }
+        actions={actions}
+      />
       {bootstrap.error && (
         <Alert variant="destructive">
           <AlertDescription>{bootstrap.error}</AlertDescription>
         </Alert>
       )}
 
-      {server.facts && (
+      <div className="flex max-w-[960px] flex-col gap-5">
+        {server.facts && (
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h2>Facts</h2>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+                {factLabels.map(([key, label]) => (
+                  <div key={key} className="contents">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="font-mono">{server.facts?.[key] ?? "unknown"}</dd>
+                  </div>
+                ))}
+              </dl>
+            </CardContent>
+          </Card>
+        )}
+
+        {server.facts && <ServerMetrics teamId={teamId} serverId={serverId} />}
+
         <Card>
           <CardHeader>
             <CardTitle>
-              <h2>Facts</h2>
+              <h2>
+                Latest run{run && `: ${run.playbook}, ${runStatus[run.status].toLowerCase()}`}
+              </h2>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-              {factLabels.map(([key, label]) => (
-                <div key={key} className="contents">
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="font-mono">{server.facts?.[key] ?? "unknown"}</dd>
-                </div>
-              ))}
-            </dl>
+            {run ? (
+              <LogPanel log={run.log} label="Run log" />
+            ) : (
+              <p className="text-sm text-muted-foreground">No runs yet.</p>
+            )}
           </CardContent>
         </Card>
-      )}
 
-      {server.facts && <ServerMetrics teamId={teamId} serverId={serverId} />}
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2>Connection</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm">
+              {server.hostKeyFingerprint ? (
+                <>
+                  Trusted host key: <span className="font-mono">{server.hostKeyFingerprint}</span>
+                </>
+              ) : (
+                "The host key is not confirmed yet."
+              )}
+            </p>
+            <InstallKey server={server} />
+          </CardContent>
+        </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>
-              Latest run{run && `: ${run.playbook}, ${runStatus[run.status].toLowerCase()}`}
-            </h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {run ? (
-            <LogPanel log={run.log} label="Run log" />
-          ) : (
-            <p className="text-sm text-muted-foreground">No runs yet.</p>
-          )}
-        </CardContent>
-      </Card>
+        {canManage && !server.hostKeyFingerprint && (
+          <ConnectServer teamId={teamId} server={server} onBootstrapped={started} />
+        )}
+      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Connection</h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-sm">
-            {server.hostKeyFingerprint ? (
-              <>
-                Trusted host key: <span className="font-mono">{server.hostKeyFingerprint}</span>
-              </>
-            ) : (
-              "The host key is not confirmed yet."
-            )}
-          </p>
-          <InstallKey server={server} />
-        </CardContent>
-      </Card>
-
-      {canManage && !server.hostKeyFingerprint && (
-        <ConnectServer teamId={teamId} server={server} onBootstrapped={started} />
+      {canManage && (
+        <>
+          <DangerZone
+            items={[
+              {
+                title: "Delete server",
+                description: `Zill forgets ${server.name} and its key. Nothing on the server itself changes.`,
+                action: <DeleteServerDialog teamId={teamId} server={server} trigger="Delete server…" />,
+              },
+            ]}
+          />
+          <DeleteServerDialog teamId={teamId} server={server} open={deleting} onOpenChange={setDeleting} />
+        </>
       )}
     </div>
   );
