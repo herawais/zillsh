@@ -94,11 +94,13 @@ test("search narrows the cards to matching branches", async ({ page }) => {
   await expect(cards).toHaveCount(3);
   await expect(page.getByText("3 branches", { exact: true })).toBeVisible();
 
-  // "/" is heard once the page is hydrated, when the header's buttons are enabled.
-  await expect(page.getByRole("button", { name: "Deploy a branch" })).toBeEnabled();
-  await page.keyboard.press("/"); // focuses the search
+  // "/" focuses the search once the pipeline is hydrated, which may come after the
+  // header's; an earlier press lands on the page and does nothing.
   const search = page.getByRole("searchbox", { name: "Search branches" });
-  await expect(search).toBeFocused();
+  await expect(async () => {
+    await page.keyboard.press("/");
+    await expect(search).toBeFocused({ timeout: 1000 });
+  }).toPass();
   await page.keyboard.type("stag");
   await expect(cards).toHaveCount(1);
   await expect(pipelineCard(page, "staging", "Staging")).toBeVisible();
