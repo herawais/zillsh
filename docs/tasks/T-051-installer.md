@@ -2,7 +2,7 @@
 id: T-051
 title: One-line installer
 area: platform
-status: todo
+status: done
 depends_on: [T-049, T-050]
 ---
 
@@ -104,3 +104,121 @@ The installer test runs each case in a fresh container:
 - Uninstalling.
 
 ## Notes
+
+### What was done
+
+- **`install.sh`** at the repository root (bash, `set -euo pipefail`). All of it runs from `main`, on its last line, so a download cut short runs nothing.
+  - **Checks first:** Ubuntu 24.04, then root. On anything else it stops with "Zillsh installs on Ubuntu 24.04 only, and this is …. Nothing was changed."
+  - **Questions:** read from `/dev/tty`, in order:
+    1. how to install
+    2. the domain
+    3. with a domain, the proxy
+    4. with Nginx, the email
+    5. the summary, "Continue? [Y/n]"
+  - **Flags:** `--mode`, `--domain`, `--proxy`, `--email`, `--yes`, `--repo` and `--ref`. Without a terminal it uses the defaults and the flags given.
+  - **"Without Docker":** says it comes in a later release, changes nothing, and exits 0.
+  - **Docker:** installed from Docker's apt repository when missing. An existing Docker is kept when its Compose plugin is v2 or later; this machine has Compose v5.
+  - **The code:** cloned into `/opt/zillsh` at `--ref`, or fetched and checked out on later runs. A later run fetches from the clone's `origin` unless `--repo` is given.
+  - **`.env`:** `/opt/zillsh/.env`, root:root, 0600, written on the first run. It holds:
+    - `POSTGRES_PASSWORD` (`openssl rand -hex 32`) and `ZILL_SECRET_KEY` (`openssl rand -base64 32`)
+    - `ZILL_PUBLIC_URL`
+    - the answers: `ZILL_DOMAIN`, `ZILL_PROXY`, `ZILL_LETSENCRYPT_EMAIL`
+    - `ZILL_WEB_BIND`, `COMPOSE_PROFILES`
+  - **Secrets:** never printed. Values go through the environment, never the command line. Later runs rewrite `.env` only when a value really changes.
+  - **Address without a domain:** `http://<default route's source address>:3000`, on all interfaces. It warns when the address is private, and that the setup link travels over plain HTTP.
+  - **With a domain:** the dashboard stays on 127.0.0.1. It warns when the domain doesn't resolve to the server's address. It stops before changing anything when a process other than the chosen proxy holds port 80 or 443.
+  - **Nginx:**
+    - installs `nginx`, `certbot` and `python3-certbot-nginx`, and keeps an existing Nginx
+    - writes `/etc/nginx/sites-available/zillsh` once, since certbot then edits it, and enables it
+    - forwards to `127.0.0.1:3000` with the `X-Forwarded-*` headers, `proxy_buffering off` and `proxy_read_timeout 1h`
+    - runs `certbot --nginx -d <domain> --non-interactive --agree-tos --redirect`, with `-m <email>` or `--register-unsafely-without-email`
+    - **Without a certificate,** `ZILL_PUBLIC_URL` stays `http://<domain>`, the install finishes, and it says to run the installer again once DNS is right. A later run then gets the certificate and switches `ZILL_PUBLIC_URL` to `https://`.
+  - **Caddy:** `COMPOSE_PROFILES=caddy` and `ZILL_DOMAIN`. `ZILL_PUBLIC_URL` is `https://<domain>`. If Caddy has no certificate after about a minute, the installer warns and finishes.
+  - **Start and the link:**
+    - `docker compose -f compose.prod.yml up -d --build --wait`, then a wait until the address answers
+    - then T-049's `setup-token`; its link is printed in a box, "Open this link to create the first account. It works once, for 24 hours."
+    - once an account exists, only the address
+    - it ends with `.env`'s path, the advice to back up `ZILL_SECRET_KEY`, and the log, `/var/log/zillsh-install.log`, where apt and certbot write
+  - **Later runs:** they use the answers saved in `.env`. Flags that differ are ignored, with a warning.
+- **`compose.prod.yml`:**
+  - the dashboard binds to `${ZILL_WEB_BIND:-127.0.0.1}`
+  - a `caddy` service under the `caddy` profile: `caddy:2.11.3-alpine`, ports 80, 443 and 443/udp, volumes `caddy-data` and `caddy-config`, waiting for a healthy `web`
+  - `infra/docker/Caddyfile` holds `{$ZILL_DOMAIN} { reverse_proxy web:3000 }`
+- **`.env.example`** documents `ZILL_WEB_BIND`, `ZILL_DOMAIN`, `COMPOSE_PROFILES`, `ZILL_PROXY` and `ZILL_LETSENCRYPT_EMAIL`.
+- **The installer test:**
+  - **`installer-test`** is a compose profile in `compose.dev.yml`, built on the test server's image (`additional_contexts: service:testserver`, `infra/docker/installer-test.Dockerfile`).
+    - It is privileged, with systemd, and adds `iproute2`. SSH is masked.
+    - The repository's git directory is mounted at `/src`. In a worktree, that is the main checkout's `.git`, since a worktree's own `.git` is a file.
+    - The inner Docker's data and containerd's are on named volumes. Docker 29 keeps images in containerd, and on the container's own overlayfs, extracting a layer fails ("failed to convert whiteout file").
+  - **`installer-test-jammy`** (`ubuntu:jammy-20261110`) is case 8's other host.
+  - **`infra/docker/installer-test.sh`** runs on the host with git and `docker compose` only, and runs with macOS's bash 3.2.
+    - It runs the cases, each in a fresh container, with install.sh from the branch's last commit on stdin, as under `curl | bash`.
+    - Case 2 drives the questions through `script`.
+    - Each case's log, timed, goes to `test-results/installer/` (git-ignored at the root now).
+- **shellcheck 0.10.0** is pinned in the dev image (`SHELLCHECK_VERSION`).
+- **Docs:**
+  - The README's Install section describes the installer as it is now: the questions, a table of the flags, what a domain changes, and what a later run keeps. The manual steps stay below it.
+  - Open decision 14 lists Nginx and Caddy.
+  - Following the owner's naming rule, everything a person reads in the installer and the Install section says Zillsh. Identifiers are unchanged: `ZILL_*`, `zill-prod`, `/opt/zillsh`, the site name.
+
+### Choices
+
+- **The email is asked only with Nginx.** The task's Caddyfile has no email line, and an empty `{$VAR}` there wouldn't parse. The README's flags table says so.
+- **Case 7 checks the live stream through Caddy under `zill.localhost`. This switch is test-only.** zill.test can get no certificate here, so after its own checks the test sets `ZILL_DOMAIN=zill.localhost` in the container's `.env` and recreates `caddy`. Caddy serves that name with its own local certificate. The installer itself never does this.
+- **Later runs don't reconfigure the domain or proxy.** Flags that differ from the saved answers are ignored, with a warning, because switching proxies would need cleanup the task doesn't ask for.
+
+### Case 4: what its failures were
+
+- **First failure** ("the account still signs in", while every other check of the case passed): **a bug in the test, not in the installer.**
+  - The driver's log showed `installer-test.sh: line 45: test: too many arguments`.
+  - The driver runs with macOS's bash 3.2. There, a backslash-newline inside `"$(…)"` gave the check an extra word, so `test` failed before comparing anything.
+  - Replaying the old line with a stub that prints `200` fails the same way, with 6 arguments to `check`.
+  - The installer was fine. Replayed by hand:
+    - sign-in gave 200 before and after a second run
+    - the second run recreated no container (API and Postgres "Running"), and `.env` stayed byte-identical
+    - the API ran over 3 minutes with 0 restarts and no error in its log
+  - **Fixed:** the check calls a `login` helper, and `expect` refuses a wrong argument count, so this can't pass or fail silently again.
+- **Second failure** (502s, then "container zill-prod-api-1 is unhealthy" on the second run): **leftovers from my own manual debugging.**
+  - I had left Zillsh's containers and volumes in the shared Docker volume. With `restart: unless-stopped`, they restarted in the next case with an old Postgres volume that didn't match the new `.env` password.
+  - **Fixed:** the driver now tidies them at the start of a run and on exit.
+- **Clean case 4, two runs in a row, each from a fresh container** (`installer-test.sh 4 4`): all 6 checks passed both times, 43 s and 46 s. The second run recreated no container. It passed a third time in the full sequence below.
+
+### Evidence
+
+`infra/docker/installer-test.sh` with no arguments runs cases 9, 3, 8, 1, 2, 4, 5, 6 and 7 in one sequence, at commit `60db292`. Result: **48 checks, all passed**, each case in a fresh container.
+
+| Case | Checks | Time |
+|---|---|---|
+| 9. shellcheck on both scripts; `compose.prod.yml config` with and without `caddy` | 3/3 | 0 s |
+| 3. `--mode native`: "comes in a later release", exit 0; no Docker, no `/opt/zillsh`, no log | 3/3 | 8 s (cold) |
+| 8. `ubuntu:jammy-20261110`: exit 1, "Ubuntu 24.04 only, and this is Ubuntu 22.04.5 LTS"; no `/opt/zillsh`, no Docker, no log, no apt source | 3/3 | 0 s (cold; image already pulled) |
+| 1. `--yes`: exit 0; prints `http://172.21.0.2:3000/setup?token=…`; `.env` root:root 0600 with the generated values; neither secret in the output; the link answers 200; `POST /api/setup` 201, a second 409 | 7/7 | **194 s (cold)** |
+| 2. Through `script`, answering Docker, no domain, yes: the questions appear; the same checks as case 1; a second run asks nothing and keeps `.env`'s SHA-256 | 11/11 | 45 s |
+| 4. Account created; second run exits 0, prints the address and no link, `.env` byte-identical, the account still signs in (200) | 6/6 | 44 s |
+| 5. Two links that differ: the first token 403, the second 201 | 3/3 | 45 s |
+| 6. `--domain zill.test --proxy nginx --yes`: Nginx active with the `zillsh` site; `curl -H 'Host: zill.test' http://127.0.0.1/` reaches the dashboard (through `/login` to the setup page); port 3000 only on 127.0.0.1; "Let's Encrypt gave no certificate for zill.test" reported; ends with `http://zill.test`; `curl -N` through Nginx shows `event: ready` | 7/7 | 57 s |
+| 7. `--domain zill.test --proxy caddy --yes`: `caddy` running, with 80 and 443 listening; port 3000 only on 127.0.0.1; `ZILL_PUBLIC_URL=https://zill.test`; `curl -N` through Caddy shows `event: ready` (under the test-only `zill.localhost`) | 5/5 | 90 s |
+
+**Timings (criterion 10).** A fresh install, case 1 on an empty Docker data directory, took **188 s** in the installer (194 s in the case, with its checks):
+
+| Step | From | To | Took |
+|---|---|---|---|
+| Prerequisites | 0 s | 16 s | 16 s |
+| Docker from Docker's repository | 16 s | 27 s | 11 s |
+| Clone and `.env` | 27 s | 27 s | under 1 s |
+| Pulls and image builds | 27 s | 179 s | **152 s** |
+| Start until the API is healthy | 179 s | 188 s | 9 s |
+
+- The image builds are **about 80 %** of a fresh install. Postgres and Redis were pulled by 39 s, and the two images built by 179 s.
+- Measured on this Mac's Docker Desktop (6 CPUs, 12.5 GB). A small VPS will build slower.
+
+**What the warm cases shared:** Docker's and containerd's data volumes, so case 1's images and build cache. Each warm case still got a fresh container, with a new apt install of Docker, no `/opt/zillsh`, a new `.env` and new Zillsh data volumes. The driver removes Zillsh's containers and volumes after every case and before a run. Warm cases took 44 to 90 s; case 7's includes about 30 s of waiting for Caddy's certificate.
+
+**Bugs the test found in the installer, fixed:** `ask` set its own local variable instead of the caller's, which broke the menu and the summary question (found by case 2).
+
+### For later
+
+- The installer test needs the branch committed: it installs from `--ref`.
+- After an interrupted run, the next run tidies up. To start from scratch: `docker compose -f compose.dev.yml --profile installer-test down -v`.
+- With Docker 29, each later run rebuilds the images, which is quick with the cache. In one manual run they came out with new IDs and every container was recreated. In the test's later runs nothing was recreated.
+- `RUN_INSTALLER` (T-050) and `--repo`'s default agree on `https://github.com/herawais/zillsh`. Whether the repository is public is with the owner.
