@@ -382,6 +382,7 @@ plan_changes() {
   else
     proxy='' email=''
   fi
+  check_this_server
   [[ $domain != "$saved_domain" || $proxy != "$saved_proxy" || $email != "$saved_email" ||
     (-z $domain && $address != "$saved_address") || $this_server != "$saved_this_server" ]]
 }
@@ -769,9 +770,9 @@ main() {
       say "Changing the settings of the Zillsh in $DIR."
     else
       domain=$saved_domain proxy=$saved_proxy email=$saved_email address=$saved_address this_server=$saved_this_server
+      check_this_server
       say "Upgrading Zillsh in $DIR, with the settings saved in its .env."
     fi
-    check_this_server
   fi
   if [[ -n $domain ]] && { $first || $change; }; then
     check_domain
