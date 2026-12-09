@@ -1,10 +1,13 @@
+import { cookies } from "next/headers";
 import { ChangeStageDialog } from "@/components/change-stage-dialog";
+import { InstanceConfiguration } from "@/components/instance-configuration";
 import { DangerZone } from "@/components/kit/danger-zone";
 import { FormSection } from "@/components/kit/form-section";
 import { StagePill } from "@/components/kit/stage-pill";
 import { RemoveBranchDialog } from "@/components/remove-branch-dialog";
+import { serverApi } from "@/lib/api/client";
 import { getInstance } from "@/lib/instance";
-import { canRemoveBranch, settableStages, type Role, type Stage } from "@/lib/roles";
+import { canEditInstanceSettings, canRemoveBranch, settableStages, type Role, type Stage } from "@/lib/roles";
 
 // domain-model.md, "What a stage means".
 const stageMeans: Record<Stage, string> = {
@@ -15,8 +18,9 @@ const stageMeans: Record<Stage, string> = {
 };
 
 /**
- * An instance's Settings tab: its stage, and removing the branch in a danger
- * zone. Both open the same dialogs as the record's "⋯" menu.
+ * An instance's Settings tab: its stage, its Odoo configuration and Python
+ * packages, and removing the branch in a danger zone. The stage and the removal
+ * open the same dialogs as the record's "⋯" menu.
  */
 export async function InstanceSettings({
   teamId,
@@ -29,8 +33,14 @@ export async function InstanceSettings({
   instanceId: string;
   role: Role;
 }) {
-  const { branch, stage } = await getInstance(teamId, projectId, instanceId);
+  const client = serverApi((await cookies()).toString());
+  const [instance, { data: settings, response }] = await Promise.all([
+    getInstance(teamId, projectId, instanceId),
+    client.GET("/teams/{teamId}/instances/{instanceId}/settings", { params: { path: { teamId, instanceId } } }),
+  ]);
+  const { branch, stage, serverId, memoryLimit, odooVersion } = instance;
   const branchProps = { teamId, projectId, branch, stage };
+  if (!settings) throw new Error(`GET instance settings answered ${response.status}`);
 
   return (
     <div className="flex max-w-[720px] flex-col gap-5">
@@ -46,6 +56,17 @@ export async function InstanceSettings({
           <ChangeStageDialog {...branchProps} role={role} trigger="Change stage…" />
         )}
       </FormSection>
+      <InstanceConfiguration
+        teamId={teamId}
+        instance={{ id: instanceId, serverId, branch, stage, memoryLimit, odooVersion }}
+        canEdit={canEditInstanceSettings(role, stage)}
+        readOnlyReason={
+          role === "developer"
+            ? "Only owners and admins can change these settings."
+            : "Only owners can change the settings of a production instance."
+        }
+        initial={settings}
+      />
       {canRemoveBranch(role, stage) && (
         <DangerZone
           items={[
