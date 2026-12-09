@@ -2,6 +2,16 @@
 
 The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
+## M9: releases and updates
+
+Decision: [0003](../decisions/0003-versions-and-updates.md). Lean mode: one agent works through the tasks in order, after T-056. M9 is done when `v0.9.0` is tagged, published by CI, and installed on the owner's server from the released images.
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-057 Release CI, images on GHCR and the changelog](T-057-release-ci.md) | platform | T-056 |
+| [T-058 The running version and the update notice](T-058-version-and-update-notice.md) | api | T-057 |
+| [T-059 Installs on released images, and `zillsh update`](T-059-zillsh-update.md) | platform | T-057, T-058 |
+
 ## M8: install in one command, and the team overview (done)
 
 Done. Decision: [0002](../decisions/0002-installer-and-setup-token.md). Lean mode: one agent works through the tasks in order: T-049, T-050, T-052, T-051, T-054, then T-053. Merge T-049 and T-050 back to back, because the browser suite's first account needs the token page. M8 is done when T-053's full browser suite passes.

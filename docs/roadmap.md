@@ -13,7 +13,7 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M6 Monitoring and alerts** | See CPU, memory and disk per server and instance. Get notified when a build fails or a server runs low |
 | **M7 Heroku-style dashboard, live** | A simple, clean dashboard where the same things are always in the same place, and everything updates live: build cards, activity, notifications and toasts |
 | **M8 Install in one command, and the team overview** | One command installs Zillsh on a fresh server and prints a URL with a one-time token for the first account. A team opens on an overview of what needs attention |
-| **M9 Releases and updates** (proposed) | Zillsh has versions, starting at v0.9.0. Installs and updates download prebuilt images. `sudo zillsh update` updates safely, backing up first, and the dashboard shows the version and when an update is out |
+| **M9 Releases and updates** | Zillsh has versions, starting at v0.9.0. Installs and updates download prebuilt images. `sudo zillsh update` updates safely, backing up first, and the dashboard shows the version and when an update is out |
 
 ## Status
 
@@ -32,7 +32,7 @@ M0 to M8 are done: every task from T-001 to T-054 is on `main`. M8 (T-049 to T-0
   - Recent activity, and a summary of the servers.
   - Needs a small API summary endpoint, then the page on the kit.
 
-## Next, proposed: M9 Releases and updates
+## Next: M9 Releases and updates (planned: T-057 to T-059)
 
 [Decision 0003](decisions/0003-versions-and-updates.md) (owner, 2026-12-09):
 - SemVer tags from `v0.9.0`, with a GitHub Release and `CHANGELOG.md`.
