@@ -2,9 +2,9 @@
 
 The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
-## M8: install in one command, and the team overview
+## M8: install in one command, and the team overview (done)
 
-Decision: [0002](../decisions/0002-installer-and-setup-token.md). Lean mode: one agent works through the tasks in order: T-049, T-050, T-052, T-051, T-054, then T-053. Merge T-049 and T-050 back to back, because the browser suite's first account needs the token page. M8 is done when T-053's full browser suite passes.
+Done. Decision: [0002](../decisions/0002-installer-and-setup-token.md). Lean mode: one agent works through the tasks in order: T-049, T-050, T-052, T-051, T-054, then T-053. Merge T-049 and T-050 back to back, because the browser suite's first account needs the token page. M8 is done when T-053's full browser suite passes.
 
 | Task | Area | Depends on |
 |---|---|---|

@@ -16,9 +16,9 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 
 ## Status
 
-M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. M8 is in progress: T-049 to T-054. Tasks and dependencies are in [tasks/](tasks/README.md).
+M0 to M8 are done: every task from T-001 to T-054 is on `main`. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
 
-## Next: M8
+## M8 (done)
 
 - **One-line installer and setup token** (owner's call, [decision 0002](decisions/0002-installer-and-setup-token.md)):
   - `curl -fsSL <url>/install.sh | sudo bash`, with optional `--domain`, on a fresh server installs Docker, generates the secrets, and starts Zillsh.

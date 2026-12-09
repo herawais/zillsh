@@ -2,7 +2,7 @@
 
 An open-source, self-hosted alternative to odoo.sh.
 
-> **Status:** v1 is feature-complete (milestones M0 to M6), and M7 made the dashboard live. Everything is tested end to end against a disposable Ubuntu server, but nothing has run against real servers in production yet. M8 is in progress: a one-line installer, and a team overview page. See the [roadmap](docs/roadmap.md) for what's next and the known gaps.
+> **Status:** v1 is feature-complete (milestones M0 to M6). M7 made the dashboard live, and M8 added a one-line installer and a team overview. Everything is tested end to end against disposable Ubuntu servers, but nothing has run against real servers in production yet. See the [roadmap](docs/roadmap.md) for what's next and the known gaps.
 
 Connect a git repository of Odoo addons, push a branch, and Zillsh builds and runs it on your own servers. Every branch gets its own Odoo instance with a URL and an SSL certificate. Development, staging and production stages work the way they do on odoo.sh, and an existing odoo.sh repository deploys unchanged.
 
