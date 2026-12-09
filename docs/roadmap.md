@@ -101,6 +101,16 @@ Areas: platform, api, web.
     - settings are per instance (stage defaults may come later)
     - "Save and restart" applies them at once, and deploys keep them
 
+- **Python packages editable from the dashboard** (owner's request, 2026-12-09): `requirements.txt` can be edited in the UI, and saving installs the packages.
+  - **To decide when planned: where an edit lives.** Today the file comes from the project's git repository, as on odoo.sh, and each deploy installs it into the instance's venv.
+    - **Proposed:** a "Python packages" section in the instance's Settings, next to the Odoo configuration. It shows the repository's `requirements.txt` read-only, plus an editable list of extra packages that Zillsh stores per instance.
+    - **"Save and install"** runs a short playbook: `pip install` into that instance's venv, then a restart, with its log in the instance's Activity.
+    - Deploys install the repository's file first, then the extra list, so the extras survive.
+    - Git stays the source of truth for the project, and nothing needs write access to the repository.
+  - **The alternative:** editing the repository's file itself means committing and pushing from Zillsh. That needs a deploy key with write access, and changes the user's git history.
+  - **Same rules as the Odoo configuration:** owners and admins edit (production only by owners), and developers read. Packages are validated as requirement lines, never passed through a shell, and installed only into that instance's venv.
+  - **Areas:** api (stored per instance, validation), ansible (the install playbook, and deploys honouring the list), web (the section).
+
 - **Slack and webhook alerts** (owner's request, 2026-12-09). What exists since M6: each team can set one webhook URL, which receives every notification as signed JSON (`X-Zill-Signature`). Slack can't read that format without a relay. To build:
   - **Slack:** a destination that posts Slack's own message format to an incoming webhook, with a link back to the dashboard.
   - **Webhooks:** several destinations per team. Each is a Slack or a signed JSON webhook, with the kinds of notifications it receives. Each has a "Send test" button and shows its last delivery error.
