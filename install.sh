@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# The zillsh installer: takes a fresh Ubuntu 24.04 server to a running zillsh.
+# The Zillsh installer: takes a fresh Ubuntu 24.04 server to a running Zillsh.
 #
 #   curl -fsSL https://raw.githubusercontent.com/herawais/zillsh/main/install.sh | sudo bash
 #
 # It asks how to install, then for a domain, a proxy and an email. Each question
-# has a flag for unattended installs (--help). Running it again upgrades zillsh in
+# has a flag for unattended installs (--help). Running it again upgrades Zillsh in
 # place and keeps its settings and data (decision 0002, as amended).
 set -euo pipefail
 
@@ -35,8 +35,8 @@ Usage: install.sh [options]    (as root)
   --ref NAME             The branch or tag (main).
   -h, --help             Show this help.
 
-Running the installer again upgrades zillsh in place. It keeps /opt/zillsh/.env,
-where the answers are saved, and zillsh's data.
+Running the installer again upgrades Zillsh in place. It keeps /opt/zillsh/.env,
+where the answers are saved, and Zillsh's data.
 EOF
 }
 
@@ -97,7 +97,7 @@ check_host() {
     id=${ID:-} version=${VERSION_ID:-} name=${PRETTY_NAME:-$name}
   fi
   [[ $id == ubuntu && $version == 24.04 ]] ||
-    die "zillsh installs on Ubuntu 24.04 only, and this is $name. Nothing was changed."
+    die "Zillsh installs on Ubuntu 24.04 only, and this is $name. Nothing was changed."
   ((EUID == 0)) || die 'Run the installer as root, with sudo. Nothing was changed.'
 }
 
@@ -146,7 +146,7 @@ ask_mode() {
   mode=docker
   $tty && ! $yes || return 0
   tell ''
-  tell 'How do you want to install zillsh?'
+  tell 'How do you want to install Zillsh?'
   tell '  1) With Docker (recommended)'
   tell '  2) Without Docker (coming in a later release)'
   choose mode 1 docker native
@@ -192,7 +192,7 @@ confirm() {
   $tty && ! $yes || return 0
   local reply
   tell ''
-  tell "zillsh will be installed with Docker, in $DIR:"
+  tell "Zillsh will be installed with Docker, in $DIR:"
   tell "  Address:  $(planned_url)"
   if [[ $proxy == nginx ]]; then
     tell "  HTTPS:    Nginx on this server, with Let's Encrypt${email:+ ($email)}"
@@ -306,9 +306,9 @@ fetch_code() {
     git -C "$DIR" checkout --quiet --detach FETCH_HEAD ||
       die "Could not check out $ref in $DIR: undo your changes to its files (git -C $DIR status), then run the installer again."
   elif [[ -e $DIR && -n $(ls -A "$DIR") ]]; then
-    die "$DIR exists but is not a zillsh checkout. Move it away, then run the installer again."
+    die "$DIR exists but is not a Zillsh checkout. Move it away, then run the installer again."
   else
-    step "Fetching zillsh into $DIR"
+    step "Fetching Zillsh into $DIR"
     git clone --quiet --branch "$ref" "${repo:-$DEFAULT_REPO}" "$DIR"
   fi
 }
@@ -340,8 +340,8 @@ write_env() {
   step "Writing $DIR/.env"
   tmp=$(mktemp "$DIR/.env.XXXXXX")
   {
-    say '# zillsh settings, written by install.sh. Readable by root only.'
-    say '# Back up ZILL_SECRET_KEY: without it, the secrets zillsh stores cannot be read.'
+    say '# Zillsh settings, written by install.sh. Readable by root only.'
+    say '# Back up ZILL_SECRET_KEY: without it, the secrets Zillsh stores cannot be read.'
     printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)"
     printf 'ZILL_SECRET_KEY=%s\n' "$(openssl rand -base64 32)"
     printf 'ZILL_PUBLIC_URL=%s\n' "$public_url"
@@ -361,7 +361,7 @@ setup_nginx() {
   # Written once: certbot adds its HTTPS settings to this file.
   if [[ ! -e $site ]]; then
     cat >"$site" <<EOF
-# Written by the zillsh installer: $domain, forwarded to the dashboard.
+# Written by the Zillsh installer: $domain, forwarded to the dashboard.
 server {
     listen 80;
     listen [::]:80;
@@ -400,7 +400,7 @@ EOF
   fi
   printf '%s\n' "$output" >>"$LOG"
   $have_cert || warn "Let's Encrypt gave no certificate for $domain. $(grep -m 1 -o 'Detail: .*' <<<"$output" || echo "See /var/log/letsencrypt/letsencrypt.log.")
-zillsh is served over plain http://$domain for now. Once $domain points to this server and ports 80 and 443 are open, run the installer again to get the certificate."
+Zillsh is served over plain http://$domain for now. Once $domain points to this server and ports 80 and 443 are open, run the installer again to get the certificate."
 }
 
 compose() { (cd "$DIR" && docker compose -f compose.prod.yml "$@"); }
@@ -442,7 +442,7 @@ main() {
   fi
   if [[ $mode == native ]]; then
     say ''
-    say 'Installing zillsh without Docker comes in a later release. This server stays unchanged.'
+    say 'Installing Zillsh without Docker comes in a later release. This server stays unchanged.'
     say 'To install with Docker, run the installer again and choose Docker (or pass --mode docker).'
     exit 0
   fi
@@ -458,7 +458,7 @@ main() {
     fi
   else
     load_answers
-    say "Upgrading the zillsh in $DIR, with the answers saved in its .env."
+    say "Upgrading Zillsh in $DIR, with the answers saved in its .env."
   fi
   if [[ -n $domain ]]; then
     check_domain
@@ -468,7 +468,7 @@ main() {
 
   : >>"$LOG"
   trap 'status=$?; ((status == 0)) || printf "\nThe installer stopped. The details are in %s.\n" "$LOG" >&2' EXIT
-  step 'Installing what zillsh needs'
+  step 'Installing what Zillsh needs'
   apt_install ca-certificates curl git openssl
   install_docker
   fetch_code
@@ -490,18 +490,18 @@ main() {
   fi
 
   if $first; then
-    step 'Building and starting zillsh (the first time, this takes several minutes)'
+    step 'Building and starting Zillsh (the first time, this takes several minutes)'
   else
-    step 'Building and starting zillsh'
+    step 'Building and starting Zillsh'
   fi
   compose up -d --build --wait
 
   step "Waiting for $public_url"
   case $proxy in
-    '') wait_for 60 "$public_url/login" || die "zillsh started, but $public_url does not answer. See: docker compose -f $DIR/compose.prod.yml ps" ;;
+    '') wait_for 60 "$public_url/login" || die "Zillsh started, but $public_url does not answer. See: docker compose -f $DIR/compose.prod.yml ps" ;;
     nginx)
       wait_for 60 -H "Host: $domain" http://127.0.0.1/login ||
-        die "zillsh started, but Nginx does not reach it. See: systemctl status nginx"
+        die "Zillsh started, but Nginx does not reach it. See: systemctl status nginx"
       ;;
     caddy)
       wait_for 15 --resolve "$domain:443:127.0.0.1" "https://$domain/login" ||
@@ -514,7 +514,7 @@ main() {
   status=0
   link=$(compose exec -T api node dist/cli.js setup-token </dev/null 2>"$errors") || status=$?
   say ''
-  say "zillsh is running at $public_url"
+  say "Zillsh is running at $public_url"
   if ((status == 0)); then
     box 'Open this link to create the first account. It works once, for 24 hours.' "$link"
   elif ! grep -q 'Setup is already done' "$errors"; then
@@ -530,7 +530,7 @@ main() {
       warn 'The setup link travels over plain HTTP. Use it on a network you trust, or run the installer with a domain.'
   fi
   say ''
-  say "Settings and secrets: $DIR/.env, readable by root only. Back up ZILL_SECRET_KEY: without it, the secrets zillsh stores cannot be read."
+  say "Settings and secrets: $DIR/.env, readable by root only. Back up ZILL_SECRET_KEY: without it, the secrets Zillsh stores cannot be read."
   say "Run the installer again to upgrade. Log: $LOG"
 }
 

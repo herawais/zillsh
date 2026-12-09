@@ -153,7 +153,7 @@ services:
       retries: 30
 
   # The installer test (T-051): install.sh runs in a fresh Ubuntu 24.04 with systemd
-  # and installs Docker and zillsh inside it. Driven by infra/docker/installer-test.sh,
+  # and installs Docker and Zillsh inside it. Driven by infra/docker/installer-test.sh,
   # never started by a plain `up`. Privileged for systemd and the Docker inside:
   # dev only, never in production.
   installer-test:
