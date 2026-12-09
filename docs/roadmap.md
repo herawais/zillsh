@@ -43,7 +43,7 @@ M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-0
     - Instances use 127.0.0.1:8100 and up, and the dashboard uses port 3000.
     - The installer lives in `/opt/zillsh`, apart from the managed server's `/opt/zill`.
   - **Ports 80 and 443:** with the installer's Nginx option, the dashboard is one more site on the host's Nginx, next to the Odoo sites. Bootstrap must leave that site alone. With Caddy, the two clash, so "This server" should require Nginx or no domain.
-  - **Trade-off to state in the UI:** an instance that escapes its Linux user on this host reaches zillsh too, and the SSH keys of every other server.
+  - **Trade-off to state in the UI:** an instance that escapes its Linux user on this host reaches Zillsh too, and the SSH keys of every other server.
   - **Areas:** platform (installer, `extra_hosts`), api ("This server" in Add server), ansible (the dashboard's site in Nginx), web (the option).
 
 - **Ubuntu 26.04 LTS** (owner's call, 2026-12-09; open decision 1 is 24.04 only until then). Two steps:
@@ -64,7 +64,7 @@ M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-0
 - **Install Zillsh without Docker** (owner's call, amended decision 0002). The installer's "without Docker" choice becomes real:
   - Node, the API and the dashboard run as systemd units.
   - Redis and Ansible are installed from apt or pinned sources.
-  - zillsh's database is either a Postgres the installer installs natively, or your own, given by its connection URL.
+  - Zillsh's database is either a Postgres the installer installs natively, or your own, given by its connection URL.
   - Upgrades follow the same path.
   - Areas: platform (the installer's native path and its test).
 
