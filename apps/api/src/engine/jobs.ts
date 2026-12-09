@@ -28,6 +28,18 @@ export interface InstanceRemoveJob {
   runId: string;
 }
 
+/**
+ * Apply an instance's pending settings with the instance_configure playbook
+ * (T-061). They become its applied settings only if the run succeeds.
+ */
+export const INSTANCE_CONFIGURE = 'instance.configure';
+
+export interface InstanceConfigureJob {
+  instanceId: string;
+  /** The queued Run that records this change: the instance's settings run. */
+  runId: string;
+}
+
 /** Back up an instance's database and filestore to the team's storage. */
 export const INSTANCE_BACKUP = 'instance.backup';
 

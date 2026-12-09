@@ -20,7 +20,11 @@ import {
   InstanceBackup,
   InstanceRestore,
 } from './backup-jobs.js';
-import { InstanceDeploy, InstanceRemove } from './instance-jobs.js';
+import {
+  InstanceConfigure,
+  InstanceDeploy,
+  InstanceRemove,
+} from './instance-jobs.js';
 import { PlaybookRuns } from './playbook-runs.js';
 import { ServerBootstrap } from './server-bootstrap.js';
 import { StaleRuns } from './stale-runs.js';
@@ -53,6 +57,7 @@ import { StaleRuns } from './stale-runs.js';
     ServerBootstrap,
     InstanceDeploy,
     InstanceRemove,
+    InstanceConfigure,
     InstanceBackup,
     InstanceRestore,
     BackupSchedule,
@@ -63,6 +68,7 @@ import { StaleRuns } from './stale-runs.js';
     ServerBootstrap,
     InstanceDeploy,
     InstanceRemove,
+    InstanceConfigure,
     InstanceBackup,
     InstanceRestore,
     BackupSchedule,
