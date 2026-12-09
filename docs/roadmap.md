@@ -40,6 +40,17 @@ M7 is in progress (T-040 to T-047). M0 to M6 are done: every task from T-001 to 
   - Areas: api (keys, stored encrypted), ansible (a key per submodule URL when fetching), web (the settings section).
   - Not planned: attaching several independent repositories to one project.
 
+- **Odoo configuration per instance** (owner's request; open questions listed below). It's a page in the instance's Settings tab for editing its `odoo.conf`.
+  - **Proposed shape:**
+    - A form with the common settings: `workers`, `limit_memory_soft`/`hard`, `limit_time_cpu`/`real`, `max_cron_threads`, `log_level`, `server_wide_modules`.
+    - Under it, a "Custom parameters" table of key/value pairs.
+  - **Zill-managed keys are refused:** `db_name`, `dbfilter`, `addons_path`, `http_port`, `gevent_port`, `data_dir`, `list_db`, `admin_passwd`, and the SMTP keys while the mail catcher is on.
+  - **"Save and restart"** runs a short playbook that rewrites `odoo.conf` and restarts the unit, with its log in the instance's Activity. Deploys keep the values.
+  - **Who:** owners and admins edit (production only by owners), and developers read.
+  - **`workers > 0`** needs the instance's Nginx to send `/websocket` to the gevent port. Zill reserves that port today but doesn't route it.
+  - **Areas:** api (settings stored per instance, validation), ansible (a config playbook, the websocket route), web (the form).
+  - **Open:** free keys as well as the form? Per-stage defaults? Apply on save, or at the next deploy?
+
 ## After v1: known gaps and follow-ups
 
 Found while building v1, none blocking. Each becomes a task when the owner plans it.
