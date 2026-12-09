@@ -628,6 +628,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/instances/{instanceId}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InstancesController_getSettings"];
+        put: operations["InstancesController_putSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/git/{projectId}": {
         parameters: {
             query?: never;
@@ -959,7 +975,7 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            kind: "build.queued" | "build.started" | "build.succeeded" | "build.failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "stage.changed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+            kind: "build.queued" | "build.started" | "build.succeeded" | "build.failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "stage.changed" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             /** @description Short, built from names every member sees */
             message: string;
             /** @description A dashboard path */
@@ -1389,6 +1405,110 @@ export interface components {
             database: string;
             /** @description The branch's latest build */
             currentBuild: components["schemas"]["BuildDto"] | null;
+        };
+        PendingSettingsDto: {
+            /**
+             * @description Extra odoo.conf options, name to value. Names: lowercase letters, digits and _, starting with a letter; not one Zillsh sets, nor smtp_* while the stage catches mail, unless already applied with that value. Values: one line of at most 1024 characters, without control characters, { or }. workers, max_cron_threads, limit_time_cpu, limit_time_real, limit_request, limit_memory_soft and limit_memory_hard are whole numbers (memory in bytes), log_level one of Odoo's levels, server_wide_modules module names separated by commas, base and web included
+             * @example {
+             *       "workers": "2",
+             *       "limit_time_real": "240"
+             *     }
+             */
+            odooOptions: {
+                [key: string]: string;
+            };
+            /**
+             * @description Extra Python packages, one requirement line each (at most 200 characters): a name, optional extras, versions and an environment marker. Removing one uninstalls it, unless Odoo or the repository needs it
+             * @example [
+             *       "phonenumbers==8.13.40"
+             *     ]
+             */
+            pythonPackages: string[];
+            /**
+             * Format: uuid
+             * @description The run applying them
+             */
+            runId: string;
+        };
+        SettingsRunDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "success" | "failed";
+            /** Format: date-time */
+            finishedAt: string | null;
+        };
+        InstanceSettingsDto: {
+            /**
+             * @description Extra odoo.conf options, name to value. Names: lowercase letters, digits and _, starting with a letter; not one Zillsh sets, nor smtp_* while the stage catches mail, unless already applied with that value. Values: one line of at most 1024 characters, without control characters, { or }. workers, max_cron_threads, limit_time_cpu, limit_time_real, limit_request, limit_memory_soft and limit_memory_hard are whole numbers (memory in bytes), log_level one of Odoo's levels, server_wide_modules module names separated by commas, base and web included
+             * @example {
+             *       "workers": "2",
+             *       "limit_time_real": "240"
+             *     }
+             */
+            odooOptions: {
+                [key: string]: string;
+            };
+            /**
+             * @description Extra Python packages, one requirement line each (at most 200 characters): a name, optional extras, versions and an environment marker. Removing one uninstalls it, unless Odoo or the repository needs it
+             * @example [
+             *       "phonenumbers==8.13.40"
+             *     ]
+             */
+            pythonPackages: string[];
+            /**
+             * @description The repository's requirements.txt at the last successful deploy, as text (show it as text, never markup): "" when it has none, null before the first deploy
+             * @example tabulate==0.9.0
+             */
+            requirements: string | null;
+            /** @description Settings being applied, null when none are. odooOptions and pythonPackages are the applied ones until the run succeeds */
+            pending: components["schemas"]["PendingSettingsDto"] | null;
+            /** @description The latest settings run: the one applying `pending`, or the last one that ran. A failed one means the instance kept its previous settings. Its log: GET /teams/{teamId}/servers/{serverId}/runs/{id}, with the instance's serverId */
+            lastRun: components["schemas"]["SettingsRunDto"] | null;
+        };
+        InstanceSettingsInput: {
+            /**
+             * @description Extra odoo.conf options, name to value. Names: lowercase letters, digits and _, starting with a letter; not one Zillsh sets, nor smtp_* while the stage catches mail, unless already applied with that value. Values: one line of at most 1024 characters, without control characters, { or }. workers, max_cron_threads, limit_time_cpu, limit_time_real, limit_request, limit_memory_soft and limit_memory_hard are whole numbers (memory in bytes), log_level one of Odoo's levels, server_wide_modules module names separated by commas, base and web included
+             * @example {
+             *       "workers": "2",
+             *       "limit_time_real": "240"
+             *     }
+             */
+            odooOptions: {
+                [key: string]: string;
+            };
+            /**
+             * @description Extra Python packages, one requirement line each (at most 200 characters): a name, optional extras, versions and an environment marker. Removing one uninstalls it, unless Odoo or the repository needs it
+             * @example [
+             *       "phonenumbers==8.13.40"
+             *     ]
+             */
+            pythonPackages: string[];
+        };
+        SettingsErrorDto: {
+            /** @enum {string} */
+            field: "odooOptions" | "pythonPackages";
+            /** @description The option the error is about */
+            option?: string;
+            /** @description The package's position in pythonPackages, from 0 */
+            index?: number;
+            /** @example must be a whole number of 0 or more */
+            message: string;
+        };
+        SettingsErrorsDto: {
+            /** @example 400 */
+            statusCode: number;
+            /** @example Bad Request */
+            error: string;
+            /**
+             * @description Each error as one sentence, naming its field and line
+             * @example [
+             *       "odooOptions.workers must be a whole number of 0 or more"
+             *     ]
+             */
+            message: string[];
+            /** @description The same errors, to show on their fields */
+            errors: components["schemas"]["SettingsErrorDto"][];
         };
         LogDto: {
             /** @description Oldest first, as journalctl prints them */
@@ -2266,7 +2386,7 @@ export interface operations {
                 /** @description Only rows older than this id, to load more. offset is ignored with it */
                 before?: string;
                 /** @description One kind (`build.failed`) or a group, the part before the dot (`build`) */
-                kind?: "build" | "instance" | "stage" | "backup" | "restore" | "server" | "alert" | "member" | "build.queued" | "build.started" | "build.succeeded" | "build.failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "stage.changed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+                kind?: "build" | "instance" | "stage" | "settings" | "backup" | "restore" | "server" | "alert" | "member" | "build.queued" | "build.started" | "build.succeeded" | "build.failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "stage.changed" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             };
             header?: never;
             path: {
@@ -3396,6 +3516,101 @@ export interface operations {
             };
             /** @description Not in your team */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceSettingsDto"];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_putSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstanceSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Nothing changed, so no run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceSettingsDto"];
+                };
+            };
+            /** @description Stored as pending; `pending.runId` is the run applying them, which restarts the instance */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceSettingsDto"];
+                };
+            };
+            /** @description Settings that break a rule, each named by field and line */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsErrorsDto"];
+                };
+            };
+            /** @description Developers; and admins, on a production instance */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A change is being applied, the instance is being removed, or it was never deployed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
