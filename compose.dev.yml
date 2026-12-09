@@ -171,9 +171,11 @@ services:
     volumes:
       # The repository's git directory: install.sh clones from it (--repo /src).
       - ${ZILL_INSTALLER_GIT_DIR:-./.git}:/src:ro
-      # The inner Docker's data. Its images and build cache outlive a case; the
-      # test empties it for the cases that need a new machine.
+      # The inner Docker's data, and containerd's, which holds its images: on
+      # volumes, since overlayfs cannot sit on the container's own. Images and
+      # build cache outlive a case; the test empties both for a new machine.
       - installer-docker:/var/lib/docker
+      - installer-containerd:/var/lib/containerd
     healthcheck:
       test: [CMD-SHELL, "systemctl is-system-running | grep -qxE 'running|degraded'"]
       interval: 2s
@@ -210,3 +212,4 @@ volumes:
   keys:
   s3:
   installer-docker:
+  installer-containerd:

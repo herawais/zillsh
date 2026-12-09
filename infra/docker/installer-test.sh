@@ -56,7 +56,7 @@ stamp() {
 fresh() {
   dc rm -sf installer-test >/dev/null 2>&1 || true
   dc up -d --wait installer-test >/dev/null 2>&1
-  if [[ $1 == cold ]]; then inside 'find /var/lib/docker -mindepth 1 -delete'; fi
+  if [[ $1 == cold ]]; then inside 'find /var/lib/docker /var/lib/containerd -mindepth 1 -delete'; fi
 }
 tidy() {
   inside 'command -v docker >/dev/null || exit 0
@@ -90,7 +90,7 @@ install_tty() {
 }
 
 address() { inside "ip -4 route get 1.1.1.1 | awk '{ for (i = 1; i < NF; i++) if (\$i == \"src\") print \$(i + 1) }'"; }
-link_in() { grep -o 'https\?://[^ ]*/setup?token=[A-Za-z0-9_-]*' "$1" | tail -n 1; }
+link_in() { grep -o 'https\?://[^ ]*/setup?token=[A-Za-z0-9_-]*' "$1" | tail -n 1 || true; }
 token_of() { printf '%s' "${1##*token=}"; }
 
 # setup BASE TOKEN [EMAIL]: POST /api/setup; prints the status code.
