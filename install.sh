@@ -489,7 +489,11 @@ main() {
     fi
   fi
 
-  step 'Building and starting zillsh (the first time, this takes several minutes)'
+  if $first; then
+    step 'Building and starting zillsh (the first time, this takes several minutes)'
+  else
+    step 'Building and starting zillsh'
+  fi
   compose up -d --build --wait
 
   step "Waiting for $public_url"
