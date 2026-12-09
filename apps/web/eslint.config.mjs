@@ -10,12 +10,6 @@ const eslintConfig = defineConfig([
   // same positions (apps/web/AGENTS.md, Page layout).
   {
     files: ["src/app/**/page.tsx", "src/app/**/layout.tsx"],
-    ignores: [
-      // ponytail: pages that T-045 and T-046 replace; T-047 empties this list once they land.
-      "src/app/(app)/teams/\\[teamId\\]/projects/\\[projectId\\]/page.tsx",
-      "src/app/(app)/teams/\\[teamId\\]/projects/\\[projectId\\]/builds/\\[buildId\\]/page.tsx",
-      "src/app/(app)/teams/\\[teamId\\]/projects/\\[projectId\\]/instances/\\[instanceId\\]/page.tsx",
-    ],
     rules: {
       "no-restricted-imports": [
         "error",
