@@ -9,7 +9,8 @@ function snapshot(form: HTMLFormElement) {
  * Whether a form's fields differ from what they were when it mounted, or when
  * it was last saved, for FormFooter. Put `formRef` on the <form>. `reset()` puts
  * every field back (Cancel); `markSaved()` makes the current values the new
- * starting point (after a successful save).
+ * starting point (after a successful save). `check()` compares again, for a
+ * change that fires no input event, such as a row added or removed.
  *
  * It listens to the form's native input and change events rather than React's
  * onChange, which skips a value React saw before, as after `reset()`.
@@ -42,5 +43,9 @@ export function useDirtyForm() {
     setDirty(false);
   }, []);
 
-  return { formRef, dirty, reset, markSaved };
+  const check = useCallback(() => {
+    if (formRef.current) setDirty(snapshot(formRef.current) !== initial.current);
+  }, []);
+
+  return { formRef, dirty, reset, markSaved, check };
 }
