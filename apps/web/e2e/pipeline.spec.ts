@@ -94,6 +94,8 @@ test("search narrows the cards to matching branches", async ({ page }) => {
   await expect(cards).toHaveCount(3);
   await expect(page.getByText("3 branches", { exact: true })).toBeVisible();
 
+  // "/" is heard once the page is hydrated, when the header's buttons are enabled.
+  await expect(page.getByRole("button", { name: "Deploy a branch" })).toBeEnabled();
   await page.keyboard.press("/"); // focuses the search
   const search = page.getByRole("searchbox", { name: "Search branches" });
   await expect(search).toBeFocused();
