@@ -16,7 +16,7 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 
 ## Status
 
-M7 is in progress (T-040 to T-047). M0 to M6 are done: every task from T-001 to T-039 is on `main`, each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
+M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
 
 ## Next, after M7: M8
 
