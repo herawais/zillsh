@@ -44,6 +44,9 @@ check() { # DESCRIPTION COMMAND…
   shift
   if "$@"; then pass "$what"; else fail "$what"; fi
 }
+expect() { # DESCRIPTION EXPECTED ACTUAL: shows the actual value when they differ
+  if [[ $3 == "$2" ]]; then pass "$1"; else fail "$1 (got: ${3:-nothing})"; fi
+}
 
 # Prefixes each line with the seconds since the case started.
 stamp() {
@@ -143,9 +146,9 @@ check_default_install() {
   check "prints http://$addr:3000/setup?token=…" test "${link%%\?*}" = "http://$addr:3000/setup"
   check ".env is root's, mode 0600, with the generated values" env_is_generated
   check 'no generated value appears in the output' secrets_absent "$log"
-  check 'the link answers 200' test "$(inside_env "URL=$link" -- 'curl -s -o /dev/null -w "%{http_code}" "$URL"')" = 200
-  check 'POST /api/setup with its token: 201' test "$(setup "http://$addr:3000" "$token")" = 201
-  check 'a second one: 409' test "$(setup "http://$addr:3000" "$token" other@example.test)" = 409
+  expect 'the link answers 200' 200 "$(inside_env "URL=$link" -- 'curl -s -o /dev/null -w "%{http_code}" "$URL"')"
+  expect 'POST /api/setup with its token: 201' 201 "$(setup "http://$addr:3000" "$token")"
+  expect 'a second one: 409' 409 "$(setup "http://$addr:3000" "$token" other@example.test)"
 }
 
 case1() { # default, unattended
@@ -187,7 +190,7 @@ case4() { # a second run after the account exists
   fresh warm
   run_installer "$log" --yes
   addr=$(address)
-  check 'the first account is created' test "$(setup "http://$addr:3000" "$(token_of "$(link_in "$log")")")" = 201
+  expect 'the first account is created' 201 "$(setup "http://$addr:3000" "$(token_of "$(link_in "$log")")")"
   before=$(inside 'sha256sum /opt/zillsh/.env')
   : >"$log.again"
   run_installer "$log.again" --yes
@@ -195,9 +198,9 @@ case4() { # a second run after the account exists
   check 'it prints the address' grep -q "zillsh is running at http://$addr:3000" "$log.again"
   check 'it prints no link' bash -c "! grep -q 'setup?token=' '$log.again'"
   check '.env is byte-for-byte unchanged' test "$(inside 'sha256sum /opt/zillsh/.env')" = "$before"
-  check 'the account still signs in' test "$(inside_env "BASE=http://$addr:3000" "PASSWORD=$password" -- \
+  expect 'the account still signs in' 200 "$(inside_env "BASE=http://$addr:3000" "PASSWORD=$password" -- \
     'curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" \
-       -d "{\"email\":\"ada@example.test\",\"password\":\"$PASSWORD\"}" "$BASE/api/auth/login"')" = 200
+       -d "{\"email\":\"ada@example.test\",\"password\":\"$PASSWORD\"}" "$BASE/api/auth/login"')"
   tidy
 }
 
@@ -211,8 +214,8 @@ case5() { # two runs before any account
   second=$(link_in "$log.again")
   addr=$(address)
   check 'both runs print a link, and they differ' test -n "$first" -a -n "$second" -a "$first" != "$second"
-  check 'the first token gets 403' test "$(setup "http://$addr:3000" "$(token_of "$first")")" = 403
-  check 'the second token works: 201' test "$(setup "http://$addr:3000" "$(token_of "$second")")" = 201
+  expect 'the first token gets 403' 403 "$(setup "http://$addr:3000" "$(token_of "$first")")"
+  expect 'the second token works: 201' 201 "$(setup "http://$addr:3000" "$(token_of "$second")")"
   tidy
 }
 
@@ -227,8 +230,12 @@ case6() { # a domain, with Nginx
   check 'exits 0' test "$status" = 0
   check 'Nginx runs with the zillsh site' \
     inside 'systemctl is-active --quiet nginx && [ -L /etc/nginx/sites-enabled/zillsh ] && grep -q "server_name zill.test" /etc/nginx/sites-available/zillsh'
-  check "curl -H 'Host: zill.test' http://127.0.0.1/ reaches the dashboard" \
-    inside 'curl -fsSL -H "Host: zill.test" http://127.0.0.1/ | grep -q "Log in"'
+  # The dashboard answers / with its redirect to the login page, for the host
+  # Nginx passed on; zill.test resolves nowhere, so the page is asked for directly.
+  expect "curl -H 'Host: zill.test' http://127.0.0.1/ reaches the dashboard" '307 http://zill.test/login?next=%2F' \
+    "$(inside 'curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -H "Host: zill.test" http://127.0.0.1/')"
+  check 'its login page answers through Nginx' \
+    inside 'curl -fsS -H "Host: zill.test" http://127.0.0.1/login | grep -q "Log in"'
   check "the dashboard's port listens only on 127.0.0.1" only_local_3000
   check "certbot's failure is reported" grep -q "Let's Encrypt gave no certificate for zill.test" "$log"
   check 'it finishes with the http:// address' grep -q 'zillsh is running at http://zill.test' "$log"
