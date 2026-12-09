@@ -54,6 +54,13 @@ M7 is in progress (T-040 to T-047). M0 to M6 are done: every task from T-001 to 
     - settings are per instance (stage defaults may come later)
     - "Save and restart" applies them at once, and deploys keep them
 
+- **Slack and webhook alerts** (owner's request, 2026-12-09). What exists since M6: each team can set one webhook URL, which receives every notification as signed JSON (`X-Zill-Signature`). Slack can't read that format without a relay. To build:
+  - **Slack:** a destination that posts Slack's own message format to an incoming webhook, with a link back to the dashboard.
+  - **Webhooks:** several destinations per team. Each is a Slack or a signed JSON webhook, with the kinds of notifications it receives. Each has a "Send test" button and shows its last delivery error.
+  - **More events can be chosen,** beyond today's alerts: build succeeded, backup failed and restore finished.
+  - **Same rules as today:** HTTPS only, no private addresses, retries on failure. New: URLs stored encrypted, since a Slack webhook URL is itself a secret.
+  - **Areas:** api (destinations, delivery), web (a "Notifications" section in the team's Settings).
+
 ## Later: cloud provider integrations (to be shaped)
 
 The owner wants Zill integrated with the major cloud providers: Hetzner, DigitalOcean, Linode (Akamai), and others such as Vultr, AWS Lightsail, Google Cloud and Azure. What exactly is still open; it gets a brainstorm before it's planned. Candidate pieces, roughly in order of value:
