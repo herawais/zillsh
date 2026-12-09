@@ -154,7 +154,8 @@ async function check(page: Page, { name, path, paginated }: Entry) {
       const ordered = [...destructive].sort((a, b) => Number(a) - Number(b));
       expect.soft(destructive, `${name}: destructive menu items last`).toEqual(ordered);
       expect.soft(await misplacedDestructive(page), `${name}: destructive actions with the menu open`).toEqual([]);
-      await page.keyboard.press("Escape");
+      // Escape to the menu itself: the Shell tab's terminal takes the page's focus.
+      await page.getByRole("menu").press("Escape");
       await expect(page.getByRole("menu")).toHaveCount(0);
     }
 
