@@ -465,7 +465,7 @@ zillsh_key() { inside "sed -n 's/^from=\"[^\"]*\" \(ssh-ed25519 [^ ]*\) zillsh-t
 ssh_settings_hash() { inside 'find /etc/ssh -type f -exec sha256sum {} + | sort | sha256sum'; }
 
 case16() { # this server: a team adds it, and its bootstrap reaches Ready here (T-056)
-  local log=$results/case16.log server state='' i key settings
+  local log=$results/case16.log server state='' i key settings run
   fresh warm
   real_ssh
   run_installer "$log" --this-server --yes
@@ -488,6 +488,11 @@ case16() { # this server: a team adds it, and its bootstrap reaches Ready here (
     sleep 5
   done
   printf '  (bootstrap ended as %s after about %ds)\n' "${state:-nothing}" $((i * 5))
+  if [[ $state != ready ]]; then # the run's log, and whether names resolve here
+    run=$(api GET "/teams/\$TEAM/servers/$server/runs" | json id)
+    api GET "/teams/\$TEAM/servers/$server/runs/$run" >"$log.bootstrap" || true
+    inside 'getent hosts deb.debian.org archive.ubuntu.com github.com' >>"$log.bootstrap" 2>&1 || true
+  fi
   expect 'its bootstrap reaches Ready, on this container itself' ready "$state"
   check "Zillsh's containers are all still healthy" inside 'cd /opt/zillsh &&
     [ "$(docker compose -f compose.prod.yml ps --format "{{.Service}} {{.Health}}" | sort | paste -sd " " -)" = "api healthy postgres healthy redis healthy web healthy" ]'
