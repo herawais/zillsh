@@ -1,26 +1,36 @@
 "use client";
 
-import { useState } from "react";
 import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
+import { useListParam } from "@/components/kit/pager";
 import type { components } from "@/lib/api/schema";
 
 type Team = Pick<components["schemas"]["TeamDto"], "id" | "name" | "role" | "baseDomain">;
 
 const roleWords: Record<Team["role"], string> = { owner: "Owner", admin: "Admin", developer: "Developer" };
 
-/** The user's teams: search by name, open one or its settings. */
-export function TeamsList({ teams }: { teams: Team[] }) {
-  const [query, setQuery] = useState("");
-  const needle = query.trim().toLowerCase();
-  const shown = teams.filter((team) => team.name.toLowerCase().includes(needle));
+/**
+ * A page of the user's teams, by name: search by name (the API does, through
+ * ?q=), page through them, open one or its settings.
+ */
+export function TeamsList({
+  teams,
+  total,
+  searching,
+}: {
+  teams: Team[];
+  /** All the teams the search matches, on every page. */
+  total: number;
+  searching: boolean;
+}) {
+  const [query, setQuery] = useListParam("q", 300);
   const href = (team: Team) => `/teams/${team.id}`;
 
   return (
     <>
       <ListToolbar
         search={{ placeholder: "Search teams", value: query, onChange: setQuery }}
-        count={`${shown.length} ${shown.length === 1 ? "team" : "teams"}`}
+        pager={{ total }}
       />
       <DataList
         columns={[
@@ -36,7 +46,7 @@ export function TeamsList({ teams }: { teams: Team[] }) {
               ),
           },
         ]}
-        rows={shown}
+        rows={teams}
         rowKey={(team) => team.id}
         rowLabel={(team) => team.name}
         rowHref={href}
@@ -45,9 +55,9 @@ export function TeamsList({ teams }: { teams: Team[] }) {
           { label: "Settings", href: `${href(team)}/settings/general` },
         ]}
         empty={
-          teams.length === 0
-            ? "You are not in a team yet. Create your first team, or ask a teammate for an invite link."
-            : "No teams match the search."
+          searching
+            ? "No teams match the search."
+            : "You are not in a team yet. Create your first team, or ask a teammate for an invite link."
         }
       />
     </>

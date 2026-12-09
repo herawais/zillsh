@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DeleteServerDialog } from "@/components/delete-server-dialog";
 import { DangerZone } from "@/components/kit/danger-zone";
 import { PageHeader } from "@/components/kit/page-header";
@@ -26,18 +26,22 @@ const factLabels = [
 ] as const;
 
 /**
- * A server's status, facts and latest run. While a run is queued or running it
- * asks the API every 2 seconds, appending only the new part of the log.
+ * A server's status, facts and latest run, then its runs (`runs`, rendered by the
+ * page). While a run is queued or running it asks the API every 2 seconds,
+ * appending only the new part of the log.
  */
 export function ServerView({
   team,
   initialServer,
   initialRun,
+  runs,
   canManage,
 }: {
   team: { id: string; name: string };
   initialServer: Server;
   initialRun: Run | null;
+  /** The page of the server's runs, with its toolbar. */
+  runs?: ReactNode;
   canManage: boolean;
 }) {
   const teamId = team.id;
@@ -142,7 +146,7 @@ export function ServerView({
         </Alert>
       )}
 
-      <div className="flex max-w-[960px] flex-col gap-5">
+      <div className="flex flex-col gap-5">
         {server.facts && (
           <Card>
             <CardHeader>
@@ -181,6 +185,8 @@ export function ServerView({
             )}
           </CardContent>
         </Card>
+
+        {runs}
 
         <Card>
           <CardHeader>

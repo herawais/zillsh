@@ -6,20 +6,28 @@ import { ListPage } from "@/components/kit/list-page";
 import { PageSkeleton } from "@/components/kit/page-skeleton";
 import { TeamsList } from "@/components/teams-list";
 import { serverApi } from "@/lib/api/client";
+import { pageOf, totalOf } from "@/lib/paging";
 
 export const metadata: Metadata = { title: "Teams" };
 
-export default function TeamsPage() {
+type Props = Pick<PageProps<"/teams">, "searchParams">;
+
+export default function TeamsPage({ searchParams }: Props) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <Teams />
+      <Teams searchParams={searchParams} />
     </Suspense>
   );
 }
 
-// The user's teams, by name. Someone in none is asked here to create one.
-async function Teams() {
-  const { data: teams, response } = await serverApi((await cookies()).toString()).GET("/teams");
+// The user's teams, by name, a page at a time, searched by name on the server.
+async function Teams({ searchParams }: Props) {
+  const { page, q } = await searchParams;
+  const { offset, limit } = pageOf(page);
+  const search = (Array.isArray(q) ? q[0] : q)?.trim() || undefined;
+  const { data: teams, response } = await serverApi((await cookies()).toString()).GET("/teams", {
+    params: { query: { limit, offset, q: search } },
+  });
   if (response.status === 401) redirect("/login");
   if (!teams) throw new Error(`GET teams answered ${response.status}`);
 
@@ -32,7 +40,11 @@ async function Teams() {
         actions: { primary: { label: "New team", href: "/teams/new" } },
       }}
     >
-      <TeamsList teams={teams.map(({ id, name, role, baseDomain }) => ({ id, name, role, baseDomain }))} />
+      <TeamsList
+        teams={teams.map(({ id, name, role, baseDomain }) => ({ id, name, role, baseDomain }))}
+        total={totalOf(response)}
+        searching={search !== undefined}
+      />
     </ListPage>
   );
 }

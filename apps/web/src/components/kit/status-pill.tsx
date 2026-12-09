@@ -23,10 +23,11 @@ const toneOf: Record<string, Tone> = {
   removing: "warning",
   restoring: "warning",
   "backing up": "warning",
+  "in progress": "warning",
   failed: "critical",
   unreachable: "critical",
 };
-const busy = new Set(["building", "bootstrapping", "removing", "restoring", "backing up"]);
+const busy = new Set(["building", "bootstrapping", "removing", "restoring", "backing up", "in progress"]);
 
 /**
  * A status in words, with a dot or spinner and a color as a supplement, never
@@ -84,4 +85,11 @@ export const statusWords = {
     success: "Succeeded",
     failed: "Failed",
   } satisfies Record<Schemas["BackupDto"]["status"], string>,
+  /** A playbook run on a server, whichever playbook it is. */
+  run: {
+    queued: "Queued",
+    running: "In progress",
+    success: "Succeeded",
+    failed: "Failed",
+  } satisfies Record<Schemas["RunSummaryDto"]["status"], string>,
 };
