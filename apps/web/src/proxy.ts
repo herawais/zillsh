@@ -38,6 +38,7 @@ function redirect(request: NextRequest, to: string) {
 }
 
 export const config = {
-  // Pages only: not the forwarded API, Next.js internals or the icon.
-  matcher: ["/((?!api/|_next/|favicon\\.ico).*)"],
+  // Pages only: not the forwarded API, Next.js internals or the icons
+  // (app/icon.tsx and app/apple-icon.tsx), which the login page shows too.
+  matcher: ["/((?!api/|_next/|favicon\\.ico|icon|apple-icon).*)"],
 };
