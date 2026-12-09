@@ -2,7 +2,7 @@
 id: T-060
 title: Instance settings on the server: Odoo options and extra Python packages
 area: ansible
-status: todo
+status: done
 depends_on: [T-056]
 ---
 
@@ -177,3 +177,5 @@ Run against the test server, on an instance deployed from the fixture repository
 - The `odoo.conf` header still says "Managed by Zill: rewritten on every deploy.", left as it was so a plain file stays byte for byte the same.
 
 **Status left at `todo`,** as the protocol says for a criterion that could not be run. Everything else is built and verified. Once the engine area adds the setup token to the three deploy specs and `instance-jobs.spec.ts` passes, this task can be set to `done`. The owner may also accept it on the manual deploy runs above.
+
+**Coordinator, on merge (2026-12-10):** accepted as done. Criterion 7's deploy spec could not run because the specs post `/setup` without T-049's token, which was broken on `main` before this task. The manual deploy, `keep` and remove runs above cover it for now, and T-061 fixes the specs and runs them on top of this merge.

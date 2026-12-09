@@ -52,7 +52,13 @@ The owner allows this task to edit the engine area (`apps/api/src/engine/`): the
    - It records activity (for example "Settings applied" or "Settings failed", linking to the run's log) and sends live events, so the page updates.
    - A run that a restart interrupted is failed as today, and its pending values are cleared.
 5. **Deploys** pass the applied `zill_odoo_options` and `zill_python_packages`, and store `requirements` from the result.
-6. **Docs:** the domain model notes the settings, and the Roles table gets a row for editing an instance's settings.
+6. **Fixes found by T-060** (see its Notes), all in the engine area:
+   - **First,** the deploy specs (`instance-jobs`, `backup-jobs`, `stage-builds` and any other) post `/setup` without the setup token that T-049 made mandatory, so they have failed since M8. Pass the token, then run them on `main` as it is, which includes T-060, before your changes.
+   - **Template injection, a security fix:** Ansible renders `{{ }}` in any value it reads from `vars.json`, and lookups run in the control plane. `ansible-runner.ts` must therefore write every string value tagged `!unsafe`, which is valid for `-e @file` because the file is read as YAML. That covers option values, packages, repository URLs, emails, the deploy key and every future variable. Add a test showing that a value of `{{ lookup('pipe','id') }}` reaches the server literally, and that deploys, backups and the multi-line deploy key still work. As a second guard, option values may not contain `{` or `}`.
+   - **`requirements`** may contain anything, NUL included: strip `\u0000` before storing it, and serve it as text only.
+   - **SMTP options while mail is caught:** the playbook refuses `smtp_*` while `zill_mail_catcher` is true. A production instance moved to staging could otherwise fail every deploy, so the engine leaves `smtp_*` options out while the stage catches mail. They stay stored, and apply again in production.
+   - Every deploy must pass the applied settings. A deploy without them writes a plain `odoo.conf` and uninstalls the extras.
+7. **Docs:** the domain model notes the settings, and the Roles table gets a row for editing an instance's settings.
 
 ## Acceptance criteria
 
@@ -69,7 +75,8 @@ The owner allows this task to edit the engine area (`apps/api/src/engine/`): the
    - `PUT` with `workers: "2"` and `tabulate==0.9.0` succeeds, the settings become applied, and the activity says so
    - then `workers: "abc"`: the run fails, the applied values keep `workers: "2"`, and the instance still answers
    - a following deploy keeps the applied settings, and `requirements` is filled
-4. Lint, `tsc` and the API suite pass, with the deploy specs that cover instances.
+4. **The `!unsafe` test** above passes.
+5. Lint, `tsc` and the API suite pass, with every deploy spec (instances, stages, backups), now that they run again. A failure that traces to T-060's playbooks goes in your Notes for the coordinator, not into a fix in `infra/ansible/`.
 
 ## Out of scope
 
