@@ -2,7 +2,9 @@ import { expect, test as setup, type Page } from "@playwright/test";
 import { admin, adminState, firstTeam, teamUrl } from "./test-user";
 
 // Screenshots of the setup page's three states, for the owner (git-ignored).
-const shot = (page: Page, state: string) => page.screenshot({ path: `test-results/setup/${state}.png` });
+// Transitions finish first, such as the button's fade as it becomes enabled.
+const shot = (page: Page, state: string) =>
+  page.screenshot({ path: `test-results/setup/${state}.png`, animations: "disabled" });
 
 /** A setup page without a usable link: its title, how to get a new link, and no form. */
 async function expectNoForm(page: Page, title: string) {
@@ -27,7 +29,7 @@ setup("a fresh install leads to /setup, then to creating the first team", async 
   await page.goto(`/setup?token=${process.env.ZILL_SETUP_TOKEN}`);
   await expect(page.getByRole("heading", { name: "Set up Zill" })).toBeVisible();
   await expect(page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer");
-  await expect(page.getByRole("button", { name: "Create account" })).toBeEnabled(); // hydrated
+  await expect(page.getByRole("button", { name: "Create account" })).toBeEnabled();
   await shot(page, "valid-token");
 
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(admin.name);
