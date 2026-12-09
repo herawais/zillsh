@@ -2179,6 +2179,98 @@
         ]
       }
     },
+    "/teams/{teamId}/this-server": {
+      "get": {
+        "operationId": "ThisServerController_status",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThisServerDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      },
+      "post": {
+        "operationId": "ThisServerController_add",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewThisServerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new server, with its bootstrap queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team, or the installer didn't prepare this server"
+          },
+          "409": {
+            "description": "A team manages this server already"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      }
+    },
     "/teams/{teamId}/projects": {
       "get": {
         "operationId": "ProjectsController_list",
@@ -4521,6 +4613,35 @@
           "finishedAt",
           "log",
           "logLength"
+        ]
+      },
+      "ThisServerDto": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "True when the installer prepared the machine Zillsh runs on (install.sh --this-server) and this team doesn't manage it yet"
+          },
+          "taken": {
+            "type": "boolean",
+            "description": "Present, and true, when another team manages it already"
+          }
+        },
+        "required": [
+          "available"
+        ]
+      },
+      "NewThisServerDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "name"
         ]
       },
       "ProjectSummaryDto": {

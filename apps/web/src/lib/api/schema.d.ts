@@ -500,6 +500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/this-server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ThisServerController_status"];
+        put?: never;
+        post: operations["ThisServerController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/projects": {
         parameters: {
             query?: never;
@@ -1129,6 +1145,15 @@ export interface components {
             log: string;
             /** @description The whole log's length, the next logOffset */
             logLength: number;
+        };
+        ThisServerDto: {
+            /** @description True when the installer prepared the machine Zillsh runs on (install.sh --this-server) and this team doesn't manage it yet */
+            available: boolean;
+            /** @description Present, and true, when another team manages it already */
+            taken?: boolean;
+        };
+        NewThisServerDto: {
+            name: string;
         };
         ProjectSummaryDto: {
             /** Format: uuid */
@@ -2861,6 +2886,80 @@ export interface operations {
             };
             /** @description Not in your team */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ThisServerController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThisServerDto"];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ThisServerController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewThisServerDto"];
+            };
+        };
+        responses: {
+            /** @description The new server, with its bootstrap queued */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or the installer didn't prepare this server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A team manages this server already */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
