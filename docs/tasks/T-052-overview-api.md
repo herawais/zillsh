@@ -70,8 +70,8 @@ The page reads recent activity from the existing activity endpoint, so this answ
 
 ### How the parts are computed
 
-- **`build.failed`:** a branch whose latest build, by created time, has a run with status `failed`.
-  - I read "latest build failed" literally: any later build clears it, even one still queued or running. If it fails again, it comes back.
+- **`build.failed`:** a branch whose latest *finished* build, by created time, has a run with status `failed`.
+  - Only builds whose run is `success` or `failed` count, so a queued or running rebuild keeps the failure listed. A later successful build clears it. This was changed after review; at first any later build cleared it.
   - `since` is when the failed run finished. The link opens the build. The item carries the branch's instance and server when it has one.
 - **`server.failed`:** a server with status `failed`. `since` is when its last `server_bootstrap` run finished, or when the server was added. The link opens the server.
 - **`alert.*`:** each alert with `resolved_at` null, on a server of the team. `since` is `opened_at`. The message names the server.
@@ -83,9 +83,10 @@ The page reads recent activity from the existing activity endpoint, so this answ
 
 All commands ran from the worktree with `dc` = `docker compose -f compose.dev.yml`, with `testserver` and `s3` up.
 
-1. **`test/overview.e2e-spec.ts`: 7 tests pass.** It seeds rows in SQL as the API and the engine leave them.
+1. **`test/overview.e2e-spec.ts`: 8 tests pass.** It seeds rows in SQL as the API and the engine leave them.
    - **Empty team:** a developer (not only the owner) gets empty lists and zero counts.
    - **Failed build:** the branch's latest build failed, so it is listed with its message, link, project, branch, instance and server. A branch with a failure followed by a success is not listed. A success after the failure clears it, and the total goes to 0.
+   - **Rebuild in progress (after review):** a failed build followed by a queued build, then a running one, stays listed. A success then clears it. Without the finished-builds filter, this test fails.
    - **Bootstrap and alerts:** a failed bootstrap and open `unreachable`, `disk` and `memory` alerts are listed newest first, with their messages and server links. Two resolved alerts are not. `since` for the bootstrap is when its run finished.
    - **Production:**
      - only the two production instances are listed, ordered by project; development and staging are left out
@@ -112,6 +113,7 @@ All commands ran from the worktree with `dc` = `docker compose -f compose.dev.ym
    - **Lean mode:** those three deploy specs were skipped; no engine file changed.
    - The first run on the brand-new test server had the same one failure as in T-049: `devtools.e2e-spec` "caught mail" ran before `server-bootstrap.spec` had installed Mailpit. The rerun on the bootstrapped test server passed in full.
    - `pnpm openapi` regenerated `docs/api/openapi.json`, committed. `docs/api/README.md` gained "The team overview".
+   - **After the review change:** lint 0 warnings, `tsc --noEmit` clean, `overview.e2e-spec` 8 of 8 pass. As agreed, the full suite was not rerun. No DTO text changed, so `openapi.json` is unchanged.
 
 ### For T-053
 
