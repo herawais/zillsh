@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { NewAccountFields, readNewAccount } from "@/components/new-account-fields";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -100,10 +100,18 @@ function SetupLinkNotValid({ hasToken }: { hasToken: boolean }) {
   );
 }
 
+/** A command to copy. A long one may also break after a slash, as a URL does. */
 function CodeBlock({ children }: { children: string }) {
   return (
     <pre className="rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap wrap-break-word">
-      <code>{children}</code>
+      <code>
+        {children.split(/(?<=\/)(?!\/)/).map((part, i) => (
+          <Fragment key={i}>
+            {i > 0 && <wbr />}
+            {part}
+          </Fragment>
+        ))}
+      </code>
     </pre>
   );
 }

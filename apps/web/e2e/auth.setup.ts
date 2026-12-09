@@ -27,6 +27,7 @@ setup("a fresh install leads to /setup, then to creating the first team", async 
   await page.goto(`/setup?token=${process.env.ZILL_SETUP_TOKEN}`);
   await expect(page.getByRole("heading", { name: "Set up Zill" })).toBeVisible();
   await expect(page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer");
+  await expect(page.getByRole("button", { name: "Create account" })).toBeEnabled(); // hydrated
   await shot(page, "valid-token");
 
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(admin.name);
