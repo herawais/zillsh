@@ -4,6 +4,7 @@ import request from 'supertest';
 import { SshExec } from '../src/engine/ssh/ssh-exec.js';
 import { SecretBox } from '../src/modules/secrets/secret-box.js';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
+import { SETUP_TOKEN } from './test-env.js';
 
 // Uses the compose test server, bootstrapped (T-017, T-033) so Mailpit runs on it:
 // docker compose -f compose.dev.yml up -d --wait testserver
@@ -87,9 +88,12 @@ describe('logs, caught mail and the web shell', () => {
     ctx = await createTestApp();
     await resetDatabase(ctx.dataSource);
     owner = sessionCookie(
-      await request(ctx.http)
-        .post('/setup')
-        .send({ name: 'Owner', email: 'owner@example.test', password }),
+      await request(ctx.http).post('/setup').send({
+        name: 'Owner',
+        email: 'owner@example.test',
+        password,
+        token: SETUP_TOKEN,
+      }),
     );
     teamId = (
       await request(ctx.http)

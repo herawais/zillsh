@@ -9,6 +9,7 @@ import { ActivityService } from '../src/modules/activity/activity.service.js';
 import { BackupsService } from '../src/modules/backups/backups.service.js';
 import { AlertsService } from '../src/modules/monitoring/alerts.service.js';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
+import { SETUP_TOKEN } from './test-env.js';
 
 // Workers are off in tests (test-env.ts): queued jobs stay queued, and the
 // engine's outcomes are recorded here by calling ActivityService directly.
@@ -193,9 +194,12 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     alerts = ctx.app.get(AlertsService);
 
     owner = sessionCookie(
-      await request(ctx.http)
-        .post('/setup')
-        .send({ name: 'Owner', email: 'owner@example.test', password }),
+      await request(ctx.http).post('/setup').send({
+        name: 'Owner',
+        email: 'owner@example.test',
+        password,
+        token: SETUP_TOKEN,
+      }),
     );
     ownerId = await userId(owner);
     teamId = (

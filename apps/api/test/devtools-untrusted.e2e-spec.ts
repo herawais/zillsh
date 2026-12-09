@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
+import { SETUP_TOKEN } from './test-env.js';
 
 // An instance whose server has no trusted host key yet: the devtools refuse with 409
 // and a reason, never a 500. Needs no test server: nothing is reached over SSH.
@@ -17,9 +18,12 @@ describe('devtools on a server without a trusted host key', () => {
     ctx = await createTestApp();
     await resetDatabase(ctx.dataSource);
     owner = sessionCookie(
-      await request(ctx.http)
-        .post('/setup')
-        .send({ name: 'Owner', email: 'owner@example.test', password }),
+      await request(ctx.http).post('/setup').send({
+        name: 'Owner',
+        email: 'owner@example.test',
+        password,
+        token: SETUP_TOKEN,
+      }),
     );
     teamId = (
       await request(ctx.http)

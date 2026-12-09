@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   Post,
+  Query,
   Req,
   Res,
 } from '@nestjs/common';
@@ -11,6 +12,7 @@ import {
   ApiConflictResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiTags,
@@ -29,7 +31,8 @@ import {
   LoginDto,
   MeDto,
   MeWithTeamsDto,
-  NewAccountDto,
+  SetupDto,
+  SetupQueryDto,
   SetupStatusDto,
   toMe,
 } from './dto.js';
@@ -50,8 +53,8 @@ export class SetupController {
   @Public()
   @Get()
   @ApiOkResponse({ type: SetupStatusDto })
-  async status(): Promise<SetupStatusDto> {
-    return { needed: await this.auth.setupNeeded() };
+  async status(@Query() query: SetupQueryDto): Promise<SetupStatusDto> {
+    return this.auth.setupStatus(query.token);
   }
 
   @Public()
@@ -60,12 +63,15 @@ export class SetupController {
     type: MeDto,
     description: 'The first account, now logged in',
   })
+  @ApiForbiddenResponse({
+    description: 'The setup token is missing, wrong, expired or used',
+  })
   @ApiConflictResponse({ description: 'An account already exists' })
   async setup(
-    @Body() body: NewAccountDto,
+    @Body() body: SetupDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<MeDto> {
-    const { user, token } = await this.auth.setup(body);
+    const { user, token } = await this.auth.setup(body, body.token);
     setSessionCookie(res, token, this.secure);
     return toMe(user);
   }

@@ -9,6 +9,7 @@ import request from 'supertest';
 import { AlertsService } from '../src/modules/monitoring/alerts.service.js';
 import { NotificationDelivery } from '../src/modules/monitoring/delivery.js';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
+import { SETUP_TOKEN } from './test-env.js';
 
 // Workers are off in tests: webhook deliveries are run by calling NotificationDelivery.
 const password = 'a long enough password';
@@ -39,9 +40,12 @@ describe('metrics, alerts and notifications', () => {
     await resetDatabase(ctx.dataSource);
     alerts = ctx.app.get(AlertsService);
     owner = sessionCookie(
-      await request(ctx.http)
-        .post('/setup')
-        .send({ name: 'Owner', email: 'owner@example.test', password }),
+      await request(ctx.http).post('/setup').send({
+        name: 'Owner',
+        email: 'owner@example.test',
+        password,
+        token: SETUP_TOKEN,
+      }),
     );
     teamId = (
       await request(ctx.http)

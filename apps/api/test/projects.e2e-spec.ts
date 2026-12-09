@@ -4,6 +4,7 @@ import { createHmac } from 'node:crypto';
 import request from 'supertest';
 import { ENGINE_QUEUE } from '../src/engine/engine.module.js';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
+import { SETUP_TOKEN } from './test-env.js';
 
 // Workers are off in tests (test-env.ts), so queued jobs stay queued.
 const password = 'a long enough password';
@@ -57,9 +58,12 @@ describe('projects, branches, builds and webhooks', () => {
     await queue.obliterate({ force: true });
 
     owner = sessionCookie(
-      await request(ctx.http)
-        .post('/setup')
-        .send({ name: 'Owner', email: 'owner@example.test', password }),
+      await request(ctx.http).post('/setup').send({
+        name: 'Owner',
+        email: 'owner@example.test',
+        password,
+        token: SETUP_TOKEN,
+      }),
     );
     teamId = (
       await request(ctx.http)
