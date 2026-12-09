@@ -7,22 +7,11 @@ import { ListToolbar } from "@/components/kit/list-toolbar";
 import { useListParam } from "@/components/kit/pager";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { kindGroups } from "@/lib/activity";
 import type { components } from "@/lib/api/schema";
 
 /** An activity row, with its time formatted by the server, so both render the same text. */
 export type ActivityRow = components["schemas"]["ActivityDto"] & { when: string };
-
-/** The kind filter's choices: the API's groups, the part of a kind before the dot. */
-export const kindGroups = [
-  { value: "build", label: "Builds" },
-  { value: "instance", label: "Instances" },
-  { value: "stage", label: "Stages" },
-  { value: "backup", label: "Backups" },
-  { value: "restore", label: "Restores" },
-  { value: "server", label: "Servers" },
-  { value: "alert", label: "Alerts" },
-  { value: "member", label: "Members" },
-] as const;
 
 /**
  * A page of the team's activity, newest first: search by message, filter by

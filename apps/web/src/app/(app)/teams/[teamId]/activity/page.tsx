@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
-import { ActivityList, kindGroups } from "@/components/activity-list";
+import { ActivityList } from "@/components/activity-list";
 import { ListPage } from "@/components/kit/list-page";
 import { PageSkeleton } from "@/components/kit/page-skeleton";
+import { kindGroups } from "@/lib/activity";
 import { serverApi } from "@/lib/api/client";
 import { getTeam } from "@/lib/current-user";
 import { pageOf, totalOf } from "@/lib/paging";
