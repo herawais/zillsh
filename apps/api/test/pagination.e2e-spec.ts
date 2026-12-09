@@ -5,6 +5,7 @@ import { ENGINE_QUEUE } from '../src/engine/engine.module.js';
 import { ActivityService } from '../src/modules/activity/activity.service.js';
 import { ProjectsService } from '../src/modules/projects/projects.service.js';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
+import { SETUP_TOKEN } from './test-env.js';
 
 // Workers are off in tests (test-env.ts): queued builds stay queued.
 const password = 'a long enough password';
@@ -83,9 +84,12 @@ describe('pagination and search on list endpoints', { timeout: 60_000 }, () => {
     const activity = ctx.app.get(ActivityService);
 
     owner = sessionCookie(
-      await request(ctx.http)
-        .post('/setup')
-        .send({ name: 'Owner', email: 'owner@example.test', password }),
+      await request(ctx.http).post('/setup').send({
+        name: 'Owner',
+        email: 'owner@example.test',
+        password,
+        token: SETUP_TOKEN,
+      }),
     );
     const ownerId = (await get('/auth/me').expect(200)).body.id as string;
     const team = async (name: string, cookie = owner) =>

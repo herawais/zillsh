@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import request from 'supertest';
 import type { DataSource } from 'typeorm';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
+import { SETUP_TOKEN } from './test-env.js';
 
 const owner = {
   name: 'Ada Owner',
@@ -24,9 +25,14 @@ describe('accounts and sessions', () => {
   });
 
   it('creates the first account once, on a fresh install', async () => {
-    await request(ctx.http).get('/setup').expect(200, { needed: true });
+    await request(ctx.http)
+      .get('/setup')
+      .expect(200, { needed: true, tokenValid: false });
 
-    const res = await request(ctx.http).post('/setup').send(owner).expect(201);
+    const res = await request(ctx.http)
+      .post('/setup')
+      .send({ ...owner, token: SETUP_TOKEN })
+      .expect(201);
     expect(res.body).toMatchObject({
       name: 'Ada Owner',
       email: 'ada@example.test',
@@ -34,12 +40,14 @@ describe('accounts and sessions', () => {
     const cookie = res.headers['set-cookie'][0] as string;
     expect(cookie).toMatch(/^zill_session=[^;]+;.*HttpOnly/i);
     expect(cookie).toMatch(/SameSite=Lax/i);
-    expect(cookie).not.toMatch(/Secure/i); // only in production
+    expect(cookie).not.toMatch(/Secure/i); // only when ZILL_PUBLIC_URL is https
 
-    await request(ctx.http).get('/setup').expect(200, { needed: false });
+    await request(ctx.http)
+      .get('/setup')
+      .expect(200, { needed: false, tokenValid: false });
     await request(ctx.http)
       .post('/setup')
-      .send({ ...owner, email: 'second@example.test' })
+      .send({ ...owner, email: 'second@example.test', token: SETUP_TOKEN })
       .expect(409);
   });
 

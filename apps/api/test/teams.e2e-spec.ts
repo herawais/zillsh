@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import request from 'supertest';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
+import { SETUP_TOKEN } from './test-env.js';
 
 type Ctx = Awaited<ReturnType<typeof createTestApp>>;
 const password = 'a long enough password';
@@ -41,9 +42,12 @@ describe('teams, roles and invites', () => {
     ctx = await createTestApp();
     await resetDatabase(ctx.dataSource);
     owner = sessionCookie(
-      await request(ctx.http)
-        .post('/setup')
-        .send({ name: 'Owner', email: 'owner@example.test', password }),
+      await request(ctx.http).post('/setup').send({
+        name: 'Owner',
+        email: 'owner@example.test',
+        password,
+        token: SETUP_TOKEN,
+      }),
     );
     teamA = (
       await request(ctx.http)
