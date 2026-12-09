@@ -31,6 +31,15 @@ M7 is in progress (T-040 to T-047). M0 to M6 are done: every task from T-001 to 
   - Recent activity, and a summary of the servers.
   - Needs a small API summary endpoint, then the page on the kit.
 
+## After M8
+
+- **Per-submodule deploy keys** (owner's call). Several repositories feed one instance through git submodules, the odoo.sh layout Zill already supports: submodules are cloned and their module folders join the addons path. What's missing is access to private submodules:
+  - GitHub refuses the same deploy key on more than one repository, so the project's single key can't read them.
+  - A "Submodules" section in the project's Settings will list each private submodule URL with a deploy key Zill generates for it, whose public part the owner adds to that repository.
+  - The deploy then fetches each submodule with its own key.
+  - Areas: api (keys, stored encrypted), ansible (a key per submodule URL when fetching), web (the settings section).
+  - Not planned: attaching several independent repositories to one project.
+
 ## After v1: known gaps and follow-ups
 
 Found while building v1, none blocking. Each becomes a task when the owner plans it.
