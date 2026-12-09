@@ -927,7 +927,18 @@
     "/setup": {
       "get": {
         "operationId": "SetupController_status",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "token",
+            "required": false,
+            "in": "query",
+            "description": "The token from the setup link",
+            "schema": {
+              "maxLength": 256,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -952,7 +963,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewAccountDto"
+                "$ref": "#/components/schemas/SetupDto"
               }
             }
           }
@@ -967,6 +978,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "The setup token is missing, wrong, expired or used"
           },
           "409": {
             "description": "An account already exists"
@@ -3741,13 +3755,18 @@
           "needed": {
             "type": "boolean",
             "description": "True while no account exists"
+          },
+          "tokenValid": {
+            "type": "boolean",
+            "description": "True when the token given can create the first account now; false without one"
           }
         },
         "required": [
-          "needed"
+          "needed",
+          "tokenValid"
         ]
       },
-      "NewAccountDto": {
+      "SetupDto": {
         "type": "object",
         "properties": {
           "name": {
@@ -3763,12 +3782,18 @@
             "type": "string",
             "minLength": 12,
             "maxLength": 256
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "The token from the setup link the installer printed"
           }
         },
         "required": [
           "name",
           "email",
-          "password"
+          "password",
+          "token"
         ]
       },
       "MeDto": {

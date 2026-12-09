@@ -11,6 +11,7 @@ These are the words Zill uses. Use them exactly, in code, API paths, UI text and
 | **Team** | The owner of everything else. Every server, project and backup belongs to exactly one team |
 | **User** | A person who logs in. Belongs to teams through memberships |
 | **Session** | One logged-in browser: a random token in the `zill_session` cookie, valid 30 days |
+| **Setup token** | The one-time token in the link the installer prints, which creates the first account. Valid 24 hours; a new one voids the old one ([decision 0002](../decisions/0002-installer-and-setup-token.md)) |
 | **Membership** | A user's role in one team: `owner`, `admin` or `developer` |
 | **Invite** | A single-use link that adds one person to a team with one role, valid 7 days |
 | **Server** | A machine Zill manages over SSH |
@@ -46,6 +47,7 @@ erDiagram
 |---|---|
 | User | email (stored lower-case, unique), password hash (scrypt), name |
 | Session | user, SHA-256 of the cookie's token, expires at |
+| SetupToken | SHA-256 of the link's token, expires at, created at; at most one, deleted when the first account is created |
 | Team | name, webhook URL and secret (encrypted), base domain (instances get `<branch>-<project>.<base domain>`), certificates (`none` or `letsencrypt`) and their email |
 | Membership | user, team, role; one per user and team |
 | Invite | team, role, SHA-256 of the link's token, created by, expires at, accepted at and by |
