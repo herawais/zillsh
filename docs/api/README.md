@@ -35,3 +35,24 @@ These lists take `?limit=` (1 to 100, 25 when left out), `&offset=` (0 or more) 
 - `X-Total-Count` counts the rows matching every filter and `q`, ignoring `limit` and `offset`, inside the team.
 - A `limit` over 100 or under 1, a negative or fractional `offset`, a longer `q`, a filter value outside those above, or an unknown query parameter is 400.
 - There is no "all": a caller that needs every row, such as a picker, pages through, or passes `limit=100`.
+
+## The team overview
+
+`GET /teams/:teamId/overview` answers the team's home page in one request. Every member may read it; another team's id is 404. Each list holds at most 25 rows, and its total counts them all.
+
+| Field | What | Order |
+|---|---|---|
+| `attention`, `attentionTotal` | What needs a person, below | newest `since` first |
+| `production`, `productionTotal` | Each instance of a production branch: `InstanceDto`'s fields (URL, status, `memoryUsed`, `memoryLimit`, `lastBackupAt`), plus `projectId`, `projectName` and `branch` | project name |
+| `servers`, `serversTotal`, `serversByStatus` | Each server's name, status and latest server reading of the last 5 minutes (`readingAt`, `load1`, memory and disk, used and total, in bytes), all null without one; and the team's servers counted per status | name |
+| `counts` | The team's `projects` and `instances` | |
+
+Each attention item has a `kind`, a `message`, `since`, a dashboard `link`, and the ids it concerns (`projectId`, `branch`, `instanceId`, `serverId`, null when they don't apply):
+
+| `kind` | When | `since` | `link` |
+|---|---|---|---|
+| `build.failed` | A branch's latest build failed. Any later build clears it. | when the failed build finished | the build |
+| `server.failed` | A server's bootstrap failed (status `failed`) | when its last bootstrap finished | the server |
+| `alert.unreachable`, `alert.disk`, `alert.memory` | An alert is open on a server | when it opened | the server |
+
+Recent activity is not repeated here: the page reads it from `GET /teams/:teamId/activity`.

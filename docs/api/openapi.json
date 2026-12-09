@@ -3328,6 +3328,45 @@
         ]
       }
     },
+    "/teams/{teamId}/overview": {
+      "get": {
+        "operationId": "OverviewController_get",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The team's home page: what needs attention, production and the servers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "overview"
+        ]
+      }
+    },
     "/health": {
       "get": {
         "operationId": "HealthController_check",
@@ -5267,6 +5306,289 @@
         },
         "required": [
           "data"
+        ]
+      },
+      "AttentionItemDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "build.failed",
+              "server.failed",
+              "alert.unreachable",
+              "alert.disk",
+              "alert.memory"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "example": "Build of main on Shop failed"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string",
+            "description": "When it started: the failed build finished, the bootstrap failed or the alert opened"
+          },
+          "link": {
+            "type": "string",
+            "example": "/teams/…/projects/…/builds/…"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "branch": {
+            "type": "string",
+            "nullable": true
+          },
+          "instanceId": {
+            "type": "string",
+            "nullable": true
+          },
+          "serverId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "message",
+          "since",
+          "link",
+          "projectId",
+          "branch",
+          "instanceId",
+          "serverId"
+        ]
+      },
+      "ProductionInstanceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "k3x9m2pa"
+          },
+          "hostname": {
+            "type": "string",
+            "example": "main-acme-addons.zill.test"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://main-acme-addons.zill.test"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "deploying",
+              "running",
+              "failed",
+              "removing"
+            ]
+          },
+          "serverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "memoryUsed": {
+            "type": "number",
+            "nullable": true,
+            "description": "Memory in use, in bytes: the latest reading of the last 5 minutes"
+          },
+          "memoryLimit": {
+            "type": "number",
+            "example": 2147483648,
+            "description": "The instance's memory limit, in bytes"
+          },
+          "lastBackupAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When its latest successful backup was made"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectName": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string",
+            "example": "main"
+          }
+        },
+        "required": [
+          "id",
+          "hostname",
+          "url",
+          "status",
+          "serverId",
+          "memoryUsed",
+          "memoryLimit",
+          "lastBackupAt",
+          "projectId",
+          "projectName",
+          "branch"
+        ]
+      },
+      "ServerOverviewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "bootstrapping",
+              "ready",
+              "unreachable",
+              "failed"
+            ]
+          },
+          "readingAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the readings below were taken: the latest of the last 5 minutes, null without one"
+          },
+          "load1": {
+            "type": "number",
+            "nullable": true,
+            "description": "CPU: the load average over 1 minute"
+          },
+          "memoryUsed": {
+            "type": "number",
+            "nullable": true,
+            "description": "In bytes"
+          },
+          "memoryTotal": {
+            "type": "number",
+            "nullable": true,
+            "description": "In bytes"
+          },
+          "diskUsed": {
+            "type": "number",
+            "nullable": true,
+            "description": "In bytes"
+          },
+          "diskTotal": {
+            "type": "number",
+            "nullable": true,
+            "description": "In bytes"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "readingAt",
+          "load1",
+          "memoryUsed",
+          "memoryTotal",
+          "diskUsed",
+          "diskTotal"
+        ]
+      },
+      "ServerStatusCountsDto": {
+        "type": "object",
+        "properties": {
+          "new": {
+            "type": "number"
+          },
+          "bootstrapping": {
+            "type": "number"
+          },
+          "ready": {
+            "type": "number"
+          },
+          "unreachable": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "new",
+          "bootstrapping",
+          "ready",
+          "unreachable",
+          "failed"
+        ]
+      },
+      "OverviewCountsDto": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "number"
+          },
+          "instances": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "projects",
+          "instances"
+        ]
+      },
+      "OverviewDto": {
+        "type": "object",
+        "properties": {
+          "attention": {
+            "description": "What needs a person, newest first, at most 25",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttentionItemDto"
+            }
+          },
+          "attentionTotal": {
+            "type": "number"
+          },
+          "production": {
+            "description": "The instances of production branches, by project, at most 25",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductionInstanceDto"
+            }
+          },
+          "productionTotal": {
+            "type": "number"
+          },
+          "servers": {
+            "description": "By name, at most 25",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServerOverviewDto"
+            }
+          },
+          "serversTotal": {
+            "type": "number"
+          },
+          "serversByStatus": {
+            "$ref": "#/components/schemas/ServerStatusCountsDto"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/OverviewCountsDto"
+          }
+        },
+        "required": [
+          "attention",
+          "attentionTotal",
+          "production",
+          "productionTotal",
+          "servers",
+          "serversTotal",
+          "serversByStatus",
+          "counts"
         ]
       },
       "HealthStatus": {
