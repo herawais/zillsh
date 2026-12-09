@@ -5,7 +5,7 @@ test("the home page opens the first team under the header", async ({ page }) => 
   await page.goto("/");
 
   await expect(page).toHaveURL(teamUrl);
-  await expect(page.getByRole("link", { name: "Zill", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Zillsh", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: `Team ${firstTeam}` })).toBeVisible();
   const sections = page.getByRole("navigation", { name: "Main" });
   for (const name of ["Projects", "Servers", "Activity", "Settings"]) {

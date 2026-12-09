@@ -16,7 +16,7 @@ const app = await NestFactory.create(AppModule, {
 const document = SwaggerModule.createDocument(
   app,
   new DocumentBuilder()
-    .setTitle('Zill API')
+    .setTitle('Zillsh API')
     .addCookieAuth(SESSION_COOKIE)
     .build(),
 );

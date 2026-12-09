@@ -56,7 +56,7 @@ export function WebhookSettings({ teamId, url }: { teamId: string; url: string |
       <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
         <FormSection
           title="Webhook"
-          description="Zill also posts each notification as JSON to a webhook, such as a Slack or Mattermost incoming webhook. Saving a URL gives the webhook a new secret."
+          description="Zillsh also posts each notification as JSON to a webhook, such as a Slack or Mattermost incoming webhook. Saving a URL gives the webhook a new secret."
         >
           {save.error && (
             <Alert variant="destructive">
@@ -98,12 +98,12 @@ export function WebhookSettings({ teamId, url }: { teamId: string; url: string |
           items={[
             {
               title: "Remove webhook",
-              description: "Zill stops posting notifications to it. They still show in the dashboard.",
+              description: "Zillsh stops posting notifications to it. They still show in the dashboard.",
               action: (
                 <ConfirmDialog
                   trigger="Remove webhook…"
                   title="Remove the webhook?"
-                  description="Zill stops posting this team's notifications to it, and forgets its secret."
+                  description="Zillsh stops posting this team's notifications to it, and forgets its secret."
                   confirmLabel="Remove webhook"
                   destructive
                   onConfirm={remove}

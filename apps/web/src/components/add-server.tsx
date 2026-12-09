@@ -42,7 +42,7 @@ export function AddServer({ teamId, breadcrumb }: { teamId: string; breadcrumb: 
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader breadcrumb={breadcrumb} title="Add server" meta="An Ubuntu server that Zill reaches over SSH." />
+      <PageHeader breadcrumb={breadcrumb} title="Add server" meta="An Ubuntu server that Zillsh reaches over SSH." />
 
       <div className="flex w-full max-w-[720px] flex-col gap-5">
         {server ? (
@@ -62,7 +62,7 @@ export function AddServer({ teamId, breadcrumb }: { teamId: string; breadcrumb: 
             onSubmit={onSubmit}
             className="flex flex-col gap-5"
           >
-            <FormSection title="The server" description="Where Zill connects, and as whom.">
+            <FormSection title="The server" description="Where Zillsh connects, and as whom.">
               {error && (
                 <Alert variant="destructive">
                   <AlertDescription>{error}</AlertDescription>
@@ -85,7 +85,7 @@ export function AddServer({ teamId, breadcrumb }: { teamId: string; breadcrumb: 
                 <FieldLabel htmlFor={`${id}-user`}>SSH user</FieldLabel>
                 <Input id={`${id}-user`} name="user" required maxLength={32} aria-describedby={`${id}-user-hint`} />
                 <FieldDescription id={`${id}-user-hint`}>
-                  The user Zill logs in as: root, or a user with sudo without a password.
+                  The user Zillsh logs in as: root, or a user with sudo without a password.
                 </FieldDescription>
               </Field>
             </FormSection>
@@ -99,7 +99,7 @@ export function AddServer({ teamId, breadcrumb }: { teamId: string; breadcrumb: 
 
         {server && (
           <>
-            <FormSection title="Install Zill's key">
+            <FormSection title="Install Zillsh's key">
               <InstallKey server={server} />
             </FormSection>
             <ConnectServer

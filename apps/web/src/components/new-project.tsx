@@ -72,7 +72,7 @@ export function NewProject({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        <FormSection title="The repository" description="Its name in Zill, and where its code comes from.">
+        <FormSection title="The repository" description="Its name in Zillsh, and where its code comes from.">
           <Field>
             <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
             <Input id={`${id}-name`} name="name" required maxLength={64} />
@@ -89,7 +89,7 @@ export function NewProject({
               aria-describedby={`${id}-git-hint`}
             />
             <FieldDescription id={`${id}-git-hint`}>
-              An SSH URL uses the deploy key Zill shows next. An HTTPS URL works for public repositories.
+              An SSH URL uses the deploy key Zillsh shows next. An HTTPS URL works for public repositories.
             </FieldDescription>
           </Field>
         </FormSection>
@@ -145,7 +145,7 @@ function Connect({
       <PageHeader
         breadcrumb={breadcrumb}
         title={`Connect ${project.name}`}
-        meta="Add these to the repository, so that Zill can fetch it and every push deploys."
+        meta="Add these to the repository, so that Zillsh can fetch it and every push deploys."
         actions={{ primary: { label: "Open the project", href: `/teams/${teamId}/projects/${project.id}` } }}
       />
       <div className="flex w-full max-w-[720px] flex-col gap-5">
@@ -165,7 +165,7 @@ function Connect({
           description={
             https
               ? "Not needed for a public repository over HTTPS. For a private one, use its SSH URL and this key."
-              : "Add it to the repository as a read-only deploy key, so Zill can fetch it."
+              : "Add it to the repository as a read-only deploy key, so Zillsh can fetch it."
           }
         >
           <CopyField label="Deploy key" value={project.deployKey} />
@@ -185,7 +185,7 @@ function Connect({
           <p>
             <strong>GitHub:</strong> Settings, Deploy keys, Add deploy key, without write access. Then Settings,
             Webhooks, Add webhook: the webhook URL as payload URL, content type{" "}
-            <code className="font-mono">application/json</code> (Zill refuses form-encoded webhooks), the secret, and
+            <code className="font-mono">application/json</code> (Zillsh refuses form-encoded webhooks), the secret, and
             just the push event.
           </p>
           <p>

@@ -14,10 +14,10 @@ const buttonVariants = cva(
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
-        // Zill: solid red, for the confirming button of a destructive dialog.
+        // Zillsh: solid red, for the confirming button of a destructive dialog.
         destructive:
           "bg-destructive text-white hover:bg-destructive/90 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:text-background dark:focus-visible:ring-destructive/40",
-        // Zill: red outline, for a danger zone's buttons.
+        // Zillsh: red outline, for a danger zone's buttons.
         "destructive-outline":
           "border-destructive/40 bg-card text-destructive hover:bg-destructive/10 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:hover:bg-destructive/20",
         link: "text-primary underline-offset-4 hover:underline",

@@ -42,7 +42,7 @@ export class NewServerDto {
   @Max(65535)
   port?: number;
 
-  @ApiProperty({ description: 'The Linux user Zill logs in as', maxLength: 32 })
+  @ApiProperty({ description: 'The Linux user Zillsh logs in as', maxLength: 32 })
   @IsString()
   @MaxLength(32)
   @Matches(SSH_USER, { message: 'user must be a Linux user name' })
@@ -135,7 +135,7 @@ export class ServerSummaryDto {
 
 export class ServerDto extends ServerSummaryDto {
   @ApiProperty({
-    description: "Zill's public key for this server: one authorized_keys line",
+    description: "Zillsh's public key for this server: one authorized_keys line",
   })
   publicKey: string;
 

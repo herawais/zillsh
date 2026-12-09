@@ -27,7 +27,7 @@ export function DeleteServerDialog({
   return (
     <ConfirmDialog
       title={`Delete ${server.name}?`}
-      description="Zill forgets this server and its key. Nothing on the server itself changes: remove Zill's key from its authorized_keys yourself."
+      description="Zillsh forgets this server and its key. Nothing on the server itself changes: remove Zillsh's key from its authorized_keys yourself."
       confirmLabel="Delete server"
       destructive
       trigger={trigger}

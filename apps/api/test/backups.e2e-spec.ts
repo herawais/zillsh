@@ -131,7 +131,7 @@ describe('backup storage and backups', () => {
       .send({ ...storage, secretKey: 'wrong' })
       .expect(422);
     expect(refused.body.message).toMatch(
-      /^Zill could not write to this storage: /,
+      /^Zillsh could not write to this storage: /,
     );
     await request(ctx.http)
       .put(team('/backup-storage'))

@@ -53,7 +53,7 @@ Present in every run.
 
 ### `server_bootstrap`
 
-Turns a fresh Ubuntu LTS server into a Zill-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx, and what every supported Odoo version needs: build packages, wkhtmltopdf, certbot, Python in `/opt/zill/python` and the `zill-odoo@.service` template; and Mailpit, the server's mail catcher.
+Turns a fresh Ubuntu LTS server into a Zillsh-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx, and what every supported Odoo version needs: build packages, wkhtmltopdf, certbot, Python in `/opt/zill/python` and the `zill-odoo@.service` template; and Mailpit, the server's mail catcher.
 It also installs rclone, which copies backups between the server and S3-compatible storage.
 
 Variables: none beyond the common ones.

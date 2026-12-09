@@ -8,13 +8,13 @@ Installing the control plane today takes several manual steps: clone the reposit
 
 Then the first account is created on `/setup`, which works for anyone while no account exists (open decision 15). On a server reachable from the internet, whoever opens `/setup` first owns the install.
 
-The owner wants a fresh server to go from nothing to a running Zill with one command, and the first account to be safe from that race.
+The owner wants a fresh server to go from nothing to a running Zillsh with one command, and the first account to be safe from that race.
 
 ## Decision
 
 1. **A one-line installer.** `install.sh` is run on a fresh Linux server as `curl -fsSL <url>/install.sh | sudo bash`, optionally with `--domain <name>`. It:
    - installs Docker and the Compose plugin if they are missing
-   - fetches Zill
+   - fetches Zillsh
    - generates `POSTGRES_PASSWORD` and `ZILL_SECRET_KEY` into `.env`, readable by root only, and never prints them
    - sets `ZILL_PUBLIC_URL`
    - starts `compose.prod.yml` and waits until it is healthy
@@ -54,4 +54,4 @@ The owner refined the installer while planning M8 (T-051):
    - Nginx runs on the host with certbot, and is the default. It's the web server managed servers already use, so it also fits running Odoo on this host later.
    - Caddy runs in Docker.
    - This replaces point 4's "Caddy with `--domain`".
-4. **Zill's own Postgres in Docker mode is always the bundled container.** Choosing your own or a native Postgres belongs to the native install.
+4. **Zillsh's own Postgres in Docker mode is always the bundled container.** Choosing your own or a native Postgres belongs to the native install.

@@ -198,14 +198,14 @@ async function check(page: Page, { name, path, paginated }: Entry) {
 
 /**
  * The page lines up with the app header at `width`: the page header, toolbars and
- * list cards start where the Zill mark does; the header's last action, toolbars and
+ * list cards start where the Zillsh mark does; the header's last action, toolbars and
  * list cards end where the user menu does. The primary action is the last action,
  * or only the "⋯" follows it.
  */
 async function checkAlignment(page: Page, name: string, width: number) {
   await page.setViewportSize({ width, height: 900 });
   const banner = page.getByRole("banner");
-  const mark = (await banner.getByRole("link", { name: "Zill", exact: true }).boundingBox())!;
+  const mark = (await banner.getByRole("link", { name: "Zillsh", exact: true }).boundingBox())!;
   const user = (await banner.getByRole("button", { name: admin.name }).boundingBox())!;
   const edges = { left: mark.x, right: user.x + user.width };
 

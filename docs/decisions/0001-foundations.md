@@ -4,7 +4,7 @@ Date: 2026-12-07
 
 ## Context
 
-Zill is an open-source, self-hosted alternative to odoo.sh. The existing alternatives (OEC.sh, Cloudpepper and others) are closed source. These decisions were made by the owner before any code was written. Rows marked *proposal* were put forward during planning and accepted without objection; the owner can still overturn them.
+Zillsh is an open-source, self-hosted alternative to odoo.sh. The existing alternatives (OEC.sh, Cloudpepper and others) are closed source. These decisions were made by the owner before any code was written. Rows marked *proposal* were put forward during planning and accepted without objection; the owner can still overturn them.
 
 ## Decisions
 
@@ -12,7 +12,7 @@ Zill is an open-source, self-hosted alternative to odoo.sh. The existing alterna
 
 | Topic | Decision | Consequence |
 |---|---|---|
-| Name | Zill, and it may change | The name appears only in the `@zill/*` package scope, config values and docs, so a rename is a find-and-replace |
+| Name | Zillsh (Zill until the owner renamed it on 2026-12-09) | The name is in the docs and every text people read. Identifiers kept `zill`, since installs and servers depend on them: the `@zill/*` package scope, `ZILL_*` variables, `X-Zill-Signature`, `zill-prod`, and the units and paths on managed servers |
 | Goal | A self-host tool: one install manages your own servers and your clients' Odoo projects | Users, teams and roles. No sign-up flow, plans or billing |
 | Tenancy | Every resource belongs to a team | Keeps a hosted version possible later without a data model rewrite |
 | License | MIT | Anyone may fork and close their changes |
@@ -26,7 +26,7 @@ Zill is an open-source, self-hosted alternative to odoo.sh. The existing alterna
 | Isolation | One Linux user, one systemd unit and one venv per instance | A web shell is a real host shell, so it must always run as the instance's own user |
 | Odoo source | One shared checkout per Odoo version per server | Pulling an update changes the code under every instance of that version on that server, production included. Updating is an explicit per-server action and never a side effect of a build |
 | Postgres | One native cluster per server; one database and one role per instance | Instances cannot read each other's data. All instances on a server share a Postgres version |
-| Proxy | Nginx, one generated vhost per instance | Zill generates config files and manages certificates itself |
+| Proxy | Nginx, one generated vhost per instance | Zillsh generates config files and manages certificates itself |
 | Python | `uv` provides Python versions and venvs | No compiling Python on servers, no extra apt repositories |
 | Server OS | Ubuntu LTS only | Roles stay small. Other distros are out of scope |
 | Odoo versions | The versions Odoo currently supports, plus 16 and 17 | The exact list is in [open.md](open.md) |
@@ -51,7 +51,7 @@ Zill is an open-source, self-hosted alternative to odoo.sh. The existing alterna
 |---|---|---|
 | Layout | One pnpm workspace with `apps/api` and `apps/web`. The engine is a set of modules inside the API. No shared packages | |
 | Tooling (*proposal*) | pnpm workspaces only, no Turborepo or Nx | Add one when build times call for it |
-| Local development | Docker Compose only. Nothing of Zill is installed or run natively on a developer's machine | Generators, installs, dev servers, tests, lint and Ansible all run in containers |
+| Local development | Docker Compose only. Nothing of Zillsh is installed or run natively on a developer's machine | Generators, installs, dev servers, tests, lint and Ansible all run in containers |
 | Test server | A disposable Ubuntu LTS container with systemd and SSH in the dev compose file | A test target only. It is not how real instances run |
 | Agents | Several AI agents, one area each, each in its own git worktree. `AGENTS.md` is the single source of instructions; every `CLAUDE.md` is a pointer to it | See the root [AGENTS.md](../../AGENTS.md) |
 | Backlog | One markdown file per task in `docs/tasks/` | |

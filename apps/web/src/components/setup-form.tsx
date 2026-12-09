@@ -52,7 +52,7 @@ function SetupForm({ token, onRefused }: { token: string; onRefused: () => void 
     <Card className="mx-auto w-full max-w-sm">
       <CardHeader>
         <CardTitle className="text-xl font-bold tracking-tight">
-          <h1>Set up Zill</h1>
+          <h1>Set up Zillsh</h1>
         </CardTitle>
         <CardDescription>Create the first account. You can invite others later.</CardDescription>
       </CardHeader>

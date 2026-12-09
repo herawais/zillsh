@@ -22,7 +22,7 @@ type Project = Pick<
 >;
 
 /**
- * A project's Settings tab: its name and repository, what Zill needs added to
+ * A project's Settings tab: its name and repository, what Zillsh needs added to
  * the repository, and removing the project. Owners and admins change them;
  * developers see them.
  */
@@ -132,7 +132,7 @@ export function ProjectSettings({
           items={[
             {
               title: "Remove project",
-              description: `Removes ${project.name} from Zill. Remove its branches with instances first.`,
+              description: `Removes ${project.name} from Zillsh. Remove its branches with instances first.`,
               action: <RemoveProjectDialog teamId={teamId} project={project} trigger="Remove project…" />,
             },
           ]}

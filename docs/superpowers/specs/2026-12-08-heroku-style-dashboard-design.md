@@ -1,10 +1,10 @@
 # Heroku-style dashboard with live updates
 
-Status: draft for the owner's approval. Mockups: [Zill dashboard: Heroku-style mockups](https://claude.ai/artifact/8e4NXxoTAYEitGFSdPRQGT), four screens: the project pipeline, an instance's overview with its "⋯" menu open, the Servers list page, and the project Settings form with its danger zone. Where a mockup and this text differ, the text wins (for example the building card's bar is indeterminate).
+Status: draft for the owner's approval. Mockups: [Zillsh dashboard: Heroku-style mockups](https://claude.ai/artifact/8e4NXxoTAYEitGFSdPRQGT), four screens: the project pipeline, an instance's overview with its "⋯" menu open, the Servers list page, and the project Settings form with its danger zone. Where a mockup and this text differ, the text wins (for example the building card's bar is indeterminate).
 
 ## Intent
 
-The owner wants Zill's dashboard to be **simple and clean, in Heroku's style**, and **live**: what happens on a server shows up in the open page without a reload. v1 works but its pages are plain, and anything that changes needs a refresh or a short poll.
+The owner wants Zillsh's dashboard to be **simple and clean, in Heroku's style**, and **live**: what happens on a server shows up in the open page without a reload. v1 works but its pages are plain, and anything that changes needs a refresh or a short poll.
 
 Success: someone pushes to a branch and, with the project open, watches its card go from Building to Running, sees a toast when it's done, and finds it in the activity feed, all without touching the page.
 
@@ -38,7 +38,7 @@ Success: someone pushes to a branch and, with the project open, watches its card
 - The web area reads the API only through `docs/api/openapi.json` and the stream docs under `docs/api/` (AGENTS.md, Contracts).
 - The browser only ever talks to the dashboard's origin; `/api/*` forwards to the API and already streams without buffering (the web shell's stream uses it) and passes the browser's disconnect upstream (T-036).
 - Docker Compose only, and the security rules in AGENTS.md: every query and every event is scoped to the user's team.
-- One API process today, but the design must not break when there are several: events cross processes through Redis, which Zill already runs for BullMQ.
+- One API process today, but the design must not break when there are several: events cross processes through Redis, which Zillsh already runs for BullMQ.
 
 ## Approaches considered
 
@@ -147,7 +147,7 @@ Notifications (T-038) stay as they are. They are the alerts a person must not mi
   - They come only from this team's events, at most three on screen.
   - They fire for every outcome, including jobs the user started in this tab: "the build I started finished" is the toast people want most.
   - The immediate echo of a click (queued, stage changed) never toasts. It isn't a toast kind; the page simply updates.
-- **Header:** the Zill mark and the links Projects, Servers, Activity and Settings on the left; the Live indicator, the team switcher (moved here by the owner), the notification bell and the user menu on the right.
+- **Header:** the Zillsh mark and the links Projects, Servers, Activity and Settings on the left; the Live indicator, the team switcher (moved here by the owner), the notification bell and the user menu on the right.
 - **Project page (Pipeline tab):** as the mockup.
   - Columns Development, Staging and Production, each with a one-line description of what a build does to the database there.
   - Each card has the branch name (linking to its instance), a status pill with text and color, the commit, when it was deployed and how long it took, and "Open Odoo" or "View log".

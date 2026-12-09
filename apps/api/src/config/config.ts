@@ -10,7 +10,7 @@ export interface ApiConfig {
   secureCookies: boolean;
   /** 32 bytes that encrypt stored secrets (ZILL_SECRET_KEY, base64). */
   secretKey: Buffer;
-  /** How people and git providers reach Zill, without a trailing slash. */
+  /** How people and git providers reach Zillsh, without a trailing slash. */
   publicUrl: string;
   /** How often an open event stream re-checks its user's membership. */
   activityRecheckMs: number;

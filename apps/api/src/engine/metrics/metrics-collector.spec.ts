@@ -67,7 +67,7 @@ describe('metrics collection', () => {
     await resetDatabase(db);
     teamId = (await db.getRepository(Team).save({ name: 'Ops' })).id;
 
-    // A stand-in instance unit, named like Zill's: a transient service that just sleeps.
+    // A stand-in instance unit, named like Zillsh's: a transient service that just sleeps.
     const target = {
       host: 'testserver',
       port: 22,
@@ -75,7 +75,7 @@ describe('metrics collection', () => {
       privateKey: devKey,
       hostKey,
     };
-    // With Zill's template installed (a bootstrapped server), override it for
+    // With Zillsh's template installed (a bootstrapped server), override it for
     // this one instance; without it, start a transient unit of the same name.
     const dropIn = '/etc/systemd/system/zill-odoo@mtest001.service.d';
     const script = [

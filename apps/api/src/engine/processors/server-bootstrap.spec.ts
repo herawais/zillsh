@@ -204,7 +204,7 @@ describe('server bootstrap job', () => {
 
     const a = await reload(interrupted.id, running.id);
     expect(a.run.status).toBe('failed');
-    expect(a.run.log).toContain('Interrupted: Zill restarted during this run');
+    expect(a.run.log).toContain('Interrupted: Zillsh restarted during this run');
     expect(a.server.status).toBe('failed');
     const b = await reload(waiting.id, queued.id);
     expect(b.run.status).toBe('queued');

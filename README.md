@@ -1,19 +1,19 @@
-# Zill
+# Zillsh
 
 An open-source, self-hosted alternative to odoo.sh.
 
 > **Status:** v1 is feature-complete (milestones M0 to M6), and M7 made the dashboard live. Everything is tested end to end against a disposable Ubuntu server, but nothing has run against real servers in production yet. M8 is in progress: a one-line installer, and a team overview page. See the [roadmap](docs/roadmap.md) for what's next and the known gaps.
 
-Connect a git repository of Odoo addons, push a branch, and Zill builds and runs it on your own servers. Every branch gets its own Odoo instance with a URL and an SSL certificate. Development, staging and production stages work the way they do on odoo.sh, and an existing odoo.sh repository deploys unchanged.
+Connect a git repository of Odoo addons, push a branch, and Zillsh builds and runs it on your own servers. Every branch gets its own Odoo instance with a URL and an SSL certificate. Development, staging and production stages work the way they do on odoo.sh, and an existing odoo.sh repository deploys unchanged.
 
 ## Why
 
-Hosted alternatives to odoo.sh exist, but none is open source. Zill is for Odoo developers, agencies and companies that want odoo.sh's workflow on servers they control.
+Hosted alternatives to odoo.sh exist, but none is open source. Zillsh is for Odoo developers, agencies and companies that want odoo.sh's workflow on servers they control.
 
 ## How it works
 
 - **Control plane:** a NestJS API and a Next.js dashboard, installed with Docker Compose.
-- **Your servers:** plain Ubuntu LTS machines. Zill configures them over SSH with Ansible and installs no agent.
+- **Your servers:** plain Ubuntu LTS machines. Zillsh configures them over SSH with Ansible and installs no agent.
 - **Odoo:** runs natively, with no containers. Each instance has its own Linux user, systemd service, Python environment, Postgres database and Nginx site.
 
 Details: [architecture overview](docs/architecture/overview.md).

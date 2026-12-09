@@ -54,7 +54,7 @@ apps/web/
    │  ├─ (auth)/         /login, /setup and /invite/[token], centered, without the header
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
-   │  ├─ app-header.tsx  the header: Zill mark and the team's sections; live slot, team-switcher.tsx, bell, user menu
+   │  ├─ app-header.tsx  the header: Zillsh mark and the team's sections; live slot, team-switcher.tsx, bell, user menu
    │  ├─ kit/            the layout kit: templates, page header, lists, forms, menus, dialogs, pills
    │  ├─ notification-bell.tsx  the header's bell: the current team's notifications
    │  ├─ instance-record.tsx  an instance's header, "⋯" menu and tabs; each tab is a page under projects/[projectId]/instances/[instanceId]/, its content an instance-*.tsx
@@ -73,7 +73,7 @@ apps/web/
 The owner's hard rule: the same thing is always in the same place, so every page has the same structure. Pages are composed from the kit in `src/components/kit/` (its API is in T-043's Notes). A `page.tsx` or `layout.tsx` under `src/app/` imports kit templates and organisms and feature components, never an atom from `components/ui/`: lint refuses it. `e2e/layout.spec.ts` walks every page and checks the positions below.
 
 - **Templates:** a list is a `ListPage`; a record is a `RecordPage`, in the record's `layout.tsx`; a form is a `PageHeader`, then one column at most 720px wide of `FormSection`s, then the `FormFooter`; Settings ends with a `DangerZone`.
-- **Page header,** exactly one per page: the breadcrumb at top left, the title and its pills below it, one line of meta. Actions on the right: secondary ones, then the one primary action, then "⋯". Its left edge and its last action's right edge line up with the app header's content edges (the Zill mark and the user menu).
+- **Page header,** exactly one per page: the breadcrumb at top left, the title and its pills below it, one line of meta. Actions on the right: secondary ones, then the one primary action, then "⋯". Its left edge and its last action's right edge line up with the app header's content edges (the Zillsh mark and the user menu).
 - **Delete and remove** appear only as the last, red item of a "⋯" menu (`destructive: true`), in a `DangerZone`, or in a `ConfirmDialog`, never as a button beside other actions.
 - **Lists:**
   - a page has one primary list (`DataList`, `data-list="primary"`), under a `ListToolbar` directly under the header or the tabs: the search first, then filters, then the count, or on a paginated list the pager at its right end; "/" focuses the search

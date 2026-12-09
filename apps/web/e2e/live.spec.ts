@@ -38,7 +38,7 @@ test("the bell shows a failed bootstrap without a reload", async ({ page }) => {
   await expect(live(page)).toHaveText("Live");
   await expect(page.getByRole("button", { name: "Notifications" })).toBeVisible();
 
-  // Zill's key is never added to the test server: the bootstrap fails at its SSH login,
+  // Zillsh's key is never added to the test server: the bootstrap fails at its SSH login,
   // before it runs anything there.
   await addServer(page, "pulse-server", teamPath);
   await page.getByRole("button", { name: "Check connection" }).click();

@@ -79,7 +79,7 @@ export class NotificationDelivery {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'User-Agent': 'Zill',
+        'User-Agent': 'Zillsh',
         'X-Zill-Signature': signature(
           this.secrets.decrypt(team.webhookSecret),
           body,

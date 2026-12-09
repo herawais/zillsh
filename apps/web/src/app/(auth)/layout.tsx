@@ -10,7 +10,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         >
           Z
         </span>
-        Zill
+        Zillsh
       </span>
       <div className="w-full max-w-lg">{children}</div>
     </main>

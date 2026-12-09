@@ -27,7 +27,7 @@ setup("a fresh install leads to /setup, then to creating the first team", async 
 
   // The link: its token comes from ZILL_SETUP_TOKEN, as the dev API's does (compose.dev.yml).
   await page.goto(`/setup?token=${process.env.ZILL_SETUP_TOKEN}`);
-  await expect(page.getByRole("heading", { name: "Set up Zill" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up Zillsh" })).toBeVisible();
   await expect(page.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer");
   await expect(page.getByRole("button", { name: "Create account" })).toBeEnabled();
   await shot(page, "valid-token");

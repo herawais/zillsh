@@ -42,7 +42,7 @@ export function LoginForm() {
     <Card className="mx-auto w-full max-w-sm">
       <CardHeader>
         <CardTitle className="text-xl font-bold tracking-tight">
-          <h1>Log in to Zill</h1>
+          <h1>Log in to Zillsh</h1>
         </CardTitle>
       </CardHeader>
       <CardContent>

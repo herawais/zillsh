@@ -95,7 +95,7 @@ function DropdownMenuItem({
   )
 }
 
-// Added for Zill: a menu entry that is a link, styled like DropdownMenuItem.
+// Added for Zillsh: a menu entry that is a link, styled like DropdownMenuItem.
 function DropdownMenuLinkItem({
   className,
   ...props

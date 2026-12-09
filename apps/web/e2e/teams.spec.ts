@@ -123,7 +123,7 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
     await visitorPage.goto(stagingLink);
     await visitorPage.getByRole("link", { name: "Log in" }).click();
     // Wait for the login page: until then the invite form's own fields are still showing.
-    await expect(visitorPage.getByRole("heading", { name: "Log in to Zill" })).toBeVisible();
+    await expect(visitorPage.getByRole("heading", { name: "Log in to Zillsh" })).toBeVisible();
     await visitorPage.getByRole("textbox", { name: "Email" }).fill(developer.email);
     // Password fields have no role; skip the invite form's, hidden after navigating away.
     await visitorPage

@@ -740,6 +740,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OverviewController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1031,7 +1047,7 @@ export interface components {
             host: string;
             /** @default 22 */
             port: number;
-            /** @description The Linux user Zill logs in as */
+            /** @description The Linux user Zillsh logs in as */
             user: string;
         };
         FactsDto: {
@@ -1078,7 +1094,7 @@ export interface components {
             status: "new" | "bootstrapping" | "ready" | "unreachable" | "failed";
             /** Format: date-time */
             createdAt: string;
-            /** @description Zill's public key for this server: one authorized_keys line */
+            /** @description Zillsh's public key for this server: one authorized_keys line */
             publicKey: string;
             /** @description The trusted host key's fingerprint */
             hostKeyFingerprint: string | null;
@@ -1383,6 +1399,100 @@ export interface components {
         ShellInputDto: {
             /** @description Keystrokes, base64 encoded, at most 64 KB before encoding */
             data: string;
+        };
+        AttentionItemDto: {
+            /** @enum {string} */
+            kind: "build.failed" | "server.failed" | "alert.unreachable" | "alert.disk" | "alert.memory";
+            /** @example Build of main on Shop failed */
+            message: string;
+            /**
+             * Format: date-time
+             * @description When it started: the failed build finished, the bootstrap failed or the alert opened
+             */
+            since: string;
+            /** @example /teams/…/projects/…/builds/… */
+            link: string;
+            /** Format: uuid */
+            projectId: string | null;
+            branch: string | null;
+            instanceId: string | null;
+            /** Format: uuid */
+            serverId: string | null;
+        };
+        ProductionInstanceDto: {
+            /** @example k3x9m2pa */
+            id: string;
+            /** @example main-acme-addons.zill.test */
+            hostname: string;
+            /** @example https://main-acme-addons.zill.test */
+            url: string;
+            /** @enum {string} */
+            status: "deploying" | "running" | "failed" | "removing";
+            /** Format: uuid */
+            serverId: string;
+            /** @description Memory in use, in bytes: the latest reading of the last 5 minutes */
+            memoryUsed: number | null;
+            /**
+             * @description The instance's memory limit, in bytes
+             * @example 2147483648
+             */
+            memoryLimit: number;
+            /**
+             * Format: date-time
+             * @description When its latest successful backup was made
+             */
+            lastBackupAt: string | null;
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            /** @example main */
+            branch: string;
+        };
+        ServerOverviewDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            status: "new" | "bootstrapping" | "ready" | "unreachable" | "failed";
+            /**
+             * Format: date-time
+             * @description When the readings below were taken: the latest of the last 5 minutes, null without one
+             */
+            readingAt: string | null;
+            /** @description CPU: the load average over 1 minute */
+            load1: number | null;
+            /** @description In bytes */
+            memoryUsed: number | null;
+            /** @description In bytes */
+            memoryTotal: number | null;
+            /** @description In bytes */
+            diskUsed: number | null;
+            /** @description In bytes */
+            diskTotal: number | null;
+        };
+        ServerStatusCountsDto: {
+            new: number;
+            bootstrapping: number;
+            ready: number;
+            unreachable: number;
+            failed: number;
+        };
+        OverviewCountsDto: {
+            projects: number;
+            instances: number;
+        };
+        OverviewDto: {
+            /** @description What needs a person, newest first, at most 25 */
+            attention: components["schemas"]["AttentionItemDto"][];
+            attentionTotal: number;
+            /** @description The instances of production branches, by project, at most 25 */
+            production: components["schemas"]["ProductionInstanceDto"][];
+            productionTotal: number;
+            /** @description By name, at most 25 */
+            servers: components["schemas"]["ServerOverviewDto"][];
+            serversTotal: number;
+            serversByStatus: components["schemas"]["ServerStatusCountsDto"];
+            counts: components["schemas"]["OverviewCountsDto"];
         };
         HealthStatus: {
             /** @enum {string} */
@@ -3470,6 +3580,35 @@ export interface operations {
                 content?: never;
             };
             /** @description Not in your team, or no such instance */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OverviewController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The team's home page: what needs attention, production and the servers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewDto"];
+                };
+            };
+            /** @description Not in your team */
             404: {
                 headers: {
                     [name: string]: unknown;

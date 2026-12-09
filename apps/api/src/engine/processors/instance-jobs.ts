@@ -178,7 +178,7 @@ export class InstanceDeploy {
           ? 'the production instance is on another server'
           : null;
     if (!production || why) {
-      log(`Zill: building staging with a fresh database: ${why}.`);
+      log(`Zillsh: building staging with a fresh database: ${why}.`);
       return { zill_database: 'fresh', zill_demo: false };
     }
     return {

@@ -1,6 +1,6 @@
 # Architecture overview
 
-Zill has two sides. The **control plane** is where Zill itself runs. **Managed servers** are where Odoo runs. The control plane reaches managed servers only over SSH, by running Ansible playbooks.
+Zillsh has two sides. The **control plane** is where Zillsh itself runs. **Managed servers** are where Odoo runs. The control plane reaches managed servers only over SSH, by running Ansible playbooks.
 
 ```mermaid
 flowchart LR
@@ -31,22 +31,22 @@ flowchart LR
 | Part | What it does | Area |
 |---|---|---|
 | Dashboard | Next.js app with shadcn/ui. Talks only to the API | web |
-| API | NestJS. REST endpoints, auth, data model, webhooks. Owns Zill's Postgres schema | api |
+| API | NestJS. REST endpoints, auth, data model, webhooks. Owns Zillsh's Postgres schema | api |
 | Engine | Modules inside the API app. Runs long jobs from BullMQ: spawns `ansible-playbook`, stores and streams its output, later bridges the web shell | engine |
-| Postgres | Zill's own data: users, teams, servers, projects, builds | api |
+| Postgres | Zillsh's own data: users, teams, servers, projects, builds | api |
 | Redis | BullMQ queues | engine |
 
 The API and the engine start as **one NestJS process**. The API image contains Ansible and an SSH client, plus the playbooks from `infra/ansible/`.
 
-Installed with Docker Compose. This is the only place Zill uses Docker in production. From M8, a one-line installer sets it up on a fresh server, optionally with Caddy for HTTPS, and prints a one-time setup token for the first account ([decision 0002](../decisions/0002-installer-and-setup-token.md)).
+Installed with Docker Compose. This is the only place Zillsh uses Docker in production. From M8, a one-line installer sets it up on a fresh server, optionally with Caddy for HTTPS, and prints a one-time setup token for the first account ([decision 0002](../decisions/0002-installer-and-setup-token.md)).
 
 ## Managed servers
 
-A managed server is a plain Ubuntu LTS machine that Zill can reach over SSH with sudo rights. Zill installs everything on it with Ansible. No Zill daemon runs there.
+A managed server is a plain Ubuntu LTS machine that Zillsh can reach over SSH with sudo rights. Zillsh installs everything on it with Ansible. No Zillsh daemon runs there.
 
 Each Odoo instance is a native process: its own Linux user, systemd unit, Python venv, Postgres database and role, and Nginx vhost. Instances of the same Odoo version share one checkout of the Odoo source. The exact layout is in [server-layout.md](server-layout.md).
 
-The Zill host may also be a managed server: the control plane reaches it over SSH like any other.
+The Zillsh host may also be a managed server: the control plane reaches it over SSH like any other.
 
 ## Flows
 

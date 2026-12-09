@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-// Any URL outside the app's pages: in Zill's look, never the framework's default.
+// Any URL outside the app's pages: in Zillsh's look, never the framework's default.
 export default function NotFound() {
   return (
     <main className="mx-auto flex min-h-svh max-w-md flex-col items-start justify-center gap-3 px-6">

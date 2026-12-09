@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-const INTERRUPTED = 'Interrupted: Zill restarted during this run\n';
+const INTERRUPTED = 'Interrupted: Zillsh restarted during this run\n';
 
 /**
  * When the engine starts, runs a previous process left `running` can never

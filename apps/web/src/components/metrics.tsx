@@ -144,7 +144,7 @@ export function InstanceCpu({ teamId, instanceId }: { teamId: string; instanceId
         <Skeleton className="h-12" />
       ) : points.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">
-          No readings in the last hour yet. Zill reads them every minute.
+          No readings in the last hour yet. Zillsh reads them every minute.
         </p>
       ) : (
         <>
@@ -254,7 +254,7 @@ function Metrics({
         <Skeleton className="h-48" />
       ) : points.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No readings in this range yet. Zill reads them every minute.
+          No readings in this range yet. Zillsh reads them every minute.
         </p>
       ) : (
         <div className={loaded?.range === range ? undefined : "opacity-50"}>

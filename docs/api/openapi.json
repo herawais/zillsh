@@ -3393,7 +3393,7 @@
     }
   },
   "info": {
-    "title": "Zill API",
+    "title": "Zillsh API",
     "description": "",
     "version": "1.0.0",
     "contact": {}
@@ -4283,7 +4283,7 @@
           },
           "user": {
             "type": "string",
-            "description": "The Linux user Zill logs in as",
+            "description": "The Linux user Zillsh logs in as",
             "maxLength": 32
           }
         },
@@ -4407,7 +4407,7 @@
           },
           "publicKey": {
             "type": "string",
-            "description": "Zill's public key for this server: one authorized_keys line"
+            "description": "Zillsh's public key for this server: one authorized_keys line"
           },
           "hostKeyFingerprint": {
             "type": "string",

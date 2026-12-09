@@ -17,7 +17,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Zill", template: "%s · Zill" },
+  title: { default: "Zillsh", template: "%s · Zillsh" },
   description: "Open-source, self-hosted Odoo hosting",
 };
 

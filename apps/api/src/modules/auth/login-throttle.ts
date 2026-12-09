@@ -1,4 +1,4 @@
-// ponytail: failures are counted in this process's memory. Zill runs one API
+// ponytail: failures are counted in this process's memory. Zillsh runs one API
 // process; move the counter to Redis when it runs several.
 export class LoginThrottle {
   private readonly failures = new Map<

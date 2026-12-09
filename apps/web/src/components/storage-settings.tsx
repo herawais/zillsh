@@ -77,12 +77,12 @@ export function StorageSettings({ teamId, storage }: { teamId: string; storage: 
       {saved && !pending && (
         <Alert>
           <AlertTitle>Saved</AlertTitle>
-          <AlertDescription>Zill wrote a test object to the bucket and deleted it again.</AlertDescription>
+          <AlertDescription>Zillsh wrote a test object to the bucket and deleted it again.</AlertDescription>
         </Alert>
       )}
       <FormSection
         title="S3-compatible storage"
-        description="Production instances are backed up every day to this storage; anyone allowed can also back up any instance by hand. Saving checks that Zill can write to it."
+        description="Production instances are backed up every day to this storage; anyone allowed can also back up any instance by hand. Saving checks that Zillsh can write to it."
       >
         {field("endpoint", "Endpoint", {
           type: "url",
