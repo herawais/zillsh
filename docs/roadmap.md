@@ -23,8 +23,8 @@ M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-0
 - **One-line installer and setup token** (owner's call, [decision 0002](decisions/0002-installer-and-setup-token.md)):
   - `curl -fsSL <url>/install.sh | sudo bash`, with optional `--domain`, on a fresh server installs Docker, generates the secrets, and starts Zill.
   - It then prints the public URL with a one-time token that creates the first account (owner of the first team).
-  - With `--domain`, Caddy adds automatic HTTPS.
-  - Areas: platform (script, Caddy profile, an installer test in a fresh Ubuntu container), api (the token), web (`/setup` with a token).
+  - It clones the code and asks a few questions, each also a flag: Docker or without Docker (only Docker in M8), a domain, and with a domain Nginx or Caddy for HTTPS (amended decision 0002).
+  - Areas: platform (script, Nginx site, Caddy profile, an installer test in a fresh Ubuntu container), api (the token), web (`/setup` with a token).
 - **Team overview dashboard** (owner's call): the team's home page, replacing today's redirect to Projects.
   - **Needs attention:** failed builds, unreachable servers, open alerts.
   - **Production:** each production instance with its status, memory and last backup.
@@ -42,11 +42,16 @@ M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-0
     - Zill's Postgres and Redis publish no ports.
     - Instances use 127.0.0.1:8100 and up, and the dashboard uses port 3000.
     - The installer lives in `/opt/zillsh`, apart from the managed server's `/opt/zill`.
-  - **To decide when it's planned: ports 80 and 443 with `--domain`.** Caddy holds them for the dashboard, and the instances' Nginx needs them too.
-    - **Proposed:** when this server is bootstrapped, its Nginx takes over the dashboard's domain as one more site, and Caddy stops.
-    - Without `--domain` there's no conflict.
+  - **Ports 80 and 443:** with the installer's Nginx option, the dashboard is one more site on the host's Nginx, next to the Odoo sites. Bootstrap must leave that site alone. With Caddy, the two clash, so "This server" should require Nginx or no domain.
   - **Trade-off to state in the UI:** an instance that escapes its Linux user on this host reaches zillsh too, and the SSH keys of every other server.
   - **Areas:** platform (installer, `extra_hosts`), api ("This server" in Add server), ansible (the dashboard's site in Nginx), web (the option).
+
+- **Install zillsh without Docker** (owner's call, amended decision 0002). The installer's "without Docker" choice becomes real:
+  - Node, the API and the dashboard run as systemd units.
+  - Redis and Ansible are installed from apt or pinned sources.
+  - zillsh's database is either a Postgres the installer installs natively, or your own, given by its connection URL.
+  - Upgrades follow the same path.
+  - Areas: platform (the installer's native path and its test).
 
 - **Per-submodule deploy keys** (owner's call). Several repositories feed one instance through git submodules, the odoo.sh layout Zill already supports: submodules are cloned and their module folders join the addons path. What's missing is access to private submodules:
   - GitHub refuses the same deploy key on more than one repository, so the project's single key can't read them.

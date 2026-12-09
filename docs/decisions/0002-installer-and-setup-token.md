@@ -37,3 +37,21 @@ The owner wants a fresh server to go from nothing to a running Zill with one com
   - **api:** the setup token. It is created by a CLI command that the installer runs inside the API container (`setup-token`), stored hashed, and checked by `/setup`.
   - **web:** `/setup` reads the token from the URL and explains a missing or expired one.
 - The README's Install section becomes the one-liner, with the manual steps kept for those who want them.
+
+## Amendment, 2026-12-09 (owner)
+
+The owner refined the installer while planning M8 (T-051):
+
+1. **The installer asks questions,** each also available as a flag for unattended installs. It clones the code into `/opt/zillsh` when it isn't there yet. The questions:
+   - how to install
+   - a domain
+   - with a domain, the proxy and an optional Let's Encrypt email
+   - a final confirmation
+2. **How to install: Docker, or without Docker.**
+   - Docker is the default, and the only path built in M8.
+   - "Without Docker" is shown from the start but says it's coming later. This changes decision 0001's "Docker Compose for the control plane only": a native install path is planned after M8.
+3. **The proxy with a domain: Nginx or Caddy.**
+   - Nginx runs on the host with certbot, and is the default. It's the web server managed servers already use, so it also fits running Odoo on this host later.
+   - Caddy runs in Docker.
+   - This replaces point 4's "Caddy with `--domain`".
+4. **Zill's own Postgres in Docker mode is always the bundled container.** Choosing your own or a native Postgres belongs to the native install.
