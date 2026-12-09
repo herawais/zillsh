@@ -33,7 +33,7 @@ M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-0
 
 ## After M8
 
-- **Add the server Zillsh runs on** (owner's request, 2026-12-09), the common single-machine setup: zillsh and its Odoo instances on one VPS.
+- **Add the server Zillsh runs on** (owner's request, 2026-12-09), the common single-machine setup: Zillsh and its Odoo instances on one VPS.
   - **Proposed:** "Add server" offers "This server" next to a remote one. It's prepared by the installer, so it works without copying keys by hand:
     - The installer creates the SSH key for it and authorizes it for root on the host, limited to Docker's networks with `from=`.
     - It records the host's own SSH host key as trusted, so the host-key rule still holds.
