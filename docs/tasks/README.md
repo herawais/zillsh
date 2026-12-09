@@ -14,6 +14,7 @@ Done. Decision: [0002](../decisions/0002-installer-and-setup-token.md). Lean mod
 | [T-052 Team overview data](T-052-overview-api.md) | api | none |
 | [T-054 The name Zillsh everywhere people read it](T-054-name-zillsh.md) | web | T-051 |
 | [T-053 The team overview page](T-053-web-overview.md) | web | T-050, T-052, T-054 |
+| [T-055 Installer finds the public address and changes settings later; Zillsh's favicon](T-055-installer-address-domain-favicon.md) | platform | T-051, T-054 |
 
 ## M7: Heroku-style dashboard, live
 
