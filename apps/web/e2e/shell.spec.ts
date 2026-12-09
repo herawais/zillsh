@@ -8,9 +8,15 @@ test("the home page opens the first team under the header", async ({ page }) => 
   await expect(page.getByRole("link", { name: "Zillsh", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: `Team ${firstTeam}` })).toBeVisible();
   const sections = page.getByRole("navigation", { name: "Main" });
-  for (const name of ["Projects", "Servers", "Activity", "Settings"]) {
+  for (const name of ["Overview", "Projects", "Servers", "Activity", "Settings"]) {
     await expect(sections.getByRole("link", { name })).toBeVisible();
   }
+  // A team opens on its Overview: its lists, or, while it is empty, where to start
+  // (e2e/servers.spec.ts adds this team's first server meanwhile).
+  await expect(sections.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByRole("heading", { name: "Needs attention" }).or(page.getByRole("region", { name: "Get started" })),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "Notifications" })).toBeVisible();
 
   // Every team is listed at /teams, from the switcher's All teams.

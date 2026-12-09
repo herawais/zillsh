@@ -46,9 +46,10 @@ setup("a fresh install leads to /setup, then to creating the first team", async 
   await page.getByRole("textbox", { name: "Team name" }).fill(firstTeam);
   await page.getByRole("button", { name: "Create team" }).click();
 
-  // A team opens on its Projects list.
+  // A team opens on its Overview, which says where to start while it is empty.
   await expect(page).toHaveURL(teamUrl);
-  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: firstTeam, level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Get started" })).toBeVisible();
   await expect(page.getByRole("button", { name: `Team ${firstTeam}` })).toBeVisible();
   await page.context().storageState({ path: adminState });
 });
