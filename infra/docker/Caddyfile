@@ -1,0 +1,5 @@
+# The dashboard over HTTPS, with certificates Caddy obtains and renews itself.
+# Used by the caddy service in compose.prod.yml; ZILL_DOMAIN comes from .env.
+{$ZILL_DOMAIN} {
+	reverse_proxy web:3000
+}
