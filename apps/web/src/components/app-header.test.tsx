@@ -26,7 +26,7 @@ test("inside a team: the sections link within it, and the current one is marked"
   route.pathname = "/teams/t1/settings/members";
   renderHeader();
 
-  expect(screen.getByRole("link", { name: "Zill" }).getAttribute("href")).toBe("/");
+  expect(screen.getByRole("link", { name: "Zillsh" }).getAttribute("href")).toBe("/");
   const nav = screen.getByRole("navigation", { name: "Main" });
   const links = Array.from(nav.querySelectorAll("a")).map((link) => [link.textContent, link.getAttribute("href")]);
   expect(links).toEqual([

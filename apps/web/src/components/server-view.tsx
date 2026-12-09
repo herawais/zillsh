@@ -217,7 +217,7 @@ export function ServerView({
             items={[
               {
                 title: "Delete server",
-                description: `Zill forgets ${server.name} and its key. Nothing on the server itself changes.`,
+                description: `Zillsh forgets ${server.name} and its key. Nothing on the server itself changes.`,
                 action: <DeleteServerDialog teamId={teamId} server={server} trigger="Delete server…" />,
               },
             ]}

@@ -31,8 +31,13 @@ test("a copy names the instance it was copied from", () => {
 
 test("a fresh database, and why staging was not copied", () => {
   expect(databaseOutcome(deployLog("changed", "skipping"))).toEqual({ action: "fresh" });
-  const log = `Zill: building staging with a fresh database: the production instance is failed.\n${deployLog("changed", "skipping")}`;
+  const log = `Zillsh: building staging with a fresh database: the production instance is failed.\n${deployLog("changed", "skipping")}`;
   expect(databaseOutcome(log)).toEqual({ action: "fresh", why: "the production instance is failed" });
+  // Builds from before the rename keep their old line.
+  expect(databaseOutcome(log.replace(/^Zillsh:/, "Zill:"))).toEqual({
+    action: "fresh",
+    why: "the production instance is failed",
+  });
 });
 
 test("a kept database skips creating one", () => {

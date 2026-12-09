@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 /**
- * The top of every page with a session: the Zill mark and the current team's
+ * The top of every page with a session: the Zillsh mark and the current team's
  * sections on the left; the live indicator, the team switcher, the notification
  * bell and the user menu on the right (the owner moved the switcher there). The team comes from the URL; outside a team the sections are
  * shown disabled.
@@ -37,7 +37,7 @@ export function AppHeader({
           >
             Z
           </span>
-          Zill
+          Zillsh
         </Link>
         {/* The sections read the URL, which is known only at request time. */}
         <Suspense fallback={<Sections />}>

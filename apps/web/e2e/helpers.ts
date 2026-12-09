@@ -42,7 +42,7 @@ export async function addServer(page: Page, name: string, teamPath = "/") {
   await expect(page.getByRole("spinbutton", { name: "SSH port" })).toHaveValue("22");
   await page.getByRole("textbox", { name: "SSH user" }).fill("ubuntu");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  return page.getByRole("textbox", { name: "Zill's public key" }).inputValue();
+  return page.getByRole("textbox", { name: "Zillsh's public key" }).inputValue();
 }
 
 /** Checks the connection, compares the fingerprint, then trusts it and bootstraps. */

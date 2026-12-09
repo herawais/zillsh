@@ -66,7 +66,7 @@ test("an owner sets the base domain, bootstraps the test server and creates the 
     );
     await expect(page.getByRole("textbox", { name: "Webhook secret" })).toHaveValue(/\S{16,}/);
 
-    // The fixture's git server lets the project fetch with the key Zill shows.
+    // The fixture's git server lets the project fetch with the key Zillsh shows.
     sampleAddons("publish");
     sampleAddons("authorize", await deployKey.inputValue());
 

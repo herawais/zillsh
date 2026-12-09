@@ -30,7 +30,7 @@ async function Projects({ params, searchParams }: Props) {
   const client = serverApi((await cookies()).toString());
   const { offset, limit } = pageOf(page);
   const search = (Array.isArray(q) ? q[0] : q)?.trim() || undefined;
-  // Only the versions Zill knows; anything else lists them all.
+  // Only the versions Zillsh knows; anything else lists them all.
   const version = odooVersions.find((known) => known === (Array.isArray(odooVersion) ? odooVersion[0] : odooVersion));
   const [projects, servers] = await Promise.all([
     client.GET("/teams/{teamId}/projects", {

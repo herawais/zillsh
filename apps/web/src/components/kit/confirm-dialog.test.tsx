@@ -63,7 +63,7 @@ test("ConfirmDialog opens without a trigger when controlled, as from a menu item
   render(
     <ConfirmDialog
       title="Delete web-1?"
-      description="Zill forgets this server."
+      description="Zillsh forgets this server."
       confirmLabel="Delete server"
       destructive
       onConfirm={() => {}}

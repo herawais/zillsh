@@ -94,7 +94,7 @@ export function ActivityList({
           },
           { header: "Project", cell: (row) => (row.projectId ? (projectName.get(row.projectId) ?? "–") : "–") },
           { header: "Branch", cell: (row) => row.branch ?? "" },
-          { header: "By", cell: (row) => row.actor?.name ?? "Zill" },
+          { header: "By", cell: (row) => row.actor?.name ?? "Zillsh" },
           { header: "When", cell: (row) => row.when, align: "end" },
         ]}
         rows={rows}

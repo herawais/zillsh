@@ -150,7 +150,7 @@ export function TeamMembers({
           <ListHeading
             title="Invites"
             count={invites.length}
-            description="An invite link works once and expires after 7 days. Zill sends no email: copy the link and share it yourself."
+            description="An invite link works once and expires after 7 days. Zillsh sends no email: copy the link and share it yourself."
           />
           <CreateInvite teamId={teamId} roles={roles} />
           {revoke.error && (

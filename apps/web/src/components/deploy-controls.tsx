@@ -38,7 +38,7 @@ export function useDeploy(teamId: string, projectId: string, onQueued?: () => vo
 }
 
 /**
- * The project header's "Deploy a branch": a branch by name, also one Zill has
+ * The project header's "Deploy a branch": a branch by name, also one Zillsh has
  * not seen yet. Its footer reads like a form's: Cancel, then Deploy.
  */
 export function DeployBranchDialog({
@@ -83,7 +83,7 @@ export function DeployBranchDialog({
           <DialogHeader>
             <DialogTitle>Deploy a branch</DialogTitle>
             <DialogDescription>
-              Zill builds the branch&apos;s latest commit and opens its log. A branch it has not seen yet gets an
+              Zillsh builds the branch&apos;s latest commit and opens its log. A branch it has not seen yet gets an
               instance of its own, in development.
             </DialogDescription>
           </DialogHeader>

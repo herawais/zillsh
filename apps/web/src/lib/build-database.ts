@@ -10,7 +10,8 @@ export type DatabaseOutcome =
 
 const createTask = /^TASK \[(?:[^\]]*? : )?Create the instance's database, empty\]/;
 const copyTask = /^TASK \[(?:[^\]]*? : )?Copy the database and files of instance (\S+)\]/;
-const notCopied = /^Zill: building staging with a fresh database: (.+?)\.?$/m;
+// "Zill:" in the logs of builds that ran before the product became Zillsh.
+const notCopied = /^Zill(?:sh)?: building staging with a fresh database: (.+?)\.?$/m;
 
 /** The first task matching `name`, and its result once Ansible printed it. */
 function task(lines: string[], name: RegExp) {

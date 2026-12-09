@@ -29,7 +29,7 @@ export function RemoveProjectDialog({
   return (
     <ConfirmDialog
       title={`Remove ${project.name}?`}
-      description="Zill forgets the project, its builds and its deploy key. Remove its branches with instances first."
+      description="Zillsh forgets the project, its builds and its deploy key. Remove its branches with instances first."
       confirmLabel="Remove project"
       destructive
       typeToConfirm={project.name}

@@ -13,15 +13,15 @@ import type { components } from "@/lib/api/schema";
 type Server = components["schemas"]["ServerDto"];
 export type Run = components["schemas"]["RunDto"];
 
-/** Zill's public key for the server, and the command that installs it. */
+/** Zillsh's public key for the server, and the command that installs it. */
 export function InstallKey({ server }: { server: Server }) {
   const command = `mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '${server.publicKey}' >> ~/.ssh/authorized_keys`;
   return (
     <div className="space-y-4">
-      <CopyField label="Zill's public key" value={server.publicKey} />
+      <CopyField label="Zillsh's public key" value={server.publicKey} />
       <CopyField label="Command that installs it" value={command} />
       <p className="text-sm text-muted-foreground">
-        Run the command on {server.host} as {server.user}. Zill made this key for this server
+        Run the command on {server.host} as {server.user}. Zillsh made this key for this server
         only.
       </p>
     </div>
@@ -55,7 +55,7 @@ export function ConnectServer({
             <h2>Check the connection</h2>
           </CardTitle>
           <CardDescription>
-            Zill asks {server.host} for its host key, so you can confirm it is your server.
+            Zillsh asks {server.host} for its host key, so you can confirm it is your server.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -96,7 +96,7 @@ export function ConnectServer({
               <h2>Trust and bootstrap</h2>
             </CardTitle>
             <CardDescription>
-              From now on Zill connects only while the server offers this host key. Bootstrapping
+              From now on Zillsh connects only while the server offers this host key. Bootstrapping
               installs what Odoo needs and takes a few minutes.
             </CardDescription>
           </CardHeader>

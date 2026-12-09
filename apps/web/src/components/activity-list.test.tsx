@@ -42,7 +42,7 @@ test("a page of activity: each row links to what it names, with its project, and
   );
   const rows = screen.getAllByRole("row").slice(1);
   expect(rows[0].textContent).toMatch(/Shop.*main.*Ada/);
-  expect(rows[1].textContent).toMatch(/–.*Zill/);
+  expect(rows[1].textContent).toMatch(/–.*Zillsh/);
   expect(document.querySelector("[data-pager]")!.textContent).toContain("1–25 of 60");
 });
 
