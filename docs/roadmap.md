@@ -16,9 +16,9 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 
 ## Status
 
-M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
+M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. M8 is planned: T-049 to T-053. Tasks and dependencies are in [tasks/](tasks/README.md).
 
-## Next, after M7: M8
+## Next: M8
 
 - **One-line installer and setup token** (owner's call, [decision 0002](decisions/0002-installer-and-setup-token.md)):
   - `curl -fsSL <url>/install.sh | sudo bash`, with optional `--domain`, on a fresh server installs Docker, generates the secrets, and starts Zill.
@@ -32,6 +32,21 @@ M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-0
   - Needs a small API summary endpoint, then the page on the kit.
 
 ## After M8
+
+- **Add the server zillsh runs on** (owner's request, 2026-12-09), the common single-machine setup: zillsh and its Odoo instances on one VPS.
+  - **Proposed:** "Add server" offers "This server" next to a remote one. It's prepared by the installer, so it works without copying keys by hand:
+    - The installer creates the SSH key for it and authorizes it for root on the host, limited to Docker's networks with `from=`.
+    - It records the host's own SSH host key as trusted, so the host-key rule still holds.
+    - The API reaches the host as `host.docker.internal`, which needs an `extra_hosts` entry.
+  - Bootstrap then runs as on any server. It doesn't collide with the control plane:
+    - Zill's Postgres and Redis publish no ports.
+    - Instances use 127.0.0.1:8100 and up, and the dashboard uses port 3000.
+    - The installer lives in `/opt/zillsh`, apart from the managed server's `/opt/zill`.
+  - **To decide when it's planned: ports 80 and 443 with `--domain`.** Caddy holds them for the dashboard, and the instances' Nginx needs them too.
+    - **Proposed:** when this server is bootstrapped, its Nginx takes over the dashboard's domain as one more site, and Caddy stops.
+    - Without `--domain` there's no conflict.
+  - **Trade-off to state in the UI:** an instance that escapes its Linux user on this host reaches zillsh too, and the SSH keys of every other server.
+  - **Areas:** platform (installer, `extra_hosts`), api ("This server" in Add server), ansible (the dashboard's site in Nginx), web (the option).
 
 - **Per-submodule deploy keys** (owner's call). Several repositories feed one instance through git submodules, the odoo.sh layout Zill already supports: submodules are cloned and their module folders join the addons path. What's missing is access to private submodules:
   - GitHub refuses the same deploy key on more than one repository, so the project's single key can't read them.
@@ -92,7 +107,8 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
 - **`build.queued` is recorded after the job is queued** (T-041): a worker that starts instantly could record `build.started` first. Recording before enqueueing fixes it.
 - **Backups search only the source host name** (T-046), so an instance's Backups tab search matches all or nothing. Searching by kind or date needs an api change.
 - **Odoo behind a non-standard port loses the port on redirects.** The instance's Nginx sends `X-Forwarded-Host` without the port, so after sign-in Odoo redirects to port 80. Sending `$http_host` instead fixes it. This is harmless on ports 80 and 443; found on the dev stack's port 8069.
-- **CI** waits for a remote (open decision 13).
+- **Typing into a form before it has loaded** (T-047): the text becomes the form's starting value, so Save stays disabled until it changes again. `useDirtyForm` should compare with the server's values instead of a snapshot taken at mount.
+- **CI:** a remote now exists (`origin` on GitHub), so open decision 13 can be settled. Published images for the installer would come with it.
 
 ## Not in v1
 
