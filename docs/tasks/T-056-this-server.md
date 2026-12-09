@@ -2,7 +2,7 @@
 id: T-056
 title: Add the server Zillsh runs on ("This server")
 area: api
-status: todo
+status: done
 depends_on: [T-055]
 ---
 
