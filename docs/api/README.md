@@ -51,7 +51,7 @@ Each attention item has a `kind`, a `message`, `since`, a dashboard `link`, and 
 
 | `kind` | When | `since` | `link` |
 |---|---|---|---|
-| `build.failed` | A branch's latest build failed. Any later build clears it. | when the failed build finished | the build |
+| `build.failed` | A branch's latest finished build failed. A later successful build clears it; a queued or running one doesn't. | when the failed build finished | the build |
 | `server.failed` | A server's bootstrap failed (status `failed`) | when its last bootstrap finished | the server |
 | `alert.unreachable`, `alert.disk`, `alert.memory` | An alert is open on a server | when it opened | the server |
 

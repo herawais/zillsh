@@ -239,6 +239,27 @@ describe('team overview', { timeout: 60_000 }, () => {
     expect(after.attentionTotal).toBe(0);
   });
 
+  it('keeps a failed build listed while a rebuild is queued or running', async () => {
+    const web = await server(teamA, 'web-1');
+    const shop = await project(teamA, 'Shop', web);
+    const main = await branch(shop, 'main');
+    const failed = await build(main, web, 'failed', 10);
+    const listed = async () =>
+      (await overview()).attention.map((a) => [a.kind, a.link]);
+    const failure = [
+      'build.failed',
+      `/teams/${teamA}/projects/${shop}/builds/${failed}`,
+    ];
+
+    await build(main, web, 'queued', 3);
+    expect(await listed()).toEqual([failure]);
+    await build(main, web, 'running', 2);
+    expect(await listed()).toEqual([failure]);
+
+    await build(main, web, 'success', 1);
+    expect(await listed()).toEqual([]);
+  });
+
   it('lists a failed bootstrap and each open alert, newest first, but no resolved alert', async () => {
     const broken = await server(teamA, 'broken', 'failed');
     await sql(

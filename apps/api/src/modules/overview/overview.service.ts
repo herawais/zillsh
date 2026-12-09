@@ -52,8 +52,8 @@ export class OverviewService {
   }
 
   /**
-   * Branches whose latest build failed, servers whose bootstrap failed, and
-   * open alerts: newest first.
+   * Branches whose latest finished build failed, servers whose bootstrap
+   * failed, and open alerts: newest first.
    */
   private async attention(teamId: string) {
     const rows: {
@@ -69,13 +69,14 @@ export class OverviewService {
       total: string;
     }[] = await this.dataSource.query(
       `WITH latest AS (
+         -- Finished builds only: a queued or running rebuild keeps the failure listed.
          SELECT DISTINCT ON (bu.branch_id) bu.branch_id, bu.id AS build_id, r.status,
                 coalesce(r.finished_at, bu.created_at) AS at
          FROM builds bu
          JOIN runs r ON r.id = bu.run_id
          JOIN branches br ON br.id = bu.branch_id
          JOIN projects p ON p.id = br.project_id
-         WHERE p.team_id = $1
+         WHERE p.team_id = $1 AND r.status IN ('success', 'failed')
          ORDER BY bu.branch_id, bu.created_at DESC, bu.id DESC
        ), items AS (
          SELECT 'build.failed' AS kind, l.at AS since, l.build_id, p.id AS project_id,
