@@ -40,7 +40,7 @@ M7 is in progress (T-040 to T-047). M0 to M6 are done: every task from T-001 to 
   - Areas: api (keys, stored encrypted), ansible (a key per submodule URL when fetching), web (the settings section).
   - Not planned: attaching several independent repositories to one project.
 
-- **Odoo configuration per instance** (owner's request; open questions listed below). It's a page in the instance's Settings tab for editing its `odoo.conf`.
+- **Odoo configuration per instance** (owner's request, decided 2026-12-09: the form and free key/value pairs, per instance, applied on save). It's a page in the instance's Settings tab for editing its `odoo.conf`.
   - **Proposed shape:**
     - A form with the common settings: `workers`, `limit_memory_soft`/`hard`, `limit_time_cpu`/`real`, `max_cron_threads`, `log_level`, `server_wide_modules`.
     - Under it, a "Custom parameters" table of key/value pairs.
@@ -49,7 +49,10 @@ M7 is in progress (T-040 to T-047). M0 to M6 are done: every task from T-001 to 
   - **Who:** owners and admins edit (production only by owners), and developers read.
   - **`workers > 0`** needs the instance's Nginx to send `/websocket` to the gevent port. Zill reserves that port today but doesn't route it.
   - **Areas:** api (settings stored per instance, validation), ansible (a config playbook, the websocket route), web (the form).
-  - **Open:** free keys as well as the form? Per-stage defaults? Apply on save, or at the next deploy?
+  - **Decided:**
+    - both the form and the "Custom parameters" table
+    - settings are per instance (stage defaults may come later)
+    - "Save and restart" applies them at once, and deploys keep them
 
 ## After v1: known gaps and follow-ups
 
