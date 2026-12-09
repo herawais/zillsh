@@ -16,6 +16,8 @@ type Activity = components["schemas"]["ActivityDto"];
 const TOAST_KINDS = new Set<Activity["kind"]>([
   "build.succeeded",
   "build.failed",
+  "settings.applied",
+  "settings.failed",
   "backup.succeeded",
   "backup.failed",
   "restore.succeeded",
@@ -27,7 +29,7 @@ const TOAST_KINDS = new Set<Activity["kind"]>([
 const MAX_TOASTS = 3;
 
 /**
- * Toasts the current team's finished builds, backups and restores and its alerts,
+ * Toasts the current team's finished builds, settings runs, backups and restores and its alerts,
  * each with a link to it, for jobs started in this tab too. At most three: a new
  * one dismisses the oldest.
  */
@@ -37,7 +39,7 @@ export function LiveToasts() {
   useLiveEvents((event) => {
     if (event.type !== "activity" || !TOAST_KINDS.has(event.activity.kind)) return;
     const { id, kind, message, link } = event.activity;
-    const show = kind.endsWith(".succeeded") ? toast.success : kind.endsWith(".failed") ? toast.error : toast.warning;
+    const show = kind.endsWith(".succeeded") || kind.endsWith(".applied") ? toast.success : kind.endsWith(".failed") ? toast.error : toast.warning;
     const forget = () => {
       shown.current = shown.current.filter((other) => other !== id);
     };
