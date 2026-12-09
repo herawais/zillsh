@@ -13,6 +13,7 @@ import {
 import { Run, Server } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import { User } from '../users/user.entity.js';
+import type { InstanceSettings } from './instance-settings.js';
 
 export const ODOO_VERSIONS = ['16.0', '17.0', '18.0', '19.0'] as const;
 export type OdooVersion = (typeof ODOO_VERSIONS)[number];
@@ -133,6 +134,38 @@ export class Instance {
 
   @Column({ name: 'current_build_id', type: 'uuid', nullable: true })
   currentBuildId: string | null;
+
+  /** Extra odoo.conf options, as the last successful run applied them (T-061). */
+  @Column({
+    name: 'odoo_options',
+    type: 'jsonb',
+    default: () => "'{}'::jsonb",
+  })
+  odooOptions: Record<string, string>;
+
+  /** Extra Python packages, as the last successful run applied them. */
+  @Column({
+    name: 'python_packages',
+    type: 'jsonb',
+    default: () => "'[]'::jsonb",
+  })
+  pythonPackages: string[];
+
+  /** Settings that the settings run is applying; null when none is. */
+  @Column({ name: 'pending_settings', type: 'jsonb', nullable: true })
+  pendingSettings: InstanceSettings | null;
+
+  /** The latest instance_configure run: the one applying pendingSettings, or the last one that did. */
+  @Column({ name: 'settings_run_id', type: 'uuid', nullable: true })
+  settingsRunId: string | null;
+
+  @ManyToOne(() => Run, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'settings_run_id' })
+  settingsRun: Relation<Run> | null;
+
+  /** The repository's requirements.txt, from the last successful deploy; null before one. */
+  @Column({ type: 'text', nullable: true })
+  requirements: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

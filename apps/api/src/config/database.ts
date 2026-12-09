@@ -10,6 +10,7 @@ import { Monitoring1796682304189 } from '../migrations/1796682304189-Monitoring.
 import { Activity1796731601659 } from '../migrations/1796731601659-Activity.js';
 import { SetupTokens1796810200774 } from '../migrations/1796810200774-SetupTokens.js';
 import { ThisServer1796824484572 } from '../migrations/1796824484572-ThisServer.js';
+import { InstanceSettings1796848946543 } from '../migrations/1796848946543-InstanceSettings.js';
 import { Metric } from '../engine/metrics/metric.entity.js';
 import { Activity } from '../modules/activity/activity.entity.js';
 import { Session } from '../modules/auth/session.entity.js';
@@ -67,6 +68,7 @@ const migrations = [
   Activity1796731601659,
   SetupTokens1796810200774,
   ThisServer1796824484572,
+  InstanceSettings1796848946543,
 ];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).

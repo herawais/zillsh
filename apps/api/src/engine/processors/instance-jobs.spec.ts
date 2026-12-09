@@ -11,6 +11,7 @@ import {
   resetDatabase,
   sessionCookie,
 } from '../../../test/app.js';
+import { SETUP_TOKEN } from '../../../test/test-env.js';
 import {
   fixture,
   testServer as target,
@@ -166,9 +167,12 @@ describe('instance deploy and remove jobs', () => {
     ).init();
 
     owner = sessionCookie(
-      await request(ctx.http)
-        .post('/setup')
-        .send({ name: 'Owner', email: 'owner@example.test', password }),
+      await request(ctx.http).post('/setup').send({
+        name: 'Owner',
+        email: 'owner@example.test',
+        password,
+        token: SETUP_TOKEN,
+      }),
     );
     teamId = (
       await request(ctx.http)

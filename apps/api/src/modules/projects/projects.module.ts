@@ -5,6 +5,7 @@ import { ActivityModule } from '../activity/activity.module.js';
 import { SecretsModule } from '../secrets/secrets.module.js';
 import { TeamsModule } from '../teams/teams.module.js';
 import { Branch, Build, Instance, Project } from './entities.js';
+import { InstanceSettingsService } from './instance-settings.service.js';
 import { InstancesController } from './instances.controller.js';
 import {
   ProjectsController,
@@ -21,6 +22,6 @@ import { ProjectsService } from './projects.service.js';
     ActivityModule,
   ],
   controllers: [ProjectsController, InstancesController, WebhooksController],
-  providers: [ProjectsService],
+  providers: [ProjectsService, InstanceSettingsService],
 })
 export class ProjectsModule {}

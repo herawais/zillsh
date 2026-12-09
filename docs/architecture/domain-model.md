@@ -21,6 +21,7 @@ These are the words Zillsh uses. Use them exactly, in code, API paths, UI text a
 | **Run** | One playbook execution against a server, such as a bootstrap. Has a status and a log |
 | **Build** | One attempt to deploy one commit of a branch. Has a status and a log |
 | **Instance** | The running Odoo process for a branch on a server |
+| **Settings** | An instance's extra Odoo options (lines of its `odoo.conf`) and extra Python packages (requirement lines), applied by a run of `instance_configure` and kept by every deploy |
 | **Backup** | A stored copy of an instance's database and filestore |
 | **Notification** | Something a team should know: a failed run, a server down or recovered, high disk or memory. Read state is per user |
 | **Alert** | An open problem on a server (unreachable, disk, memory), raised once and resolved once |
@@ -57,7 +58,7 @@ erDiagram
 | Project | team, name, slug (unique in the team), git URL (SSH or HTTPS), deploy key (public part, and private part encrypted), webhook secret (encrypted), Odoo version (`16.0` to `19.0`), server new instances run on |
 | Branch | project, name (unique in the project), stage (`development` until M3) |
 | Build | branch, its run (which holds status, log and times), commit hash and message (from the push, or reported by the deploy), trigger (`push`, `manual`), created by |
-| Instance | id (8 lowercase letters and digits), branch (one at most), server, HTTP and gevent ports (unique per server, from 8100), host name, status (`deploying`, `running`, `failed`, `removing`), current build |
+| Instance | id (8 lowercase letters and digits), branch (one at most), server, HTTP and gevent ports (unique per server, from 8100), host name, status (`deploying`, `running`, `failed`, `removing`), current build; its settings: Odoo options (name to value) and Python packages (a list) as last applied, empty for a new instance, a staging copy included; pending settings and the settings run (the latest `instance_configure` run, which applies the pending ones); requirements (the repository's `requirements.txt` at the last successful deploy) |
 | Domain | instance, hostname, certificate status |
 | Notification | team, kind, severity (`info`, `warning`, `critical`, `resolved`), message, link, created at; reads per user |
 | Activity | team, kind (`build.queued`, `build.started`, `build.succeeded`, `build.failed`, `stage.changed`, `backup.*`, `restore.*`, `server.*`, `alert.*`, `member.*` and the rest in [events.md](../api/events.md)), project, branch, instance, related instance, server, actor, message, link, created at; kept 90 days. Every event worth showing a person, and the stream's replay source |
@@ -76,6 +77,8 @@ The instance's Linux user, database, Postgres role, systemd unit and vhost names
 | Invite, change roles, remove members | yes | yes, except owners | no |
 | Grant or remove the owner role | yes | no | no |
 | Add, bootstrap and delete servers | yes | yes | no |
+| See an instance's settings | yes | yes | yes |
+| Change an instance's settings | yes | yes, except on production | no |
 | Rename or delete the team | yes | no | no |
 
 A team always keeps at least one owner. Anyone may leave a team, except its last owner.
@@ -87,6 +90,8 @@ A team always keeps at least one owner. Anyone may leave a team, except its last
 - A branch has at most **one instance**. A new build redeploys that instance; it does not create a second one.
 - A build belongs to one branch and never changes branch.
 - Deleting a branch in git removes its instance. A push deleting the production branch is ignored: its instance stays.
+- An instance's settings change through a run: saving stores them as pending and queues `instance_configure`, and they become the applied ones only if it succeeds. A failed or interrupted run drops them, and the applied ones stay, as the playbook restores them on the server. One change at a time per instance, and only once it has been deployed.
+- Every deploy applies the instance's applied settings. While its stage catches mail, `smtp_*` options are left out: they stay stored, and apply again in production.
 
 ## What a stage means
 

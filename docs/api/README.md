@@ -56,3 +56,41 @@ Each attention item has a `kind`, a `message`, `since`, a dashboard `link`, and 
 | `alert.unreachable`, `alert.disk`, `alert.memory` | An alert is open on a server | when it opened | the server |
 
 Recent activity is not repeated here: the page reads it from `GET /teams/:teamId/activity`.
+
+## Instance settings
+
+`GET /teams/:teamId/instances/:instanceId/settings` answers every member: the applied `odooOptions` and `pythonPackages`, the repository's `requirements` (text from the last successful deploy, `""` when it has none, null before one; show it as text, never markup), `pending` and `lastRun`.
+
+`PUT` the same path with `{ odooOptions, pythonPackages }`, the full settings, to change them. Owners and admins may, and on a production instance only owners; anyone else gets 403.
+
+| Status | When |
+|---|---|
+| 202 | Stored as `pending`, and a run of `instance_configure` queued: `pending.runId`. It installs the packages and restarts the instance |
+| 200 | Nothing changed (options in any order, packages in theirs): no run |
+| 400 | A rule is broken, below |
+| 409 | A change is still pending, the instance is being removed, or it was never deployed |
+
+While `pending` is set, `odooOptions` and `pythonPackages` stay the applied ones. When the run ends, the team's stream sends `changed` `instance` and a `settings.applied` or `settings.failed` activity ([events.md](events.md)). On success `pending` becomes the applied settings; on failure it is dropped and the applied ones stay, as the playbook restores them on the server. `lastRun` is the latest settings run, `{ id, status, finishedAt }`: the one applying `pending`, or the last that ran. Its log is `GET /teams/:teamId/servers/:serverId/runs/:id` ([logs.md](logs.md)), with the instance's `serverId`.
+
+A 400 for a broken rule names each problem's field and line, as `message` (sentences, for display as a whole) and `errors` (to show on the fields):
+
+```json
+{
+  "statusCode": 400,
+  "error": "Bad Request",
+  "message": ["odooOptions.workers must be a whole number of 0 or more", "pythonPackages[1] must be a package name with …"],
+  "errors": [
+    { "field": "odooOptions", "option": "workers", "message": "must be a whole number of 0 or more" },
+    { "field": "pythonPackages", "index": 1, "message": "must be a package name with …" }
+  ]
+}
+```
+
+`option` is the option's name; `index` the package's position in `pythonPackages`, from 0; neither, for the field as a whole (`pythonPackages` with more than 50 lines). A body of the wrong shape (no `pythonPackages`, an unknown field) gets the usual 400 without `errors`.
+
+The rules, from [playbook-contract.md](../architecture/playbook-contract.md#the-instances-settings):
+
+- **Option names:** lowercase letters, digits and `_`, starting with a letter. Not one Zillsh sets (`db_name`, `addons_path`, `http_port`, `admin_passwd` and the rest of that list). Not `smtp_*` while the stage catches mail (development and staging), except one already applied with the same value: settings kept from production stay, and apply again there.
+- **Option values:** text, one line of at most 1024 characters, without control characters, `{` or `}`.
+- **Known options:** `workers`, `max_cron_threads`, `limit_time_cpu`, `limit_time_real` and `limit_request` are whole numbers of 0 or more; `limit_memory_soft` and `limit_memory_hard` whole numbers of bytes; `log_level` one of `info`, `debug_rpc`, `warn`, `test`, `critical`, `runbot`, `debug_sql`, `error`, `debug`, `debug_rpc_answer`, `notset`; `server_wide_modules` module names separated by commas, `base` and `web` included.
+- **Packages:** at most 50 requirement lines of at most 200 characters: a name, optional extras, version specifiers and an environment marker, as in a requirements file. No pip options, `name @ url`, URLs, paths, archive file names or comments. Removing a line uninstalls that package, unless Odoo's or the repository's `requirements.txt` names it.

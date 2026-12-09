@@ -66,6 +66,8 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 | `instance.removal_queued` | api | project, branch, instance, server |
 | `instance.removed`, `instance.removal_failed` | engine | project, branch, instance, server |
 | `stage.changed` | api | project, branch; instance and server once the branch has an instance |
+| `settings.queued` | api: someone saved an instance's settings (actor) | project, branch, instance, server; the link is the instance's settings page |
+| `settings.applied`, `settings.failed` | engine: the settings run's outcome. On failure the instance kept its previous settings | the same |
 | `backup.queued` | api: a click (actor) or the schedule (no actor) | project, branch, instance, server |
 | `backup.succeeded`, `backup.failed` | engine | the same |
 | `restore.queued` | api | the target's project, branch, instance and server; the backup's instance as related |
@@ -77,7 +79,7 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 | `member.joined` | api: an invite accepted (the actor is the new member) | none |
 | `member.removed` | api: removed, or left (the actor is who removed them) | none |
 
-**Toast kinds** (`TOAST_KINDS` in `apps/api/src/modules/activity/kinds.ts`): `build.succeeded`, `build.failed`, `backup.succeeded`, `backup.failed`, `restore.succeeded`, `restore.failed`, `alert.raised`, `server.unreachable`. Queued kinds and `stage.changed` are the echo of a click: the page updates, nothing toasts.
+**Toast kinds** (`TOAST_KINDS` in `apps/api/src/modules/activity/kinds.ts`): `build.succeeded`, `build.failed`, `settings.applied`, `settings.failed`, `backup.succeeded`, `backup.failed`, `restore.succeeded`, `restore.failed`, `alert.raised`, `server.unreachable`. Queued kinds and `stage.changed` are the echo of a click: the page updates, nothing toasts.
 
 ### Changed
 
@@ -85,7 +87,7 @@ A `changed` frame says "refetch what shows this". It carries no id and is never 
 
 | `kind` | `id` is | Sent when |
 |---|---|---|
-| `instance` | the instance's id | its status changes (engine) |
+| `instance` | the instance's id | its status changes (engine); its settings are saved (api) or their run ends (engine) |
 | `build` | the build's id, with `projectId` | its current step changes, at most every 3 s (engine) |
 | `server` | the server's id | its status changes during a bootstrap (engine) |
 | `backup` | the backup's id | its status changes (engine) |
@@ -137,4 +139,4 @@ Every filter stays inside the team.
 
 ## Filtering the activity list
 
-`GET /teams/:teamId/activity` also takes `?kind=`: one kind (`build.failed`) or a group, the part before the dot (`build`, `backup`, `restore`, `server`, `alert`, `member`, `stage`, `instance`). It combines with `projectId`, `instanceId`, `q` and the paging parameters, and applies before `X-Total-Count`.
+`GET /teams/:teamId/activity` also takes `?kind=`: one kind (`build.failed`) or a group, the part before the dot (`build`, `backup`, `restore`, `server`, `alert`, `member`, `stage`, `instance`, `settings`). It combines with `projectId`, `instanceId`, `q` and the paging parameters, and applies before `X-Total-Count`.

@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { AnsibleRunner, type Target } from './ansible-runner.js';
+import { SshExec } from '../ssh/ssh-exec.js';
+import { AnsibleRunner, type Target, varsFile } from './ansible-runner.js';
 
 // Runs real playbooks against the compose test server. Start it first:
 //   docker compose -f compose.dev.yml up -d --wait testserver
@@ -165,6 +167,105 @@ describe('AnsibleRunner', () => {
       expect(runDirs()).toEqual(before);
     },
     MINUTE,
+  );
+
+  it('writes vars.json as JSON, the whole mapping tagged !unsafe', () => {
+    expect(
+      varsFile({
+        zill_instance_id: 'k3x9m2pa',
+        zill_odoo_version: '17.0',
+        zill_http_port: 8100,
+        zill_demo: false,
+        zill_copy_from: undefined,
+        zill_odoo_options: { workers: '2' },
+        zill_python_packages: ['a==1'],
+        zill_deploy_key: 'line 1\nline "2"\n',
+        zill_odd: 'del\u007f nel\u0085 ls\u2028 é 😀',
+      }),
+    ).toBe(
+      '!unsafe {"zill_instance_id":"k3x9m2pa","zill_odoo_version":"17.0","zill_http_port":8100,' +
+        '"zill_demo":false,"zill_odoo_options":{"workers":"2"},"zill_python_packages":["a==1"],' +
+        '"zill_deploy_key":"line 1\\nline \\"2\\"\\n",' +
+        '"zill_odd":"del\\u007f nel\\u0085 ls\\u2028 é 😀"}',
+    );
+  });
+
+  it(
+    'passes every value to the server as written, never rendering a template',
+    async () => {
+      // A playbook of this test's own, in a project folder of its own: it
+      // copies its variables onto the server as JSON.
+      const project = await mkdtemp(join(tmpdir(), 'zill-unsafe-test-'));
+      const ran = join(tmpdir(), `zill-unsafe-ran-${process.pid}`);
+      try {
+        await mkdir(join(project, 'playbooks'));
+        await writeFile(
+          join(project, 'ansible.cfg'),
+          '[defaults]\ninterpreter_python = auto_silent\n',
+        );
+        await writeFile(
+          join(project, 'playbooks', 'unsafe_probe.yml'),
+          [
+            '- hosts: target',
+            '  gather_facts: false',
+            '  tasks:',
+            '    - name: Copy the variables onto the server',
+            '      ansible.builtin.copy:',
+            '        dest: /tmp/zill-unsafe-probe.json',
+            '        mode: "0600"',
+            "        content: \"{{ {'text': zill_text, 'key': zill_key, 'list': zill_list, 'options': zill_options, 'lookalikes': zill_lookalikes, 'port': zill_port, 'flag': zill_flag} | to_json }}\"",
+            '    - name: Write the result',
+            '      ansible.builtin.copy:',
+            '        dest: "{{ zill_result_file }}"',
+            '        mode: "0600"',
+            '        content: "{}"',
+            '      delegate_to: localhost',
+            '',
+          ].join('\n'),
+        );
+        const vars = {
+          text: "{{ lookup('pipe','id') }}",
+          key: '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----\n',
+          list: [
+            `{{ lookup('pipe', 'touch ${ran}') }}`,
+            '{% if true %}rendered{% endif %}',
+            'del\u007f nel\u0085 ls\u2028 é 😀',
+          ],
+          options: { workers: '2', x_probe: '{{ 7 * 7 }}' },
+          // Strings that YAML would read as other types without their quotes.
+          lookalikes: ['17.0', '2', 'true', 'no', 'null', '1234567', '1e3'],
+          port: 8100,
+          flag: true,
+        };
+        const run = await new AnsibleRunner(
+          { ansibleDir: project, playbookTimeoutMs: MINUTE },
+          recordingSpawn,
+        ).run({
+          target: testserver(),
+          playbook: 'unsafe_probe',
+          vars: Object.fromEntries(
+            Object.entries(vars).map(([name, value]) => [
+              `zill_${name}`,
+              value,
+            ]),
+          ),
+        });
+        expect(run.ok).toBe(true);
+        const copied = await new SshExec().run(testserver(), [
+          'sh',
+          '-c',
+          'cat /tmp/zill-unsafe-probe.json && rm /tmp/zill-unsafe-probe.json',
+        ]);
+        expect(copied.exitCode).toBe(0);
+        expect(JSON.parse(copied.stdout)).toEqual(vars);
+        // No lookup ran in the control plane.
+        expect(existsSync(ran)).toBe(false);
+      } finally {
+        await rm(project, { recursive: true, force: true });
+        await rm(ran, { force: true });
+      }
+    },
+    2 * MINUTE,
   );
 
   it('rejects values that Ansible would evaluate as templates', async () => {

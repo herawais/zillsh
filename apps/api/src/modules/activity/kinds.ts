@@ -11,6 +11,9 @@ export const ACTIVITY_KINDS = [
   'instance.removed',
   'instance.removal_failed',
   'stage.changed',
+  'settings.queued',
+  'settings.applied',
+  'settings.failed',
   'backup.queued',
   'backup.succeeded',
   'backup.failed',
@@ -33,6 +36,8 @@ export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 export const TOAST_KINDS: ActivityKind[] = [
   'build.succeeded',
   'build.failed',
+  'settings.applied',
+  'settings.failed',
   'backup.succeeded',
   'backup.failed',
   'restore.succeeded',

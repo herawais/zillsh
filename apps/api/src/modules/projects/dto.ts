@@ -5,7 +5,9 @@ import {
   PickType,
 } from '@nestjs/swagger';
 import {
+  IsArray,
   IsIn,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -22,6 +24,7 @@ import {
 import { PageQuery } from '../../common/pagination.js';
 import type { RunStatus } from '../servers/entities.js';
 import { GIT_URL } from './git.js';
+import { MAX_PACKAGES } from './instance-settings.js';
 
 export class NewProjectDto {
   @ApiProperty({ minLength: 1, maxLength: 64 })
@@ -293,4 +296,107 @@ export class BuildsQuery extends PageQuery {
   @IsOptional()
   @IsIn(RUN_STATUSES)
   status?: RunStatus;
+}
+
+/** The settings a person saves. Their rules are checked by instance-settings.ts. */
+export class InstanceSettingsInput {
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    example: { workers: '2', limit_time_real: '240' },
+    description:
+      "Extra odoo.conf options, name to value. Names: lowercase letters, digits and _, starting with a letter; not one Zillsh sets, nor smtp_* while the stage catches mail, unless already applied with that value. Values: one line of at most 1024 characters, without control characters, { or }. workers, max_cron_threads, limit_time_cpu, limit_time_real, limit_request, limit_memory_soft and limit_memory_hard are whole numbers (memory in bytes), log_level one of Odoo's levels, server_wide_modules module names separated by commas, base and web included",
+  })
+  @IsObject()
+  odooOptions: Record<string, string>;
+
+  @ApiProperty({
+    type: [String],
+    maxItems: MAX_PACKAGES,
+    example: ['phonenumbers==8.13.40'],
+    description:
+      'Extra Python packages, one requirement line each (at most 200 characters): a name, optional extras, versions and an environment marker. Removing one uninstalls it, unless Odoo or the repository needs it',
+  })
+  @IsArray()
+  pythonPackages: string[];
+}
+
+export class PendingSettingsDto extends InstanceSettingsInput {
+  @ApiProperty({ format: 'uuid', description: 'The run applying them' })
+  runId: string;
+}
+
+export class SettingsRunDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: RUN_STATUSES })
+  status: RunStatus;
+
+  @ApiProperty({ type: Date, nullable: true })
+  finishedAt: Date | null;
+}
+
+export class InstanceSettingsDto extends InstanceSettingsInput {
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'tabulate==0.9.0',
+    description:
+      'The repository\'s requirements.txt at the last successful deploy, as text (show it as text, never markup): "" when it has none, null before the first deploy',
+  })
+  requirements: string | null;
+
+  @ApiProperty({
+    type: PendingSettingsDto,
+    nullable: true,
+    description:
+      'Settings being applied, null when none are. odooOptions and pythonPackages are the applied ones until the run succeeds',
+  })
+  pending: PendingSettingsDto | null;
+
+  @ApiProperty({
+    type: SettingsRunDto,
+    nullable: true,
+    description:
+      "The latest settings run: the one applying `pending`, or the last one that ran. A failed one means the instance kept its previous settings. Its log: GET /teams/{teamId}/servers/{serverId}/runs/{id}, with the instance's serverId",
+  })
+  lastRun: SettingsRunDto | null;
+}
+
+export class SettingsErrorDto {
+  @ApiProperty({ enum: ['odooOptions', 'pythonPackages'] })
+  field: 'odooOptions' | 'pythonPackages';
+
+  @ApiPropertyOptional({ description: 'The option the error is about' })
+  option?: string;
+
+  @ApiPropertyOptional({
+    description: "The package's position in pythonPackages, from 0",
+  })
+  index?: number;
+
+  @ApiProperty({ example: 'must be a whole number of 0 or more' })
+  message: string;
+}
+
+export class SettingsErrorsDto {
+  @ApiProperty({ example: 400 })
+  statusCode: number;
+
+  @ApiProperty({ example: 'Bad Request' })
+  error: string;
+
+  @ApiProperty({
+    type: [String],
+    example: ['odooOptions.workers must be a whole number of 0 or more'],
+    description: 'Each error as one sentence, naming its field and line',
+  })
+  message: string[];
+
+  @ApiProperty({
+    type: [SettingsErrorDto],
+    description: 'The same errors, to show on their fields',
+  })
+  errors: SettingsErrorDto[];
 }
