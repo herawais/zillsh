@@ -15,6 +15,7 @@ No user on the server may be named `zill`: that user's private group would be th
 | Thing | Where |
 |---|---|
 | Zillsh's root | `/opt/zill/` |
+| The Zillsh host itself | Can also be a managed server ("This server"): Zillsh's own install stays in `/opt/zillsh/`, beside `/opt/zill/` |
 | Shared Odoo source | `/opt/zill/src/<version>/odoo/`, for example `/opt/zill/src/17.0/odoo/`: a shallow clone of that branch of `github.com/odoo/odoo`, made by the first deploy of the version on the server |
 | Enterprise source, if present | `/opt/zill/src/<version>/enterprise/` |
 | Shared group | `zill`. Every instance user is a member |

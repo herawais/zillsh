@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { AddServer } from "@/components/add-server";
 import { PageHeader } from "@/components/kit/page-header";
 import { PageSkeleton } from "@/components/kit/page-skeleton";
+import { serverApi } from "@/lib/api/client";
 import { getTeam } from "@/lib/current-user";
 import { canManageServers } from "@/lib/roles";
 
@@ -26,5 +28,9 @@ async function NewServer({ params }: Pick<PageProps<"/teams/[teamId]/servers/new
   if (!canManageServers(team.role)) {
     return <PageHeader breadcrumb={breadcrumb} title="Add server" meta="Only owners and admins can add servers." />;
   }
-  return <AddServer teamId={team.id} breadcrumb={breadcrumb} />;
+  // Whether Zillsh's installer allowed adding the machine Zillsh runs on.
+  const { data: thisServer } = await serverApi((await cookies()).toString()).GET("/teams/{teamId}/this-server", {
+    params: { path: { teamId: team.id } },
+  });
+  return <AddServer teamId={team.id} breadcrumb={breadcrumb} thisServer={thisServer} />;
 }
