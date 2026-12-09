@@ -55,3 +55,5 @@ The owner refined the installer while planning M8 (T-051):
    - Caddy runs in Docker.
    - This replaces point 4's "Caddy with `--domain`".
 4. **Zillsh's own Postgres in Docker mode is always the bundled container.** Choosing your own or a native Postgres belongs to the native install.
+5. **The public address** (T-055, from the first EC2 install). Without a domain, the address is the server's own, or, when that is private, the public one that `https://checkip.amazonaws.com` sees: the installer's one outside request. `--address`, or its question, sets it outright.
+6. **A later run can change the settings** (T-055). `--domain`, `--proxy`, `--email` and `--address` apply on a later run, or interactively after "Change them? [y/N]". The secrets stay byte for byte, the old proxy is removed, and going back to a bare address isn't supported.

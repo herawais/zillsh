@@ -44,6 +44,7 @@ It clones Zillsh into `/opt/zillsh`, then asks:
 
 1. **How to install:** with Docker (the default), or without Docker. Without Docker comes in a later release: the installer says so and leaves the server unchanged.
 2. **A domain** that points to the server, for HTTPS. Leave it empty to use `http://<server address>:3000`.
+   - **Without a domain, the address** people use to reach the server. The default is the server's own address. If that is private, as on AWS EC2 and most clouds, the default is the public address that `https://checkip.amazonaws.com` sees. That lookup is the installer's only request outside the install.
 3. **With a domain, the proxy:** Nginx on the server with Let's Encrypt through certbot (the default), or Caddy in Docker with automatic HTTPS.
 4. **With Nginx, an email** for Let's Encrypt (optional). Caddy doesn't ask for one.
 5. **A summary,** to confirm.
@@ -56,9 +57,10 @@ Each question has a flag, for unattended installs. Without a terminal, as in clo
 |---|---|
 | `--mode docker\|native` | How to install |
 | `--domain <name>` | The domain; empty for `http://<server address>:3000` |
+| `--address <IP or host name>` | Without a domain: the address people use, instead of the detected one. No lookup then |
 | `--proxy nginx\|caddy` | With a domain, the proxy |
 | `--email <address>` | With Nginx only: an email for Let's Encrypt (optional). Caddy registers without one |
-| `--yes` | Take the defaults for anything not given, and skip the summary |
+| `--yes` | Take the defaults, or on a later run the saved settings, for anything not given, and don't ask |
 | `--repo <git URL>`, `--ref <branch or tag>` | Where the code comes from: `https://github.com/herawais/zillsh.git` and `main` by default |
 
 ```sh
@@ -67,8 +69,10 @@ curl -fsSL https://raw.githubusercontent.com/herawais/zillsh/main/install.sh \
 ```
 
 - **Without a domain,** the dashboard listens on all interfaces at port 3000, and the setup link travels over plain HTTP: open it on a network you trust.
+- **On a cloud server,** let the cloud's firewall allow TCP port 3000 (on AWS, the instance's security group), or 80 and 443 with a domain. A public address that isn't static (on AWS, use an Elastic IP) may change when the server stops and starts; run the installer again with `--address` then.
 - **With a domain,** the dashboard stays on 127.0.0.1 behind the proxy. If Let's Encrypt cannot issue a certificate yet, because the domain does not point to the server, the install still finishes over `http://<domain>`. Run the installer again once DNS is right.
 - **Running the installer again** upgrades Zillsh in place: it fetches `--ref`, rebuilds and restarts, and keeps `.env`, your answers and the data. Before the first account exists, it also prints a fresh setup link and voids the old one.
+- **Changing settings later:** run the installer again with `--domain`, `--proxy`, `--email` or `--address`. Interactively, it shows the saved settings and asks "Change them? [y/N]". A change keeps the secrets in `.env` and the data, and moves Zillsh to the new proxy. Leaving Caddy removes its container. Leaving Nginx removes the `zillsh` site; Nginx stays installed, and stops if it serves nothing else. Going back from a domain to a bare address isn't supported.
 - **Back up `ZILL_SECRET_KEY`** from `/opt/zillsh/.env`. The installer's log is `/var/log/zillsh-install.log`.
 
 ### Install by hand
