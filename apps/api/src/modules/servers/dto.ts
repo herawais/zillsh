@@ -144,6 +144,12 @@ export class ServerDto extends ServerSummaryDto {
   publicKey: string;
 
   @ApiProperty({
+    description:
+      "The machine Zillsh runs on, added from the installer's key (POST /teams/{teamId}/this-server)",
+  })
+  thisServer: boolean;
+
+  @ApiProperty({
     type: String,
     nullable: true,
     description: "The trusted host key's fingerprint",

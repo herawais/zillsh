@@ -183,6 +183,7 @@ describe('this server', () => {
       port: 22,
       user: 'root',
       status: 'bootstrapping',
+      thisServer: true,
       hostKeyFingerprint: fingerprint(hostKey),
       latestRun: { playbook: 'server_bootstrap', status: 'queued' },
     });

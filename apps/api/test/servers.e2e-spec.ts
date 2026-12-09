@@ -155,6 +155,7 @@ describe('servers, stored secrets and runs', () => {
       .set('Cookie', owner)
       .expect(200);
     expect(server.body).toMatchObject({
+      thisServer: false,
       status: 'bootstrapping',
       hostKeyFingerprint: testserverFingerprint(),
       latestRun: { id: run.body.id, status: 'queued' },

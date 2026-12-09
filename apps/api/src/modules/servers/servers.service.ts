@@ -288,6 +288,7 @@ export class ServersService {
     return {
       ...toSummary(server),
       publicKey: server.publicKey,
+      thisServer: server.thisServer,
       hostKeyFingerprint: server.hostKey ? fingerprint(server.hostKey) : null,
       facts: toFacts(server.facts),
       latestRun: latest && toRunSummary(latest),

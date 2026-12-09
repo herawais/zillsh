@@ -1112,6 +1112,8 @@ export interface components {
             createdAt: string;
             /** @description Zillsh's public key for this server: one authorized_keys line */
             publicKey: string;
+            /** @description The machine Zillsh runs on, added from the installer's key (POST /teams/{teamId}/this-server) */
+            thisServer: boolean;
             /** @description The trusted host key's fingerprint */
             hostKeyFingerprint: string | null;
             facts: components["schemas"]["FactsDto"] | null;

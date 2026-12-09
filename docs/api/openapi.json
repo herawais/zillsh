@@ -4501,6 +4501,10 @@
             "type": "string",
             "description": "Zillsh's public key for this server: one authorized_keys line"
           },
+          "thisServer": {
+            "type": "boolean",
+            "description": "The machine Zillsh runs on, added from the installer's key (POST /teams/{teamId}/this-server)"
+          },
           "hostKeyFingerprint": {
             "type": "string",
             "nullable": true,
@@ -4534,6 +4538,7 @@
           "status",
           "createdAt",
           "publicKey",
+          "thisServer",
           "hostKeyFingerprint",
           "facts",
           "latestRun"

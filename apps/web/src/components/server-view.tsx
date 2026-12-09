@@ -8,6 +8,7 @@ import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { LogPanel } from "@/components/log-panel";
 import { ServerMetrics } from "@/components/metrics";
 import { ConnectServer, InstallKey, type Run } from "@/components/connect-server";
+import { CopyField } from "@/components/copy-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useApiCall } from "@/hooks/use-api-call";
@@ -134,9 +135,13 @@ export function ServerView({
         title={server.name}
         pills={<StatusPill status={statusWords.server[server.status]} />}
         meta={
-          <span className="font-mono">
-            {server.user}@{server.host}:{server.port}
-          </span>
+          server.thisServer ? (
+            `This server (where Zillsh runs) · ${server.user}`
+          ) : (
+            <span className="font-mono">
+              {server.user}@{server.host}:{server.port}
+            </span>
+          )
         }
         actions={actions}
       />
@@ -204,7 +209,16 @@ export function ServerView({
                 "The host key is not confirmed yet."
               )}
             </p>
-            <InstallKey server={server} />
+            {server.thisServer ? (
+              <>
+                <CopyField label="Zillsh's public key" value={server.publicKey} />
+                <p className="text-sm text-muted-foreground">
+                  Zillsh&apos;s installer installed this key on the machine Zillsh runs on.
+                </p>
+              </>
+            ) : (
+              <InstallKey server={server} />
+            )}
           </CardContent>
         </Card>
 
