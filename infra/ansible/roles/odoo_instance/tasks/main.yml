@@ -139,71 +139,9 @@
   when: odoo_instance_venv_python.stdout != odoo_instance_python
   changed_when: true
 
-- name: Check for the repository's requirements.txt
-  ansible.builtin.stat:
-    path: "{{ odoo_instance_home }}/repo/requirements.txt"
-  register: odoo_instance_repo_requirements
-
-- name: Write the build constraints of Odoo {{ zill_odoo_version }}
-  ansible.builtin.copy:
-    content: "{{ (odoo_instance_build_constraints[zill_odoo_version] | default([]) + ['']) | join('\n') }}"
-    dest: "{{ odoo_instance_home }}/build-constraints.txt"
-    owner: root
-    group: root
-    mode: "0644"
-
-# pip, not uv: Odoo 16.0 and 17.0 pin sdists (PyPDF2 1.26.0) in an old tar format
-# that uv cannot unpack.
-- name: Install the Python packages of Odoo and the repository (the first time takes minutes)
-  become: true
-  become_user: "{{ odoo_instance_user }}"
-  ansible.builtin.command:
-    argv: >-
-      {{ ['venv/bin/python', '-m', 'pip', 'install', '--disable-pip-version-check', '--no-input',
-          '--build-constraint', 'build-constraints.txt', '-r', odoo_instance_source ~ '/requirements.txt']
-         + (['-r', 'repo/requirements.txt'] if odoo_instance_repo_requirements.stat.exists else []) }}
-    chdir: "{{ odoo_instance_home }}"
-  register: odoo_instance_pip
-  changed_when: "'Successfully installed' in odoo_instance_pip.stdout"
-
-- name: Find the repository's modules
-  become: true
-  become_user: "{{ odoo_instance_user }}"
-  ansible.builtin.script:
-    cmd: find_modules.py {{ odoo_instance_home }}/repo
-    executable: python3
-  register: odoo_instance_found
-  changed_when: false
-
-- name: Note the modules and their folders
-  ansible.builtin.set_fact:
-    odoo_instance_modules: "{{ (odoo_instance_found.stdout | from_json).modules }}"
-    odoo_instance_addons_paths: "{{ (odoo_instance_found.stdout | from_json).addons_paths }}"
-
-# The database manager password is random, made on the first deploy and kept in
-# odoo.conf. Nobody needs it: list_db = False already disables the manager.
-- name: Read the instance's configuration from its last deploy
-  ansible.builtin.slurp:
-    src: "{{ odoo_instance_home }}/odoo.conf"
-  register: odoo_instance_last_conf
-  failed_when: false
-  no_log: true
-
-- name: Keep the instance's database manager password
-  ansible.builtin.set_fact:
-    odoo_instance_admin_passwd: >-
-      {{ (odoo_instance_last_conf.content | default('') | b64decode | regex_findall('(?m)^admin_passwd = (\S+)$')
-          + [lookup('ansible.builtin.password', '/dev/null', length=40, chars=['ascii_letters', 'digits'])]) | first }}
-  no_log: true
-
-- name: Write the instance's Odoo configuration
-  ansible.builtin.template:
-    src: odoo.conf.j2
-    dest: "{{ odoo_instance_home }}/odoo.conf"
-    owner: "{{ odoo_instance_user }}"
-    group: "{{ odoo_instance_user }}"
-    mode: "0600"
-  no_log: true
+# Python packages, modules and odoo.conf, shared with instance_configure.
+- name: Apply the instance's settings
+  ansible.builtin.import_tasks: settings.yml
 
 - name: Write the instance's unit environment
   ansible.builtin.copy:
@@ -325,25 +263,8 @@
 
 - name: Start Odoo
   block:
-    - name: Start the instance
-      ansible.builtin.systemd_service:
-        name: "{{ odoo_instance_unit }}"
-        state: restarted
-        enabled: true
-
-    - name: Wait for Odoo to listen
-      ansible.builtin.wait_for:
-        host: 127.0.0.1
-        port: "{{ zill_http_port }}"
-        timeout: "{{ odoo_instance_start_timeout }}"
-
-    - name: Check Odoo's login page answers
-      ansible.builtin.uri:
-        url: http://127.0.0.1:{{ zill_http_port }}/web/login
-      register: odoo_instance_login
-      until: odoo_instance_login.status == 200
-      retries: 10
-      delay: 3
+    - name: Start the instance and wait for its login page
+      ansible.builtin.import_tasks: start.yml
   rescue:
     - name: Read Odoo's last log lines
       ansible.builtin.command:

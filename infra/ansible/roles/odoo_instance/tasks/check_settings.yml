@@ -1,0 +1,42 @@
+# Checks the instance's settings before anything changes, for instance_deploy and
+# instance_configure: zill_odoo_options and zill_python_packages. The message names
+# options, never their values, nor package lines: either may hold a credential.
+- name: Check the instance's settings
+  ansible.builtin.assert:
+    that: odoo_instance_settings_problems | length == 0
+    fail_msg: "{{ odoo_instance_settings_problems | join('; ') }}"
+    quiet: true
+  vars:
+    odoo_instance_option_items: "{{ odoo_instance_options | dict2items if odoo_instance_options is mapping else [] }}"
+    odoo_instance_named_items: "{{ odoo_instance_option_items | selectattr('key', 'match', odoo_instance_option_name) | list }}"
+    odoo_instance_refused_names: >-
+      {{ odoo_instance_named_items | map(attribute='key')
+         | select('in', odoo_instance_managed_options + (odoo_instance_named_items | map(attribute='key') | select('match', 'smtp_') | list
+                                                         if zill_mail_catcher | default(false) is true else []))
+         | sort }}
+    odoo_instance_bad_values: >-
+      {{ (odoo_instance_named_items | rejectattr('value', 'string') | map(attribute='key') | list
+          + odoo_instance_named_items | selectattr('value', 'string') | selectattr('value', 'search', odoo_instance_option_value_refused)
+            | map(attribute='key') | list) | sort }}
+    odoo_instance_package_list: >-
+      {{ odoo_instance_packages if odoo_instance_packages is sequence and odoo_instance_packages is not string
+         and odoo_instance_packages is not mapping else none }}
+    odoo_instance_settings_problems: >-
+      {{ ([] if odoo_instance_options is mapping else ['zill_odoo_options must be an object of option names to values'])
+         + ([] if odoo_instance_named_items | length == odoo_instance_option_items | length
+            else ['zill_odoo_options names must be lowercase letters, digits and _, starting with a letter'])
+         + ([] if odoo_instance_refused_names | length == 0
+            else ['zill_odoo_options may not set options Zillsh manages'
+                  ~ (' (smtp_* while the mail catcher is on)' if odoo_instance_refused_names | select('match', 'smtp_') | list else '')
+                  ~ ': ' ~ odoo_instance_refused_names | join(', ')])
+         + ([] if odoo_instance_bad_values | length == 0
+            else ['zill_odoo_options values must be one line of text of at most 1024 characters, without control characters: '
+                  ~ odoo_instance_bad_values | join(', ')])
+         + (['zill_python_packages must be a list of requirement lines'] if odoo_instance_package_list is none else [])
+         + (['zill_python_packages may hold at most ' ~ odoo_instance_max_packages ~ ' packages']
+            if odoo_instance_package_list | default([], true) | length > odoo_instance_max_packages else [])
+         + (['zill_python_packages lines must each be a package name with optional extras, versions and an environment marker'
+             ~ ' (pip options, name @ url references, paths and archive files are refused)']
+            if odoo_instance_package_list | default([], true) | reject('string') | list
+               or odoo_instance_package_list | default([], true) | select('string') | reject('match', odoo_instance_package_line) | list
+            else []) }}

@@ -22,5 +22,44 @@ odoo_instance_build_constraints:
   "16.0": ["Cython==3.0.0rc2"]
   "17.0": ["Cython==3.0.0rc2"]
 
+# Packages an Odoo version needs beyond its requirements.txt. gevent 21.8.0, which serves
+# prefork Odoo's websockets on Python 3.10, imports pkg_resources: setuptools 82 dropped it.
+odoo_instance_runtime_requirements:
+  "16.0": ["setuptools<82"]
+  "17.0": ["setuptools<82"]
+
 # Seconds Odoo may take to listen after a start.
 odoo_instance_start_timeout: 180
+
+# The instance's settings, from instance_deploy or instance_configure: extra odoo.conf
+# options (name to value) and extra Python packages (requirement lines). A deploy
+# without them applies none.
+odoo_instance_options: "{{ zill_odoo_options | default({}) }}"
+odoo_instance_packages: "{{ zill_python_packages | default([]) }}"
+
+# The odoo.conf options Zillsh manages, which the settings may not set; nor smtp_*
+# while the mail catcher is on. workers is the exception: the settings' value
+# replaces Zillsh's workers = 0.
+odoo_instance_managed_options:
+  [db_name, dbfilter, db_host, db_port, db_user, db_password, db_sslmode, addons_path, data_dir, http_port,
+   http_interface, http_enable, gevent_port, longpolling_port, xmlrpc_port, xmlrpc_interface, proxy_mode,
+   list_db, admin_passwd, logfile, syslog, pidfile]
+odoo_instance_option_name: '^[a-z][a-z0-9_]*\Z'
+# Finds a value that is not one line of at most 1024 characters.
+odoo_instance_option_value_refused: '[\x00-\x1f\x7f-\x9f]|[\s\S]{1025}'
+
+# A package as a line of a requirements file names it. Verbose: spaces in the pattern
+# are ignored outside [...], and # starts a comment.
+odoo_instance_package_line: |-
+  (?x)^
+  (?![A-Za-z0-9._-]*\.(?i:whl|zip|tgz|tbz|txz|tlz|tar(\.(gz|bz2|xz|lz|lzma))?)(?![A-Za-z0-9._-]))  # pip takes name.whl for a file
+  [A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?                                                     # the name
+  ([ ]*\[[ ]*[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?([ ]*,[ ]*[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?)*[ ]*\])?  # extras
+  ([ ]*(~=|===|==|!=|<=|>=|<|>)[ ]*[A-Za-z0-9.*+!_-]+                                         # versions
+   ([ ]*,[ ]*(~=|===|==|!=|<=|>=|<|>)[ ]*[A-Za-z0-9.*+!_-]+)*)?
+  ([ ]*;[ A-Za-z0-9_.'"<>=!~(),-]+)?                                                           # an environment marker
+  [ ]*\Z
+odoo_instance_max_packages: 50
+
+# With workers above 0, Odoo runs prefork and serves websockets on the gevent port.
+odoo_instance_prefork: "{{ (odoo_instance_options['workers'] | default('0') | int) > 0 }}"

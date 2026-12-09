@@ -5,7 +5,7 @@ dbfilter = ^{{ odoo_instance_database }}$
 list_db = False
 admin_passwd = {{ odoo_instance_admin_passwd }}
 proxy_mode = True
-workers = 0
+workers = {{ odoo_instance_options['workers'] | default('0') }}
 http_interface = 127.0.0.1
 http_port = {{ zill_http_port }}
 gevent_port = {{ zill_gevent_port }}
@@ -16,4 +16,11 @@ addons_path = {{ ([odoo_instance_source ~ '/odoo/addons', odoo_instance_source ~
 smtp_server = 127.0.0.1
 smtp_port = 1025
 smtp_user = {{ odoo_instance_user }}
+{% endif %}
+{% set odoo_instance_extra_options = odoo_instance_options | dict2items | rejectattr('key', 'eq', 'workers') | sort(attribute='key') %}
+{% if odoo_instance_extra_options %}
+; From the instance's settings in Zillsh.
+{% for option in odoo_instance_extra_options %}
+{{ option.key }} = {{ option.value }}
+{% endfor %}
 {% endif %}

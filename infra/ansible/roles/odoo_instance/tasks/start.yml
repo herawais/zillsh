@@ -1,0 +1,29 @@
+# Restarts the instance and waits until its login page answers, for instance_deploy
+# (main.yml) and instance_configure (configure.yml). Each reports a failure its own way.
+- name: Start the instance
+  ansible.builtin.systemd_service:
+    name: "{{ odoo_instance_unit }}"
+    state: restarted
+    enabled: true
+
+- name: Wait for Odoo to listen
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ zill_http_port }}"
+    timeout: "{{ odoo_instance_start_timeout }}"
+
+# Prefork Odoo starts its websocket server as a process of its own.
+- name: Wait for Odoo's websocket server to listen
+  when: odoo_instance_prefork
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ zill_gevent_port }}"
+    timeout: "{{ odoo_instance_start_timeout }}"
+
+- name: Check Odoo's login page answers
+  ansible.builtin.uri:
+    url: http://127.0.0.1:{{ zill_http_port }}/web/login
+  register: odoo_instance_login
+  until: odoo_instance_login.status == 200
+  retries: 10
+  delay: 3

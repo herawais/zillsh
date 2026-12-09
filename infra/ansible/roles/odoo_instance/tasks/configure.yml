@@ -1,0 +1,94 @@
+# Applies a deployed instance's settings without a deploy: its Python packages, odoo.conf
+# and Nginx site, then restarts it. If Odoo does not start with them, the previous odoo.conf
+# and Nginx site come back. The repository, database and certificate stay as they are.
+
+- name: Look for instance {{ zill_instance_id }}
+  ansible.builtin.slurp:
+    src: "{{ odoo_instance_home }}/instance.env"
+  register: odoo_instance_env
+  failed_when: false
+
+- name: Check the instance was deployed
+  ansible.builtin.assert:
+    that: odoo_instance_env.content is defined
+    fail_msg: Instance {{ zill_instance_id }} was never deployed on this server; deploy it first.
+    quiet: true
+
+- name: Check the instance runs Odoo {{ zill_odoo_version }}
+  ansible.builtin.assert:
+    that: (odoo_instance_env.content | b64decode | trim) == 'ZILL_ODOO_SOURCE=' ~ odoo_instance_source
+    fail_msg: Instance {{ zill_instance_id }} does not run Odoo {{ zill_odoo_version }}.
+    quiet: true
+
+- name: Apply the instance's settings
+  ansible.builtin.import_tasks: settings.yml
+
+- name: Read the instance's current Nginx site
+  ansible.builtin.slurp:
+    src: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+  register: odoo_instance_last_site
+  failed_when: false
+
+- name: Check for the instance's certificate
+  ansible.builtin.stat:
+    path: /etc/letsencrypt/live/{{ zill_hostname }}/fullchain.pem
+  register: odoo_instance_certificate
+
+# HTTPS only with a certificate: the next deploy gets one if zill_tls changed since the last.
+- name: Configure the instance's Nginx site
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+    mode: "0644"
+  vars:
+    odoo_instance_https: "{{ zill_tls == 'letsencrypt' and odoo_instance_certificate.stat.exists }}"
+  notify: Reload Nginx
+
+- name: Restart Odoo with the new settings
+  block:
+    - name: Start the instance and wait for its login page
+      ansible.builtin.import_tasks: start.yml
+  rescue:
+    - name: Read Odoo's last log lines
+      ansible.builtin.command:
+        argv: [journalctl, "--unit={{ odoo_instance_unit }}", --lines=40, --no-pager, --output=cat]
+      register: odoo_instance_journal
+      changed_when: false
+
+    # Nginx never loaded the new site, so putting the file back is enough.
+    - name: Put the previous settings back
+      block:
+        - name: Put the previous Odoo configuration back
+          ansible.builtin.copy:
+            content: "{{ odoo_instance_last_conf.content | b64decode }}"
+            dest: "{{ odoo_instance_home }}/odoo.conf"
+            owner: "{{ odoo_instance_user }}"
+            group: "{{ odoo_instance_user }}"
+            mode: "0600"
+          when: odoo_instance_last_conf.content is defined
+          no_log: true
+
+        - name: Put the previous Nginx site back
+          ansible.builtin.copy:
+            content: "{{ odoo_instance_last_site.content | b64decode }}"
+            dest: /etc/nginx/sites-available/{{ odoo_instance_vhost }}
+            mode: "0644"
+          when: odoo_instance_last_site.content is defined
+
+        - name: Start the instance with the previous settings
+          ansible.builtin.import_tasks: start.yml
+      rescue:
+        - name: Report that Odoo starts with neither the new nor the previous settings
+          ansible.builtin.fail:
+            msg: >-
+              {{ ['Odoo did not answer on port ' ~ zill_http_port ~ ' with the new settings, and not with the previous settings'
+                  ~ ' either, which were restored. Its last log lines with the new settings:'] + odoo_instance_journal.stdout_lines }}
+
+    - name: Report that Odoo did not start with the new settings
+      ansible.builtin.fail:
+        msg: >-
+          {{ ['Odoo did not answer on port ' ~ zill_http_port ~ ' with the new settings. The previous settings were restored'
+              ~ ' and Odoo answers again. Its last log lines with the new settings:'] + odoo_instance_journal.stdout_lines }}
+
+- name: Load the instance's Nginx site
+  ansible.builtin.meta: flush_handlers

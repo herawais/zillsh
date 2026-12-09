@@ -1,0 +1,140 @@
+# Applies the instance's settings, for instance_deploy (main.yml) and instance_configure
+# (configure.yml): its Python packages, then its odoo.conf. When pip fails, the run
+# stops here, before odoo.conf changes.
+
+- name: Check for the repository's requirements.txt
+  ansible.builtin.stat:
+    path: "{{ odoo_instance_home }}/repo/requirements.txt"
+  register: odoo_instance_repo_requirements
+
+- name: Write the build constraints of Odoo {{ zill_odoo_version }}
+  ansible.builtin.copy:
+    content: "{{ (odoo_instance_build_constraints[zill_odoo_version] | default([]) + ['']) | join('\n') }}"
+    dest: "{{ odoo_instance_home }}/build-constraints.txt"
+    owner: root
+    group: root
+    mode: "0644"
+
+# As the instance user, so a requirements.txt the repository makes a link reaches
+# nothing the instance cannot read anyway; cut at 64 KB. What Odoo and the repository
+# name stays installed, and the deploy reports the repository's file.
+- name: Read the requirements of Odoo, the repository and the instance's last settings
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.command:
+    argv: [head, --bytes=65536, "{{ item }}"]
+    chdir: "{{ odoo_instance_home }}"
+  loop:
+    - "{{ odoo_instance_source }}/requirements.txt"
+    - repo/requirements.txt
+    - extra-requirements.txt
+  register: odoo_instance_requirement_files
+  changed_when: false
+  failed_when: false
+
+# Package names as PEP 503 compares them. Option lines (-r, -e) and comments are skipped.
+- name: Find the packages taken off the instance's list
+  ansible.builtin.set_fact:
+    odoo_instance_repo_requirements_text: "{{ odoo_instance_requirement_files.results[1].stdout }}"
+    odoo_instance_removed_packages: >-
+      {{ odoo_instance_requirement_files.results[2].stdout.splitlines()
+         | map('regex_replace', '(^|[ \t])#.*', '') | map('trim') | reject('match', '-')
+         | map('regex_search', '^[A-Za-z0-9][A-Za-z0-9._-]*') | select | map('lower') | map('regex_replace', '[-_.]+', '-')
+         | unique
+         | difference(
+             (odoo_instance_requirement_files.results[0].stdout.splitlines() + odoo_instance_requirement_files.results[1].stdout.splitlines()
+              + odoo_instance_runtime_requirements[zill_odoo_version] | default([]) + odoo_instance_packages)
+             | map('regex_replace', '(^|[ \t])#.*', '') | map('trim') | reject('match', '-')
+             | map('regex_search', '^[A-Za-z0-9][A-Za-z0-9._-]*') | select | map('lower') | map('regex_replace', '[-_.]+', '-')) }}
+
+# pip, not uv: Odoo 16.0 and 17.0 pin sdists (PyPDF2 1.26.0) in an old tar format
+# that uv cannot unpack. One command for Odoo's, the repository's, the version's runtime
+# and the settings' packages, so a package that conflicts with a version another pins
+# fails here instead of replacing it.
+- name: Install the Python packages
+  vars:
+    odoo_instance_pip_install: >-
+      {{ ['venv/bin/python', '-m', 'pip', 'install', '--disable-pip-version-check', '--no-input',
+          '--build-constraint', 'build-constraints.txt', '-r', odoo_instance_source ~ '/requirements.txt']
+         + (['-r', 'repo/requirements.txt'] if odoo_instance_repo_requirements.stat.exists else [])
+         + odoo_instance_runtime_requirements[zill_odoo_version] | default([]) + odoo_instance_packages }}
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  block:
+    - name: Install the Python packages of Odoo, the repository and the instance's settings (the first time takes minutes)
+      ansible.builtin.command:
+        argv: "{{ odoo_instance_pip_install }}"
+        chdir: "{{ odoo_instance_home }}"
+      register: odoo_instance_pip
+      changed_when: "'Successfully installed' in odoo_instance_pip.stdout"
+
+    # The packages they pulled in stay.
+    - name: Uninstall the Python packages taken off the instance's list
+      when: odoo_instance_removed_packages | length > 0
+      ansible.builtin.command:
+        argv: "{{ ['venv/bin/python', '-m', 'pip', 'uninstall', '--disable-pip-version-check', '--yes'] + odoo_instance_removed_packages }}"
+        chdir: "{{ odoo_instance_home }}"
+      register: odoo_instance_pip_uninstall
+      changed_when: "'Successfully uninstalled' in odoo_instance_pip_uninstall.stdout"
+
+    # A package still needed by another, such as six by python-dateutil, comes back.
+    - name: Reinstall what the other packages still need
+      when: "'Successfully uninstalled' in odoo_instance_pip_uninstall.stdout | default('')"
+      ansible.builtin.command:
+        argv: "{{ odoo_instance_pip_install }}"
+        chdir: "{{ odoo_instance_home }}"
+      register: odoo_instance_pip_again
+      changed_when: "'Successfully installed' in odoo_instance_pip_again.stdout"
+
+# The record of what the settings installed, read by the next run to uninstall what left the list.
+- name: Record the instance's extra Python packages
+  ansible.builtin.copy:
+    content: "{{ (odoo_instance_packages + ['']) | join('\n') }}"
+    dest: "{{ odoo_instance_home }}/extra-requirements.txt"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Find the repository's modules
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.script:
+    cmd: find_modules.py {{ odoo_instance_home }}/repo
+    executable: python3
+  register: odoo_instance_found
+  changed_when: false
+
+- name: Note the modules and their folders
+  ansible.builtin.set_fact:
+    odoo_instance_modules: "{{ (odoo_instance_found.stdout | from_json).modules }}"
+    odoo_instance_addons_paths: "{{ (odoo_instance_found.stdout | from_json).addons_paths }}"
+
+# The database manager password is random, made on the first deploy and kept in
+# odoo.conf. Nobody needs it: list_db = False already disables the manager. Read as the
+# instance user, so a link in its place reaches nothing the instance cannot read anyway.
+# instance_configure puts this file back if Odoo does not start with the new one.
+- name: Read the instance's current Odoo configuration
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.slurp:
+    src: "{{ odoo_instance_home }}/odoo.conf"
+  register: odoo_instance_last_conf
+  failed_when: false
+  no_log: true
+
+- name: Keep the instance's database manager password
+  ansible.builtin.set_fact:
+    odoo_instance_admin_passwd: >-
+      {{ (odoo_instance_last_conf.content | default('') | b64decode | regex_findall('(?m)^admin_passwd = (\S+)$')
+          + [lookup('ansible.builtin.password', '/dev/null', length=40, chars=['ascii_letters', 'digits'])]) | first }}
+  no_log: true
+
+# Values may hold credentials, such as a production instance's SMTP password.
+- name: Write the instance's Odoo configuration
+  ansible.builtin.template:
+    src: odoo.conf.j2
+    dest: "{{ odoo_instance_home }}/odoo.conf"
+    owner: "{{ odoo_instance_user }}"
+    group: "{{ odoo_instance_user }}"
+    mode: "0600"
+  no_log: true
