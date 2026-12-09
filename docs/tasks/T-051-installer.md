@@ -66,7 +66,7 @@ depends_on: [T-049, T-050]
 12. **`.env.example`** documents `ZILL_WEB_BIND`, `ZILL_DOMAIN` and `COMPOSE_PROFILES`.
 13. **The installer test.** A dev compose service under its own profile, privileged and built on the test server image, runs Docker inside itself and runs `install.sh --repo /src --ref <branch>` against the mounted checkout. `infra/docker/installer-test.sh` drives the criteria below.
 14. **shellcheck,** pinned, in the dev image.
-15. **Docs:** the README's Install section leads with the one-liner and its questions, and keeps the manual steps below. `docs/decisions/open.md` decision 14 lists Nginx and Caddy.
+15. **Docs:** the README already describes the installer as "coming in M8"; make it current (drop "coming", check every flag and message matches). Keep the manual steps below it. `docs/decisions/open.md` decision 14 lists Nginx and Caddy.
 
 ## Acceptance criteria
 
