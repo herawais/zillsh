@@ -1,4 +1,5 @@
-// Pages for visitors without a session: centered, without the header.
+// Pages for visitors without a session: centered, without the header. The column
+// is wide enough for a form footer (the invite); the login and setup cards are narrower.
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-6">
@@ -11,7 +12,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         </span>
         Zill
       </span>
-      <div className="w-full max-w-sm">{children}</div>
+      <div className="w-full max-w-lg">{children}</div>
     </main>
   );
 }

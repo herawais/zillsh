@@ -25,7 +25,7 @@ export function SetupForm() {
   }
 
   return (
-    <Card>
+    <Card className="mx-auto w-full max-w-sm">
       <CardHeader>
         <CardTitle className="text-xl font-bold tracking-tight">
           <h1>Set up Zill</h1>

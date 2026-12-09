@@ -25,6 +25,12 @@ test("a visitor without an account creates one, joins and lands in the team", as
   expect(screen.getByRole("link", { name: "Log in" }).getAttribute("href")).toBe(
     "/login?next=%2Finvite%2Ftok",
   );
+  // The kit's form footer: Cancel, then the submit, enabled once something is typed.
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+    "Cancel",
+    "Create account and join",
+  ]);
+  expect(screen.getByRole("button", { name: "Create account and join" })).toHaveProperty("disabled", true);
   for (const [label, value] of [
     ["Name", "Dan"],
     ["Email", "dan@example.com"],
@@ -51,6 +57,8 @@ test("a logged-in user joins in one click, and sees the API's refusal", async ()
 
   expect(screen.getByText("You are logged in as Ada.")).toBeDefined();
   expect(screen.queryByLabelText("Password")).toBeNull();
+  // Nothing to fill in: Join is enabled from the start, after Cancel.
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Cancel", "Join"]);
   fireEvent.click(screen.getByRole("button", { name: "Join" }));
 
   expect(post).toHaveBeenCalledWith("/invites/{token}/accept", {

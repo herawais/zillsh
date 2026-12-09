@@ -1,8 +1,9 @@
 "use client";
 
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { Check, ChevronDown, Plus, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,12 +15,21 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { rememberTeam } from "@/lib/last-team";
 
-/** The header's team switcher. The current team comes from the URL. */
+/**
+ * The header's team switcher. The current team comes from the URL; it is
+ * remembered as the team used last, which / opens.
+ */
 export function TeamSwitcher({ teams }: { teams: { id: string; name: string }[] }) {
   const { teamId } = useParams<{ teamId?: string }>();
   const hydrated = useHydrated();
   const current = teams.find((team) => team.id === teamId);
+  const currentId = current?.id;
+
+  useEffect(() => {
+    if (currentId) rememberTeam(currentId);
+  }, [currentId]);
 
   return (
     <DropdownMenu>
@@ -52,9 +62,13 @@ export function TeamSwitcher({ teams }: { teams: { id: string; name: string }[] 
           ))}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        <DropdownMenuLinkItem render={<Link href="/teams" />}>
+          <Users />
+          All teams
+        </DropdownMenuLinkItem>
         <DropdownMenuLinkItem render={<Link href="/teams/new" />}>
           <Plus />
-          Create team
+          New team
         </DropdownMenuLinkItem>
       </DropdownMenuContent>
     </DropdownMenu>

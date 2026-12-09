@@ -17,7 +17,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /(projects|monitoring|devtools|instance|stages|backups|pipeline)\.spec\.ts/,
+      testIgnore: /(projects|monitoring|devtools|instance|stages|backups|pipeline|layout)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -76,6 +76,14 @@ export default defineConfig({
       testMatch: /pipeline\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["backups"],
+    },
+    // Last of all: walks every page, on the servers, project, instance, builds,
+    // backups and activity the projects before it leave.
+    {
+      name: "layout",
+      testMatch: /layout\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["pipeline"],
     },
   ],
 });

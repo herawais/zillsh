@@ -1,25 +1,25 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { CreateTeamForm } from "@/components/create-team-form";
-import { Skeleton } from "@/components/ui/skeleton";
+import { PageSkeleton } from "@/components/kit/page-skeleton";
+import { NewTeam } from "@/components/new-team";
 import { getCurrentUser } from "@/lib/current-user";
+import { LAST_TEAM_COOKIE } from "@/lib/last-team";
 
 export default function Home() {
   return (
-    <Suspense fallback={<Skeleton className="h-48 max-w-md" />}>
-      <FirstTeam />
+    <Suspense fallback={<PageSkeleton />}>
+      <LastTeam />
     </Suspense>
   );
 }
 
-// Opens the user's first team, or asks for one when they have none.
-async function FirstTeam() {
-  const { teams } = await getCurrentUser();
-  if (teams.length > 0) redirect(`/teams/${teams[0].id}`);
-  return (
-    <CreateTeamForm
-      title="Create your first team"
-      description="Servers and projects belong to a team. You can invite others to it later."
-    />
-  );
+// Opens the team used last, which the team switcher remembers, or else the first
+// team; someone in none is asked to create one. The teams list is /teams.
+async function LastTeam() {
+  const [{ teams }, jar] = await Promise.all([getCurrentUser(), cookies()]);
+  const last = jar.get(LAST_TEAM_COOKIE)?.value;
+  const team = teams.find(({ id }) => id === last) ?? teams[0];
+  if (team) redirect(`/teams/${team.id}`);
+  return <NewTeam first />;
 }

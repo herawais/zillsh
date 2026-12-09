@@ -5,6 +5,7 @@ import { useState } from "react";
 import { CreateInvite } from "@/components/invite-controls";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { DataList } from "@/components/kit/data-list";
+import { ListHeading } from "@/components/kit/list-heading";
 import { ListToolbar } from "@/components/kit/list-toolbar";
 import { useListParam } from "@/components/kit/pager";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -146,13 +147,11 @@ export function TeamMembers({
 
       {invites && (
         <section aria-label="Invites" className="flex flex-col gap-4 pt-4">
-          <div className="flex flex-col gap-1">
-            <h2 className="text-[15px] font-semibold">Invites</h2>
-            <p className="text-[13px] text-muted-foreground">
-              An invite link works once and expires after 7 days. Zill sends no email: copy the link and share it
-              yourself.
-            </p>
-          </div>
+          <ListHeading
+            title="Invites"
+            count={invites.length}
+            description="An invite link works once and expires after 7 days. Zill sends no email: copy the link and share it yourself."
+          />
           <CreateInvite teamId={teamId} roles={roles} />
           {revoke.error && (
             <Alert variant="destructive">
@@ -160,6 +159,7 @@ export function TeamMembers({
             </Alert>
           )}
           <DataList
+            kind="secondary"
             columns={[
               { header: "Role", cell: (invite) => invite.role },
               { header: "Created", cell: (invite) => invite.created },
