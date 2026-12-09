@@ -13,14 +13,45 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...base, PORT: '4000' })).toEqual({
       port: 4000,
       databaseUrl: url,
-      secureCookies: false,
+      production: false,
+      secureCookies: true,
       secretKey: Buffer.alloc(32, 7),
       publicUrl: 'https://zill.example.test',
       activityRecheckMs: 60_000,
     });
+    expect(loadConfig({ ...base, NODE_ENV: 'production' }).production).toBe(
+      true,
+    );
+  });
+
+  it('gives cookies the Secure flag only when ZILL_PUBLIC_URL is https', () => {
+    const http = { ...base, ZILL_PUBLIC_URL: 'http://203.0.113.7:3000' };
+    expect(loadConfig({ ...http, NODE_ENV: 'production' }).secureCookies).toBe(
+      false,
+    );
     expect(loadConfig({ ...base, NODE_ENV: 'production' }).secureCookies).toBe(
       true,
     );
+  });
+
+  it('reads ZILL_SETUP_TOKEN, and refuses it in production without echoing it', () => {
+    const token = 'zill-dev-setup-token';
+    expect(loadConfig(base).setupToken).toBeUndefined();
+    expect(loadConfig({ ...base, ZILL_SETUP_TOKEN: '' }).setupToken).toBe(
+      undefined,
+    );
+    expect(loadConfig({ ...base, ZILL_SETUP_TOKEN: token }).setupToken).toBe(
+      token,
+    );
+    const production = {
+      ...base,
+      ZILL_SETUP_TOKEN: token,
+      NODE_ENV: 'production',
+    };
+    expect(() => loadConfig(production)).toThrow(
+      'ZILL_SETUP_TOKEN must not be set when NODE_ENV is production',
+    );
+    expect(() => loadConfig(production)).not.toThrow(token);
   });
 
   it('reads ACTIVITY_RECHECK_MS', () => {

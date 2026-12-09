@@ -49,7 +49,7 @@ export const signature = (secret: string, body: string) =>
 
 @Injectable()
 export class NotificationDelivery {
-  private readonly production = loadConfig().secureCookies;
+  private readonly production = loadConfig().production;
 
   constructor(
     private readonly dataSource: DataSource,

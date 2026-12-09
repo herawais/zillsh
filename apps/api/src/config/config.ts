@@ -4,7 +4,9 @@
 export interface ApiConfig {
   port: number;
   databaseUrl: string;
-  /** Session cookies get the Secure flag in production. */
+  /** NODE_ENV is production: production-only checks apply, such as webhook delivery's. */
+  production: boolean;
+  /** Session cookies get the Secure flag when ZILL_PUBLIC_URL is https://. */
   secureCookies: boolean;
   /** 32 bytes that encrypt stored secrets (ZILL_SECRET_KEY, base64). */
   secretKey: Buffer;
@@ -12,6 +14,8 @@ export interface ApiConfig {
   publicUrl: string;
   /** How often an open event stream re-checks its user's membership. */
   activityRecheckMs: number;
+  /** Development and tests only: a setup token that never expires (ZILL_SETUP_TOKEN). */
+  setupToken?: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
@@ -44,14 +48,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
       'ACTIVITY_RECHECK_MS must be a whole number of milliseconds, at least 100',
     );
 
+  const production = env.NODE_ENV === 'production';
+  // Never echo the value: it creates the first account.
+  const setupToken = env.ZILL_SETUP_TOKEN || undefined;
+  if (setupToken && production)
+    errors.push('ZILL_SETUP_TOKEN must not be set when NODE_ENV is production');
+
   if (errors.length)
     throw new Error(`Invalid configuration: ${errors.join('; ')}`);
   return {
     port,
     databaseUrl,
-    secureCookies: env.NODE_ENV === 'production',
+    production,
+    secureCookies: publicUrl.startsWith('https://'),
     secretKey,
     publicUrl,
     activityRecheckMs,
+    setupToken,
   };
 }
