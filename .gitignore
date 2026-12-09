@@ -20,3 +20,6 @@ __pycache__/
 *.log
 .DS_Store
 .pnpm-store
+
+# Local-only compose additions
+compose.local.yml
