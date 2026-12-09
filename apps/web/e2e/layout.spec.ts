@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { admin, teamUrl } from "./test-user";
+import { admin, teamPathOf, teamUrl } from "./test-user";
 
 // The layout system's fixed positions (the design's "Layout system (hard rule)"),
 // checked on every page an owner reaches. Runs last, on what the projects before it
@@ -14,9 +14,9 @@ const widths = [1280, 1920];
 test("every page keeps the layout's positions", async ({ page }) => {
   test.setTimeout(20 * 60_000); // about 25 pages, each compiled on its first visit by next dev
 
-  await page.goto("/"); // opens the last team used, Ops here
+  await page.goto("/"); // opens the last team used, Ops here, on its Projects
   await expect(page).toHaveURL(teamUrl);
-  const team = new URL(page.url()).pathname;
+  const team = teamPathOf(page.url());
   const entries: Entry[] = [
     { name: "Teams", path: "/teams", paginated: true },
     { name: "Projects", path: `${team}/projects`, paginated: true },
@@ -39,7 +39,7 @@ test("every page keeps the layout's positions", async ({ page }) => {
   await page.getByRole("textbox", { name: "Team name" }).fill("Untouched");
   await page.getByRole("button", { name: "Create team" }).click();
   await expect(page.getByRole("button", { name: "Team Untouched" })).toBeVisible();
-  const empty = new URL(page.url()).pathname;
+  const empty = teamPathOf(page.url());
   const emptyEntries: Entry[] = [
     { name: "Projects, none yet", path: `${empty}/projects`, paginated: true },
     { name: "Servers, none yet", path: `${empty}/servers`, paginated: true },
