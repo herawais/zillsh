@@ -141,6 +141,9 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
 
 test("an owner renames a team, and deletes it after typing its name", async ({ page }) => {
   await page.goto("/teams/new");
+  // Type once the form is hydrated, or it takes the name for its starting value and
+  // keeps Create team disabled. The header's switcher is enabled once it is.
+  await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
   await page.getByRole("textbox", { name: "Team name" }).fill("Temp");
   await page.getByRole("button", { name: "Create team" }).click();
   await expect(page).toHaveURL(teamUrl);
