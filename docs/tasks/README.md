@@ -2,7 +2,19 @@
 
 The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
-## M9: releases and updates
+## M10: instance settings
+
+From the roadmap's "Next: M10". Lean mode: one agent works through T-060, T-061, then T-062. M10 is done when T-062's full browser suite passes.
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-060 Instance settings on the server: Odoo options and extra Python packages](T-060-instance-configure-playbook.md) | ansible | T-056 |
+| [T-061 Instance settings in the API, and the job that applies them](T-061-instance-settings-api.md) | api | T-060 |
+| [T-062 Odoo configuration and Python packages in the instance's Settings tab](T-062-web-instance-settings.md) | web | T-061 |
+
+## M9: releases and updates (on hold)
+
+On hold since 2026-12-09: the owner rejected this design (see the roadmap's "On hold: M9"). These task files get rewritten before any work starts.
 
 Decision: [0003](../decisions/0003-versions-and-updates.md). Lean mode: one agent works through the tasks in order, after T-056. M9 is done when `v0.9.0` is tagged, published by CI, and installed on the owner's server from the released images.
 

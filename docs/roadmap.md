@@ -13,11 +13,12 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M6 Monitoring and alerts** | See CPU, memory and disk per server and instance. Get notified when a build fails or a server runs low |
 | **M7 Heroku-style dashboard, live** | A simple, clean dashboard where the same things are always in the same place, and everything updates live: build cards, activity, notifications and toasts |
 | **M8 Install in one command, and the team overview** | One command installs Zillsh on a fresh server and prints a URL with a one-time token for the first account. A team opens on an overview of what needs attention |
-| **M9 Releases and updates** | Zillsh has versions, starting at v0.9.0. Installs and updates download prebuilt images. `sudo zillsh update` updates safely, backing up first, and the dashboard shows the version and when an update is out |
+| **M9 Releases and updates** (on hold) | Zillsh has versions and updates itself to the latest `main`. On hold since 2026-12-09: the owner rejected the first design, and the update-button design awaits approval |
+| **M10 Instance settings** | An instance's Settings tab edits its Odoo configuration and its extra Python packages. "Save and restart" applies them at once, and deploys keep them |
 
 ## Status
 
-M0 to M8 are done: every task from T-001 to T-054 is on `main`. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
+M0 to M8 are done, plus T-055 and T-056: every task from T-001 to T-056 is on `main`. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
 
 ## M8 (done)
 
@@ -32,16 +33,21 @@ M0 to M8 are done: every task from T-001 to T-054 is on `main`. M8 (T-049 to T-0
   - Recent activity, and a summary of the servers.
   - Needs a small API summary endpoint, then the page on the kit.
 
-## Next: M9 Releases and updates (planned: T-057 to T-059)
+## Next: M10 Instance settings (planned: T-060 to T-062)
 
-[Decision 0003](decisions/0003-versions-and-updates.md) (owner, 2026-12-09):
-- SemVer tags from `v0.9.0`, with a GitHub Release and `CHANGELOG.md`.
-- CI builds the images for `amd64` and `arm64` and publishes them to GHCR.
-- Installs and updates take the latest release by default; `--version` picks one, and `--channel edge` follows `main`.
-- `sudo zillsh update` backs up Zillsh's database, pulls the images, restarts, checks health, and says how to roll back.
-- The dashboard shows the running version and tells owners and admins when an update is out. The update itself never runs from the dashboard.
+The roadmap's "Odoo configuration per instance" and "Python packages editable from the dashboard" below, built together: both live in the instance's Settings tab, and both apply through one short playbook that rewrites the instance's configuration, installs its packages and restarts it. Areas: ansible, api (with the engine's job), web.
 
-Areas: platform, api, web.
+## Order after M10 (owner, 2026-12-09)
+
+1. Ubuntu 26.04.
+2. Install Zillsh without Docker.
+3. Slack and webhook alerts.
+4. Cloud provider integrations, after a brainstorm.
+5. Backups record their Odoo version (a follow-up below).
+
+## On hold: M9 Releases and updates
+
+The owner rejected [decision 0003](decisions/0003-versions-and-updates.md)'s images and `zillsh update` (2026-12-09). Their newer answers: updating means pulling the latest `main`, version tags and `CHANGELOG.md` stay, and the dashboard gets an update button. The proposed design is a small root updater on the host, started by the button, which only the first account may press. It awaits the owner's approval. Decision 0003 and T-057 to T-059 still describe the rejected design and get rewritten first.
 
 ## After M8
 
@@ -102,12 +108,13 @@ Areas: platform, api, web.
     - "Save and restart" applies them at once, and deploys keep them
 
 - **Python packages editable from the dashboard** (owner's request, 2026-12-09): `requirements.txt` can be edited in the UI, and saving installs the packages.
-  - **To decide when planned: where an edit lives.** Today the file comes from the project's git repository, as on odoo.sh, and each deploy installs it into the instance's venv.
-    - **Proposed:** a "Python packages" section in the instance's Settings, next to the Odoo configuration. It shows the repository's `requirements.txt` read-only, plus an editable list of extra packages that Zillsh stores per instance.
+  - **Decided (owner, 2026-12-09): an extra list per instance.** Today the file comes from the project's git repository, as on odoo.sh, and each deploy installs it into the instance's venv.
+    - A "Python packages" section in the instance's Settings, next to the Odoo configuration. It shows the repository's `requirements.txt` read-only, plus an editable list of extra packages that Zillsh stores per instance.
     - **"Save and install"** runs a short playbook: `pip install` into that instance's venv, then a restart, with its log in the instance's Activity.
-    - Deploys install the repository's file first, then the extra list, so the extras survive.
+    - Deploys install the repository's file and the extra list, so the extras survive.
+    - **Removing a package uninstalls it** (owner, 2026-12-09), unless Odoo's or the repository's requirements still name it.
     - Git stays the source of truth for the project, and nothing needs write access to the repository.
-  - **The alternative:** editing the repository's file itself means committing and pushing from Zillsh. That needs a deploy key with write access, and changes the user's git history.
+  - **Rejected:** editing the repository's file itself, which means committing and pushing from Zillsh. That needs a deploy key with write access, and changes the user's git history.
   - **Same rules as the Odoo configuration:** owners and admins edit (production only by owners), and developers read. Packages are validated as requirement lines, never passed through a shell, and installed only into that instance's venv.
   - **Areas:** api (stored per instance, validation), ansible (the install playbook, and deploys honouring the list), web (the section).
 
