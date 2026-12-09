@@ -883,12 +883,16 @@ export interface components {
         SetupStatusDto: {
             /** @description True while no account exists */
             needed: boolean;
+            /** @description True when the token given can create the first account now; false without one */
+            tokenValid: boolean;
         };
-        NewAccountDto: {
+        SetupDto: {
             name: string;
             /** Format: email */
             email: string;
             password: string;
+            /** @description The token from the setup link the installer printed */
+            token: string;
         };
         MeDto: {
             /** Format: uuid */
@@ -1974,7 +1978,10 @@ export interface operations {
     };
     SetupController_status: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The token from the setup link */
+                token?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2000,7 +2007,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NewAccountDto"];
+                "application/json": components["schemas"]["SetupDto"];
             };
         };
         responses: {
@@ -2012,6 +2019,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MeDto"];
                 };
+            };
+            /** @description The setup token is missing, wrong, expired or used */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description An account already exists */
             409: {

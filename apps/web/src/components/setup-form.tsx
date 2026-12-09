@@ -11,7 +11,23 @@ import { useApiCall } from "@/hooks/use-api-call";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 
-export function SetupForm() {
+// How to get a new setup link (decision 0002). The installer is install.sh at
+// the root of the repository its --repo flag defaults to (T-051).
+const RUN_INSTALLER = "curl -fsSL https://raw.githubusercontent.com/herawais/zillsh/main/install.sh | sudo bash";
+const NEW_LINK = "sudo docker compose -f /opt/zillsh/compose.prod.yml exec api node dist/cli.js setup-token";
+
+/**
+ * The first account, created from the installer's one-time link. The form shows
+ * only for a token the API accepts (`tokenValid`). Otherwise, and when the API
+ * refuses the token on submit, a card explains how to get a new link.
+ */
+export function Setup({ token, tokenValid }: { token?: string; tokenValid: boolean }) {
+  const [refused, setRefused] = useState(false);
+  if (!token || !tokenValid || refused) return <SetupLinkNotValid hasToken={Boolean(token)} />;
+  return <SetupForm token={token} onRefused={() => setRefused(true)} />;
+}
+
+function SetupForm({ token, onRefused }: { token: string; onRefused: () => void }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const { pending, error, run } = useApiCall();
@@ -21,7 +37,15 @@ export function SetupForm() {
     event.preventDefault();
     const { account, matches } = readNewAccount(new FormData(event.currentTarget));
     setMismatch(!matches);
-    if (matches) run(() => api.POST("/setup", { body: account }), () => router.replace("/"));
+    if (!matches) return;
+    run(
+      async () => {
+        const result = await api.POST("/setup", { body: { ...account, token } });
+        if (result.response.status === 403) onRefused(); // used or expired since the page opened
+        return result;
+      },
+      () => router.replace("/"),
+    );
   }
 
   return (
@@ -50,5 +74,36 @@ export function SetupForm() {
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+function SetupLinkNotValid({ hasToken }: { hasToken: boolean }) {
+  return (
+    <Card className="w-full">
+      <CardHeader>
+        <CardTitle className="text-xl font-bold tracking-tight">
+          <h1>{hasToken ? "This setup link is invalid or has expired" : "Open the setup link the installer printed"}</h1>
+        </CardTitle>
+        <CardDescription>
+          {hasToken
+            ? "A setup link works once, for 24 hours, and each new link replaces the one before it."
+            : "The first account is created from a one-time link, which the installer printed when it finished."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <p>To get a new link, run the installer again:</p>
+        <CodeBlock>{RUN_INSTALLER}</CodeBlock>
+        <p>Or run this on the server:</p>
+        <CodeBlock>{NEW_LINK}</CodeBlock>
+      </CardContent>
+    </Card>
+  );
+}
+
+function CodeBlock({ children }: { children: string }) {
+  return (
+    <pre className="rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap wrap-break-word">
+      <code>{children}</code>
+    </pre>
   );
 }
