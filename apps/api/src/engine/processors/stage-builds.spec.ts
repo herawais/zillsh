@@ -295,7 +295,7 @@ describe('builds by stage', () => {
       const preview = await newProject('Preview');
       const staging = await build(preview, 'main', 'staging');
       expect(staging.log).toContain(
-        'Zill: building staging with a fresh database: the project has no production branch.',
+        'Zillsh: building staging with a fresh database: the project has no production branch.',
       );
       expect(await demo(staging.instanceId)).toBe('f');
     },

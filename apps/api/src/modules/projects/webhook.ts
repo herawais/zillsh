@@ -1,5 +1,5 @@
 // Verifies and reads push webhooks from GitHub, Gitea and GitLab. Everything
-// here runs before Zill trusts the request, so it compares in constant time
+// here runs before Zillsh trusts the request, so it compares in constant time
 // and never throws on odd input.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 

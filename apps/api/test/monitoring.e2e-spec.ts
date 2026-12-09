@@ -226,14 +226,14 @@ describe('metrics, alerts and notifications', () => {
         teamId,
         'test',
         'info',
-        'Hello from Zill',
+        'Hello from Zillsh',
         null,
       );
       await ctx.app.get(NotificationDelivery).deliver(notification.id);
 
       expect(received).toHaveLength(1);
       expect(JSON.parse(received[0].body)).toMatchObject({
-        text: 'Hello from Zill',
+        text: 'Hello from Zillsh',
         kind: 'test',
         severity: 'info',
       });

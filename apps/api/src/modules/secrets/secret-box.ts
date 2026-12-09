@@ -1,4 +1,4 @@
-// Encrypts the secrets Zill stores, such as servers' SSH private keys, with
+// Encrypts the secrets Zillsh stores, such as servers' SSH private keys, with
 // AES-256-GCM and the key from ZILL_SECRET_KEY. A contract: the api writes it,
 // the engine injects it to decrypt (see AGENTS.md, Contracts).
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';

@@ -123,7 +123,7 @@ describe('logs, caught mail and the web shell', () => {
         .set('Cookie', owner)
         .send({ name: 'Box', host: 'testserver', user: 'ubuntu' })
     ).body.id;
-    // The test server trusts the compose key, not the one Zill generated.
+    // The test server trusts the compose key, not the one Zillsh generated.
     await ctx.dataSource.query(
       'UPDATE servers SET private_key = $2, host_key = $3, status = $4 WHERE id = $1',
       [

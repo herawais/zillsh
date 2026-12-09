@@ -1,6 +1,6 @@
 # API (`apps/api`)
 
-The NestJS control plane: REST endpoints, auth, Zill's data model, webhooks. The engine also lives in this app, under `src/engine/`.
+The NestJS control plane: REST endpoints, auth, Zillsh's data model, webhooks. The engine also lives in this app, under `src/engine/`.
 
 This file has two parts. **Conventions** apply to everyone working anywhere in `apps/api/`, engine included. **The api area** applies only to the api agent.
 

@@ -100,7 +100,7 @@ export class PlaybookRuns {
       this.logger.error(
         `${playbook} for run ${runId} failed: ${(error as Error).message}`,
       );
-      log.add(`Zill could not run the playbook: ${(error as Error).message}`);
+      log.add(`Zillsh could not run the playbook: ${(error as Error).message}`);
       outcome = { ok: false, unreachable: false };
     }
     step?.close();

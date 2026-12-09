@@ -38,7 +38,7 @@ const RETRY_BUSY_MS = 5_000;
 @Processor(ENGINE_QUEUE, { concurrency: 4 })
 export class EngineProcessor extends WorkerHost {
   private readonly logger = new Logger(EngineProcessor.name);
-  // ponytail: in this process's memory. Zill runs one engine process; with
+  // ponytail: in this process's memory. Zillsh runs one engine process; with
   // several, take a Postgres advisory lock per server instead.
   private readonly busyServers = new Set<string>();
 

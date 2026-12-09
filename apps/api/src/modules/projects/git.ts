@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 export const GIT_URL =
   /^(https:\/\/[A-Za-z0-9][A-Za-z0-9.-]*(:\d+)?\/[A-Za-z0-9._~/-]+|ssh:\/\/[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*(:\d+)?\/[A-Za-z0-9._~/-]+|[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9.-]*:[A-Za-z0-9._~/-]+)$/;
 
-/** A subset of git's branch name rules that is safe everywhere Zill uses it. */
+/** A subset of git's branch name rules that is safe everywhere Zillsh uses it. */
 export function isBranchName(name: string): boolean {
   return (
     /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/.test(name) &&

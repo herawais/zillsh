@@ -98,7 +98,7 @@ export class BackupsService {
       await checkAccess(access, input.prefix ?? '');
     } catch (error) {
       throw new UnprocessableEntityException(
-        `Zill could not write to this storage: ${(error as Error).name}: ${(error as Error).message}`,
+        `Zillsh could not write to this storage: ${(error as Error).name}: ${(error as Error).message}`,
       );
     }
     const saved = await this.storages.save({
