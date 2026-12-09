@@ -158,6 +158,10 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
 - **Odoo behind a non-standard port loses the port on redirects.** The instance's Nginx sends `X-Forwarded-Host` without the port, so after sign-in Odoo redirects to port 80. Sending `$http_host` instead fixes it. This is harmless on ports 80 and 443; found on the dev stack's port 8069.
 - **Typing into a form before it has loaded** (T-047): the text becomes the form's starting value, so Save stays disabled until it changes again. `useDirtyForm` should compare with the server's values instead of a snapshot taken at mount.
 - **Ansible task names and messages still say "Zill"** (T-054). Examples are "Bootstrap a Zill-managed server" and "Zill supports Ubuntu …", and people see them in run logs. Renaming them, without touching templates or the test fixtures, is a small ansible task.
+- **Instance settings follow-ups** (T-060, T-061), a small ansible task:
+  - `playbook-contract.md` says to tag every text variable `!unsafe`. The engine tags the whole `vars.json` mapping instead, because a tagged string loses its type (`"17.0"` becomes a float). The contract should say so.
+  - A failed `instance_configure` leaves the failed list in the server's `extra-requirements.txt`, while Zillsh keeps the previous one, until the next deploy or configure. The rollback should restore that file too.
+  - A setting that crash-loops Odoo takes the full 3-minute wait before the rollback. Stopping early when the unit keeps failing would make it seconds.
 - **CI:** a remote now exists (`origin` on GitHub), so open decision 13 can be settled. Published images for the installer would come with it.
 
 ## Not in v1
