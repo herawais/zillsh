@@ -69,7 +69,7 @@ test("a building card shows an indeterminate bar and the current step", async ({
   await expect(card).toContainText("Running");
 
   const queued = await page.request.post(`/api${projectPath}/branches/staging/builds`);
-  expect(queued.status()).toBe(201);
+  expect(queued.status()).toBe(202); // queued (docs/api/openapi.json)
   const { id: buildId } = (await queued.json()) as { id: string };
 
   const bar = card.getByRole("progressbar", { name: "Building" });
