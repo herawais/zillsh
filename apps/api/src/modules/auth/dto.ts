@@ -1,7 +1,8 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TeamDto } from '../teams/dto.js';
 import {
   IsEmail,
+  IsOptional,
   IsString,
   Length,
   MaxLength,
@@ -26,6 +27,29 @@ export class NewAccountDto {
   password: string;
 }
 
+export class SetupDto extends NewAccountDto {
+  @ApiProperty({
+    maxLength: 256,
+    description: 'The token from the setup link the installer printed',
+  })
+  // Without it the answer is the 403 of a wrong token (or 409), not a 400.
+  @IsOptional()
+  @IsString()
+  @MaxLength(256)
+  token?: string;
+}
+
+export class SetupQueryDto {
+  @ApiPropertyOptional({
+    maxLength: 256,
+    description: 'The token from the setup link',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(256)
+  token?: string;
+}
+
 export class LoginDto {
   @ApiProperty({ format: 'email' })
   @IsEmail()
@@ -41,6 +65,12 @@ export class LoginDto {
 export class SetupStatusDto {
   @ApiProperty({ description: 'True while no account exists' })
   needed: boolean;
+
+  @ApiProperty({
+    description:
+      'True when the token given can create the first account now; false without one',
+  })
+  tokenValid: boolean;
 }
 
 export class MeDto {

@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -8,17 +9,23 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'node:crypto';
 import { DataSource, type EntityManager, MoreThan, Repository } from 'typeorm';
+import { loadConfig } from '../../config/config.js';
 import { normalizeEmail, User } from '../users/user.entity.js';
 import { LoginThrottle } from './login-throttle.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { SESSION_TTL_MS } from './session-cookie.js';
 import { Session } from './session.entity.js';
+import {
+  deleteSetupTokens,
+  lockSetup,
+  setupTokenValid,
+} from './setup-token.js';
 
 const sha256 = (value: string) =>
   createHash('sha256').update(value).digest('hex');
 
-// Any fixed number: serialises concurrent setups so only one first user is created.
-const SETUP_LOCK = 72_430_001;
+// One answer for a missing, wrong, expired or used setup token.
+const INVALID_SETUP_LINK = 'This setup link is invalid or has expired';
 
 export interface NewUser {
   name: string;
@@ -31,6 +38,7 @@ export class AuthService {
   private readonly throttle = new LoginThrottle();
   // Checked against when the email is unknown, so both cases take as long.
   private readonly dummyHash = hashPassword(randomBytes(16).toString('hex'));
+  private readonly fixedSetupToken = loadConfig().setupToken;
 
   constructor(
     @InjectRepository(User) private readonly users: Repository<User>,
@@ -38,16 +46,32 @@ export class AuthService {
     private readonly dataSource: DataSource,
   ) {}
 
-  async setupNeeded(): Promise<boolean> {
-    return (await this.users.count()) === 0;
+  /** tokenValid: the setup token given can create the first account now. */
+  async setupStatus(
+    setupToken: string | undefined,
+  ): Promise<{ needed: boolean; tokenValid: boolean }> {
+    const needed = (await this.users.count()) === 0;
+    const tokenValid =
+      needed &&
+      (await setupTokenValid(
+        this.dataSource.manager,
+        setupToken,
+        this.fixedSetupToken,
+      ));
+    return { needed, tokenValid };
   }
 
-  async setup(input: NewUser): Promise<{ user: User; token: string }> {
+  async setup(
+    input: NewUser,
+    setupToken: string | undefined,
+  ): Promise<{ user: User; token: string }> {
     return this.dataSource.transaction(async (manager) => {
-      await manager.query('SELECT pg_advisory_xact_lock($1)', [SETUP_LOCK]);
-      if (await manager.count(User))
+      if (!(await lockSetup(manager)))
         throw new ConflictException('Setup is already done');
+      if (!(await setupTokenValid(manager, setupToken, this.fixedSetupToken)))
+        throw new ForbiddenException(INVALID_SETUP_LINK);
       const user = await this.createUser(input, manager);
+      await deleteSetupTokens(manager); // used, and setup is now closed for good
       return { user, token: await this.createSession(user.id, manager) };
     });
   }

@@ -8,9 +8,11 @@ import { Backups1796680653102 } from '../migrations/1796680653102-Backups.js';
 import { Metrics1796681734887 } from '../migrations/1796681734887-Metrics.js';
 import { Monitoring1796682304189 } from '../migrations/1796682304189-Monitoring.js';
 import { Activity1796731601659 } from '../migrations/1796731601659-Activity.js';
+import { SetupTokens1796810200774 } from '../migrations/1796810200774-SetupTokens.js';
 import { Metric } from '../engine/metrics/metric.entity.js';
 import { Activity } from '../modules/activity/activity.entity.js';
 import { Session } from '../modules/auth/session.entity.js';
+import { SetupToken } from '../modules/auth/setup-token.entity.js';
 import {
   Alert,
   Notification,
@@ -49,6 +51,7 @@ const entities = [
   NotificationRead,
   Alert,
   Activity,
+  SetupToken,
 ];
 const migrations = [
   Accounts1796674874242,
@@ -60,6 +63,7 @@ const migrations = [
   Metrics1796681734887,
   Monitoring1796682304189,
   Activity1796731601659,
+  SetupTokens1796810200774,
 ];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).
