@@ -19,6 +19,12 @@ const HIGH = 0.9;
 /** Consecutive readings above HIGH before an alert opens. */
 const READINGS = 3;
 
+/** What an open alert says: in its notification, its activity and the team overview. */
+export const openAlertMessage = (kind: AlertKind, server: string) =>
+  kind === 'unreachable'
+    ? `Server ${server} does not answer`
+    : `Server ${server} is using over 90 % of its ${kind}`;
+
 @Injectable()
 export class AlertsService {
   private readonly logger = new Logger(AlertsService.name);
@@ -76,7 +82,7 @@ export class AlertsService {
     await this.toggle(serverId, 'unreachable', !reachable, (name) =>
       reachable
         ? `Server ${name} answers again`
-        : `Server ${name} does not answer`,
+        : openAlertMessage('unreachable', name),
     );
   }
 
@@ -109,7 +115,7 @@ export class AlertsService {
       if (high || low)
         await this.toggle(serverId, kind, high, (name) =>
           high
-            ? `Server ${name} is using over 90 % of its ${label}`
+            ? openAlertMessage(kind, name)
             : `Server ${name} is back under 90 % of its ${label}`,
         );
     }

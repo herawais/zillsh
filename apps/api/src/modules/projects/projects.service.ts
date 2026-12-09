@@ -50,6 +50,7 @@ import {
 } from './entities.js';
 import type { Role } from '../teams/roles.js';
 import { instanceHostname, isBranchName, projectSlug } from './git.js';
+import { instanceUsage, toInstanceDto } from './instance-usage.js';
 import { readWebhook, verifyWebhook } from './webhook.js';
 
 const FIRST_PORT = 8100;
@@ -57,8 +58,6 @@ const LAST_PORT = 8998;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const INSTANCE_ID = /^[a-z0-9]{8}$/;
-/** Each instance's systemd MemoryMax, 2 GB (open decision 19). */
-const MEMORY_LIMIT = 2147483648;
 /** The Python each Odoo version runs on (open decision 19). */
 const PYTHON_VERSIONS: Record<OdooVersion, '3.10' | '3.12'> = {
   '16.0': '3.10',
@@ -705,27 +704,7 @@ export class ProjectsService {
 
   // A plain object, not an InstanceDto, so getInstance can spread it.
   private async toInstance(instance: Instance, team: Team) {
-    const [usage]: {
-      memory_used: string | null;
-      last_backup_at: Date | null;
-    }[] = await this.dataSource.query(
-      `SELECT
-           (SELECT memory_used FROM metrics
-            WHERE server_id = $2 AND instance_id = $1 AND at > now() - interval '5 minutes'
-            ORDER BY at DESC LIMIT 1) AS memory_used,
-           (SELECT max(created_at) FROM backups
-            WHERE instance_id = $1 AND status = 'success') AS last_backup_at`,
-      [instance.id, instance.serverId],
-    );
-    return {
-      id: instance.id,
-      hostname: instance.hostname,
-      url: `${team.tls === 'letsencrypt' ? 'https' : 'http'}://${instance.hostname}`,
-      status: instance.status,
-      serverId: instance.serverId,
-      memoryUsed: usage.memory_used === null ? null : Number(usage.memory_used),
-      memoryLimit: MEMORY_LIMIT,
-      lastBackupAt: usage.last_backup_at,
-    };
+    const usage = await instanceUsage(this.dataSource, [instance]);
+    return toInstanceDto(instance, team.tls, usage.get(instance.id));
   }
 }
