@@ -45,7 +45,7 @@ Areas: platform, api, web.
 
 ## After M8
 
-- **Add the server Zillsh runs on** (owner's request, 2026-12-09; being built as [T-056](tasks/T-056-this-server.md)), the common single-machine setup: Zillsh and its Odoo instances on one VPS.
+- **Add the server Zillsh runs on** (owner's request, 2026-12-09; **done in [T-056](tasks/T-056-this-server.md)**, Zillsh behind Caddy excepted), the common single-machine setup: Zillsh and its Odoo instances on one VPS.
   - **Proposed:** "Add server" offers "This server" next to a remote one. It's prepared by the installer, so it works without copying keys by hand:
     - The installer creates the SSH key for it and authorizes it for root on the host, limited to Docker's networks with `from=`.
     - It records the host's own SSH host key as trusted, so the host-key rule still holds.
