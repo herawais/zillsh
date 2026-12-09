@@ -1,39 +1,96 @@
 "use client";
 
+import { X } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
 import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
+import { useListParam } from "@/components/kit/pager";
+import { Button } from "@/components/ui/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import type { components } from "@/lib/api/schema";
 
 /** An activity row, with its time formatted by the server, so both render the same text. */
 export type ActivityRow = components["schemas"]["ActivityDto"] & { when: string };
 
+/** The kind filter's choices: the API's groups, the part of a kind before the dot. */
+export const kindGroups = [
+  { value: "build", label: "Builds" },
+  { value: "instance", label: "Instances" },
+  { value: "stage", label: "Stages" },
+  { value: "backup", label: "Backups" },
+  { value: "restore", label: "Restores" },
+  { value: "server", label: "Servers" },
+  { value: "alert", label: "Alerts" },
+  { value: "member", label: "Members" },
+] as const;
+
 /**
- * The team's latest activity, newest first.
- * ponytail: searches the latest 100 in the browser; T-047 moves search, filters and the
- * pager to the server (T-048) and adds live updates (T-044).
+ * A page of the team's activity, newest first: search by message, filter by
+ * project and kind (the API does, through ?q=, ?projectId= and ?kind=), page
+ * through it. An instance filter (?instanceId=, from an Overview's "View all")
+ * shows as a chip that clears it.
  */
-export function ActivityList({ rows }: { rows: ActivityRow[] }) {
-  const [query, setQuery] = useState("");
-  const needle = query.trim().toLowerCase();
-  const shown = needle
-    ? rows.filter((row) =>
-        [row.message, row.branch, row.actor?.name].some((text) =>
-          text?.toLowerCase().includes(needle),
-        ),
-      )
-    : rows;
+export function ActivityList({
+  rows,
+  total,
+  searching,
+  projects,
+  instance,
+}: {
+  rows: ActivityRow[];
+  /** All the rows the search and filters match, on every page. */
+  total: number;
+  searching: boolean;
+  projects: { id: string; name: string }[];
+  /** The instance the list is narrowed to, in words, if any. */
+  instance?: string;
+}) {
+  const [query, setQuery] = useListParam("q", 300);
+  const [project, setProject] = useListParam("projectId");
+  const [kind, setKind] = useListParam("kind");
+  const [, setInstance] = useListParam("instanceId");
+  const projectName = new Map(projects.map(({ id, name }) => [id, name]));
 
   return (
-    <div className="flex flex-col gap-5">
+    <>
       <ListToolbar
         search={{ placeholder: "Search activity", value: query, onChange: setQuery }}
-        count={`${shown.length} ${shown.length === 1 ? "event" : "events"}`}
+        filters={
+          <>
+            <NativeSelect aria-label="Project" value={project} onChange={(event) => setProject(event.target.value)}>
+              <NativeSelectOption value="">All projects</NativeSelectOption>
+              {projects.map(({ id, name }) => (
+                <NativeSelectOption key={id} value={id}>
+                  {name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            <NativeSelect aria-label="Kind" value={kind} onChange={(event) => setKind(event.target.value)}>
+              <NativeSelectOption value="">All kinds</NativeSelectOption>
+              {kindGroups.map(({ value, label }) => (
+                <NativeSelectOption key={value} value={value}>
+                  {label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            {instance && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 gap-1.5 px-3"
+                aria-label={`Only ${instance}: show every instance`}
+                onClick={() => setInstance("")}
+              >
+                Only {instance}
+                <X aria-hidden />
+              </Button>
+            )}
+          </>
+        }
+        pager={{ total }}
       />
       <DataList
         rowKey={(row) => row.id}
-        rowLabel={(row) => row.message}
         columns={[
           {
             header: "What",
@@ -46,13 +103,14 @@ export function ActivityList({ rows }: { rows: ActivityRow[] }) {
                 row.message
               ),
           },
+          { header: "Project", cell: (row) => (row.projectId ? (projectName.get(row.projectId) ?? "–") : "–") },
           { header: "Branch", cell: (row) => row.branch ?? "" },
           { header: "By", cell: (row) => row.actor?.name ?? "Zill" },
           { header: "When", cell: (row) => row.when, align: "end" },
         ]}
-        rows={shown}
-        empty={needle ? "No activity matches your search." : "Nothing has happened in this team yet."}
+        rows={rows}
+        empty={searching ? "No activity matches the search." : "Nothing has happened in this team yet."}
       />
-    </div>
+    </>
   );
 }
