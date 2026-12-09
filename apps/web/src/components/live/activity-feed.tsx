@@ -32,11 +32,13 @@ export function ActivityFeed({
   projectId,
   instanceId,
   limit = 10,
+  title = "Activity",
 }: {
   teamId: string;
   projectId?: string;
   instanceId?: string;
   limit?: number;
+  title?: string;
 }) {
   const headingId = useId();
   const key = `${teamId} ${projectId} ${instanceId} ${limit}`;
@@ -79,7 +81,7 @@ export function ActivityFeed({
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-xl border bg-card p-5">
       <h2 id={headingId} className="text-[15px] font-semibold">
-        Activity
+        {title}
       </h2>
       {current?.rows ? (
         current.rows.length === 0 ? (

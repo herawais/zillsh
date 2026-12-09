@@ -26,6 +26,11 @@ const toneOf: Record<string, Tone> = {
   "in progress": "warning",
   failed: "critical",
   unreachable: "critical",
+  // What needs attention, on the team's Overview.
+  "build failed": "critical",
+  "bootstrap failed": "critical",
+  "disk over 90 %": "warning",
+  "memory over 90 %": "warning",
 };
 const busy = new Set(["building", "bootstrapping", "removing", "restoring", "backing up", "in progress"]);
 

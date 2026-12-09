@@ -78,4 +78,13 @@ test("a secondary list sits under a heading with its count, marked secondary", (
   const heading = screen.getByRole("heading", { name: "Invites" });
   expect(heading.parentElement?.textContent).toBe("Invites2");
   expect(screen.getByRole("table").closest('[data-list="secondary"]')).not.toBeNull();
+  expect(screen.queryByRole("link", { name: /View all/ })).toBeNull();
+});
+
+test("ListHeading links to the full list with View all, at the right of its count", () => {
+  render(<ListHeading title="Servers" count={31} more={{ href: "/teams/t1/servers", name: "View every server" }} />);
+  const link = screen.getByRole("link", { name: "View every server" });
+  expect(link.getAttribute("href")).toBe("/teams/t1/servers");
+  expect(link.textContent).toBe("View all →");
+  expect(link.previousElementSibling?.textContent).toBe("31");
 });
