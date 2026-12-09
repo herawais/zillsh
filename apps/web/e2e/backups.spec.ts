@@ -62,6 +62,8 @@ test("an owner backs up production, changes it, restores it and sees the earlier
 
   await test.step("open the production instance's backups", async () => {
     await page.getByRole("link", { name: "Projects" }).click();
+    // The Overview lists production instances under their project's name: wait for the list.
+    await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
     await page.getByRole("link", { name: project, exact: true }).click();
     await page.getByRole("link", { name: "main", exact: true }).click();
     await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText("Production");
