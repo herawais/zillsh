@@ -1,10 +1,12 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
   Index,
   JoinColumn,
   ManyToOne,
+  PrimaryColumn,
   PrimaryGeneratedColumn,
   type Relation,
 } from 'typeorm';
@@ -17,6 +19,11 @@ export type RunStatus = 'queued' | 'running' | 'success' | 'failed';
 export const ACTIVE_RUN: RunStatus[] = ['queued', 'running'];
 
 @Entity('servers')
+// The machine Zillsh runs on is managed by one team at a time.
+@Index('UQ_servers_this_server', ['thisServer'], {
+  unique: true,
+  where: 'this_server',
+})
 export class Server {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -59,9 +66,45 @@ export class Server {
   @Column({ type: 'varchar', length: 16, default: 'new' })
   status: ServerStatus;
 
+  /** The machine Zillsh runs on, added from its ThisServerKey. */
+  @Column({ name: 'this_server', default: false })
+  thisServer: boolean;
+
   /** What server_bootstrap reported, as the playbook wrote it. */
   @Column({ type: 'jsonb', nullable: true })
   facts: Record<string, unknown> | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+}
+
+/**
+ * Access to the machine Zillsh runs on, prepared by the installer with
+ * `node dist/cli.js this-server-key`: a single row. A team that adds this
+ * server gets a Server with a copy of it.
+ */
+@Entity('this_server_key')
+@Check('"id" = 1')
+export class ThisServerKey {
+  @PrimaryColumn({ type: 'smallint', default: 1 })
+  id: number;
+
+  @Column({ name: 'ssh_user' })
+  sshUser: string;
+
+  @Column({ type: 'int', default: 22 })
+  port: number;
+
+  /** Encrypted with SecretBox. Never returned by the API. */
+  @Column({ name: 'private_key', type: 'text' })
+  privateKey: string;
+
+  @Column({ name: 'public_key' })
+  publicKey: string;
+
+  /** This machine's own host key, which the installer read as root: trusted. */
+  @Column({ name: 'host_key', type: 'text' })
+  hostKey: string;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

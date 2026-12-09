@@ -4,9 +4,10 @@
 #   curl -fsSL https://raw.githubusercontent.com/herawais/zillsh/main/install.sh | sudo bash
 #
 # It asks how to install, then for a domain (or else the address people use), a
-# proxy and an email. Each question has a flag for unattended installs (--help).
-# Running it again upgrades Zillsh in place and keeps its settings and data; it
-# can also change the domain, proxy, email or address (decision 0002, as amended).
+# proxy, an email, and whether a team may add this server in the dashboard.
+# Each question has a flag for unattended installs (--help). Running it again
+# upgrades Zillsh in place and keeps its settings and data; it can also change
+# them (decision 0002, as amended).
 #
 # Its one request outside the install: when the server's own address is private,
 # it asks https://checkip.amazonaws.com for the public one. ZILLSH_TEST_LOOKUP_URL
@@ -18,15 +19,17 @@ readonly LOG=/var/log/zillsh-install.log
 readonly DEFAULT_REPO=https://github.com/herawais/zillsh.git
 readonly WEB_PORT=3000
 readonly LOOKUP_URL=${ZILLSH_TEST_LOOKUP_URL:-https://checkip.amazonaws.com}
+# "This server": the comment that marks Zillsh's line in root's authorized_keys.
+readonly THIS_SERVER_MARK=zillsh-this-server
 
 # Settings: from flags, from a previous run's .env, or from the questions.
-mode='' domain='' proxy='' email='' address='' repo='' ref=main yes=false
+mode='' domain='' proxy='' email='' address='' this_server='' repo='' ref=main yes=false
 given=' ' # the flags given, as " --mode --domain … "
 tty=false
 public_url='' have_cert=false
 address_source='' # flag, route, lookup, lookup-failed, typed or saved
 # A later run's saved settings, before any change.
-saved_domain='' saved_proxy='' saved_email='' saved_address=''
+saved_domain='' saved_proxy='' saved_email='' saved_address='' saved_this_server=no
 
 usage() {
   cat <<'EOF'
@@ -42,6 +45,10 @@ Usage: install.sh [options]    (as root)
   --proxy nginx|caddy    With a domain: Nginx on this server with Let's Encrypt
                          through certbot (the default), or Caddy in Docker.
   --email ADDRESS        With Nginx: an email for Let's Encrypt (optional).
+  --this-server          Let a team add this server in the dashboard, so its
+                         Odoo instances run here, beside Zillsh (the default).
+                         Not with Caddy, nor when root can't log in over SSH.
+  --no-this-server       Don't, or stop it on a later run.
   --yes                  Take the defaults, or the saved settings, for anything
                          not given, and don't ask.
   --repo URL             The git repository (https://github.com/herawais/zillsh.git).
@@ -49,8 +56,8 @@ Usage: install.sh [options]    (as root)
   -h, --help             Show this help.
 
 Running the installer again upgrades Zillsh in place. It keeps /opt/zillsh/.env,
-where the settings are saved, and Zillsh's data. To change the domain, proxy,
-email or address, pass them as flags, or answer "y" when it asks.
+where the settings are saved, and Zillsh's data. To change the settings, pass
+them as flags, or answer "y" when it asks.
 EOF
 }
 
@@ -82,6 +89,10 @@ parse_args() {
         esac
         shift
         ;;
+      --this-server | --no-this-server)
+        given+='--this-server '
+        if [[ $1 == --this-server ]]; then this_server=yes; else this_server=no; fi
+        ;;
       -y | --yes) yes=true ;;
       -h | --help)
         usage
@@ -101,7 +112,7 @@ parse_args() {
 
 flag() { [[ $given == *" $1 "* ]]; }
 # Whether any setting was given as a flag, rather than only how to run.
-setting_flags() { flag --domain || flag --address || flag --proxy || flag --email; }
+setting_flags() { flag --domain || flag --address || flag --proxy || flag --email || flag --this-server; }
 
 valid_domain() {
   [[ $1 =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]
@@ -218,6 +229,7 @@ ask_settings() {
     ask_address
     proxy='' email=''
   fi
+  ask_this_server
 }
 
 ask_domain() {
@@ -277,6 +289,26 @@ ask_email() {
   done
 }
 
+ask_this_server() {
+  flag --this-server && return
+  [[ -n $this_server ]] || this_server=yes
+  asking || return 0
+  # Not offered: check_this_server says why.
+  [[ -z $(this_server_blocker) ]] || return 0
+  local reply
+  tell ''
+  tell 'Zillsh can also manage this server, so its Odoo instances run here, beside Zillsh.'
+  tell "For that, root's authorized_keys gets a key that works only from Zillsh's containers."
+  tell 'Then an Odoo instance that escapes its Linux user here could reach Zillsh, and the'
+  tell 'SSH keys of your other servers.'
+  if [[ $this_server == yes ]]; then
+    ask reply 'Allow adding this server in the Zillsh dashboard? [Y/n] ' y
+  else
+    ask reply 'Allow adding this server in the Zillsh dashboard? [y/N] ' n
+  fi
+  case ${reply,,} in y | yes) this_server=yes ;; *) this_server=no ;; esac
+}
+
 planned_url() {
   if [[ -z $domain ]]; then printf 'http://%s:%s' "$address" "$WEB_PORT"; else printf 'https://%s' "$domain"; fi
 }
@@ -290,6 +322,11 @@ show_settings() { # HEADING
     tell "  HTTPS:    Nginx on this server, with Let's Encrypt${email:+ ($email)}"
   elif [[ $proxy == caddy ]]; then
     tell '  HTTPS:    Caddy in Docker'
+  fi
+  if [[ $this_server == yes ]]; then
+    tell '  This server: a team may add it in the dashboard'
+  else
+    tell '  This server: not offered in the dashboard'
   fi
 }
 
@@ -320,6 +357,8 @@ load_settings() {
   flag --proxy || proxy=$saved_proxy
   flag --email || email=$saved_email
   if ! flag --address; then address=$saved_address address_source=saved; fi
+  [[ $(env_get ZILL_THIS_SERVER) == yes ]] && saved_this_server=yes
+  flag --this-server || this_server=$saved_this_server
 }
 
 # Whether this later run changes the settings: through flags, or by answering
@@ -343,8 +382,59 @@ plan_changes() {
   else
     proxy='' email=''
   fi
+  check_this_server
   [[ $domain != "$saved_domain" || $proxy != "$saved_proxy" || $email != "$saved_email" ||
-    (-z $domain && $address != "$saved_address") ]]
+    (-z $domain && $address != "$saved_address") || $this_server != "$saved_this_server" ]]
+}
+
+# Why a team can't add this server here, or nothing. It reads SSH's settings
+# and changes none of them.
+this_server_blocker() {
+  local settings
+  if [[ $proxy == caddy ]]; then
+    printf "Zillsh's Caddy holds ports 80 and 443 here, which the Odoo sites' Nginx needs"
+    return
+  fi
+  if ! command -v sshd >/dev/null; then
+    printf 'no SSH server (sshd) is installed'
+    return
+  fi
+  if [[ ! -r /etc/ssh/ssh_host_ed25519_key.pub ]]; then
+    printf 'this server has no Ed25519 host key, /etc/ssh/ssh_host_ed25519_key.pub'
+    return
+  fi
+  # sshd -T needs SSH's runtime directory, which exists once SSH has started.
+  [[ -d /run/sshd ]] || install -d -m 0755 /run/sshd
+  if ! settings=$(sshd -T 2>&1); then
+    printf "sshd -T can't read SSH's settings: %s" "$(head -n 1 <<<"$settings")"
+    return
+  fi
+  awk '
+    $1 == "permitrootlogin" && $2 !~ /^(yes|prohibit-password|without-password)$/ {
+      print "sshd -T shows permitrootlogin " $2 ", so root cannot log in with a key"; exit
+    }
+    $1 == "pubkeyauthentication" && $2 != "yes" { print "sshd -T shows pubkeyauthentication " $2; exit }
+    $1 == "authorizedkeysfile" && !/ (\.ssh|%h\/\.ssh|\/root\/\.ssh)\/authorized_keys( |$)/ {
+      print "sshd -T shows authorizedkeysfile" substr($0, 19) ", which leaves out /root/.ssh/authorized_keys"; exit
+    }' <<<"$settings"
+}
+
+# Leaves "This server" off when it can't work here, and says why. With Caddy
+# asked for together with --this-server, it stops before changing anything.
+check_this_server() {
+  [[ $this_server == yes ]] || return 0
+  local reason
+  reason=$(this_server_blocker)
+  [[ -n $reason ]] || return 0
+  if [[ $proxy == caddy ]] && flag --this-server; then
+    die "A team can't add this server while Zillsh uses Caddy: $reason. Choose --proxy nginx, or leave out --this-server. Nothing was changed."
+  fi
+  this_server=no
+  if [[ $proxy == caddy ]]; then
+    warn "Adding this server in the dashboard isn't offered with Caddy: $reason. To offer it, run the installer again with --proxy nginx --this-server."
+  else
+    warn "Adding this server in the dashboard is left off: $reason. The installer changes nothing in SSH's settings; once root can log in with a key, run it again with --this-server."
+  fi
 }
 
 # --- Checks before changing anything -------------------------------------------
@@ -492,6 +582,7 @@ write_env() {
     say "# The installer's answers, reused when it runs again."
     printf 'ZILL_DOMAIN=%s\nZILL_PROXY=%s\nZILL_LETSENCRYPT_EMAIL=%s\n' "$domain" "$proxy" "$email"
     printf 'ZILL_WEB_BIND=%s\nCOMPOSE_PROFILES=%s\n' "$(web_bind)" "$(profiles)"
+    printf 'ZILL_THIS_SERVER=%s\n' "$this_server"
   } >"$tmp"
   chown root:root "$tmp"
   chmod 600 "$tmp"
@@ -581,6 +672,43 @@ Zillsh is served over plain http://$domain for now. Once $domain points to this 
 
 compose() { (cd "$DIR" && docker compose -f compose.prod.yml "$@"); }
 
+# "This server": a key for root that works only from Zillsh's network, made by
+# the API, which stores it encrypted and trusts this server's own host key. A
+# later run replaces it. Turned off, the key's line and the API's copy go.
+setup_this_server() {
+  local subnet port key
+  if [[ $this_server == yes ]]; then
+    step 'Letting a team add this server in the dashboard'
+    subnet=$(docker network inspect zill-prod_default --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}' 2>>"$LOG" |
+      grep -m 1 '\.') || die "Could not read the subnet of Zillsh's Docker network. See: docker network inspect zill-prod_default"
+    port=$(sshd -T 2>/dev/null | awk '$1 == "port" { print $2; exit }')
+    key=$(compose exec -T api node dist/cli.js this-server-key --user root --port "${port:-22}" \
+      --host-key "$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" </dev/null 2>>"$LOG") ||
+      die "Could not prepare this server for Zillsh. The details are in $LOG."
+    authorize_this_server "from=\"$subnet\" $(cut -d' ' -f1,2 <<<"$key") $THIS_SERVER_MARK"
+    say "Root's authorized_keys accepts Zillsh's key from $subnet only. A team's owner or admin can add this server: Servers, Add server, This server."
+  elif [[ $saved_this_server == yes ]] || grep -qs " $THIS_SERVER_MARK\$" /root/.ssh/authorized_keys; then
+    step 'Stopping teams from adding this server'
+    authorize_this_server ''
+    compose exec -T api node dist/cli.js this-server-key --remove </dev/null >>"$LOG" 2>&1 ||
+      die "Could not remove Zillsh's key for this server. The details are in $LOG."
+    say "Zillsh's key is gone from root's authorized_keys. A server a team added here stays listed, unreachable, until it is deleted."
+  fi
+  env_set ZILL_THIS_SERVER "$this_server"
+}
+
+# Root's authorized_keys without Zillsh's line, then with LINE when given.
+authorize_this_server() { # LINE
+  local file=/root/.ssh/authorized_keys tmp
+  [[ -n $1 || -f $file ]] || return 0
+  install -d -m 0700 /root/.ssh
+  tmp=$(mktemp /root/.ssh/.authorized_keys.XXXXXX)
+  if [[ -f $file ]]; then grep -v " $THIS_SERVER_MARK\$" "$file" >"$tmp" || true; fi
+  [[ -z $1 ]] || printf '%s\n' "$1" >>"$tmp"
+  chmod 600 "$tmp"
+  mv "$tmp" "$file"
+}
+
 wait_for() { # TRIES CURL-ARGUMENTS…: an answer, trying every 2 seconds
   local i tries=$1
   shift
@@ -632,6 +760,7 @@ main() {
     else
       proxy='' email=''
     fi
+    check_this_server
   else
     load_settings
     if plan_changes; then
@@ -640,7 +769,8 @@ main() {
       [[ -z $domain || -n $address ]] || detect_address
       say "Changing the settings of the Zillsh in $DIR."
     else
-      domain=$saved_domain proxy=$saved_proxy email=$saved_email address=$saved_address
+      domain=$saved_domain proxy=$saved_proxy email=$saved_email address=$saved_address this_server=$saved_this_server
+      check_this_server
       say "Upgrading Zillsh in $DIR, with the settings saved in its .env."
     fi
   fi
@@ -696,6 +826,8 @@ main() {
         warn "Caddy has no certificate for $domain yet. Once $domain points to this server and ports 80 and 443 are open, Caddy gets one on its own. See: docker compose -f $DIR/compose.prod.yml logs caddy"
       ;;
   esac
+
+  setup_this_server
 
   local link status errors
   errors=$(mktemp)

@@ -4,41 +4,105 @@
 //                for 24 hours, and voids any earlier one. Fails once an account
 //                exists. The installer runs it (decision 0002).
 //
-// Prints nothing but its result: stdout is the link, stderr says why it failed.
+//   this-server-key --user USER --host-key "LINE" [--port 22]
+//                Prepares access to the machine Zillsh runs on, so a team can
+//                add it in the dashboard: a new key pair, its private key stored
+//                only encrypted, replacing any earlier one, and LINE (from
+//                /etc/ssh/ssh_host_ed25519_key.pub) trusted as its host key.
+//                Prints the public key, for root's authorized_keys.
+//   this-server-key --remove
+//                Turns that off again.
+//
+// Prints nothing but its result: stdout is the link or the key, stderr says why
+// it failed.
+import { parseArgs } from 'node:util';
 import { DataSource } from 'typeorm';
 import { loadConfig } from './config/config.js';
 import { databaseOptions } from './config/database.js';
+import { SshTools } from './engine/ssh/ssh-tools.js';
 import { createSetupToken } from './modules/auth/setup-token.js';
+import { SecretBox } from './modules/secrets/secret-box.js';
+import {
+  prepareThisServer,
+  removeThisServer,
+} from './modules/servers/this-server-key.js';
 
-async function setupToken(): Promise<number> {
-  const config = loadConfig();
-  // The app applies migrations when it starts; this command only writes a row.
+const USAGE = `Usage: node dist/cli.js setup-token
+       node dist/cli.js this-server-key --user USER --host-key "LINE" [--port 22]
+       node dist/cli.js this-server-key --remove
+`;
+
+async function withDatabase<T>(
+  work: (dataSource: DataSource) => Promise<T>,
+): Promise<T> {
+  // The app applies migrations when it starts; these commands only write rows.
   const dataSource = new DataSource({
-    ...databaseOptions(config.databaseUrl),
+    ...databaseOptions(loadConfig().databaseUrl),
     migrationsRun: false,
   });
   await dataSource.initialize();
   try {
-    const token = await createSetupToken(dataSource);
-    if (!token) {
-      process.stderr.write('Setup is already done\n');
-      return 1;
-    }
-    process.stdout.write(`${config.publicUrl}/setup?token=${token}\n`);
-    return 0;
+    return await work(dataSource);
   } finally {
     await dataSource.destroy();
   }
 }
 
-const [command] = process.argv.slice(2);
-if (command === 'setup-token') {
+async function setupToken(): Promise<number> {
+  const token = await withDatabase(createSetupToken);
+  if (!token) {
+    process.stderr.write('Setup is already done\n');
+    return 1;
+  }
+  process.stdout.write(`${loadConfig().publicUrl}/setup?token=${token}\n`);
+  return 0;
+}
+
+async function thisServerKey(args: string[]): Promise<number> {
+  const { values } = parseArgs({
+    args,
+    options: {
+      user: { type: 'string' },
+      port: { type: 'string', default: '22' },
+      'host-key': { type: 'string' },
+      remove: { type: 'boolean', default: false },
+    },
+  });
+  if (values.remove) {
+    await withDatabase(removeThisServer);
+    return 0;
+  }
+  if (!values.user || !values['host-key']) {
+    process.stderr.write(USAGE);
+    return 2;
+  }
+  const secrets = new SecretBox(loadConfig().secretKey);
+  const access = {
+    user: values.user,
+    port: Number(values.port),
+    hostKey: values['host-key'],
+  };
+  const publicKey = await withDatabase((dataSource) =>
+    prepareThisServer(dataSource, secrets, new SshTools(), access),
+  );
+  process.stdout.write(`${publicKey}\n`);
+  return 0;
+}
+
+const commands = new Map<string, (args: string[]) => Promise<number>>([
+  ['setup-token', setupToken],
+  ['this-server-key', thisServerKey],
+]);
+
+const [command = '', ...args] = process.argv.slice(2);
+const run = commands.get(command);
+if (run) {
   // The message alone, without a stack trace: the installer shows it as is.
-  process.exitCode = await setupToken().catch((error: unknown) => {
+  process.exitCode = await run(args).catch((error: unknown) => {
     process.stderr.write(`${(error as Error).message}\n`);
     return 1;
   });
 } else {
-  process.stderr.write('Usage: node dist/cli.js setup-token\n');
+  process.stderr.write(USAGE);
   process.exitCode = 2;
 }

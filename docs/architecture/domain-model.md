@@ -51,7 +51,8 @@ erDiagram
 | Team | name, webhook URL and secret (encrypted), base domain (instances get `<branch>-<project>.<base domain>`), certificates (`none` or `letsencrypt`) and their email |
 | Membership | user, team, role; one per user and team |
 | Invite | team, role, SHA-256 of the link's token, created by, expires at, accepted at and by |
-| Server | team, name, host, SSH port, SSH user, private key (encrypted), public key, host key (trusted), scanned host key (offered, not yet trusted), status (`new`, `bootstrapping`, `ready`, `unreachable`, `failed`), facts reported by bootstrap |
+| Server | team, name, host, SSH port, SSH user, private key (encrypted), public key, host key (trusted), scanned host key (offered, not yet trusted), status (`new`, `bootstrapping`, `ready`, `unreachable`, `failed`), facts reported by bootstrap, this server (the machine Zillsh runs on: true for one server at most, across all teams) |
+| ThisServerKey | a single row: SSH user, SSH port, private key (encrypted), public key, host key (trusted). Written by the installer (`node dist/cli.js this-server-key`) when it allows adding the machine Zillsh runs on. A team that adds it gets a Server with `host.docker.internal` as its host and a copy of this key; deleting that server frees it for any team |
 | Run | server, playbook, status (`queued`, `running`, `success`, `failed`), log, result, created by, created, started and finished at |
 | Project | team, name, slug (unique in the team), git URL (SSH or HTTPS), deploy key (public part, and private part encrypted), webhook secret (encrypted), Odoo version (`16.0` to `19.0`), server new instances run on |
 | Branch | project, name (unique in the project), stage (`development` until M3) |

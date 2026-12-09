@@ -3,7 +3,7 @@
 # container, as `curl … | sudo bash` would run it on a new server. On the host,
 # with git and Docker only:
 #
-#   infra/docker/installer-test.sh [case …]    # 1 to 15; all of them when none given
+#   infra/docker/installer-test.sh [case …]    # 1 to 16; all of them when none given
 #
 # install.sh and the code it installs come from the last commit of the current
 # branch (or ZILL_INSTALLER_REF): commit before testing. Cases 1, 3 and 8 start
@@ -114,7 +114,7 @@ stub_requests() { inside "journalctl -u lookup-stub --no-pager -o cat | grep -c 
 # The secrets' lines, and the rest of .env except the settings' lines, as hashes.
 secrets_hash() { inside "grep -E '^(POSTGRES_PASSWORD|ZILL_SECRET_KEY)=' /opt/zillsh/.env | sha256sum"; }
 rest_hash() {
-  inside "grep -vE '^(ZILL_DOMAIN|ZILL_PROXY|ZILL_LETSENCRYPT_EMAIL|ZILL_PUBLIC_URL|ZILL_WEB_BIND|COMPOSE_PROFILES)=' /opt/zillsh/.env | sha256sum"
+  inside "grep -vE '^(ZILL_DOMAIN|ZILL_PROXY|ZILL_LETSENCRYPT_EMAIL|ZILL_PUBLIC_URL|ZILL_WEB_BIND|COMPOSE_PROFILES|ZILL_THIS_SERVER)=' /opt/zillsh/.env | sha256sum"
 }
 env_has() { # LINE…: each is a whole line of .env
   local line
@@ -434,9 +434,103 @@ case15() { # an interactive later run answering "n" (T-055)
   tidy
 }
 
+# SSH as a real Ubuntu server has it, where the test image has its own: the
+# package's host keys, and root may log in with a key.
+real_ssh() {
+  inside 'rm -f /etc/ssh/sshd_config.d/zill.conf && systemctl unmask --quiet ssh.service ssh.socket &&
+    systemctl daemon-reload && systemctl start ssh.socket'
+}
+
+# The API as the first account, through the dashboard on 127.0.0.1:3000, with
+# a session kept in the container. api_login TOKEN creates the account and a
+# team; then api METHOD PATH [JSON] prints the body, and PATH may use $TEAM.
+api_login() {
+  inside_env "TOKEN=$1" "PASSWORD=$password" -- '
+    set -e
+    curl -fsS -c /root/jar -o /dev/null -H "Content-Type: application/json" \
+      -d "{\"name\":\"Ada\",\"email\":\"ada@example.test\",\"password\":\"$PASSWORD\",\"token\":\"$TOKEN\"}" \
+      http://127.0.0.1:3000/api/setup
+    curl -fsS -b /root/jar -H "Content-Type: application/json" -d "{\"name\":\"Ops\"}" http://127.0.0.1:3000/api/teams |
+      sed -n "s/.*\"id\":\"\([0-9a-f-]*\)\".*/\1/p" >/root/team'
+}
+api() {
+  inside_env "METHOD=$1" "URLPATH=$2" "BODY=${3:-}" -- '
+    path=$(printf "%s" "$URLPATH" | sed "s/\$TEAM/$(cat /root/team)/")
+    curl -sS -b /root/jar -X "$METHOD" ${BODY:+-H "Content-Type: application/json" -d "$BODY"} "http://127.0.0.1:3000/api$path"'
+}
+# FIELD: the first value of that name in JSON, a string or a scalar.
+json() { grep -o "\"$1\":\"\{0,1\}[^\",}]*" | head -n 1 | sed 's/^"[^"]*":"\{0,1\}//'; }
+zillsh_lines() { inside "grep -c ' zillsh-this-server\$' /root/.ssh/authorized_keys || true"; }
+zillsh_key() { inside "sed -n 's/^from=\"[^\"]*\" \(ssh-ed25519 [^ ]*\) zillsh-this-server\$/\1/p' /root/.ssh/authorized_keys"; }
+ssh_settings_hash() { inside 'find /etc/ssh -type f -exec sha256sum {} + | sort | sha256sum'; }
+
+case16() { # this server: a team adds it, and its bootstrap reaches Ready here (T-056)
+  local log=$results/case16.log server state='' i key settings run
+  fresh warm
+  real_ssh
+  run_installer "$log" --this-server --yes
+  check 'exits 0' test "$status" = 0
+  check 'it says root accepts the key from Zillsh'"'"'s network only' grep -q "accepts Zillsh's key from 172.30.86.0/24 only" "$log"
+  expect "root's authorized_keys holds exactly one Zillsh line" 1 "$(zillsh_lines)"
+  check 'that line has from= with the pinned subnet' \
+    inside 'grep -qxE "from=\"172\.30\.86\.0/24\" ssh-ed25519 [A-Za-z0-9+/]+=* zillsh-this-server" /root/.ssh/authorized_keys'
+  check 'ZILL_THIS_SERVER=yes' env_has ZILL_THIS_SERVER=yes
+
+  api_login "$(token_of "$(link_in "$log")")"
+  expect 'GET this-server: available' '{"available":true}' "$(api GET '/teams/$TEAM/this-server')"
+  server=$(api POST '/teams/$TEAM/this-server' '{"name":"This server"}')
+  check 'adding it gives host.docker.internal, as root, bootstrapping' \
+    grep -q '"host":"host.docker.internal","port":22,"user":"root","status":"bootstrapping"' <<<"$server"
+  server=$(json id <<<"$server")
+  for ((i = 0; i < 180; i++)); do # up to 15 minutes
+    state=$(api GET "/teams/\$TEAM/servers/$server" | json status)
+    [[ $state == bootstrapping ]] || break
+    sleep 5
+  done
+  printf '  (bootstrap ended as %s after about %ds)\n' "${state:-nothing}" $((i * 5))
+  if [[ $state != ready ]]; then # the run's log, and whether names resolve here
+    run=$(api GET "/teams/\$TEAM/servers/$server/runs" | json id)
+    api GET "/teams/\$TEAM/servers/$server/runs/$run" >"$log.bootstrap" || true
+    inside 'getent hosts deb.debian.org archive.ubuntu.com github.com' >>"$log.bootstrap" 2>&1 || true
+  fi
+  expect 'its bootstrap reaches Ready, on this container itself' ready "$state"
+  check "Zillsh's containers are all still healthy" inside 'cd /opt/zillsh &&
+    [ "$(docker compose -f compose.prod.yml ps --format "{{.Service}} {{.Health}}" | sort | paste -sd " " -)" = "api healthy postgres healthy redis healthy web healthy" ]'
+  expect 'the dashboard still answers on its port' 200 \
+    "$(inside_env "ADDR=$(address)" -- 'curl -s -o /dev/null -w "%{http_code}" "http://$ADDR:3000/login"')"
+  check 'Nginx and native Postgres run' inside 'systemctl is-active --quiet nginx && pg_lsclusters --no-header | grep -q " online "'
+  expect "root's authorized_keys still holds exactly one Zillsh line" 1 "$(zillsh_lines)"
+
+  key=$(zillsh_key)
+  : >"$log.again"
+  run_installer "$log.again" --yes
+  check 'a later run exits 0' test "$status" = 0
+  expect 'it replaces the key: still one Zillsh line' 1 "$(zillsh_lines)"
+  check 'with a new key' test "$(zillsh_key)" != "$key"
+  expect "the added server holds the new key" "$(zillsh_key) zill" "$(api GET "/teams/\$TEAM/servers/$server" | json publicKey)"
+
+  : >"$log.off"
+  run_installer "$log.off" --no-this-server --yes
+  check 'turning it off exits 0' test "$status" = 0
+  expect "root's authorized_keys has no Zillsh line" 0 "$(zillsh_lines)"
+  expect 'GET this-server: not available' '{"available":false}' "$(api GET '/teams/$TEAM/this-server')"
+  check 'ZILL_THIS_SERVER=no' env_has ZILL_THIS_SERVER=no
+
+  inside 'printf "PermitRootLogin no\n" >/etc/ssh/sshd_config.d/10-no-root.conf'
+  settings=$(ssh_settings_hash)
+  : >"$log.noroot"
+  run_installer "$log.noroot" --this-server --yes
+  check 'with PermitRootLogin no, a run with --this-server exits 0' test "$status" = 0
+  check 'it says why it leaves the option off' grep -q 'left off: sshd -T shows permitrootlogin no' "$log.noroot"
+  expect 'no Zillsh line' 0 "$(zillsh_lines)"
+  expect "SSH's settings are unchanged" "$settings" "$(ssh_settings_hash)"
+  check 'ZILL_THIS_SERVER stays no' env_has ZILL_THIS_SERVER=no
+  tidy
+}
+
 # Cold cases first, so the warm ones reuse case 1's images.
 cases=("$@")
-((${#cases[@]})) || cases=(9 3 8 1 2 4 5 6 7 10 11 12 13 14 15)
+((${#cases[@]})) || cases=(9 3 8 1 2 4 5 6 7 10 11 12 13 14 15 16)
 printf 'install.sh from %s; logs in %s\n' "$ref" "$results"
 dc build installer-test
 # Leftovers of an interrupted run would restart with the next case's Docker.
@@ -444,7 +538,7 @@ tidy
 trap tidy EXIT
 for n in "${cases[@]}"; do
   declare -F "case$n" >/dev/null || { printf 'No case %s.\n' "$n" >&2; exit 2; }
-  rm -f "$results/case$n.log" "$results/case$n.log.again"
+  rm -f "$results/case$n".log*
   printf '\nCase %s\n' "$n"
   lookup=$no_lookup
   started=$SECONDS

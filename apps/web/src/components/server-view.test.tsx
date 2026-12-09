@@ -23,6 +23,7 @@ const server = {
   user: "ubuntu",
   createdAt: "",
   publicKey: "ssh-ed25519 AAAA zill",
+  thisServer: false,
   hostKeyFingerprint: "SHA256:abc",
 };
 const ready = {
@@ -103,4 +104,23 @@ test("an owner bootstraps again from the header; deleting is in its ⋯ menu and
 
   const zone = screen.getByRole("region", { name: "Danger zone" });
   expect(zone.textContent).toContain("Delete server…");
+});
+
+test("the server Zillsh runs on says so, and that the installer installed its key", () => {
+  render(
+    <ServerView
+      team={{ id: "t1", name: "Ops" }}
+      initialServer={{ ...ready, host: "host.docker.internal", user: "root", thisServer: true }}
+      initialRun={{ ...ready.latestRun, log: "PLAY RECAP\n", logLength: 11 }}
+      canManage
+    />,
+  );
+
+  expect(screen.getByText("This server (where Zillsh runs) · root")).toBeDefined();
+  expect(screen.queryByText(/root@host\.docker\.internal/)).toBeNull();
+  expect(screen.getByText("Trusted host key:", { exact: false }).textContent).toBe("Trusted host key: SHA256:abc");
+  expect(screen.getByRole("textbox", { name: "Zillsh's public key" })).toHaveProperty("readOnly", true);
+  expect(screen.getByText("Zillsh's installer installed this key on the machine Zillsh runs on.")).toBeDefined();
+  expect(screen.queryByRole("textbox", { name: "Command that installs it" })).toBeNull();
+  expect(screen.queryByText(/Run the command on/)).toBeNull();
 });
