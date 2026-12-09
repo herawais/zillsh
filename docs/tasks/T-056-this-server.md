@@ -109,6 +109,7 @@ The owner allows this task to edit outside the api area: `install.sh`, the insta
     - managed by a team already: 409, "Another team already manages this server" (or "Your team …"). A race ends on the unique index, as 409 too.
     - otherwise it creates a normal Server: host `host.docker.internal`, the row's user and port, a copy of its encrypted key, the host key trusted, `thisServer: true`. Then it queues the bootstrap through `ServersService.bootstrap`, and returns the `ServerDto` with its queued run (201).
   - **Deleting** stays the normal delete, so it frees the server for any team.
+  - **`ServerDto.thisServer`** (boolean), for the server's page. Added at the coordinator's request after the first hand-off.
   - `docs/api/openapi.json` and the web client are regenerated. The domain model gains the flag and the `ThisServerKey` row.
 - **`compose.prod.yml`:**
   - the API gets `extra_hosts: [host.docker.internal:host-gateway]`
@@ -138,6 +139,10 @@ The owner allows this task to edit outside the api area: `install.sh`, the insta
     - **Taken:** "This server" is disabled and reads "Managed by another team. Only one team at a time can manage it." "Another server" is chosen.
     - **Not prepared, or this team manages it already:** today's form alone.
   - The page keeps the Form template: `PageHeader`, then one column of `FormSection`s at most 720 px wide, then the `FormFooter`.
+  - **The server's page** (`server-view.tsx`), when `ServerDto.thisServer` is true:
+    - the header's meta reads "This server (where Zillsh runs) · root" instead of `root@host.docker.internal:22`
+    - the Connection card keeps the trusted host key line, and shows the public key read-only, for reference
+    - in place of the command that installs the key, it says "Zillsh's installer installed this key on the machine Zillsh runs on."
 - **Docs:**
   - README: the question, the flags table, and a "This server" part: what the installer does, one team at a time, not with Caddy, root must be able to log in with a key, the trade-off, and coexisting with bootstrap.
   - `server-layout.md` gains the one line.
@@ -157,7 +162,7 @@ The owner allows this task to edit outside the api area: `install.sh`, the insta
 1. **API e2e, `test/this-server.e2e-spec.ts`: 10 tests pass.**
    - unavailable: `{ available: false }`, POST 404
    - the command: one line matching `^ssh-ed25519 … zill\n$`, empty stderr, exit 0. The row holds `ssh_user root`, `port 22`, the public key, and the host key without its comment. `private_key` is `v1.<nonce>.<tag>.<data>`, holds no `PRIVATE KEY`, and decrypts to an OpenSSH private key. A second run gives another key, still one row. `--host-key 'not a key'` exits 1 with "Invalid host key", without touching the row.
-   - a team adds it: 201 with `host.docker.internal`, root, port 22, `bootstrapping`, the host key's fingerprint, and the latest run `server_bootstrap` queued. Job `server.bootstrap` is on the queue under the run's id, with `{ serverId, runId }`. The server row holds the same encrypted key as the prepared row, and `this_server` is true.
+   - a team adds it: 201 with `host.docker.internal`, root, port 22, `bootstrapping`, `thisServer: true`, the host key's fingerprint, and the latest run `server_bootstrap` queued. Job `server.bootstrap` is on the queue under the run's id, with `{ serverId, runId }`. The server row holds the same encrypted key as the prepared row, and `this_server` is true.
    - a second team: `{ available: true, taken: true }`, POST 409 "Another team already manages this server", with no team name in the body. The first team's second POST is 409 too.
    - a developer's POST: 403
    - an outsider's GET and POST on the team: 404
@@ -200,7 +205,12 @@ The owner allows this task to edit outside the api area: `install.sh`, the insta
      - **Then the full run above,** with the same probe every 15 s: 84 probes resolved. The only miss was between two cases, when no container was running.
    - That first run of case 16 alone also printed "Changing the settings" though nothing changed. Fixed afterwards (commit `ce1a099`): the check now runs before the comparison with the saved settings. In the full run, that step no longer prints it.
 4. **Checks:**
-   - **Web:** lint exit 0, with the layout import rule on; 48 files and 174 unit tests pass, 6 of them new in `add-server.test.tsx`: not prepared, the two choices, adding, the API's refusal, choosing another server, taken. The build succeeds, and `tsc` exits 0.
+   - **Web:** lint exit 0, with the layout import rule on; 48 files and 175 unit tests pass. 7 of them are new:
+     - in `add-server.test.tsx`: not prepared, the two choices, adding, the API's refusal, choosing another server, taken
+     - in `server-view.test.tsx`: this server's page shows the new meta, no `root@host.docker.internal`, the trusted host key, the read-only public key and the installer's line, and neither the install command nor "Run the command on"
+
+     The build succeeds, and `tsc` exits 0. These checks were rerun after the server page change.
+   - **API, after adding `thisServer`:** oxlint 0 warnings, `tsc` exits 0. `this-server.e2e-spec` (10) and `servers.e2e-spec` (7, which now also checks `thisServer: false` on a normal server) pass. `openapi.json` and the web client are regenerated. No installer rerun: neither `install.sh` nor the image's command changed.
    - **API:** oxlint 0 warnings and 0 errors; `tsc` exits 0.
    - **API suite without the three deploy specs:** 35 files and 179 tests pass in 84 s. It was the second run. The first, on a brand-new test server, had the known single failure that T-048, T-049 and T-052 describe: `devtools.e2e-spec` "caught mail" ran before `server-bootstrap.spec` had installed Mailpit.
    - **shellcheck** passes on `install.sh` and `installer-test.sh`.
@@ -208,11 +218,10 @@ The owner allows this task to edit outside the api area: `install.sh`, the insta
    - `choices-this-server.png`: both choices, this server chosen, its form with the trade-off
    - `choices-another-server.png`: "Another server" chosen, today's form
    - `taken.png`: a second team's page, where "This server" says it's managed by another team
-   - `added.png`: the server's page right after adding it through the form. On the dev stack, `host.docker.internal` is the Mac, with no SSH, so the bootstrap failed as unreachable within a second. Case 16 shows Ready on a real host.
+   - `added.png`: the server's page after adding it through the form, in the new state. The meta reads "This server (where Zillsh runs) · root". Connection shows the trusted host key, the read-only public key and "Zillsh's installer installed this key on the machine Zillsh runs on." On the dev stack, `host.docker.internal` is the Mac, with no SSH, so its bootstrap shows unreachable. Case 16 shows Ready on a real host.
 
 ### For later (proposed, not done)
 
-- **A this-server server's page still shows "Install Zillsh's key"** with "Run the command on host.docker.internal as root". The installer has already put the key in place, so that text is misleading. A small web task could hide the card when the host is `host.docker.internal`, or the API could expose `thisServer` in `ServerDto`.
 - **sshd listening on one address only** (`ListenAddress 10.0.0.5`) isn't detected. `host.docker.internal` is Docker's bridge address, so the bootstrap would end as unreachable. Rare on a VPS.
 - **The roadmap item** moves to done when the owner merges.
 
