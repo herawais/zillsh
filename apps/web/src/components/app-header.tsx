@@ -65,6 +65,8 @@ function HeaderNav() {
 function Sections({ teamId, pathname = "" }: { teamId?: string; pathname?: string }) {
   const base = teamId ? `/teams/${teamId}` : undefined;
   const sections = [
+    // The team's own page: current there only, not under its other sections.
+    { label: "Overview", href: base, exact: true },
     { label: "Projects", href: base && `${base}/projects` },
     { label: "Servers", href: base && `${base}/servers` },
     { label: "Activity", href: base && `${base}/activity` },
@@ -73,7 +75,7 @@ function Sections({ teamId, pathname = "" }: { teamId?: string; pathname?: strin
   ];
   return (
     <nav aria-label="Main" className="flex grow flex-wrap gap-x-5 gap-y-1">
-      {sections.map(({ label, href, under }) => {
+      {sections.map(({ label, href, under, exact }) => {
         if (!href) {
           return (
             <span key={label} aria-disabled="true" className="text-muted-foreground/60">
@@ -81,7 +83,7 @@ function Sections({ teamId, pathname = "" }: { teamId?: string; pathname?: strin
             </span>
           );
         }
-        const current = inSection(pathname, under ?? href);
+        const current = exact ? pathname === href : inSection(pathname, under ?? href);
         return (
           <Link
             key={label}

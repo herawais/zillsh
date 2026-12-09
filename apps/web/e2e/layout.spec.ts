@@ -14,10 +14,11 @@ const widths = [1280, 1920];
 test("every page keeps the layout's positions", async ({ page }) => {
   test.setTimeout(20 * 60_000); // about 25 pages, each compiled on its first visit by next dev
 
-  await page.goto("/"); // opens the last team used, Ops here, on its Projects
+  await page.goto("/"); // opens the last team used, Ops here, on its Overview
   await expect(page).toHaveURL(teamUrl);
   const team = teamPathOf(page.url());
   const entries: Entry[] = [
+    { name: "Overview", path: team },
     { name: "Teams", path: "/teams", paginated: true },
     { name: "Projects", path: `${team}/projects`, paginated: true },
     { name: "Servers", path: `${team}/servers`, paginated: true },
@@ -50,6 +51,9 @@ test("every page keeps the layout's positions", async ({ page }) => {
   ];
 
   for (const entry of entries) await check(page, entry);
+  // An empty team's Overview is one card that says where to start, not lists.
+  await check(page, { name: "Overview, empty team", path: empty });
+  await expect(page.getByRole("region", { name: "Get started" })).toBeVisible();
   for (const entry of emptyEntries) {
     await check(page, entry);
     await test.step(`${entry.name}: the empty state is inside the list's card`, async () => {
@@ -57,6 +61,21 @@ test("every page keeps the layout's positions", async ({ page }) => {
       expect.soft(lists.length, `${entry.name}: a list card`).toBeGreaterThan(0);
       expect.soft(lists.map((list) => list.rows), `${entry.name}: no rows`).toEqual(lists.map(() => 0));
     });
+  }
+
+  // The Overview, with data and empty, at both widths, for the owner (T-053).
+  for (const [name, path] of [
+    ["with-data", team],
+    ["empty", empty],
+  ]) {
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      await page.locator("[data-page-header]:visible").first().waitFor();
+      await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0);
+      await expect(page.getByLabel("Loading activity")).toHaveCount(0);
+      await page.screenshot({ path: `test-results/overview/${name}-${width}.png`, fullPage: true, animations: "disabled" });
+    }
   }
 });
 

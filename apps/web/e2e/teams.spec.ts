@@ -54,9 +54,9 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
     await devPage.getByLabel("Confirm password").fill(developer.password);
     await devPage.getByRole("button", { name: "Create account and join" }).click();
 
-    await expect(devPage).toHaveURL(`${teamPath}/projects`);
-    // A team opens on its Projects list; a developer gets no "New project".
-    await expect(devPage.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+    await expect(devPage).toHaveURL(teamPath);
+    // A team opens on its Overview; a developer gets no "New project".
+    await expect(devPage.getByRole("heading", { name: firstTeam, level: 1 })).toBeVisible();
     await expect(devPage.getByRole("link", { name: "New project" })).toHaveCount(0);
   });
 
@@ -170,7 +170,7 @@ test("an owner renames a team, and deletes it after typing its name", async ({ p
   await dialog.getByRole("textbox", { name: "Type Scratch to confirm" }).fill("Scratch");
   await deleteButton.click();
 
-  // Back on the home page, which opens the first team's Projects: the one used last is gone.
+  // Back on the home page, which opens the first team's Overview: the one used last is gone.
   await expect(page).toHaveURL(teamUrl);
   await expect(page.getByRole("button", { name: `Team ${firstTeam}` })).toBeVisible();
 });
