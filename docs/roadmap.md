@@ -48,6 +48,7 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
 - **The build page reads its database line from Ansible's log** (T-027). The API now returns `database` on each build (`fresh`, `kept` or `copied`). Switch the dashboard to it after regenerating the client, so a renamed playbook task can't silently break the line.
 - **Runs interrupted by a restart record no activity** (T-041): `StaleRuns` fails them without a `*.failed` row or a live signal.
 - **`build.queued` is recorded after the job is queued** (T-041): a worker that starts instantly could record `build.started` first. Recording before enqueueing fixes it.
+- **Backups search only the source host name** (T-046), so an instance's Backups tab search matches all or nothing. Searching by kind or date needs an api change.
 - **CI** waits for a remote (open decision 13).
 
 ## Not in v1
