@@ -42,7 +42,10 @@ export class NewServerDto {
   @Max(65535)
   port?: number;
 
-  @ApiProperty({ description: 'The Linux user Zillsh logs in as', maxLength: 32 })
+  @ApiProperty({
+    description: 'The Linux user Zillsh logs in as',
+    maxLength: 32,
+  })
   @IsString()
   @MaxLength(32)
   @Matches(SSH_USER, { message: 'user must be a Linux user name' })
@@ -135,7 +138,8 @@ export class ServerSummaryDto {
 
 export class ServerDto extends ServerSummaryDto {
   @ApiProperty({
-    description: "Zillsh's public key for this server: one authorized_keys line",
+    description:
+      "Zillsh's public key for this server: one authorized_keys line",
   })
   publicKey: string;
 
@@ -165,4 +169,25 @@ export class ServersQuery extends PageQuery {
   @IsOptional()
   @IsIn(SERVER_STATUSES)
   status?: ServerStatus;
+}
+
+export class ThisServerDto {
+  @ApiProperty({
+    description:
+      "True when the installer prepared the machine Zillsh runs on (install.sh --this-server) and this team doesn't manage it yet",
+  })
+  available: boolean;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: 'Present, and true, when another team manages it already',
+  })
+  taken?: boolean;
+}
+
+export class NewThisServerDto {
+  @ApiProperty({ minLength: 1, maxLength: 64 })
+  @IsString()
+  @Length(1, 64)
+  name: string;
 }
