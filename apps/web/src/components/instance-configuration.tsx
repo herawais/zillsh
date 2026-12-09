@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleCheck, CircleX, Info, LoaderCircle } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { CustomParameters, ParameterValues, type ParameterRow } from "@/components/custom-parameters";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { FormFooter } from "@/components/kit/form-footer";
@@ -373,6 +373,18 @@ function OdooOptionsForm({
   const workerCount = Number(workers);
   const hard = Number(hardMb.trim() || odooDefault("limit_memory_hard", instance.odooVersion));
   const limitMb = instance.memoryLimit / (1024 * 1024);
+  // Under the first row, beside the workers it is about.
+  const workersHint = workerCount > 0 && Number.isFinite(hard) && (
+    <p id={`${id}-workers-hint`} className="flex gap-2 rounded-lg bg-muted px-3 py-2.5 text-[13px] sm:col-span-2">
+      <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <span>
+        Each worker can use up to the hard memory limit, {hard} MB, before Odoo stops it, and all of them share the
+        instance&apos;s memory limit of {formatBytes(instance.memoryLimit)}. {workerCount}{" "}
+        {workerCount === 1 ? "worker" : "workers"} × {hard} MB is {workerCount * hard} MB
+        {workerCount * hard > limitMb ? ": more than that limit, so lower the workers or the hard memory limit." : ", within it."}
+      </span>
+    </p>
+  );
   const placed = [...odooFields.map((field) => field.name), ...rows.map((row) => row.name.trim()), ...Object.keys(locked)];
   const general = [...unplacedErrors(errors, placed), ...(result?.from === "odoo" && result.message ? [result.message] : [])];
 
@@ -409,63 +421,52 @@ function OdooOptionsForm({
               };
               const placeholder = odooDefault(field.name, instance.odooVersion);
               return (
-                <Field
-                  key={field.name}
-                  data-invalid={fieldErrors.length > 0 || undefined}
-                  className={cn(field.kind === "text" && "sm:col-span-2")}
-                >
-                  <FieldLabel htmlFor={common.id}>{field.label}</FieldLabel>
-                  {field.kind === "level" ? (
-                    <NativeSelect {...common} className="w-full">
-                      <NativeSelectOption value="">{placeholder} (Odoo&apos;s default)</NativeSelectOption>
-                      {logLevels.map((level) => (
-                        <NativeSelectOption key={level} value={level}>
-                          {level}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  ) : field.kind === "text" ? (
-                    <Input {...common} placeholder={placeholder} className="font-mono" spellCheck={false} autoComplete="off" />
-                  ) : (
-                    <Input
-                      {...common}
-                      type="number"
-                      min={0}
-                      step={field.kind === "memory" ? "any" : 1}
-                      inputMode={field.kind === "memory" ? "decimal" : "numeric"}
-                      placeholder={placeholder}
-                      onChange={
-                        field.name === "workers"
-                          ? (event) => setWorkers(event.target.value)
-                          : field.name === "limit_memory_hard"
-                            ? (event) => setHardMb(event.target.value)
-                            : undefined
-                      }
-                    />
-                  )}
-                  <FieldDescription id={`${id}-${field.name}-help`}>
-                    <span className="font-mono text-[13px]">{field.name}</span>. {field.help}
-                  </FieldDescription>
-                  {fieldErrors.length > 0 && (
-                    <FieldError id={`${id}-${field.name}-error`} errors={fieldErrors.map((message) => ({ message }))} />
-                  )}
-                </Field>
+                <Fragment key={field.name}>
+                  <Field
+                    data-invalid={fieldErrors.length > 0 || undefined}
+                    className={cn(field.kind === "text" && "sm:col-span-2")}
+                  >
+                    <FieldLabel htmlFor={common.id}>{field.label}</FieldLabel>
+                    {field.kind === "level" ? (
+                      <NativeSelect {...common} className="w-full">
+                        <NativeSelectOption value="">{placeholder} (Odoo&apos;s default)</NativeSelectOption>
+                        {logLevels.map((level) => (
+                          <NativeSelectOption key={level} value={level}>
+                            {level}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                    ) : field.kind === "text" ? (
+                      <Input {...common} placeholder={placeholder} className="font-mono" spellCheck={false} autoComplete="off" />
+                    ) : (
+                      <Input
+                        {...common}
+                        type="number"
+                        min={0}
+                        step={field.kind === "memory" ? "any" : 1}
+                        inputMode={field.kind === "memory" ? "decimal" : "numeric"}
+                        placeholder={placeholder}
+                        onChange={
+                          field.name === "workers"
+                            ? (event) => setWorkers(event.target.value)
+                            : field.name === "limit_memory_hard"
+                              ? (event) => setHardMb(event.target.value)
+                              : undefined
+                        }
+                      />
+                    )}
+                    <FieldDescription id={`${id}-${field.name}-help`}>
+                      <span className="font-mono text-[13px]">{field.name}</span>. {field.help}
+                    </FieldDescription>
+                    {fieldErrors.length > 0 && (
+                      <FieldError id={`${id}-${field.name}-error`} errors={fieldErrors.map((message) => ({ message }))} />
+                    )}
+                  </Field>
+                  {field.name === "max_cron_threads" && workersHint}
+                </Fragment>
               );
             })}
           </div>
-          {workerCount > 0 && Number.isFinite(hard) && (
-            <p id={`${id}-workers-hint`} className="flex gap-2 rounded-lg bg-muted px-3 py-2.5 text-[13px]">
-              <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              <span>
-                Each worker can use up to the hard memory limit, {hard} MB, before Odoo stops it, and all of them share
-                the instance&apos;s memory limit of {formatBytes(instance.memoryLimit)}. {workerCount}{" "}
-                {workerCount === 1 ? "worker" : "workers"} × {hard} MB is {workerCount * hard} MB
-                {workerCount * hard > limitMb
-                  ? ": more than that limit, so lower the workers or the hard memory limit."
-                  : ", within it."}
-              </span>
-            </p>
-          )}
           <CustomParameters
             rows={rows}
             onChange={setRows}
@@ -512,7 +513,7 @@ function OdooOptionsView({
               <dd className="font-mono text-[13px]">
                 {fields[field.name] || (
                   <span className="text-muted-foreground">
-                    {odooDefault(field.name, instance.odooVersion)} (Odoo&apos;s default)
+                    {odooDefault(field.name, instance.odooVersion)} <span className="font-sans">(Odoo&apos;s default)</span>
                   </span>
                 )}
               </dd>

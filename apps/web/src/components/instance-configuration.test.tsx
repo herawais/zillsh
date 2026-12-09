@@ -67,7 +67,7 @@ test("empty: each field shows Odoo's default, nothing is custom, and the reposit
   show(empty);
   expect(field("Workers").value).toBe("");
   expect(field("Workers").placeholder).toBe("0");
-  expect(field("Cron workers").placeholder).toBe("2");
+  expect(field("Cron threads").placeholder).toBe("2");
   expect(field("Soft memory limit (MB)").placeholder).toBe("2048");
   expect(field("Hard memory limit (MB)").placeholder).toBe("2560");
   expect(field("CPU time limit (s)").placeholder).toBe("60");

@@ -29,7 +29,12 @@ type FieldKind = "number" | "memory" | "level" | "text";
  */
 export const odooFields: { name: string; label: string; kind: FieldKind; help: string }[] = [
   { name: "workers", label: "Workers", kind: "number", help: "Worker processes. 0 serves everything from one threaded process." },
-  { name: "max_cron_threads", label: "Cron workers", kind: "number", help: "Processes that run scheduled actions." },
+  {
+    name: "max_cron_threads",
+    label: "Cron threads",
+    kind: "number",
+    help: "How many scheduled actions run at once: threads, or processes with workers.",
+  },
   {
     name: "limit_memory_soft",
     label: "Soft memory limit (MB)",
