@@ -4,7 +4,7 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 
 ## M8: install in one command, and the team overview
 
-Decision: [0002](../decisions/0002-installer-and-setup-token.md). Lean mode: one agent works through the tasks in order, T-049 to T-053. Merge T-049 and T-050 back to back, because the browser suite's first account needs the token page. M8 is done when T-053's full browser suite passes.
+Decision: [0002](../decisions/0002-installer-and-setup-token.md). Lean mode: one agent works through the tasks in order: T-049, T-050, T-052, T-051, T-054, then T-053. Merge T-049 and T-050 back to back, because the browser suite's first account needs the token page. M8 is done when T-053's full browser suite passes.
 
 | Task | Area | Depends on |
 |---|---|---|
@@ -12,7 +12,8 @@ Decision: [0002](../decisions/0002-installer-and-setup-token.md). Lean mode: one
 | [T-050 The setup page takes the token](T-050-web-setup-token.md) | web | T-049 |
 | [T-051 One-line installer](T-051-installer.md) | platform | T-049, T-050 |
 | [T-052 Team overview data](T-052-overview-api.md) | api | none |
-| [T-053 The team overview page](T-053-web-overview.md) | web | T-050, T-052 |
+| [T-054 The name Zillsh everywhere people read it](T-054-name-zillsh.md) | web | T-051 |
+| [T-053 The team overview page](T-053-web-overview.md) | web | T-050, T-052, T-054 |
 
 ## M7: Heroku-style dashboard, live
 

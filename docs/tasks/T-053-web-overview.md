@@ -3,7 +3,7 @@ id: T-053
 title: The team overview page
 area: web
 status: todo
-depends_on: [T-050, T-052]
+depends_on: [T-050, T-052, T-054]
 ---
 
 # T-053: The team overview page
