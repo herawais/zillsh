@@ -120,11 +120,12 @@ is_private() {
 
 # --- Questions -----------------------------------------------------------------
 
-# ask VAR PROMPT DEFAULT: one line from the terminal.
+# ask VAR PROMPT DEFAULT: one line from the terminal. Its own variable has a
+# name no caller uses, so it never hides the caller's VAR.
 ask() {
-  local reply=''
-  read -r -p "$2" reply </dev/tty || true
-  printf -v "$1" '%s' "${reply:-$3}"
+  local _ask_line=''
+  read -r -p "$2" _ask_line </dev/tty || true
+  printf -v "$1" '%s' "${_ask_line:-$3}"
 }
 
 choose() { # choose VAR DEFAULT CHOICE…: a numbered menu; VAR gets the chosen word
