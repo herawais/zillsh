@@ -17,6 +17,10 @@ services:
       ZILL_PUBLIC_URL: ${ZILL_PUBLIC_URL:?ZILL_PUBLIC_URL is required, see .env.example}
     # Reaps the SSH processes Ansible leaves behind.
     init: true
+    # "This server" (install.sh --this-server): the machine Zillsh runs on,
+    # reached over SSH like any managed server.
+    extra_hosts:
+      - host.docker.internal:host-gateway
     restart: unless-stopped
     depends_on:
       postgres: { condition: service_healthy }
@@ -94,6 +98,15 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
+
+networks:
+  # A fixed subnet, so root's authorized_keys can accept "This server"'s key
+  # from Zillsh's containers alone (from="…"). Change it with ZILL_SUBNET in
+  # .env if it clashes with a network this server reaches.
+  default:
+    ipam:
+      config:
+        - subnet: ${ZILL_SUBNET:-172.30.86.0/24}
 
 volumes:
   postgres:
