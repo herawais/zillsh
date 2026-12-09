@@ -3,7 +3,7 @@
 # container, as `curl … | sudo bash` would run it on a new server. On the host,
 # with git and Docker only:
 #
-#   infra/docker/installer-test.sh [case …]    # 1 to 9; all of them when none given
+#   infra/docker/installer-test.sh [case …]    # 1 to 15; all of them when none given
 #
 # install.sh and the code it installs come from the last commit of the current
 # branch (or ZILL_INSTALLER_REF): commit before testing. Cases 1, 3 and 8 start
@@ -25,6 +25,10 @@ results=test-results/installer
 mkdir -p "$results"
 failures=0
 password='a long enough password'
+# Where install.sh looks up a public address. Never the real
+# checkip.amazonaws.com: a closed port here, or the stub (stub_lookup).
+no_lookup=http://127.0.0.1:9/
+lookup=$no_lookup
 
 dc() { docker compose -f compose.dev.yml --profile installer-test "$@"; }
 inside() { dc exec -T installer-test bash -c "$1"; }
@@ -76,7 +80,7 @@ run_installer() {
   local log=$1
   shift
   set +e
-  installer | dc exec -T installer-test bash -s -- --repo /src --ref "$ref" "$@" 2>&1 |
+  installer | dc exec -T -e "ZILLSH_TEST_LOOKUP_URL=$lookup" installer-test bash -s -- --repo /src --ref "$ref" "$@" 2>&1 |
     stamp | tee -a "$log" | grep --line-buffered -E '==>|Warning|Error|running at'
   status=${PIPESTATUS[1]}
   set -e
@@ -88,14 +92,34 @@ install_tty() {
   installer | dc exec -T installer-test bash -c 'cat >/root/install.sh'
   set +e
   printf '%s' "$answers" |
-    dc exec -T installer-test script -qec \
+    dc exec -T -e "ZILLSH_TEST_LOOKUP_URL=$lookup" installer-test script -qec \
       "bash -c 'cat /root/install.sh | bash -s -- --repo /src --ref $ref'" /dev/null 2>&1 |
-    tr -d '\r' | stamp | tee -a "$log" | grep --line-buffered -E '==>|Warning|Error|running at|Choose|Domain|Continue'
+    tr -d '\r' | stamp | tee -a "$log" | grep --line-buffered -E '==>|Warning|Error|running at|Choose|Domain|Address \[|Continue|Change them'
   status=${PIPESTATUS[1]}
   set -e
 }
 
 address() { inside "ip -4 route get 1.1.1.1 | awk '{ for (i = 1; i < NF; i++) if (\$i == \"src\") print \$(i + 1) }'"; }
+
+# A stand-in for checkip.amazonaws.com inside the container: it answers ANSWER
+# at http://127.0.0.1:8099/ip and logs each request in the journal.
+stub_lookup() {
+  inside_env "ANSWER=$1" -- 'mkdir -p /srv/stub && printf "%s\n" "$ANSWER" >/srv/stub/ip &&
+    systemd-run --quiet --unit=lookup-stub python3 -m http.server 8099 --bind 127.0.0.1 --directory /srv/stub &&
+    for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8099/ && break; sleep 0.2; done'
+}
+# stub_requests PATH: how many times install.sh asked the stub for PATH.
+stub_requests() { inside "journalctl -u lookup-stub --no-pager -o cat | grep -c '\"GET $1 ' || true"; }
+
+# The secrets' lines, and the rest of .env except the settings' lines, as hashes.
+secrets_hash() { inside "grep -E '^(POSTGRES_PASSWORD|ZILL_SECRET_KEY)=' /opt/zillsh/.env | sha256sum"; }
+rest_hash() {
+  inside "grep -vE '^(ZILL_DOMAIN|ZILL_PROXY|ZILL_LETSENCRYPT_EMAIL|ZILL_PUBLIC_URL|ZILL_WEB_BIND|COMPOSE_PROFILES)=' /opt/zillsh/.env | sha256sum"
+}
+env_has() { # LINE…: each is a whole line of .env
+  local line
+  for line; do inside_env "LINE=$line" -- 'grep -qxF -- "$LINE" /opt/zillsh/.env' || return 1; done
+}
 link_in() { grep -o 'https\?://[^ ]*/setup?token=[A-Za-z0-9_-]*' "$1" | tail -n 1 || true; }
 token_of() { printf '%s' "${1##*token=}"; }
 
@@ -172,15 +196,16 @@ case1() { # default, unattended
 case2() { # the questions through a pseudo-terminal: Docker, no domain, yes
   local log=$results/case2.log before
   fresh warm
-  install_tty "$log" $'1\n\ny\n'
-  check 'asks how to install, the domain, and to continue' \
+  install_tty "$log" $'1\n\n\ny\n'
+  check 'asks how to install, the domain, the address and to continue' \
     grep -q 'How do you want to install Zillsh' "$log"
   check_default_install "$log"
   before=$(inside 'sha256sum /opt/zillsh/.env')
   : >"$log.again"
   install_tty "$log.again" ''
   check 'a second run exits 0' test "$status" = 0
-  check 'a second run asks nothing' bash -c "! grep -qE 'Choose \\[|Domain: |Continue\\?' '$log.again'"
+  check 'a second run asks only whether to change the settings' bash -c \
+    "grep -q 'Change them? \\[y/N\\]' '$log.again' && ! grep -qE 'Choose \\[|Domain: |Address \\[|Continue\\?' '$log.again'"
   check 'a second run keeps the same .env' test "$(inside 'sha256sum /opt/zillsh/.env')" = "$before"
   tidy
 }
@@ -295,9 +320,123 @@ case9() { # static checks
     docker compose -f compose.prod.yml --profile caddy config -q
 }
 
+case10() { # a private address: the public one from the lookup (T-055)
+  local log=$results/case10.log
+  fresh warm
+  stub_lookup 203.0.113.7
+  lookup=http://127.0.0.1:8099/ip
+  run_installer "$log" --yes
+  check 'exits 0' test "$status" = 0
+  check 'it says the address came from the lookup' grep -q 'sees its public one as 203.0.113.7' "$log"
+  expect 'the link uses the public address' http://203.0.113.7:3000/setup "$(link_in "$log" | cut -d'?' -f1)"
+  check 'ZILL_PUBLIC_URL is http://203.0.113.7:3000' env_has ZILL_PUBLIC_URL=http://203.0.113.7:3000
+  check 'it notes the firewall (port 3000) and a static address' \
+    grep -q 'security group) allow TCP port 3000.*Elastic IP' "$log"
+  expect 'it asked the lookup once' 1 "$(stub_requests /ip)"
+  tidy
+}
+
+case11() { # the lookup fails: the private address, with the warning (T-055)
+  local log=$results/case11.log addr
+  fresh warm
+  stub_lookup 203.0.113.7
+  lookup=http://127.0.0.1:8099/missing # the stub answers 404
+  run_installer "$log" --yes
+  addr=$(address)
+  check 'exits 0' test "$status" = 0
+  expect 'it asked the lookup' 1 "$(stub_requests /missing)"
+  check 'it says the lookup gave no public address' grep -q 'gave no public address' "$log"
+  expect 'the link falls back to the private address' "http://$addr:3000/setup" "$(link_in "$log" | cut -d'?' -f1)"
+  check 'it warns that the address is private' grep -q "Warning: $addr is a private address" "$log"
+  tidy
+}
+
+case12() { # --address: used as given, no lookup (T-055)
+  local log=$results/case12.log
+  fresh warm
+  stub_lookup 203.0.113.7
+  lookup=http://127.0.0.1:8099/ip
+  run_installer "$log" --yes --address 198.51.100.4
+  check 'exits 0' test "$status" = 0
+  check 'it says the address came from --address' grep -q 'Address: 198.51.100.4, from --address' "$log"
+  expect 'the link uses it' http://198.51.100.4:3000/setup "$(link_in "$log" | cut -d'?' -f1)"
+  check 'ZILL_PUBLIC_URL is http://198.51.100.4:3000' env_has ZILL_PUBLIC_URL=http://198.51.100.4:3000
+  expect 'no lookup happened' 0 "$(stub_requests /ip)"
+  tidy
+}
+
+case13() { # a bare-address install, then a later run adds a domain with Nginx (T-055)
+  local log=$results/case13.log addr secrets rest
+  fresh warm
+  run_installer "$log" --yes
+  addr=$(address)
+  expect 'the first account is created' 201 "$(setup "http://$addr:3000" "$(token_of "$(link_in "$log")")")"
+  secrets=$(secrets_hash) rest=$(rest_hash)
+  : >"$log.again"
+  run_installer "$log.again" --domain zill.test --proxy nginx --yes
+  check 'the later run exits 0' test "$status" = 0
+  check '.env holds the new settings' env_has ZILL_DOMAIN=zill.test ZILL_PROXY=nginx \
+    ZILL_PUBLIC_URL=http://zill.test ZILL_WEB_BIND=127.0.0.1 COMPOSE_PROFILES=
+  expect 'the secrets are unchanged, byte for byte' "$secrets" "$(secrets_hash)"
+  expect 'so is the rest of .env, besides the settings' "$rest" "$(rest_hash)"
+  check 'the zillsh Nginx site works' \
+    inside 'curl -fsS -H "Host: zill.test" http://127.0.0.1/login | grep -q "Log in"'
+  check "the dashboard's port listens only on 127.0.0.1" only_local_3000
+  expect 'the account created before still signs in' 200 "$(login http://127.0.0.1:3000)"
+  tidy
+}
+
+case14() { # a later run switches Nginx to Caddy, and another back (T-055)
+  local log=$results/case14.log secrets
+  fresh warm
+  run_installer "$log" --domain zill.test --proxy nginx --yes
+  expect 'the first account is created' 201 "$(setup http://127.0.0.1:3000 "$(token_of "$(link_in "$log")")")"
+  secrets=$(secrets_hash)
+  : >"$log.again"
+  run_installer "$log.again" --proxy caddy --yes
+  check 'the switch to Caddy exits 0' test "$status" = 0
+  check 'the zillsh Nginx site is gone' \
+    inside '[ ! -e /etc/nginx/sites-enabled/zillsh ] && [ ! -e /etc/nginx/sites-available/zillsh ]'
+  check 'Nginx stays installed, stopped' inside 'dpkg -s nginx >/dev/null && ! systemctl is-active --quiet nginx'
+  check 'Caddy holds ports 80 and 443, Nginx neither' \
+    inside 'cd /opt/zillsh && [ "$(docker compose -f compose.prod.yml ps caddy --format "{{.State}}")" = running ] &&
+      ss -Hltnp "sport = :80" | grep -q docker-proxy && ss -Hltnp "sport = :443" | grep -q docker-proxy &&
+      ! ss -Hltnp "( sport = :80 or sport = :443 )" | grep -q nginx'
+  check 'ZILL_PUBLIC_URL is https://zill.test' env_has ZILL_PUBLIC_URL=https://zill.test ZILL_PROXY=caddy COMPOSE_PROFILES=caddy
+  expect 'the secrets are unchanged' "$secrets" "$(secrets_hash)"
+  expect 'the data is kept: the account still signs in' 200 "$(login http://127.0.0.1:3000)"
+
+  : >"$log.back"
+  run_installer "$log.back" --proxy nginx --yes
+  check 'the switch back to Nginx exits 0' test "$status" = 0
+  check "Caddy's container is gone" \
+    inside '[ -z "$(docker ps -aq --filter label=com.docker.compose.service=caddy)" ]'
+  check 'the zillsh Nginx site works again' \
+    inside 'curl -fsS -H "Host: zill.test" http://127.0.0.1/login | grep -q "Log in"'
+  check 'ZILL_PUBLIC_URL is http://zill.test until Nginx has a certificate' \
+    env_has ZILL_PUBLIC_URL=http://zill.test ZILL_PROXY=nginx COMPOSE_PROFILES=
+  expect 'the secrets are still unchanged' "$secrets" "$(secrets_hash)"
+  expect 'the account still signs in' 200 "$(login http://127.0.0.1:3000)"
+  tidy
+}
+
+case15() { # an interactive later run answering "n" (T-055)
+  local log=$results/case15.log before
+  fresh warm
+  run_installer "$log" --yes
+  before=$(inside 'sha256sum /opt/zillsh/.env')
+  : >"$log.again"
+  install_tty "$log.again" $'n\n'
+  check 'the later run exits 0' test "$status" = 0
+  check 'it shows the saved settings and asks "Change them? [y/N]"' \
+    bash -c "grep -q 'with these settings:' '$log.again' && grep -q 'Change them? \\[y/N\\]' '$log.again'"
+  check 'nothing changes: .env is byte-identical' test "$(inside 'sha256sum /opt/zillsh/.env')" = "$before"
+  tidy
+}
+
 # Cold cases first, so the warm ones reuse case 1's images.
 cases=("$@")
-((${#cases[@]})) || cases=(9 3 8 1 2 4 5 6 7)
+((${#cases[@]})) || cases=(9 3 8 1 2 4 5 6 7 10 11 12 13 14 15)
 printf 'install.sh from %s; logs in %s\n' "$ref" "$results"
 dc build installer-test
 # Leftovers of an interrupted run would restart with the next case's Docker.
@@ -307,6 +446,7 @@ for n in "${cases[@]}"; do
   declare -F "case$n" >/dev/null || { printf 'No case %s.\n' "$n" >&2; exit 2; }
   rm -f "$results/case$n.log" "$results/case$n.log.again"
   printf '\nCase %s\n' "$n"
+  lookup=$no_lookup
   started=$SECONDS
   "case$n"
   printf '  case %s took %ds\n' "$n" $((SECONDS - started))
