@@ -152,6 +152,41 @@ services:
       timeout: 5s
       retries: 30
 
+  # The installer test (T-051): install.sh runs in a fresh Ubuntu 24.04 with systemd
+  # and installs Docker and Zillsh inside it. Driven by infra/docker/installer-test.sh,
+  # never started by a plain `up`. Privileged for systemd and the Docker inside:
+  # dev only, never in production.
+  installer-test:
+    profiles: [installer-test]
+    build:
+      context: infra/docker
+      dockerfile: installer-test.Dockerfile
+      additional_contexts:
+        testserver: service:testserver
+    hostname: installer-test
+    privileged: true
+    tmpfs:
+      - /run
+      - /run/lock
+    volumes:
+      # The repository's git directory: install.sh clones from it (--repo /src).
+      - ${ZILL_INSTALLER_GIT_DIR:-./.git}:/src:ro
+      # The inner Docker's data, and containerd's, which holds its images: on
+      # volumes, since overlayfs cannot sit on the container's own. Images and
+      # build cache outlive a case; the test empties both for a new machine.
+      - installer-docker:/var/lib/docker
+      - installer-containerd:/var/lib/containerd
+    healthcheck:
+      test: [CMD-SHELL, "systemctl is-system-running | grep -qxE 'running|degraded'"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  # The installer test's other host (case 8), which install.sh refuses.
+  installer-test-jammy:
+    profiles: [installer-test]
+    image: ubuntu:jammy-20261110
+
   # Generates the dev SSH key and the test server's host key once per volume.
   keys:
     <<: *node
@@ -176,3 +211,5 @@ volumes:
   redis:
   keys:
   s3:
+  installer-docker:
+  installer-containerd:

@@ -36,10 +36,11 @@ services:
     environment:
       ZILL_API_URL: http://api:3000
     restart: unless-stopped
-    # The only published port. Plain HTTP on localhost: put your own reverse proxy
-    # with TLS in front (open decision 14).
+    # The only published port, plain HTTP. On 127.0.0.1 behind a proxy with TLS:
+    # the installer's Nginx or Caddy, or your own (open decision 14). The installer
+    # sets ZILL_WEB_BIND=0.0.0.0 only when it runs without a domain.
     ports:
-      - 127.0.0.1:${ZILL_WEB_PORT:-3000}:3000
+      - ${ZILL_WEB_BIND:-127.0.0.1}:${ZILL_WEB_PORT:-3000}:3000
     healthcheck:
       test: [CMD, node, -e, "fetch('http://localhost:3000').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s
@@ -62,6 +63,25 @@ services:
       timeout: 5s
       retries: 30
 
+  # HTTPS for the dashboard with automatic certificates, when the installer is
+  # given a domain and Caddy (COMPOSE_PROFILES=caddy and ZILL_DOMAIN in .env).
+  caddy:
+    image: caddy:2.11.3-alpine
+    profiles: [caddy]
+    environment:
+      ZILL_DOMAIN: ${ZILL_DOMAIN:-}
+    restart: unless-stopped
+    ports:
+      - 80:80
+      - 443:443
+      - 443:443/udp
+    volumes:
+      - ./infra/docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web: { condition: service_healthy }
+
   redis:
     image: redis:8.12.1-alpine
     # Queued jobs survive restarts, and Redis never drops a job to free memory.
@@ -78,3 +98,5 @@ services:
 volumes:
   postgres:
   redis:
+  caddy-data: # its certificates and ACME account
+  caddy-config:
