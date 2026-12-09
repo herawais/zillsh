@@ -8,8 +8,10 @@
 # install.sh and the code it installs come from the last commit of the current
 # branch (or ZILL_INSTALLER_REF): commit before testing. Cases 1, 3 and 8 start
 # from an empty Docker data directory. The others reuse its images and build
-# cache, but never zillsh's containers, volumes, /opt/zillsh or .env.
+# cache, but never Zillsh's containers, volumes, /opt/zillsh or .env.
 # Each case's output, timed, goes to test-results/installer/case<N>.log.
+# It runs with macOS's bash 3.2 too: keep backslash-newlines out of "$(…)",
+# which that bash splits into extra words.
 
 # The single-quoted scripts run inside the container, where they expand.
 # shellcheck disable=SC2016
@@ -45,6 +47,7 @@ check() { # DESCRIPTION COMMAND…
   if "$@"; then pass "$what"; else fail "$what"; fi
 }
 expect() { # DESCRIPTION EXPECTED ACTUAL: shows the actual value when they differ
+  (($# == 3)) || { fail "$1 (the check got $# arguments, not 3)"; return; }
   if [[ $3 == "$2" ]]; then pass "$1"; else fail "$1 (got: ${3:-nothing})"; fi
 }
 
@@ -55,7 +58,7 @@ stamp() {
 }
 
 # A new container. "cold" also empties the inner Docker's data; "warm" keeps
-# its images and build cache (tidy removed zillsh's containers and volumes).
+# its images and build cache (tidy removed Zillsh's containers and volumes).
 fresh() {
   dc rm -sf installer-test >/dev/null 2>&1 || true
   dc up -d --wait installer-test >/dev/null 2>&1
@@ -102,6 +105,13 @@ setup() {
     'curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" \
        -d "{\"name\":\"Ada\",\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\",\"token\":\"$TOKEN\"}" \
        "$BASE/api/setup"'
+}
+
+# login BASE: POST /api/auth/login as the first account; prints the status code.
+login() {
+  inside_env "BASE=$1" "PASSWORD=$password" -- \
+    'curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" \
+       -d "{\"email\":\"ada@example.test\",\"password\":\"$PASSWORD\"}" "$BASE/api/auth/login"'
 }
 
 # events BASE TOKEN [CURL-OPTION…]: creates the first account and a team, then
@@ -164,7 +174,7 @@ case2() { # the questions through a pseudo-terminal: Docker, no domain, yes
   fresh warm
   install_tty "$log" $'1\n\ny\n'
   check 'asks how to install, the domain, and to continue' \
-    grep -q 'How do you want to install zillsh' "$log"
+    grep -q 'How do you want to install Zillsh' "$log"
   check_default_install "$log"
   before=$(inside 'sha256sum /opt/zillsh/.env')
   : >"$log.again"
@@ -195,12 +205,10 @@ case4() { # a second run after the account exists
   : >"$log.again"
   run_installer "$log.again" --yes
   check 'the second run exits 0' test "$status" = 0
-  check 'it prints the address' grep -q "zillsh is running at http://$addr:3000" "$log.again"
+  check 'it prints the address' grep -q "Zillsh is running at http://$addr:3000" "$log.again"
   check 'it prints no link' bash -c "! grep -q 'setup?token=' '$log.again'"
   check '.env is byte-for-byte unchanged' test "$(inside 'sha256sum /opt/zillsh/.env')" = "$before"
-  expect 'the account still signs in' 200 "$(inside_env "BASE=http://$addr:3000" "PASSWORD=$password" -- \
-    'curl -s -o /dev/null -w "%{http_code}" -H "Content-Type: application/json" \
-       -d "{\"email\":\"ada@example.test\",\"password\":\"$PASSWORD\"}" "$BASE/api/auth/login"')"
+  expect 'the account still signs in' 200 "$(login "http://$addr:3000")"
   tidy
 }
 
@@ -230,15 +238,12 @@ case6() { # a domain, with Nginx
   check 'exits 0' test "$status" = 0
   check 'Nginx runs with the zillsh site' \
     inside 'systemctl is-active --quiet nginx && [ -L /etc/nginx/sites-enabled/zillsh ] && grep -q "server_name zill.test" /etc/nginx/sites-available/zillsh'
-  # The dashboard answers / with its redirect to the login page, for the host
-  # Nginx passed on; zill.test resolves nowhere, so the page is asked for directly.
-  expect "curl -H 'Host: zill.test' http://127.0.0.1/ reaches the dashboard" '307 http://zill.test/login?next=%2F' \
-    "$(inside 'curl -s -o /dev/null -w "%{http_code} %{redirect_url}" -H "Host: zill.test" http://127.0.0.1/')"
-  check 'its login page answers through Nginx' \
-    inside 'curl -fsS -H "Host: zill.test" http://127.0.0.1/login | grep -q "Log in"'
+  # Before the first account, / leads through /login to the setup page.
+  check "curl -H 'Host: zill.test' http://127.0.0.1/ reaches the dashboard" \
+    inside 'curl -fsSL -H "Host: zill.test" http://127.0.0.1/ | grep -q "Open the setup link the installer printed"'
   check "the dashboard's port listens only on 127.0.0.1" only_local_3000
   check "certbot's failure is reported" grep -q "Let's Encrypt gave no certificate for zill.test" "$log"
-  check 'it finishes with the http:// address' grep -q 'zillsh is running at http://zill.test' "$log"
+  check 'it finishes with the http:// address' grep -q 'Zillsh is running at http://zill.test' "$log"
   frames=$(events http://127.0.0.1 "$(token_of "$(link_in "$log")")" -HHost:zill.test)
   check 'live updates stream through Nginx (curl -N shows the ready frame)' grep -q '^event: ready' <<<"$frames"
   tidy
@@ -295,6 +300,9 @@ cases=("$@")
 ((${#cases[@]})) || cases=(9 3 8 1 2 4 5 6 7)
 printf 'install.sh from %s; logs in %s\n' "$ref" "$results"
 dc build installer-test
+# Leftovers of an interrupted run would restart with the next case's Docker.
+tidy
+trap tidy EXIT
 for n in "${cases[@]}"; do
   declare -F "case$n" >/dev/null || { printf 'No case %s.\n' "$n" >&2; exit 2; }
   rm -f "$results/case$n.log" "$results/case$n.log.again"
@@ -303,6 +311,8 @@ for n in "${cases[@]}"; do
   "case$n"
   printf '  case %s took %ds\n' "$n" $((SECONDS - started))
 done
+tidy
+trap - EXIT
 dc rm -sf installer-test >/dev/null 2>&1 || true
 printf '\n%s\n' "$( ((failures)) && echo "$failures check(s) failed." || echo 'All checks passed.')"
 ((failures == 0))
