@@ -14,7 +14,7 @@ x-backend: &backend
   volumes:
     - .:/workspace
     - keys:/keys:ro
-  environment:
+  environment: &backend-env
     DATABASE_URL: postgres://zill:zill@postgres:5432/zill
     REDIS_URL: redis://redis:6379
     ZILL_ANSIBLE_DIR: /workspace/infra/ansible
@@ -47,6 +47,10 @@ services:
   api:
     <<: *backend
     command: pnpm --filter @zill/api start:dev
+    environment:
+      <<: *backend-env
+      # Development only: /setup also accepts this token (refused in production).
+      ZILL_SETUP_TOKEN: &setup-token zill-dev-setup-token
     ports:
       - 127.0.0.1:${ZILL_API_PORT:-3001}:3000
 
@@ -78,6 +82,7 @@ services:
       ZILL_E2E_BASE_URL: http://web:3000
       ZILL_TESTSERVER_KEY: /keys/id_ed25519
       ZILL_TESTSERVER_HOST_KEY: /keys/ssh_host_ed25519_key.pub
+      ZILL_SETUP_TOKEN: *setup-token # creates the suite's first account
       <<: *dev-s3
     depends_on:
       keys: { condition: service_completed_successfully }
