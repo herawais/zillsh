@@ -1,0 +1,39 @@
+# 0002: One-line installer and a setup token for the first account
+
+Date: 2026-12-09
+
+## Context
+
+Installing the control plane today takes several manual steps: clone the repository, copy `.env.example`, generate `POSTGRES_PASSWORD` and `ZILL_SECRET_KEY`, start the production compose file, and put a TLS proxy in front.
+
+Then the first account is created on `/setup`, which works for anyone while no account exists (open decision 15). On a server reachable from the internet, whoever opens `/setup` first owns the install.
+
+The owner wants a fresh server to go from nothing to a running Zill with one command, and the first account to be safe from that race.
+
+## Decision
+
+1. **A one-line installer.** `install.sh` is run on a fresh Linux server as `curl -fsSL <url>/install.sh | sudo bash`, optionally with `--domain <name>`. It:
+   - installs Docker and the Compose plugin if they are missing
+   - fetches Zill
+   - generates `POSTGRES_PASSWORD` and `ZILL_SECRET_KEY` into `.env`, readable by root only, and never prints them
+   - sets `ZILL_PUBLIC_URL`
+   - starts `compose.prod.yml` and waits until it is healthy
+   - is safe to run again: a second run upgrades in place and keeps `.env` and the data volumes
+2. **A setup token gates the first account.** On a fresh install the installer creates a one-time setup token and prints the URL to use it, for example `https://zill.example.com/setup?token=…`. `/setup` creates the first account only with that token:
+   - The token is random, stored only as a hash, valid for 24 hours and usable once. Without it, `/setup` refuses.
+   - Running the installer again before the first account exists prints a fresh token and voids the old one.
+   - Once an account exists, `/setup` is closed for good, as today.
+3. **The "super-admin" is the first account.** It creates the first team and becomes its owner, as in open decision 15. An instance-wide role above teams is not part of this. It can come later if needed.
+4. **The public URL:**
+   - **Default:** `http://<server's public address>:<port>`. The dashboard's port is published on all interfaces only when the installer runs without a domain, and it warns that the token travels over plain HTTP.
+   - **With `--domain`:** the installer adds Caddy in front of the dashboard, with automatic HTTPS from Let's Encrypt on ports 80 and 443. It prints an `https://` URL. The dashboard port then stays on 127.0.0.1.
+   - An operator with their own reverse proxy keeps doing what open decision 14 describes.
+
+## Consequences
+
+- Open decision 15 is settled and removed from `open.md`. Open decision 14 is narrowed: Caddy is the installer's option, and bringing your own proxy is the other.
+- **New work, planned after M7** (see the roadmap):
+  - **platform:** `install.sh`, a `compose.prod.yml` Caddy profile, `.env` generation, and a test that runs the installer in a fresh Ubuntu container.
+  - **api:** the setup token. It is created by a CLI command that the installer runs inside the API container (`setup-token`), stored hashed, and checked by `/setup`.
+  - **web:** `/setup` reads the token from the URL and explains a missing or expired one.
+- The README's Install section becomes the one-liner, with the manual steps kept for those who want them.

@@ -38,7 +38,7 @@ flowchart LR
 
 The API and the engine start as **one NestJS process**. The API image contains Ansible and an SSH client, plus the playbooks from `infra/ansible/`.
 
-Installed with Docker Compose. This is the only place Zill uses Docker in production.
+Installed with Docker Compose. This is the only place Zill uses Docker in production. From M8, a one-line installer sets it up on a fresh server, optionally with Caddy for HTTPS, and prints a one-time setup token for the first account ([decision 0002](../decisions/0002-installer-and-setup-token.md)).
 
 ## Managed servers
 

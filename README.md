@@ -29,7 +29,13 @@ Details: [architecture overview](docs/architecture/overview.md).
 
 ## Install
 
-The control plane runs on any Linux host with Docker and Docker Compose. Odoo does not run there: it runs natively on the Ubuntu servers Zill manages.
+The control plane runs on any Linux host with Docker. Odoo does not run there: it runs natively on the Ubuntu servers Zill manages.
+
+**Coming in M8: a one-line installer** ([decision 0002](docs/decisions/0002-installer-and-setup-token.md)).
+- `curl -fsSL <url>/install.sh | sudo bash -s -- --domain zill.example.com` will install Docker, generate the secrets, start Zill and put HTTPS in front.
+- It will then print a URL with a one-time token for creating the first account.
+
+Until then, install by hand:
 
 ```sh
 git clone <this repository> zill && cd zill
@@ -41,7 +47,8 @@ docker compose -f compose.prod.yml up -d --build --wait
 The dashboard is then at `http://127.0.0.1:3000`; it also serves the API under `/api`. Change the port with `ZILL_WEB_PORT` in `.env`.
 
 - **Back up `ZILL_SECRET_KEY`.** It encrypts the SSH keys Zill stores for your servers. Without it, Zill cannot reach them.
-- **HTTPS:** the port serves plain HTTP on localhost only. Put your own reverse proxy with TLS in front of it.
+- **HTTPS:** the port serves plain HTTP on localhost only. Put your own reverse proxy with TLS in front of it (the installer will offer Caddy).
+- **First account:** open `/setup` right away; until the installer's setup token lands, whoever reaches `/setup` first on a fresh install creates the first account.
 - **Upgrades:** pull the new code and run the same `up` command. Database migrations run when the API starts.
 - **Data:** Zill's database and queue live in the Docker volumes `zill-prod_postgres` and `zill-prod_redis`. Back them up.
 - **Stop:** `docker compose -f compose.prod.yml down`. Your data stays in the volumes.

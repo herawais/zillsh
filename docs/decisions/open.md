@@ -21,8 +21,7 @@ When the owner decides an item, it is deleted here and recorded as a new file in
 | 11 | Mail catcher | One Mailpit per server as a systemd service on 127.0.0.1. Every development and staging instance sends its mail there, tagged with the instance's user; Zill reads it over SSH | M5 |
 | 12 | How monitoring data is collected | Every minute over SSH: load, memory and disk per server, and systemd's memory and CPU accounting per instance; kept 7 days. No Prometheus or agent in v1 | M6 |
 | 13 | When the repo gets a remote and CI | Neither until the owner creates a remote | When the owner chooses |
-| 14 | How the Zill dashboard itself gets HTTPS | The operator puts their own reverse proxy in front. The dashboard forwards `/api/*` to the API, so the production compose file publishes one port: the dashboard's, plain HTTP on 127.0.0.1 | M1 |
-| 15 | How the first account is created | A setup page creates the first account while no account exists. There is no public sign-up | M1 |
+| 14 | How the Zill dashboard itself gets HTTPS | Two ways, per [0002](0002-installer-and-setup-token.md): the installer's `--domain` adds Caddy with automatic HTTPS; or the operator puts their own reverse proxy in front of the dashboard's one published port. The dashboard forwards `/api/*` to the API | M1 |
 | 16 | How people join a team | Single-use invite links for one role, valid 7 days, copied and shared by hand. Zill sends no email | M1 |
 | 17 | How Zill gets SSH access to a server | Zill generates an Ed25519 key per server and shows its public key; the user adds it to the server. On first contact the user confirms the server's host key fingerprint | M1 |
 | 18 | How secrets are stored | AES-256-GCM with `ZILL_SECRET_KEY` from the environment. Losing the key makes stored secrets unreadable. Rotating it is not designed yet | M1 |

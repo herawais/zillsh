@@ -12,13 +12,19 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M5 Developer tools** | Open a web shell on an instance. Read mail caught from non-production instances. Tail the Odoo log |
 | **M6 Monitoring and alerts** | See CPU, memory and disk per server and instance. Get notified when a build fails or a server runs low |
 | **M7 Heroku-style dashboard, live** | A simple, clean dashboard where the same things are always in the same place, and everything updates live: build cards, activity, notifications and toasts |
+| **M8 Install in one command, and the team overview** | One command installs Zill on a fresh server and prints a URL with a one-time token for the first account. A team opens on an overview of what needs attention |
 
 ## Status
 
 M7 is in progress (T-040 to T-047). M0 to M6 are done: every task from T-001 to T-039 is on `main`, each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
 
-## Next, after M7
+## Next, after M7: M8
 
+- **One-line installer and setup token** (owner's call, [decision 0002](decisions/0002-installer-and-setup-token.md)):
+  - `curl -fsSL <url>/install.sh | sudo bash`, with optional `--domain`, on a fresh server installs Docker, generates the secrets, and starts Zill.
+  - It then prints the public URL with a one-time token that creates the first account (owner of the first team).
+  - With `--domain`, Caddy adds automatic HTTPS.
+  - Areas: platform (script, Caddy profile, an installer test in a fresh Ubuntu container), api (the token), web (`/setup` with a token).
 - **Team overview dashboard** (owner's call): the team's home page, replacing today's redirect to Projects.
   - **Needs attention:** failed builds, unreachable servers, open alerts.
   - **Production:** each production instance with its status, memory and last backup.
