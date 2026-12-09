@@ -2,7 +2,7 @@
 id: T-061
 title: Instance settings in the API, and the job that applies them
 area: api
-status: todo
+status: done
 depends_on: [T-060]
 ---
 
