@@ -33,7 +33,7 @@ M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-0
 
 ## After M8
 
-- **Add the server zillsh runs on** (owner's request, 2026-12-09), the common single-machine setup: zillsh and its Odoo instances on one VPS.
+- **Add the server Zillsh runs on** (owner's request, 2026-12-09), the common single-machine setup: zillsh and its Odoo instances on one VPS.
   - **Proposed:** "Add server" offers "This server" next to a remote one. It's prepared by the installer, so it works without copying keys by hand:
     - The installer creates the SSH key for it and authorizes it for root on the host, limited to Docker's networks with `from=`.
     - It records the host's own SSH host key as trusted, so the host-key rule still holds.
@@ -46,7 +46,22 @@ M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-0
   - **Trade-off to state in the UI:** an instance that escapes its Linux user on this host reaches zillsh too, and the SSH keys of every other server.
   - **Areas:** platform (installer, `extra_hosts`), api ("This server" in Add server), ansible (the dashboard's site in Nginx), web (the option).
 
-- **Install zillsh without Docker** (owner's call, amended decision 0002). The installer's "without Docker" choice becomes real:
+- **Ubuntu 26.04 LTS** (owner's call, 2026-12-09; open decision 1 is 24.04 only until then). Two steps:
+  1. **The installer:**
+     - allow 26.04
+     - check that Docker's apt repository has packages for it
+     - run the installer test in a 26.04 container
+
+     Zillsh itself runs in Docker there, so little else changes.
+  2. **Managed servers:**
+     - a 26.04 variant of the test server
+     - the Ansible roles checked on it: package names, the build headers for Odoo's Python requirements, Ubuntu's Postgres version
+     - **wkhtmltopdf, the riskiest part:** the patched builds exist only for 22.04 and 24.04, and the project is archived, so PDF reports may need another source
+
+     Python for Odoo comes from `uv`, so it shouldn't change. 26.04 is supported once the full deploy suite passes on that test server.
+  - **Areas:** platform (installer, test images), ansible (roles).
+
+- **Install Zillsh without Docker** (owner's call, amended decision 0002). The installer's "without Docker" choice becomes real:
   - Node, the API and the dashboard run as systemd units.
   - Redis and Ansible are installed from apt or pinned sources.
   - zillsh's database is either a Postgres the installer installs natively, or your own, given by its connection URL.
