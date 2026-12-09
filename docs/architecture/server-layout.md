@@ -42,7 +42,7 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 |---|---|
 | Linux user and its group | `zill_<id>`, a system user with `/bin/bash` (for the web shell), no password, member of `zill` |
 | Home | `/opt/zill/instances/<id>/`, mode 0750. Everything in it belongs to the instance user unless noted |
-| Python venv | `/opt/zill/instances/<id>/venv/`, made by the instance user from `/opt/zill/python` |
+| Python venv | `/opt/zill/instances/<id>/venv/`, made by the instance user from `/opt/zill/python`. Holds Odoo's, the repository's and the instance's extra packages; on Odoo 16.0 and 17.0 also `setuptools<82`, for gevent's `pkg_resources` |
 | Package caches | `/opt/zill/instances/<id>/.cache/` (pip, uv): each instance downloads and builds its own packages, so no instance can plant one for another |
 | Project repository, with submodules | `/opt/zill/instances/<id>/repo/` |
 | Deploy key | `/opt/zill/instances/<id>/.ssh/deploy_key`, mode 0600, when the project has one |
@@ -50,20 +50,21 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 | Odoo data directory (filestore, sessions) | `/opt/zill/instances/<id>/data/` |
 | Odoo config | `/opt/zill/instances/<id>/odoo.conf`, mode 0600 |
 | Build constraints | `/opt/zill/instances/<id>/build-constraints.txt`, owned by root: build dependencies pip must use for the instance's Odoo version when it builds a package that has no wheel |
+| Extra Python packages | `/opt/zill/instances/<id>/extra-requirements.txt`, owned by root, mode 0644: the instance's extra packages, one requirement line each, as the last deploy or `instance_configure` installed them. The next run uninstalls those it no longer lists. Empty when there are none |
 | Unit environment | `/opt/zill/instances/<id>/instance.env`, owned by root: `ZILL_ODOO_SOURCE`, the instance's shared Odoo source, for example `/opt/zill/src/17.0/odoo` |
 | systemd unit | `zill-odoo@<id>.service`, from the one template unit |
 | Postgres role | `zill_<id>` |
 | Database | `zill_<id>` |
 | Nginx vhost | `/etc/nginx/sites-available/zill-<id>.conf`, linked into `sites-enabled` |
 | Certificate, with Let's Encrypt | `/etc/letsencrypt/live/<host name>/`, certbot's certificate named after the host name |
-| Ports | One HTTP port and one gevent port, chosen by the API, listening on 127.0.0.1 only. Odoo runs threaded, so the gevent port is only reserved (open decision 19) |
+| Ports | One HTTP port and one gevent port, chosen by the API, listening on 127.0.0.1 only. Threaded Odoo (`workers = 0`, the default) leaves the gevent port unused; prefork Odoo (`workers` above 0, from the instance's settings) serves websockets on it (open decision 19) |
 | Logs | journald: `journalctl -u zill-odoo@<id>` |
 
 ## How the pieces connect
 
 - **Database access uses peer authentication.** The Linux user `zill_<id>` connects over the unix socket as the Postgres role of the same name. There is no database password anywhere. The role owns its one database and can neither create databases nor connect to another instance's: every instance database revokes `CONNECT` from `PUBLIC`.
-- **Odoo config** sets the database name, a database filter matching only that database, the database manager disabled (and a random `admin_passwd`, made on the first deploy and kept), proxy mode on, threaded mode (`workers = 0`), both ports on 127.0.0.1, `data_dir`, and the addons path: shared Odoo addons, enterprise if present, then every folder in `repo/` that directly holds modules (hidden folders, symbolic links and folders inside modules are not searched).
-- **Nginx** sends every request to the HTTP port, websockets (`/websocket`) included: threaded Odoo serves both on one port (open decision 19). Uploads may be as large as Odoo's own limit, 128 MB. Odoo is never reachable except through Nginx. With Let's Encrypt, port 80 redirects to HTTPS.
+- **Odoo config** sets the database name, a database filter matching only that database, the database manager disabled (and a random `admin_passwd`, made on the first deploy and kept), proxy mode on, threaded mode (`workers = 0`), both ports on 127.0.0.1, `data_dir`, and the addons path: shared Odoo addons, enterprise if present, then every folder in `repo/` that directly holds modules (hidden folders, symbolic links and folders inside modules are not searched). After Zillsh's lines come the instance's extra options from its settings, sorted by name, under the comment `; From the instance's settings in Zillsh.` They never repeat a name Zillsh writes, since Odoo refuses a file with a name twice; an extra `workers` replaces Zillsh's `workers = 0` in place.
+- **Nginx** sends every request to the HTTP port. Websockets (`/websocket`) go there too while Odoo runs threaded, which serves both on one port, and to the gevent port when `workers` is above 0 (open decision 19). Uploads may be as large as Odoo's own limit, 128 MB. Odoo is never reachable except through Nginx. With Let's Encrypt, port 80 redirects to HTTPS.
 - **systemd** runs Odoo as `zill_<id>` from the template unit, with a memory limit per instance.
 - **Mail** of development and staging instances goes to Mailpit: `odoo.conf` sends it to 127.0.0.1:1025 as the SMTP user `zill_<id>`, so each message is tagged `zill_<id>`. Production instances use Odoo's own outgoing mail settings. Outgoing mail servers set up in an instance's database take precedence over `odoo.conf`.
 

@@ -1,5 +1,6 @@
 # Managed by Zill: the site of instance {{ zill_instance_id }}, rewritten on every deploy.
-# Threaded Odoo serves pages and websockets on one port (open decision 19).
+# Threaded Odoo (workers = 0) serves pages and websockets on the HTTP port; prefork
+# Odoo serves websockets on the gevent port (open decision 19).
 {% macro proxy() %}
     client_max_body_size 128m; # Odoo's own upload limit
     proxy_read_timeout 720s;
@@ -9,7 +10,7 @@
     gzip_types text/css text/plain text/xml application/xml application/json application/javascript;
 
     location /websocket {
-        proxy_pass http://127.0.0.1:{{ zill_http_port }};
+        proxy_pass http://127.0.0.1:{{ zill_gevent_port if odoo_instance_prefork else zill_http_port }};
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";

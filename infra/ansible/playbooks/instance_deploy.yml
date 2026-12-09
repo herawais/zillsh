@@ -56,6 +56,12 @@
             {{ zill_mail_catcher | default(none) is boolean }}
         instance_deploy_problems: "{{ instance_deploy_checks | dict2items | rejectattr('value') | map(attribute='key') }}"
 
+    # zill_odoo_options and zill_python_packages: none when the engine passes neither.
+    - name: Check the instance's settings
+      ansible.builtin.import_role:
+        name: odoo_instance
+        tasks_from: check_settings
+
   roles:
     - odoo_source
     - odoo_instance
@@ -73,6 +79,7 @@
           url: "{{ ('https://' if zill_tls == 'letsencrypt' else 'http://') ~ zill_hostname }}"
           modules: "{{ odoo_instance_modules }}"
           database: "{{ odoo_instance_database_action }}"
+          requirements: "{{ odoo_instance_repo_requirements_text }}"
       delegate_to: localhost
       become: false
       changed_when: false # reports to the engine; changes nothing on the server
