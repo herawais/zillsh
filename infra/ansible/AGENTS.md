@@ -1,6 +1,6 @@
 # Ansible (`infra/ansible`)
 
-The playbooks and roles that turn an Ubuntu server into a Zill-managed server and run Odoo instances on it natively. The engine calls these playbooks; nothing else touches managed servers.
+The playbooks and roles that turn an Ubuntu server into a Zillsh-managed server and run Odoo instances on it natively. The engine calls these playbooks; nothing else touches managed servers.
 
 Read the root [AGENTS.md](../../AGENTS.md) first.
 

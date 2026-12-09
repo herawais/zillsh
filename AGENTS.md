@@ -1,6 +1,6 @@
-# Zill: agent guide
+# Zillsh: agent guide
 
-Zill is an open-source, self-hosted alternative to odoo.sh. A control plane (NestJS API, Next.js dashboard) manages Ubuntu servers over SSH with Ansible. Each Odoo instance runs natively on those servers as its own Linux user, systemd unit and venv. No Docker is used for Odoo.
+Zillsh is an open-source, self-hosted alternative to odoo.sh. A control plane (NestJS API, Next.js dashboard) manages Ubuntu servers over SSH with Ansible. Each Odoo instance runs natively on those servers as its own Linux user, systemd unit and venv. No Docker is used for Odoo.
 
 This file is the single source of instructions for every AI agent and every tool. Each `CLAUDE.md` only points here. Each area has its own `AGENTS.md` with more detail; read yours before you start.
 
@@ -54,7 +54,7 @@ Areas meet only through these files and exports. Each has one writer. If you rea
 
 ## Docker Compose only
 
-Nothing of Zill is installed or run on the host machine. Every command that installs, generates, builds, runs, tests or lints goes through `docker compose`.
+Nothing of Zillsh is installed or run on the host machine. Every command that installs, generates, builds, runs, tests or lints goes through `docker compose`.
 
 - Never run `pnpm`, `npm`, `npx`, `node`, `nest`, `next` or `ansible-*` on the host.
 - Plain `git` runs on the host. Inside a worktree, git does not work in containers, because the worktree points at the main checkout by a host path.
@@ -90,7 +90,7 @@ The `dev` service starts Postgres and Redis on its own. Start `testserver` yours
 | Test server host key | `ZILL_TESTSERVER_HOST_KEY`, and a ready `known_hosts` at `/keys/known_hosts` |
 | Secret key (dev only) | `ZILL_SECRET_KEY` in `dev` and `api` |
 | API, as the dashboard reaches it | `ZILL_API_URL` (`http://api:3000`) in `web` |
-| Zill's public address | `ZILL_PUBLIC_URL` (`http://localhost:<ZILL_WEB_PORT>`) in `dev` and `api`; webhook URLs are built from it |
+| Zillsh's public address | `ZILL_PUBLIC_URL` (`http://localhost:<ZILL_WEB_PORT>`) in `dev` and `api`; webhook URLs are built from it |
 | S3 store for backups (dev only) | service `s3` at `http://s3:7070`, bucket `zill-backups`, region `us-east-1`, keys `zill-dev` / `zill-dev-secret-key`: `ZILL_DEV_S3_*` in `dev`, `api` and `e2e` |
 | pnpm's package store | `.pnpm-store/` in your checkout (git-ignored), so `dc down -v` never touches another checkout |
 
@@ -146,7 +146,7 @@ The platform area owns everything at the root that no app owns: `package.json`, 
 
 | Path | What |
 |---|---|
-| [README.md](README.md) | What Zill is, for humans |
+| [README.md](README.md) | What Zillsh is, for humans |
 | [docs/roadmap.md](docs/roadmap.md) | Milestones M0 to M6 |
 | [docs/architecture/overview.md](docs/architecture/overview.md) | Components, flows, security rules |
 | [docs/architecture/domain-model.md](docs/architecture/domain-model.md) | Terms and entities |

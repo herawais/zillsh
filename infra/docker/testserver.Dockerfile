@@ -6,7 +6,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends systemd systemd-sysv openssh-server sudo python3 curl \
  && rm -rf /var/lib/apt/lists/*
 
-# The management user Zill connects as: the image's own `ubuntu` user, as on Ubuntu
+# The management user Zillsh connects as: the image's own `ubuntu` user, as on Ubuntu
 # cloud servers, with passwordless sudo and key-only login. Not `zill`: its private
 # group would clash with the instances' shared group of that name.
 RUN echo 'ubuntu ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/ubuntu \

@@ -2,11 +2,11 @@
 
 > **Status: proposal.** Build to it as written (open decision 3 in [open.md](../decisions/open.md)). The owner may change it. Owned by the ansible area.
 
-What a server looks like once Zill manages it. The ansible roles create exactly this, and the engine relies on these names.
+What a server looks like once Zillsh manages it. The ansible roles create exactly this, and the engine relies on these names.
 
 ## Access
 
-Zill connects over SSH as a user with passwordless sudo, or as root. Zill does not change the server's SSH or firewall settings.
+Zillsh connects over SSH as a user with passwordless sudo, or as root. Zillsh does not change the server's SSH or firewall settings.
 
 No user on the server may be named `zill`: that user's private group would be the shared group every instance joins. The bootstrap stops with an explanation if it finds one.
 
@@ -14,12 +14,12 @@ No user on the server may be named `zill`: that user's private group would be th
 
 | Thing | Where |
 |---|---|
-| Zill's root | `/opt/zill/` |
+| Zillsh's root | `/opt/zill/` |
 | Shared Odoo source | `/opt/zill/src/<version>/odoo/`, for example `/opt/zill/src/17.0/odoo/`: a shallow clone of that branch of `github.com/odoo/odoo`, made by the first deploy of the version on the server |
 | Enterprise source, if present | `/opt/zill/src/<version>/enterprise/` |
 | Shared group | `zill`. Every instance user is a member |
 | Postgres | One native cluster from the Ubuntu package |
-| Nginx | From the Ubuntu package. Zill's vhosts are named `zill-*` and Zill touches no others |
+| Nginx | From the Ubuntu package. Zillsh's vhosts are named `zill-*` and Zillsh touches no others |
 | uv | `/opt/zill/uv/<version>/`, linked from `/usr/local/bin/uv` and `/usr/local/bin/uvx` |
 | Python for Odoo | `/opt/zill/python/`, installed by `uv` as root: one interpreter per Python version the supported Odoo versions need (3.10 for 16.0 and 17.0, 3.12 for 18.0 and 19.0). Readable by everyone, writable by root only. No system Python is used for Odoo |
 | Build packages | From Ubuntu: a compiler and the headers Odoo's Python requirements build against (libpq, LDAP, SASL, XML and image libraries), `git`, `acl`, and fonts for PDF reports |
@@ -87,7 +87,7 @@ A staging instance's database is a copy of the production instance's on the same
 - An instance user has no sudo rights and no password.
 - An instance user cannot read another instance's home, config or database.
 - Mailpit's API has no authentication: any user on the server, instance users included, can read every instance's caught mail through 127.0.0.1:8025, and send mail with any tag.
-- A person gets a shell on an instance only through Zill's web shell, which runs as that instance's user.
+- A person gets a shell on an instance only through Zillsh's web shell, which runs as that instance's user.
 
 ## Backups
 

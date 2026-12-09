@@ -5,14 +5,14 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | Milestone | Outcome a user can see |
 |---|---|
 | **M0 Bootstrap** | Nothing yet for users. The apps exist, run in Docker Compose, and the engine can run a playbook against the test server |
-| **M1 Accounts and servers** | Log in, create a team, invite members. Add a server by SSH; Zill bootstraps it and shows it as ready |
+| **M1 Accounts and servers** | Log in, create a team, invite members. Add a server by SSH; Zillsh bootstraps it and shows it as ready |
 | **M2 Projects and builds** | Connect a git repository. A push to a branch produces a running Odoo instance with its own URL and certificate. Build logs stream live |
 | **M3 Stages** | Mark branches as development, staging or production. Staging gets a neutralized copy of the production database. Development gets a fresh database per build |
 | **M4 Backups** | Production is backed up on a schedule to S3-compatible storage. Restore or download a backup from the dashboard |
 | **M5 Developer tools** | Open a web shell on an instance. Read mail caught from non-production instances. Tail the Odoo log |
 | **M6 Monitoring and alerts** | See CPU, memory and disk per server and instance. Get notified when a build fails or a server runs low |
 | **M7 Heroku-style dashboard, live** | A simple, clean dashboard where the same things are always in the same place, and everything updates live: build cards, activity, notifications and toasts |
-| **M8 Install in one command, and the team overview** | One command installs Zill on a fresh server and prints a URL with a one-time token for the first account. A team opens on an overview of what needs attention |
+| **M8 Install in one command, and the team overview** | One command installs Zillsh on a fresh server and prints a URL with a one-time token for the first account. A team opens on an overview of what needs attention |
 
 ## Status
 
@@ -21,7 +21,7 @@ M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-0
 ## Next: M8
 
 - **One-line installer and setup token** (owner's call, [decision 0002](decisions/0002-installer-and-setup-token.md)):
-  - `curl -fsSL <url>/install.sh | sudo bash`, with optional `--domain`, on a fresh server installs Docker, generates the secrets, and starts Zill.
+  - `curl -fsSL <url>/install.sh | sudo bash`, with optional `--domain`, on a fresh server installs Docker, generates the secrets, and starts Zillsh.
   - It then prints the public URL with a one-time token that creates the first account (owner of the first team).
   - It clones the code and asks a few questions, each also a flag: Docker or without Docker (only Docker in M8), a domain, and with a domain Nginx or Caddy for HTTPS (amended decision 0002).
   - Areas: platform (script, Nginx site, Caddy profile, an installer test in a fresh Ubuntu container), api (the token), web (`/setup` with a token).
@@ -39,7 +39,7 @@ M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-0
     - It records the host's own SSH host key as trusted, so the host-key rule still holds.
     - The API reaches the host as `host.docker.internal`, which needs an `extra_hosts` entry.
   - Bootstrap then runs as on any server. It doesn't collide with the control plane:
-    - Zill's Postgres and Redis publish no ports.
+    - Zillsh's Postgres and Redis publish no ports.
     - Instances use 127.0.0.1:8100 and up, and the dashboard uses port 3000.
     - The installer lives in `/opt/zillsh`, apart from the managed server's `/opt/zill`.
   - **Ports 80 and 443:** with the installer's Nginx option, the dashboard is one more site on the host's Nginx, next to the Odoo sites. Bootstrap must leave that site alone. With Caddy, the two clash, so "This server" should require Nginx or no domain.
@@ -53,9 +53,9 @@ M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-0
   - Upgrades follow the same path.
   - Areas: platform (the installer's native path and its test).
 
-- **Per-submodule deploy keys** (owner's call). Several repositories feed one instance through git submodules, the odoo.sh layout Zill already supports: submodules are cloned and their module folders join the addons path. What's missing is access to private submodules:
+- **Per-submodule deploy keys** (owner's call). Several repositories feed one instance through git submodules, the odoo.sh layout Zillsh already supports: submodules are cloned and their module folders join the addons path. What's missing is access to private submodules:
   - GitHub refuses the same deploy key on more than one repository, so the project's single key can't read them.
-  - A "Submodules" section in the project's Settings will list each private submodule URL with a deploy key Zill generates for it, whose public part the owner adds to that repository.
+  - A "Submodules" section in the project's Settings will list each private submodule URL with a deploy key Zillsh generates for it, whose public part the owner adds to that repository.
   - The deploy then fetches each submodule with its own key.
   - Areas: api (keys, stored encrypted), ansible (a key per submodule URL when fetching), web (the settings section).
   - Not planned: attaching several independent repositories to one project.
@@ -64,10 +64,10 @@ M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-0
   - **Proposed shape:**
     - A form with the common settings: `workers`, `limit_memory_soft`/`hard`, `limit_time_cpu`/`real`, `max_cron_threads`, `log_level`, `server_wide_modules`.
     - Under it, a "Custom parameters" table of key/value pairs.
-  - **Zill-managed keys are refused:** `db_name`, `dbfilter`, `addons_path`, `http_port`, `gevent_port`, `data_dir`, `list_db`, `admin_passwd`, and the SMTP keys while the mail catcher is on.
+  - **Zillsh-managed keys are refused:** `db_name`, `dbfilter`, `addons_path`, `http_port`, `gevent_port`, `data_dir`, `list_db`, `admin_passwd`, and the SMTP keys while the mail catcher is on.
   - **"Save and restart"** runs a short playbook that rewrites `odoo.conf` and restarts the unit, with its log in the instance's Activity. Deploys keep the values.
   - **Who:** owners and admins edit (production only by owners), and developers read.
-  - **`workers > 0`** needs the instance's Nginx to send `/websocket` to the gevent port. Zill reserves that port today but doesn't route it.
+  - **`workers > 0`** needs the instance's Nginx to send `/websocket` to the gevent port. Zillsh reserves that port today but doesn't route it.
   - **Areas:** api (settings stored per instance, validation), ansible (a config playbook, the websocket route), web (the form).
   - **Decided:**
     - both the form and the "Custom parameters" table
@@ -83,13 +83,13 @@ M0 to M7 are done: every task from T-001 to T-048 is on `main`. M7 (T-040 to T-0
 
 ## Later: cloud provider integrations (to be shaped)
 
-The owner wants Zill integrated with the major cloud providers: Hetzner, DigitalOcean, Linode (Akamai), and others such as Vultr, AWS Lightsail, Google Cloud and Azure. What exactly is still open; it gets a brainstorm before it's planned. Candidate pieces, roughly in order of value:
+The owner wants Zillsh integrated with the major cloud providers: Hetzner, DigitalOcean, Linode (Akamai), and others such as Vultr, AWS Lightsail, Google Cloud and Azure. What exactly is still open; it gets a brainstorm before it's planned. Candidate pieces, roughly in order of value:
 
-1. **Create a server from Zill.** Connect a provider with an API token, stored encrypted like every secret. Then "Add server" can create one: pick a region, a size and Ubuntu LTS. Zill puts its SSH key on the new machine, records the host key it reports, and bootstraps it. That's one click from nothing to a ready server.
+1. **Create a server from Zillsh.** Connect a provider with an API token, stored encrypted like every secret. Then "Add server" can create one: pick a region, a size and Ubuntu LTS. Zillsh puts its SSH key on the new machine, records the host key it reports, and bootstraps it. That's one click from nothing to a ready server.
 2. **DNS automation.** Create the wildcard or per-instance records for the team's base domain through the provider's DNS (or Cloudflare), so every new instance gets a working host name and certificate without hand-made DNS.
-3. **Firewalls.** Open only 22 (Zill's address), 80 and 443 through the provider's firewall when a server is created.
+3. **Firewalls.** Open only 22 (Zillsh's address), 80 and 443 through the provider's firewall when a server is created.
 4. **Object storage for backups.** Hetzner Object Storage, DigitalOcean Spaces, Linode Object Storage and similar already work, since they're S3-compatible. A preset per provider would only save typing the endpoint.
-5. **Provider snapshots and resizing,** shown next to Zill's own backups, plus the server's monthly cost on its page.
+5. **Provider snapshots and resizing,** shown next to Zillsh's own backups, plus the server's monthly cost on its page.
 
 Start with 1 and 2 for Hetzner and DigitalOcean, the most common hosts for Odoo, behind one provider interface so others can be added one at a time.
 

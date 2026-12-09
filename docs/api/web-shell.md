@@ -4,7 +4,7 @@ All under `/teams/:teamId/instances/:instanceId`. The REST parts are in `openapi
 
 ## Shell
 
-1. `POST /shell` with `{ "cols": 120, "rows": 32 }` (both optional) returns `{ "sessionId" }`. Owners and admins may open one on any instance; developers on development and staging only (403 on production). 429 when too many shells are open on this Zill.
+1. `POST /shell` with `{ "cols": 120, "rows": 32 }` (both optional) returns `{ "sessionId" }`. Owners and admins may open one on any instance; developers on development and staging only (403 on production). 429 when too many shells are open on this Zillsh.
 2. `GET /shell/:sessionId/output?offset=N` is a server-sent event stream (`text/event-stream`):
    - `event: output` with `data: {"data": "<base64 bytes>", "offset": <number>}`. `offset` is where the next byte starts: to reconnect without repeats or gaps, pass the last `offset` you saw.
    - `event: end` with `data: {"offset": <number>}` once the shell has ended; the stream then closes.

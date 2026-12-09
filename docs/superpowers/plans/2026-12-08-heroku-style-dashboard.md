@@ -38,7 +38,7 @@
 1. **A dropped connection mid-build** (laptop sleeps, proxy timeout). Expected: the page shows Reconnecting, then catches up with exactly the missed activity, and its card shows the final state. Test owner: T-040 (replay) and T-044 (refresh on reopen).
 2. **Typing in a form while events arrive.** Expected: the text, the open dialog and the focus stay. Test owner: T-044 (an event during an open dialog).
 3. **A member removed while their tab is open.** Expected: their stream closes within seconds and the page stops updating. Test owner: T-040.
-4. **Two teams on one Zill.** Expected: neither stream ever carries the other's events, including replay. Test owner: T-040.
+4. **Two teams on one Zillsh.** Expected: neither stream ever carries the other's events, including replay. Test owner: T-040.
 5. **A long build log while a build card is open.** Expected: `currentStep` changes at most every 3 s, with no event storm. Test owner: T-041 (throttle).
 
 ---

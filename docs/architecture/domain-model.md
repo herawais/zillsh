@@ -2,7 +2,7 @@
 
 > **Status: proposal.** Build to it as written (open decision 3 in [open.md](../decisions/open.md)). The owner may change it. Owned by the api area.
 
-These are the words Zill uses. Use them exactly, in code, API paths, UI text and docs.
+These are the words Zillsh uses. Use them exactly, in code, API paths, UI text and docs.
 
 ## Glossary
 
@@ -14,9 +14,9 @@ These are the words Zill uses. Use them exactly, in code, API paths, UI text and
 | **Setup token** | The one-time token in the link the installer prints, which creates the first account. Valid 24 hours; a new one voids the old one ([decision 0002](../decisions/0002-installer-and-setup-token.md)) |
 | **Membership** | A user's role in one team: `owner`, `admin` or `developer` |
 | **Invite** | A single-use link that adds one person to a team with one role, valid 7 days |
-| **Server** | A machine Zill manages over SSH |
+| **Server** | A machine Zillsh manages over SSH |
 | **Project** | One git repository of Odoo addons, deployed at one Odoo version |
-| **Branch** | A git branch of a project that Zill tracks. Has a stage |
+| **Branch** | A git branch of a project that Zillsh tracks. Has a stage |
 | **Stage** | `development`, `staging` or `production`. Decides how a branch's database is created and whether mail is real |
 | **Run** | One playbook execution against a server, such as a bootstrap. Has a status and a log |
 | **Build** | One attempt to deploy one commit of a branch. Has a status and a log |

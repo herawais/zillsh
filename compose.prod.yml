@@ -1,6 +1,6 @@
-# Production install of Zill's control plane. See "Install" in README.md.
+# Production install of Zillsh's control plane. See "Install" in README.md.
 #   docker compose -f compose.prod.yml up -d --build --wait
-# Odoo never runs here: it runs natively on the servers Zill manages.
+# Odoo never runs here: it runs natively on the servers Zillsh manages.
 
 # Its own project name, so it never shares containers or volumes with a dev checkout.
 name: zill-prod

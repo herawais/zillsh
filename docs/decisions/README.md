@@ -1,6 +1,6 @@
 # Decisions
 
-Decisions that shape Zill, so nobody has to rediscover or re-argue them.
+Decisions that shape Zillsh, so nobody has to rediscover or re-argue them.
 
 - [0001-foundations.md](0001-foundations.md): everything decided before the first line of code.
 - [0002-installer-and-setup-token.md](0002-installer-and-setup-token.md): the one-line installer, the setup token for the first account, and the public URL.
