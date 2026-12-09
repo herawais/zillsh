@@ -54,6 +54,18 @@ M7 is in progress (T-040 to T-047). M0 to M6 are done: every task from T-001 to 
     - settings are per instance (stage defaults may come later)
     - "Save and restart" applies them at once, and deploys keep them
 
+## Later: cloud provider integrations (to be shaped)
+
+The owner wants Zill integrated with the major cloud providers: Hetzner, DigitalOcean, Linode (Akamai), and others such as Vultr, AWS Lightsail, Google Cloud and Azure. What exactly is still open; it gets a brainstorm before it's planned. Candidate pieces, roughly in order of value:
+
+1. **Create a server from Zill.** Connect a provider with an API token, stored encrypted like every secret. Then "Add server" can create one: pick a region, a size and Ubuntu LTS. Zill puts its SSH key on the new machine, records the host key it reports, and bootstraps it. That's one click from nothing to a ready server.
+2. **DNS automation.** Create the wildcard or per-instance records for the team's base domain through the provider's DNS (or Cloudflare), so every new instance gets a working host name and certificate without hand-made DNS.
+3. **Firewalls.** Open only 22 (Zill's address), 80 and 443 through the provider's firewall when a server is created.
+4. **Object storage for backups.** Hetzner Object Storage, DigitalOcean Spaces, Linode Object Storage and similar already work, since they're S3-compatible. A preset per provider would only save typing the endpoint.
+5. **Provider snapshots and resizing,** shown next to Zill's own backups, plus the server's monthly cost on its page.
+
+Start with 1 and 2 for Hetzner and DigitalOcean, the most common hosts for Odoo, behind one provider interface so others can be added one at a time.
+
 ## After v1: known gaps and follow-ups
 
 Found while building v1, none blocking. Each becomes a task when the owner plans it.
