@@ -4,6 +4,7 @@ Decisions that shape Zillsh, so nobody has to rediscover or re-argue them.
 
 - [0001-foundations.md](0001-foundations.md): everything decided before the first line of code.
 - [0002-installer-and-setup-token.md](0002-installer-and-setup-token.md): the one-line installer, the setup token for the first account, and the public URL.
+- [0003-versions-and-updates.md](0003-versions-and-updates.md): SemVer releases from v0.9.0, prebuilt images on GHCR, `zillsh update` on the server, and the dashboard's update notice.
 - [open.md](open.md): decisions nobody has made yet, each with a default to use meanwhile.
 
 ## Who decides

@@ -13,6 +13,7 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M6 Monitoring and alerts** | See CPU, memory and disk per server and instance. Get notified when a build fails or a server runs low |
 | **M7 Heroku-style dashboard, live** | A simple, clean dashboard where the same things are always in the same place, and everything updates live: build cards, activity, notifications and toasts |
 | **M8 Install in one command, and the team overview** | One command installs Zillsh on a fresh server and prints a URL with a one-time token for the first account. A team opens on an overview of what needs attention |
+| **M9 Releases and updates** (proposed) | Zillsh has versions, starting at v0.9.0. Installs and updates download prebuilt images. `sudo zillsh update` updates safely, backing up first, and the dashboard shows the version and when an update is out |
 
 ## Status
 
@@ -30,6 +31,17 @@ M0 to M8 are done: every task from T-001 to T-054 is on `main`. M8 (T-049 to T-0
   - **Production:** each production instance with its status, memory and last backup.
   - Recent activity, and a summary of the servers.
   - Needs a small API summary endpoint, then the page on the kit.
+
+## Next, proposed: M9 Releases and updates
+
+[Decision 0003](decisions/0003-versions-and-updates.md) (owner, 2026-12-09):
+- SemVer tags from `v0.9.0`, with a GitHub Release and `CHANGELOG.md`.
+- CI builds the images for `amd64` and `arm64` and publishes them to GHCR.
+- Installs and updates take the latest release by default; `--version` picks one, and `--channel edge` follows `main`.
+- `sudo zillsh update` backs up Zillsh's database, pulls the images, restarts, checks health, and says how to roll back.
+- The dashboard shows the running version and tells owners and admins when an update is out. The update itself never runs from the dashboard.
+
+Areas: platform, api, web.
 
 ## After M8
 
