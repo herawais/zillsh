@@ -3,21 +3,30 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/herawais/zillsh/main/install.sh | sudo bash
 #
-# It asks how to install, then for a domain, a proxy and an email. Each question
-# has a flag for unattended installs (--help). Running it again upgrades Zillsh in
-# place and keeps its settings and data (decision 0002, as amended).
+# It asks how to install, then for a domain (or else the address people use), a
+# proxy and an email. Each question has a flag for unattended installs (--help).
+# Running it again upgrades Zillsh in place and keeps its settings and data; it
+# can also change the domain, proxy, email or address (decision 0002, as amended).
+#
+# Its one request outside the install: when the server's own address is private,
+# it asks https://checkip.amazonaws.com for the public one. ZILLSH_TEST_LOOKUP_URL
+# replaces that URL, for the installer test only (infra/docker/installer-test.sh).
 set -euo pipefail
 
 readonly DIR=/opt/zillsh
 readonly LOG=/var/log/zillsh-install.log
 readonly DEFAULT_REPO=https://github.com/herawais/zillsh.git
 readonly WEB_PORT=3000
+readonly LOOKUP_URL=${ZILLSH_TEST_LOOKUP_URL:-https://checkip.amazonaws.com}
 
-# Answers: from flags, from a previous run's .env, or from the questions.
-mode='' domain='' proxy='' email='' repo='' ref=main yes=false
+# Settings: from flags, from a previous run's .env, or from the questions.
+mode='' domain='' proxy='' email='' address='' repo='' ref=main yes=false
 given=' ' # the flags given, as " --mode --domain … "
 tty=false
-address='' public_url='' have_cert=false
+public_url='' have_cert=false
+address_source='' # flag, route, lookup, lookup-failed, typed or saved
+# A later run's saved settings, before any change.
+saved_domain='' saved_proxy='' saved_email='' saved_address=''
 
 usage() {
   cat <<'EOF'
@@ -26,17 +35,22 @@ Usage: install.sh [options]    (as root)
   --mode docker|native   How to install. Docker is the default; without Docker
                          comes in a later release.
   --domain NAME          A domain that points to this server, for HTTPS.
-                         Empty: http://<server address>:3000.
+  --address ADDRESS      Without a domain: the IP address or host name people use
+                         to reach this server. By default, the server's own
+                         address; if that is private, the public one that
+                         checkip.amazonaws.com sees.
   --proxy nginx|caddy    With a domain: Nginx on this server with Let's Encrypt
                          through certbot (the default), or Caddy in Docker.
   --email ADDRESS        With Nginx: an email for Let's Encrypt (optional).
-  --yes                  Take the defaults for anything not given, and don't ask.
+  --yes                  Take the defaults, or the saved settings, for anything
+                         not given, and don't ask.
   --repo URL             The git repository (https://github.com/herawais/zillsh.git).
   --ref NAME             The branch or tag (main).
   -h, --help             Show this help.
 
 Running the installer again upgrades Zillsh in place. It keeps /opt/zillsh/.env,
-where the answers are saved, and Zillsh's data.
+where the settings are saved, and Zillsh's data. To change the domain, proxy,
+email or address, pass them as flags, or answer "y" when it asks.
 EOF
 }
 
@@ -54,12 +68,13 @@ tell() { printf '%s\n' "$*" >/dev/tty; } # a question's text
 parse_args() {
   while (($#)); do
     case $1 in
-      --mode | --domain | --proxy | --email | --repo | --ref)
+      --mode | --domain | --address | --proxy | --email | --repo | --ref)
         (($# >= 2)) || die "$1 needs a value (see --help)."
         given+="$1 "
         case $1 in
           --mode) mode=$2 ;;
           --domain) domain=${2,,} ;;
+          --address) address=${2,,} ;;
           --proxy) proxy=$2 ;;
           --email) email=$2 ;;
           --repo) repo=$2 ;;
@@ -79,15 +94,27 @@ parse_args() {
   case $mode in '' | docker | native) ;; *) die '--mode is docker or native.' ;; esac
   case $proxy in '' | nginx | caddy) ;; *) die '--proxy is nginx or caddy.' ;; esac
   [[ -z $domain ]] || valid_domain "$domain" || die "--domain: $domain is not a domain name."
+  if flag --address; then valid_address "$address" || die "--address: $address is not an IP address or host name."; fi
   [[ -z $email || $email == ?*@?*.?* ]] || die "--email: $email is not an email address."
   [[ -n $ref ]] || die '--ref needs a branch or tag.'
 }
 
 flag() { [[ $given == *" $1 "* ]]; }
+# Whether any setting was given as a flag, rather than only how to run.
+setting_flags() { flag --domain || flag --address || flag --proxy || flag --email; }
 
 valid_domain() {
   [[ $1 =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]
 }
+
+valid_ipv4() {
+  local octets octet
+  [[ $1 =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
+  IFS=. read -ra octets <<<"$1"
+  for octet in "${octets[@]}"; do ((10#$octet <= 255)) || return 1; done
+}
+
+valid_address() { valid_ipv4 "$1" || valid_domain "$1"; }
 
 check_host() {
   local id='' version='' name='this system'
@@ -102,7 +129,7 @@ check_host() {
 }
 
 # The source address of the default route.
-server_address() {
+route_address() {
   local found
   found=$(ip -4 route get 1.1.1.1 2>/dev/null |
     awk '{ for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit } }') || true
@@ -113,9 +140,35 @@ server_address() {
 
 is_private() {
   local a b
+  valid_ipv4 "$1" || return 1 # a host name
   IFS=. read -r a b _ <<<"$1"
   ((a == 10 || a == 127 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) ||
     (a == 100 && b >= 64 && b <= 127) || (a == 169 && b == 254)))
+}
+
+# Sets the address people use, and says where it came from: --address, the
+# default route's, or, when that is private, the public one checkip sees.
+detect_address() {
+  local route found
+  if flag --address; then
+    address_source=flag
+    say "Address: $address, from --address."
+    return
+  fi
+  route=$(route_address)
+  if ! is_private "$route"; then
+    address=$route address_source=route
+    say "Address: $address, this server's own."
+    return
+  fi
+  found=$(curl -fsS --max-time 5 "$LOOKUP_URL" 2>/dev/null | tr -d '[:space:]') || found=''
+  if valid_ipv4 "$found" && ! is_private "$found"; then
+    address=$found address_source=lookup
+    say "Address: $address. This server's own address, $route, is private; ${LOOKUP_URL#*://} sees its public one as $address."
+  else
+    address=$route address_source=lookup-failed
+    say "Address: $address, this server's own. It is private, and ${LOOKUP_URL#*://} gave no public address."
+  fi
 }
 
 # --- Questions -----------------------------------------------------------------
@@ -141,10 +194,12 @@ choose() { # choose VAR DEFAULT CHOICE…: a numbered menu; VAR gets the chosen 
   done
 }
 
+asking() { $tty && ! $yes; }
+
 ask_mode() {
   flag --mode && return
   mode=docker
-  $tty && ! $yes || return 0
+  asking || return 0
   tell ''
   tell 'How do you want to install Zillsh?'
   tell '  1) With Docker (recommended)'
@@ -152,53 +207,96 @@ ask_mode() {
   choose mode 1 docker native
 }
 
+# The questions about settings, with the current values as defaults: the
+# detected ones on a first run, the saved ones on a later run.
+ask_settings() {
+  ask_domain
+  if [[ -n $domain ]]; then
+    ask_proxy
+    if [[ $proxy == nginx ]]; then ask_email; else email=''; fi
+  else
+    ask_address
+    proxy='' email=''
+  fi
+}
+
 ask_domain() {
   flag --domain && return
-  $tty && ! $yes || return 0
+  asking || return 0
+  local current=$domain
   tell ''
-  tell "A domain that points to this server, for HTTPS. Leave empty to use http://$address:$WEB_PORT."
+  if [[ -n $saved_domain ]]; then
+    tell 'A domain that points to this server, for HTTPS.'
+  else
+    tell "A domain that points to this server, for HTTPS. Leave empty to use http://$address:$WEB_PORT."
+  fi
   while :; do
-    ask domain 'Domain: ' ''
+    ask domain "Domain${current:+ [$current]}: " "$current"
     domain=${domain,,}
     if [[ -z $domain ]] || valid_domain "$domain"; then return; fi
     tell 'That is not a domain name. For example: zill.example.com'
   done
 }
 
+ask_address() {
+  flag --address && return
+  asking || return 0
+  local current=$address
+  tell ''
+  tell 'The address people use to reach this server: its IP address or a host name.'
+  while :; do
+    ask address "Address [$current]: " "$current"
+    address=${address,,}
+    if valid_address "$address"; then break; fi
+    tell 'That is not an IP address or host name. For example: 203.0.113.7'
+  done
+  [[ $address == "$current" ]] || address_source=typed
+}
+
 ask_proxy() {
   flag --proxy && return
-  proxy=nginx
-  $tty && ! $yes || return 0
+  [[ -n $proxy ]] || proxy=nginx
+  asking || return 0
   tell ''
   tell "How should https://$domain be served?"
   tell "  1) Nginx on this server, with Let's Encrypt through certbot (recommended)"
   tell '  2) Caddy in Docker, with automatic HTTPS'
-  choose proxy 1 nginx caddy
+  if [[ $proxy == caddy ]]; then choose proxy 2 nginx caddy; else choose proxy 1 nginx caddy; fi
 }
 
 ask_email() {
   flag --email && return
-  $tty && ! $yes || return 0
+  asking || return 0
+  local current=$email
   tell ''
   tell "An email for Let's Encrypt, for certificate expiry notices. Leave empty to skip."
   while :; do
-    ask email 'Email: ' ''
+    ask email "Email${current:+ [$current]}: " "$current"
     if [[ -z $email || $email == ?*@?*.?* ]]; then return; fi
     tell 'That is not an email address.'
   done
 }
 
-confirm() {
-  $tty && ! $yes || return 0
-  local reply
+planned_url() {
+  if [[ -z $domain ]]; then printf 'http://%s:%s' "$address" "$WEB_PORT"; else printf 'https://%s' "$domain"; fi
+}
+
+# The settings, as the summaries show them.
+show_settings() { # HEADING
   tell ''
-  tell "Zillsh will be installed with Docker, in $DIR:"
+  tell "$1"
   tell "  Address:  $(planned_url)"
   if [[ $proxy == nginx ]]; then
     tell "  HTTPS:    Nginx on this server, with Let's Encrypt${email:+ ($email)}"
   elif [[ $proxy == caddy ]]; then
     tell '  HTTPS:    Caddy in Docker'
   fi
+}
+
+confirm() { # HEADING
+  asking || return 0
+  local reply
+  show_settings "$1"
   tell "  Code:     ${repo:-$DEFAULT_REPO}, $ref"
   ask reply 'Continue? [Y/n] ' y
   case ${reply,,} in
@@ -210,21 +308,43 @@ confirm() {
   esac
 }
 
-planned_url() {
-  if [[ -z $domain ]]; then printf 'http://%s:%s' "$address" "$WEB_PORT"; else printf 'https://%s' "$domain"; fi
+# A later run starts from the settings saved in .env; flags given replace them.
+load_settings() {
+  saved_domain=$(env_get ZILL_DOMAIN) saved_proxy=$(env_get ZILL_PROXY) saved_email=$(env_get ZILL_LETSENCRYPT_EMAIL)
+  public_url=$(env_get ZILL_PUBLIC_URL)
+  if [[ -z $saved_domain ]]; then
+    saved_address=${public_url#http://}
+    saved_address=${saved_address%:"$WEB_PORT"}
+  fi
+  flag --domain || domain=$saved_domain
+  flag --proxy || proxy=$saved_proxy
+  flag --email || email=$saved_email
+  if ! flag --address; then address=$saved_address address_source=saved; fi
 }
 
-# A later run keeps the answers saved in .env; flags that differ are ignored.
-load_answers() {
-  local saved_domain saved_proxy saved_email
-  saved_domain=$(env_get ZILL_DOMAIN) saved_proxy=$(env_get ZILL_PROXY) saved_email=$(env_get ZILL_LETSENCRYPT_EMAIL)
-  if { flag --domain && [[ $domain != "$saved_domain" ]]; } ||
-    { flag --proxy && [[ $proxy != "$saved_proxy" ]]; } ||
-    { flag --email && [[ $email != "$saved_email" ]]; }; then
-    warn "--domain, --proxy and --email apply to the first install only. This one keeps the answers saved in $DIR/.env."
+# Whether this later run changes the settings: through flags, or by answering
+# yes to "Change them?". Sets the new settings; stops when one can't be made.
+plan_changes() {
+  if ! setting_flags && asking; then
+    local reply
+    show_settings "Zillsh is installed in $DIR, with these settings:"
+    ask reply 'Change them? [y/N] ' n
+    case ${reply,,} in
+      y | yes) ask_settings ;;
+      *) return 1 ;;
+    esac
   fi
-  domain=$saved_domain proxy=$saved_proxy email=$saved_email
-  public_url=$(env_get ZILL_PUBLIC_URL)
+  if [[ -n $saved_domain && -z $domain ]]; then
+    die "Going back from $saved_domain to a bare address is not something the installer does. Nothing was changed."
+  fi
+  if [[ -n $domain ]]; then
+    [[ -n $proxy ]] || proxy=nginx
+    [[ $proxy == nginx ]] || email=''
+  else
+    proxy='' email=''
+  fi
+  [[ $domain != "$saved_domain" || $proxy != "$saved_proxy" || $email != "$saved_email" ||
+    (-z $domain && $address != "$saved_address") ]]
 }
 
 # --- Checks before changing anything -------------------------------------------
@@ -239,15 +359,29 @@ check_domain() {
   fi
 }
 
-# Ports 80 and 443 must be free, or held by the proxy that will use them.
+# Ports 80 and 443 must be free, or held by the proxy that will use them, or by
+# the one this run replaces.
 check_ports() {
-  local allowed name
-  [[ $proxy == nginx ]] && allowed=nginx || allowed=docker-proxy
+  local allowed name others
+  if [[ $proxy == nginx ]]; then allowed=' nginx '; else allowed=' docker-proxy '; fi
+  [[ $saved_proxy == caddy ]] && allowed+='docker-proxy '
+  if [[ $saved_proxy == nginx && $proxy == caddy ]]; then
+    others=$(nginx_sites_besides_ours)
+    [[ -z $others ]] ||
+      die "Nginx here also serves $others, on ports 80 and 443, which Caddy needs. Keep --proxy nginx, or move them first. Nothing was changed."
+    allowed+='nginx '
+  fi
   for name in $(ss -Hltnp '( sport = :80 or sport = :443 )' 2>/dev/null |
     grep -o 'users:(("[^"]*"' | cut -d'"' -f2 | sort -u); do
-    [[ $name == "$allowed" ]] ||
+    [[ $allowed == *" $name "* ]] ||
       die "Port 80 or 443 is in use by $name. Stop it, or install without a domain. Nothing was changed."
   done
+}
+
+# Nginx's enabled sites other than Zillsh's and the package's own default.
+nginx_sites_besides_ours() {
+  find /etc/nginx/sites-enabled -mindepth 1 -maxdepth 1 ! -name zillsh ! -name default -printf '%f\n' 2>/dev/null |
+    sort | paste -sd ' ' -
 }
 
 # --- Installing ------------------------------------------------------------------
@@ -332,11 +466,21 @@ env_set() {
   fi
 }
 
-# The first run's .env: the generated secrets, the address and the answers.
+# The settings' values in .env. The address is http://<address>:3000 without a
+# domain; with Nginx, http until setup_nginx finds or gets a certificate.
+settings_url() {
+  case $proxy in
+    '') printf 'http://%s:%s' "$address" "$WEB_PORT" ;;
+    caddy) printf 'https://%s' "$domain" ;;
+    nginx) printf 'http://%s' "$domain" ;;
+  esac
+}
+web_bind() { if [[ -n $domain ]]; then printf 127.0.0.1; else printf 0.0.0.0; fi; }
+profiles() { if [[ $proxy == caddy ]]; then printf caddy; fi; }
+
+# The first run's .env: the generated secrets, the address and the settings.
 write_env() {
-  local tmp bind=127.0.0.1 profiles=''
-  [[ -n $domain ]] || bind=0.0.0.0
-  [[ $proxy == caddy ]] && profiles=caddy
+  local tmp
   step "Writing $DIR/.env"
   tmp=$(mktemp "$DIR/.env.XXXXXX")
   {
@@ -347,19 +491,51 @@ write_env() {
     printf 'ZILL_PUBLIC_URL=%s\n' "$public_url"
     say "# The installer's answers, reused when it runs again."
     printf 'ZILL_DOMAIN=%s\nZILL_PROXY=%s\nZILL_LETSENCRYPT_EMAIL=%s\n' "$domain" "$proxy" "$email"
-    printf 'ZILL_WEB_BIND=%s\nCOMPOSE_PROFILES=%s\n' "$bind" "$profiles"
+    printf 'ZILL_WEB_BIND=%s\nCOMPOSE_PROFILES=%s\n' "$(web_bind)" "$(profiles)"
   } >"$tmp"
   chown root:root "$tmp"
   chmod 600 "$tmp"
   mv "$tmp" "$DIR/.env"
 }
 
+# A later run's new settings. The proxy it leaves goes first, so the new one
+# can take ports 80 and 443; then the settings' lines in .env, one by one, so
+# the secrets' lines stay byte for byte.
+apply_changes() {
+  step 'Changing the settings'
+  if [[ $saved_proxy == caddy && $proxy != caddy ]]; then
+    say 'Stopping and removing Caddy. Its certificates stay in their volume.'
+    compose --profile caddy rm --stop --force caddy >>"$LOG" 2>&1
+  fi
+  if [[ $saved_proxy == nginx && $proxy != nginx ]]; then remove_nginx_site; fi
+  public_url=$(settings_url)
+  env_set ZILL_DOMAIN "$domain"
+  env_set ZILL_PROXY "$proxy"
+  env_set ZILL_LETSENCRYPT_EMAIL "$email"
+  env_set ZILL_PUBLIC_URL "$public_url"
+  env_set ZILL_WEB_BIND "$(web_bind)"
+  env_set COMPOSE_PROFILES "$(profiles)"
+}
+
+# Removes Zillsh's site. Nginx stays installed; it is stopped when only its
+# default site is left, so it frees ports 80 and 443.
+remove_nginx_site() {
+  rm -f /etc/nginx/sites-enabled/zillsh /etc/nginx/sites-available/zillsh
+  if [[ -z $(nginx_sites_besides_ours) ]]; then
+    say 'Removing Zillsh from Nginx. It served nothing else here, so it is stopped; it stays installed.'
+    systemctl disable --now --quiet nginx
+  else
+    say 'Removing Zillsh from Nginx, which keeps serving its other sites.'
+    systemctl reload nginx
+  fi
+}
+
 setup_nginx() {
   local site=/etc/nginx/sites-available/zillsh who output
   step "Setting up Nginx for $domain"
   apt_install nginx certbot python3-certbot-nginx
-  # Written once: certbot adds its HTTPS settings to this file.
-  if [[ ! -e $site ]]; then
+  # Written once per domain: certbot then adds its HTTPS settings to this file.
+  if ! grep -qs "server_name $domain;" "$site"; then
     cat >"$site" <<EOF
 # Written by the Zillsh installer: $domain, forwarded to the dashboard.
 server {
@@ -389,7 +565,7 @@ EOF
   systemctl enable --quiet nginx
   systemctl reload-or-restart nginx
 
-  if [[ -e /etc/letsencrypt/live/$domain/fullchain.pem ]]; then
+  if [[ -e /etc/letsencrypt/live/$domain/fullchain.pem ]] && grep -qs 'ssl_certificate' "$site"; then
     have_cert=true
     return
   fi
@@ -431,9 +607,8 @@ main() {
   check_host
   # Under curl | bash the script is on stdin: questions are asked on the terminal.
   if { : </dev/tty; } 2>/dev/null; then tty=true; fi
-  address=$(server_address)
 
-  local first=true
+  local first=true change=false
   if [[ -f $DIR/.env ]]; then
     first=false
     if flag --mode && [[ $mode == native ]]; then mode=native; else mode=docker; fi
@@ -449,22 +624,35 @@ main() {
 
   if $first; then
     $tty || $yes || say 'No terminal to ask on: using the defaults, and the flags given.'
-    ask_domain
+    detect_address
+    ask_settings
     if [[ -n $domain ]]; then
-      ask_proxy
-      if [[ $proxy == nginx ]]; then ask_email; else email=''; fi
+      [[ -n $proxy ]] || proxy=nginx
+      [[ $proxy == nginx ]] || email=''
     else
       proxy='' email=''
     fi
   else
-    load_answers
-    say "Upgrading Zillsh in $DIR, with the answers saved in its .env."
+    load_settings
+    if plan_changes; then
+      change=true
+      # A new domain is checked against the server's address.
+      [[ -z $domain || -n $address ]] || detect_address
+      say "Changing the settings of the Zillsh in $DIR."
+    else
+      domain=$saved_domain proxy=$saved_proxy email=$saved_email address=$saved_address
+      say "Upgrading Zillsh in $DIR, with the settings saved in its .env."
+    fi
   fi
-  if [[ -n $domain ]]; then
+  if [[ -n $domain ]] && { $first || $change; }; then
     check_domain
     check_ports
   fi
-  $first && confirm
+  if $first; then
+    confirm "Zillsh will be installed with Docker, in $DIR:"
+  elif $change && ! setting_flags; then
+    confirm 'Zillsh will use these settings:'
+  fi
 
   : >>"$LOG"
   trap 'status=$?; ((status == 0)) || printf "\nThe installer stopped. The details are in %s.\n" "$LOG" >&2' EXIT
@@ -474,12 +662,10 @@ main() {
   fetch_code
 
   if $first; then
-    case $proxy in
-      '') public_url="http://$address:$WEB_PORT" ;;
-      caddy) public_url="https://$domain" ;;
-      nginx) public_url="http://$domain" ;; # https once certbot has a certificate
-    esac
+    public_url=$(settings_url)
     write_env
+  elif $change; then
+    apply_changes
   fi
   if [[ $proxy == nginx ]]; then
     setup_nginx
@@ -496,9 +682,11 @@ main() {
   fi
   compose up -d --build --wait
 
+  # The dashboard is checked from this server: an address behind NAT may not
+  # answer from inside.
   step "Waiting for $public_url"
   case $proxy in
-    '') wait_for 60 "$public_url/login" || die "Zillsh started, but $public_url does not answer. See: docker compose -f $DIR/compose.prod.yml ps" ;;
+    '') wait_for 60 "http://127.0.0.1:$WEB_PORT/login" || die "Zillsh started, but its dashboard does not answer. See: docker compose -f $DIR/compose.prod.yml ps" ;;
     nginx)
       wait_for 60 -H "Host: $domain" http://127.0.0.1/login ||
         die "Zillsh started, but Nginx does not reach it. See: systemctl status nginx"
@@ -524,14 +712,17 @@ main() {
   rm -f "$errors"
 
   if [[ -z $domain ]]; then
+    if [[ $address_source == lookup ]]; then
+      warn "$address is the public address ${LOOKUP_URL#*://} sees. Let the cloud's firewall (on AWS, the instance's security group) allow TCP port $WEB_PORT. Unless the address is static (on AWS, an Elastic IP), it may change when the server stops and starts; then run the installer again with --address."
+    fi
     is_private "$address" &&
-      warn "$address is a private address: the server may be unreachable from outside its network."
+      warn "$address is a private address: the server may be unreachable from outside its network. If people reach it at another address, run the installer again with --address."
     ((status == 0)) &&
       warn 'The setup link travels over plain HTTP. Use it on a network you trust, or run the installer with a domain.'
   fi
   say ''
   say "Settings and secrets: $DIR/.env, readable by root only. Back up ZILL_SECRET_KEY: without it, the secrets Zillsh stores cannot be read."
-  say "Run the installer again to upgrade. Log: $LOG"
+  say "Run the installer again to upgrade, or to change its settings. Log: $LOG"
 }
 
 main "$@"
