@@ -1152,6 +1152,7 @@
                 "build",
                 "instance",
                 "stage",
+                "settings",
                 "backup",
                 "restore",
                 "server",
@@ -1165,6 +1166,9 @@
                 "instance.removed",
                 "instance.removal_failed",
                 "stage.changed",
+                "settings.queued",
+                "settings.applied",
+                "settings.failed",
                 "backup.queued",
                 "backup.succeeded",
                 "backup.failed",
@@ -2995,6 +2999,134 @@
         ]
       }
     },
+    "/teams/{teamId}/instances/{instanceId}/settings": {
+      "get": {
+        "operationId": "InstancesController_getSettings",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettingsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      },
+      "put": {
+        "operationId": "InstancesController_putSettings",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstanceSettingsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Nothing changed, so no run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettingsDto"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Stored as pending; `pending.runId` is the run applying them, which restarts the instance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceSettingsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Settings that break a rule, each named by field and line",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsErrorsDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers; and admins, on a production instance"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "A change is being applied, the instance is being removed, or it was never deployed"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/webhooks/git/{projectId}": {
       "post": {
         "operationId": "WebhooksController_receive",
@@ -4029,6 +4161,9 @@
               "instance.removed",
               "instance.removal_failed",
               "stage.changed",
+              "settings.queued",
+              "settings.applied",
+              "settings.failed",
               "backup.queued",
               "backup.succeeded",
               "backup.failed",
@@ -5303,6 +5438,226 @@
           "pythonVersion",
           "database",
           "currentBuild"
+        ]
+      },
+      "PendingSettingsDto": {
+        "type": "object",
+        "properties": {
+          "odooOptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "example": {
+              "workers": "2",
+              "limit_time_real": "240"
+            },
+            "description": "Extra odoo.conf options, name to value. Names: lowercase letters, digits and _, starting with a letter; not one Zillsh sets, nor smtp_* while the stage catches mail, unless already applied with that value. Values: one line of at most 1024 characters, without control characters, { or }. workers, max_cron_threads, limit_time_cpu, limit_time_real, limit_request, limit_memory_soft and limit_memory_hard are whole numbers (memory in bytes), log_level one of Odoo's levels, server_wide_modules module names separated by commas, base and web included"
+          },
+          "pythonPackages": {
+            "maxItems": 50,
+            "example": [
+              "phonenumbers==8.13.40"
+            ],
+            "description": "Extra Python packages, one requirement line each (at most 200 characters): a name, optional extras, versions and an environment marker. Removing one uninstalls it, unless Odoo or the repository needs it",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The run applying them"
+          }
+        },
+        "required": [
+          "odooOptions",
+          "pythonPackages",
+          "runId"
+        ]
+      },
+      "SettingsRunDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "success",
+              "failed"
+            ]
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "finishedAt"
+        ]
+      },
+      "InstanceSettingsDto": {
+        "type": "object",
+        "properties": {
+          "odooOptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "example": {
+              "workers": "2",
+              "limit_time_real": "240"
+            },
+            "description": "Extra odoo.conf options, name to value. Names: lowercase letters, digits and _, starting with a letter; not one Zillsh sets, nor smtp_* while the stage catches mail, unless already applied with that value. Values: one line of at most 1024 characters, without control characters, { or }. workers, max_cron_threads, limit_time_cpu, limit_time_real, limit_request, limit_memory_soft and limit_memory_hard are whole numbers (memory in bytes), log_level one of Odoo's levels, server_wide_modules module names separated by commas, base and web included"
+          },
+          "pythonPackages": {
+            "maxItems": 50,
+            "example": [
+              "phonenumbers==8.13.40"
+            ],
+            "description": "Extra Python packages, one requirement line each (at most 200 characters): a name, optional extras, versions and an environment marker. Removing one uninstalls it, unless Odoo or the repository needs it",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requirements": {
+            "type": "string",
+            "nullable": true,
+            "example": "tabulate==0.9.0",
+            "description": "The repository's requirements.txt at the last successful deploy, as text (show it as text, never markup): \"\" when it has none, null before the first deploy"
+          },
+          "pending": {
+            "nullable": true,
+            "description": "Settings being applied, null when none are. odooOptions and pythonPackages are the applied ones until the run succeeds",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PendingSettingsDto"
+              }
+            ]
+          },
+          "lastRun": {
+            "nullable": true,
+            "description": "The latest settings run: the one applying `pending`, or the last one that ran. A failed one means the instance kept its previous settings. Its log: GET /teams/{teamId}/servers/{serverId}/runs/{id}, with the instance's serverId",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SettingsRunDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "odooOptions",
+          "pythonPackages",
+          "requirements",
+          "pending",
+          "lastRun"
+        ]
+      },
+      "InstanceSettingsInput": {
+        "type": "object",
+        "properties": {
+          "odooOptions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "example": {
+              "workers": "2",
+              "limit_time_real": "240"
+            },
+            "description": "Extra odoo.conf options, name to value. Names: lowercase letters, digits and _, starting with a letter; not one Zillsh sets, nor smtp_* while the stage catches mail, unless already applied with that value. Values: one line of at most 1024 characters, without control characters, { or }. workers, max_cron_threads, limit_time_cpu, limit_time_real, limit_request, limit_memory_soft and limit_memory_hard are whole numbers (memory in bytes), log_level one of Odoo's levels, server_wide_modules module names separated by commas, base and web included"
+          },
+          "pythonPackages": {
+            "maxItems": 50,
+            "example": [
+              "phonenumbers==8.13.40"
+            ],
+            "description": "Extra Python packages, one requirement line each (at most 200 characters): a name, optional extras, versions and an environment marker. Removing one uninstalls it, unless Odoo or the repository needs it",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "odooOptions",
+          "pythonPackages"
+        ]
+      },
+      "SettingsErrorDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "odooOptions",
+              "pythonPackages"
+            ]
+          },
+          "option": {
+            "type": "string",
+            "description": "The option the error is about"
+          },
+          "index": {
+            "type": "number",
+            "description": "The package's position in pythonPackages, from 0"
+          },
+          "message": {
+            "type": "string",
+            "example": "must be a whole number of 0 or more"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ]
+      },
+      "SettingsErrorsDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 400
+          },
+          "error": {
+            "type": "string",
+            "example": "Bad Request"
+          },
+          "message": {
+            "example": [
+              "odooOptions.workers must be a whole number of 0 or more"
+            ],
+            "description": "Each error as one sentence, naming its field and line",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "errors": {
+            "description": "The same errors, to show on their fields",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingsErrorDto"
+            }
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message",
+          "errors"
         ]
       },
       "LogDto": {
