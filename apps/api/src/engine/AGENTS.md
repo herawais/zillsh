@@ -61,7 +61,7 @@ Tests live next to the code as `*.spec.ts`, including tests that run real playbo
 
 ## Using the runner
 
-Inject `AnsibleRunner` and call `run({ target, playbook, vars, onLine, timeoutMs })`. It resolves to `{ ok, exitCode, timedOut, result }` and never rejects for a failed playbook, an unreachable server or a timeout. It throws only for invalid input: a playbook name, host, user, port or host key that could change what Ansible runs. Ansible evaluates `{{ … }}` in inventory and variables, so **never pass user-supplied text in `vars` without checking it the same way.**
+Inject `AnsibleRunner` and call `run({ target, playbook, vars, onLine, timeoutMs })`. It resolves to `{ ok, exitCode, timedOut, result }` and never rejects for a failed playbook, an unreachable server or a timeout. It throws only for invalid input: a playbook name, host, user, port or host key that could change what Ansible runs. Ansible evaluates `{{ … }}` in the inventory, hence those checks. `vars` may hold any text: the runner writes `vars.json` as one mapping tagged `!unsafe`, which Ansible never renders (T-061). **Never tag a single string `!unsafe`:** Ansible 2.22 then reads it as if unquoted, so `"17.0"` becomes a number.
 
 ## Running commands on servers
 

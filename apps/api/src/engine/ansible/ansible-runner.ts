@@ -102,7 +102,7 @@ export class AnsibleRunner {
       };
       await writeFile(file('inventory.yml'), JSON.stringify(inventory), secret);
       const vars = { ...req.vars, zill_result_file: file('result.json') };
-      await writeFile(file('vars.json'), JSON.stringify(vars), secret);
+      await writeFile(file('vars.json'), varsFile(vars), secret);
 
       const { exitCode, timedOut } = await this.exec(
         [
@@ -179,6 +179,25 @@ export class AnsibleRunner {
     });
   }
 }
+
+/**
+ * The text of vars.json. Ansible renders `{{ }}` and `{% %}` in any variable it
+ * reads from there, lookups included, and lookups run here, in the control
+ * plane. So the whole mapping is tagged `!unsafe`: Ansible never renders it,
+ * nor anything inside it, whoever typed it. Ansible reads the file as YAML, of
+ * which JSON is a subset, so the rest stays JSON (playbook-contract.md).
+ *
+ * The tag goes on the mapping, never on a string: Ansible 2.22 reads a tagged
+ * scalar as if it were unquoted, so `!unsafe "17.0"` would be the float 17.0.
+ * What YAML reads otherwise is escaped: DEL and the C1 controls, which it
+ * refuses; NEL and the Unicode line and paragraph separators, which it folds
+ * into spaces; the byte order mark and the non-characters.
+ */
+export const varsFile = (vars: Record<string, unknown>) =>
+  `!unsafe ${JSON.stringify(vars).replace(
+    /[\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )}`;
 
 async function readJson(
   path: string,
