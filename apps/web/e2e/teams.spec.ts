@@ -54,9 +54,9 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
     await devPage.getByLabel("Confirm password").fill(developer.password);
     await devPage.getByRole("button", { name: "Create account and join" }).click();
 
-    await expect(devPage).toHaveURL(`${teamPath}/projects`);
-    // A team opens on its Projects list; a developer gets no "New project".
-    await expect(devPage.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+    await expect(devPage).toHaveURL(teamPath);
+    // A team opens on its Overview; a developer gets no "New project".
+    await expect(devPage.getByRole("heading", { name: firstTeam, level: 1 })).toBeVisible();
     await expect(devPage.getByRole("link", { name: "New project" })).toHaveCount(0);
   });
 
