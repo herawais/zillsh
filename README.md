@@ -30,41 +30,54 @@ Details: [architecture overview](docs/architecture/overview.md).
 
 ## Install
 
-The control plane runs on any Linux host with Docker. Odoo does not run there: it runs natively on the Ubuntu servers Zill manages.
+The control plane runs on any Linux host with Docker. Odoo does not run there: it runs natively on the Ubuntu servers Zillsh manages.
 
-### One-line installer (coming in M8)
+### One-line installer
 
-The installer is being built in M8 ([decision 0002](docs/decisions/0002-installer-and-setup-token.md)). On a fresh Ubuntu 24.04 server it will run as:
+On a fresh Ubuntu 24.04 server ([decision 0002](docs/decisions/0002-installer-and-setup-token.md)):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/herawais/zillsh/main/install.sh | sudo bash
 ```
 
-It clones Zill into `/opt/zillsh`, then asks:
+It clones Zillsh into `/opt/zillsh`, then asks:
 
-1. **How to install:** with Docker (the default), or without Docker (planned after M8).
-2. **A domain** pointing to the server, for HTTPS. Leave it empty to use `http://<server address>:3000`.
-3. **With a domain, the proxy:** Nginx on the server with Let's Encrypt (the default), or Caddy in Docker.
-4. **With a domain, an email** for Let's Encrypt's expiry notices (optional).
+1. **How to install:** with Docker (the default), or without Docker. Without Docker comes in a later release: the installer says so and leaves the server unchanged.
+2. **A domain** that points to the server, for HTTPS. Leave it empty to use `http://<server address>:3000`.
+3. **With a domain, the proxy:** Nginx on the server with Let's Encrypt through certbot (the default), or Caddy in Docker with automatic HTTPS.
+4. **With Nginx, an email** for Let's Encrypt (optional). Caddy doesn't ask for one.
+5. **A summary,** to confirm.
 
-It generates the secrets and starts Zill. Then it prints a one-time link that creates the first account, valid for 24 hours.
+It installs Docker from Docker's apt repository if it is missing, and writes the generated secrets and your answers to `/opt/zillsh/.env`, readable by root only. Then it starts Zillsh and prints a one-time link that creates the first account, valid for 24 hours.
 
-Each question also has a flag, for unattended installs:
+Each question has a flag, for unattended installs. Without a terminal, as in cloud-init, the defaults are used.
+
+| Flag | |
+|---|---|
+| `--mode docker\|native` | How to install |
+| `--domain <name>` | The domain; empty for `http://<server address>:3000` |
+| `--proxy nginx\|caddy` | With a domain, the proxy |
+| `--email <address>` | With Nginx only: an email for Let's Encrypt (optional). Caddy registers without one |
+| `--yes` | Take the defaults for anything not given, and skip the summary |
+| `--repo <git URL>`, `--ref <branch or tag>` | Where the code comes from: `https://github.com/herawais/zillsh.git` and `main` by default |
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/herawais/zillsh/main/install.sh \
   | sudo bash -s -- --yes --domain zill.example.com --proxy nginx --email you@example.com
 ```
 
-Running the installer again upgrades Zill in place and keeps your data.
+- **Without a domain,** the dashboard listens on all interfaces at port 3000, and the setup link travels over plain HTTP: open it on a network you trust.
+- **With a domain,** the dashboard stays on 127.0.0.1 behind the proxy. If Let's Encrypt cannot issue a certificate yet, because the domain does not point to the server, the install still finishes over `http://<domain>`. Run the installer again once DNS is right.
+- **Running the installer again** upgrades Zillsh in place: it fetches `--ref`, rebuilds and restarts, and keeps `.env`, your answers and the data. Before the first account exists, it also prints a fresh setup link and voids the old one.
+- **Back up `ZILL_SECRET_KEY`** from `/opt/zillsh/.env`. The installer's log is `/var/log/zillsh-install.log`.
 
 ### Install by hand
 
 ```sh
-git clone https://github.com/herawais/zillsh.git zill && cd zill
+git clone https://github.com/herawais/zillsh.git && cd zillsh
 cp .env.example .env
 # In .env, set POSTGRES_PASSWORD (openssl rand -hex 32), ZILL_SECRET_KEY (openssl rand -base64 32)
-# and ZILL_PUBLIC_URL, the address people and git providers use to reach Zill
+# and ZILL_PUBLIC_URL, the address people and git providers use to reach Zillsh
 docker compose -f compose.prod.yml up -d --build --wait
 docker compose -f compose.prod.yml exec api node dist/cli.js setup-token
 ```
@@ -73,10 +86,10 @@ The last command prints the link that creates the first account, `<ZILL_PUBLIC_U
 
 The dashboard listens on `http://127.0.0.1:3000` and also serves the API under `/api`. Change the port with `ZILL_WEB_PORT` in `.env`.
 
-- **Back up `ZILL_SECRET_KEY`.** It encrypts the SSH keys Zill stores for your servers. Without it, Zill cannot reach them.
-- **HTTPS:** the port serves plain HTTP on localhost only. Put your own reverse proxy with TLS in front of it, or use the installer's Nginx or Caddy. Sign-in cookies are marked secure when `ZILL_PUBLIC_URL` starts with `https://`.
+- **Back up `ZILL_SECRET_KEY`.** It encrypts the SSH keys Zillsh stores for your servers. Without it, Zillsh cannot reach them.
+- **HTTPS:** the port serves plain HTTP on localhost only. Put your own reverse proxy with TLS in front of it, or use the installer's Nginx or Caddy. Sign-in cookies are marked secure when `ZILL_PUBLIC_URL` starts with `https://`. `ZILL_WEB_BIND` in `.env` changes the address the port listens on.
 - **Upgrades:** pull the new code and run the same `up` command. Database migrations run when the API starts.
-- **Data:** Zill's database and queue live in the Docker volumes `zill-prod_postgres` and `zill-prod_redis`. Back them up.
+- **Data:** Zillsh's database and queue live in the Docker volumes `zill-prod_postgres` and `zill-prod_redis`. Back them up.
 - **Stop:** `docker compose -f compose.prod.yml down`. Your data stays in the volumes.
 
 ## Contributing
