@@ -98,7 +98,7 @@ export function TeamOverview({
             <ServersPanel series={overview?.serverSeries} />
             <UpdatesPanel days={overview?.updatesPerDay} />
           </div>
-          <div className="grid items-start gap-5 lg:grid-cols-3">
+          <div className="grid gap-5 lg:grid-cols-3">
             <NeedsAttention
               base={base}
               items={overview?.attention}
@@ -284,7 +284,7 @@ export function NeedsAttention({
       {!items ? (
         <RowsSkeleton />
       ) : items.length === 0 ? (
-        <p className="flex items-center gap-1.5 py-2 font-medium text-status-good-text">
+        <p className="flex min-h-24 flex-1 items-center justify-center gap-1.5 font-medium text-status-good-text">
           <CircleCheck aria-hidden className="size-4" />
           Nothing needs attention
         </p>
@@ -331,7 +331,7 @@ export function RecentActivity({ base, rows }: { base: string; rows?: Activity[]
       {!rows ? (
         <RowsSkeleton />
       ) : rows.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground">No activity yet.</p>
+        <p className="flex min-h-24 flex-1 items-center justify-center text-[13px] text-muted-foreground">No activity yet.</p>
       ) : (
         <ActivityItems rows={rows} />
       )}
