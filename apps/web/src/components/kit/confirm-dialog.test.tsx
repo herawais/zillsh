@@ -40,7 +40,7 @@ test("ConfirmDialog shows why the action failed and stays open; Cancel comes fir
   render(
     <ConfirmDialog
       title="Leave Ops?"
-      description="You lose access to its servers and projects."
+      description="You lose access to its servers and instances."
       confirmLabel="Leave team"
       destructive
       onConfirm={onConfirm}

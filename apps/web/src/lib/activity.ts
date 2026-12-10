@@ -2,9 +2,9 @@
 
 /** The kind filter's choices: the API's groups, the part of a kind before the dot. */
 export const kindGroups = [
-  { value: "build", label: "Builds" },
+  { value: "update", label: "Updates" },
   { value: "instance", label: "Instances" },
-  { value: "stage", label: "Stages" },
+  { value: "repository", label: "Repositories" },
   { value: "settings", label: "Settings" },
   { value: "backup", label: "Backups" },
   { value: "restore", label: "Restores" },

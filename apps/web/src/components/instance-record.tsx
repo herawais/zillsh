@@ -1,42 +1,37 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { ChangeStageDialog } from "@/components/change-stage-dialog";
+import { CopyDatabaseDialog } from "@/components/copy-database-dialog";
 import type { MenuItem } from "@/components/kit/actions-menu";
+import { EditionPill, ProductionPill } from "@/components/kit/instance-pills";
 import { RecordPage } from "@/components/kit/record-page";
 import type { RecordTab } from "@/components/kit/record-tabs";
-import { StagePill } from "@/components/kit/stage-pill";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
-import { RemoveBranchDialog } from "@/components/remove-branch-dialog";
+import { RemoveInstanceDialog } from "@/components/remove-instance-dialog";
+import { UpdateNowDialog } from "@/components/update-now";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useApiCall } from "@/hooks/use-api-call";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import {
-  canBackUp,
-  canManageProjects,
-  canOpenShell,
-  canRemoveBranch,
-  settableStages,
-  type Role,
-  type Stage,
-} from "@/lib/roles";
+import { canBackUp, canManageInstances, canOpenShell, canRemoveInstance, type Role } from "@/lib/roles";
 
 type Instance = components["schemas"]["InstanceDetailDto"];
 
 /**
  * An instance's tabs, each its own URL under `base`: Overview first, Settings
- * last. Mail is hidden on production, whose mail is real and never caught
- * (T-033); Shell is hidden from developers there, as the API refuses them (T-035).
+ * last. Mail exists only off production, whose mail is sent for real; Shell is
+ * hidden from developers on production, as the API refuses them.
  */
-export function instanceTabs(base: string, stage: Stage, role: Role): RecordTab[] {
+export function instanceTabs(base: string, production: boolean, role: Role): RecordTab[] {
   return [
     { label: "Overview", href: base },
-    { label: "Builds", href: `${base}/builds` },
+    { label: "Repositories", href: `${base}/repositories` },
+    { label: "Updates", href: `${base}/updates` },
     { label: "Logs", href: `${base}/logs` },
-    stage !== "production" && { label: "Mail", href: `${base}/mail` },
-    canOpenShell(role, stage) && { label: "Shell", href: `${base}/shell` },
+    !production && { label: "Mail", href: `${base}/mail` },
+    canOpenShell(role, production) && { label: "Shell", href: `${base}/shell` },
     { label: "Metrics", href: `${base}/metrics` },
     { label: "Backups", href: `${base}/backups` },
     { label: "Settings", href: `${base}/settings` },
@@ -44,109 +39,103 @@ export function instanceTabs(base: string, stage: Stage, role: Role): RecordTab[
 }
 
 /**
- * The instance record: its header with Deploy, Open Odoo and the "⋯" menu, its
- * tabs, and the open tab below them. Rendered by the record's layout, so the
- * header and tabs stay while the tabs change.
+ * The instance record: its header (Production, edition and status; its URL,
+ * server and version; Update now, Open Odoo and the "⋯" menu), its tabs, and
+ * the open tab below them. Rendered by the record's layout, so the header and
+ * tabs stay while the tabs change.
  */
 export function InstanceRecord({
   teamId,
+  teamName,
   role,
   instance,
   children,
 }: {
   teamId: string;
+  teamName: string;
   role: Role;
   instance: Instance;
   children: ReactNode;
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const deploy = useApiCall();
   const backUp = useApiCall();
   // Shown on the tab it was raised on only, so it does not follow the user around.
   const [notice, setNoticeOn] = useState<{ text: string; on: string }>();
-  const setNotice = (text?: string) => setNoticeOn(text === undefined ? undefined : { text, on: pathname });
-  const [changingStage, setChangingStage] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const [open, setOpen] = useState<"update" | "copy" | "remove" | null>(null);
+  const dialog = (name: NonNullable<typeof open>) => ({
+    open: open === name,
+    onOpenChange: (next: boolean) => setOpen(next ? name : null),
+  });
 
-  const { projectId, branch, stage } = instance;
-  const projectPath = `/teams/${teamId}/projects/${projectId}`;
-  const path = { teamId, projectId, branch };
-
-  function startDeploy() {
-    setNotice(undefined);
-    deploy.run(
-      () => api.POST("/teams/{teamId}/projects/{projectId}/branches/{branch}/builds", { params: { path } }),
-      (build) => router.push(`${projectPath}/builds/${build.id}`),
-    );
-  }
+  const base = `/teams/${teamId}/instances/${instance.id}`;
+  const removing = instance.status === "removing";
+  const manage = canManageInstances(role);
 
   function startBackup() {
-    setNotice(undefined);
+    setNoticeOn(undefined);
     backUp.run(
-      () => api.POST("/teams/{teamId}/projects/{projectId}/branches/{branch}/backups", { params: { path } }),
+      () =>
+        api.POST("/teams/{teamId}/instances/{instanceId}/backups", {
+          params: { path: { teamId, instanceId: instance.id } },
+        }),
       () => {
-        setNotice(`A backup of ${branch} is queued.`);
+        setNoticeOn({ text: `A backup of ${instance.name} is queued.`, on: pathname });
         router.refresh();
       },
     );
   }
 
-  async function copyUrl() {
-    try {
-      await navigator.clipboard.writeText(instance.url);
-      setNotice(`Copied ${instance.url}`);
-    } catch {
-      // No clipboard outside HTTPS or localhost: show it to copy by hand.
-      setNotice(`This browser does not allow copying here. The URL is ${instance.url}`);
-    }
-  }
-
   const menu: MenuItem[] = [
-    ...(canBackUp(role) ? [{ label: "Back up now", onClick: startBackup, disabled: backUp.pending }] : []),
-    ...(settableStages(role, stage).length > 0
-      ? [{ label: "Change stage…", onClick: () => setChangingStage(true) }]
+    ...(manage && !instance.production
+      ? [{ label: "Copy database from…", onClick: () => setOpen("copy"), disabled: removing }]
       : []),
-    { label: "Copy instance URL", onClick: copyUrl },
-    ...(canRemoveBranch(role, stage)
-      ? [{ label: "Remove branch…", destructive: true, onClick: () => setRemoving(true) }]
+    ...(canBackUp(role)
+      ? [{ label: "Back up now", onClick: startBackup, disabled: backUp.pending || removing }]
+      : []),
+    ...(canRemoveInstance(role, instance.production)
+      ? [{ label: "Remove instance…", destructive: true, onClick: () => setOpen("remove"), disabled: removing }]
       : []),
   ];
-  const error = deploy.error ?? backUp.error;
 
   return (
     <RecordPage
       header={{
         breadcrumb: [
-          { label: "Projects", href: `/teams/${teamId}/projects` },
-          { label: instance.projectName, href: projectPath },
-          { label: branch },
+          { label: teamName, href: `/teams/${teamId}` },
+          { label: "Instances", href: `/teams/${teamId}/instances` },
+          { label: instance.name },
         ],
-        title: branch,
+        title: instance.name,
         pills: (
           <>
-            <StagePill stage={stage} />
+            {instance.production && <ProductionPill />}
+            <EditionPill edition={instance.edition} />
             <StatusPill status={statusWords.instance[instance.status]} />
           </>
         ),
         meta: (
-          <a href={instance.url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-            {instance.url}
-          </a>
+          <>
+            <a href={instance.url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+              {instance.url}
+            </a>
+            <Link href={`/teams/${teamId}/servers/${instance.serverId}`} className="hover:text-foreground">
+              {instance.serverName}
+            </Link>
+            <span>Odoo {instance.odooVersion}</span>
+          </>
         ),
         actions: {
-          secondary: canManageProjects(role)
-            ? [{ label: deploy.pending ? "Deploying…" : "Deploy", onClick: startDeploy, disabled: deploy.pending }]
-            : [],
-          primary: { label: "Open Odoo", href: instance.url, disabled: instance.status === "removing" },
+          secondary: manage ? [{ label: "Update now", onClick: () => setOpen("update"), disabled: removing }] : [],
+          primary: { label: "Open Odoo", href: instance.url, disabled: removing },
           menu,
         },
       }}
-      tabs={instanceTabs(`${projectPath}/instances/${instance.id}`, stage, role)}
+      tabs={instanceTabs(base, instance.production, role)}
     >
-      {error && (
+      {backUp.error && (
         <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{backUp.error}</AlertDescription>
         </Alert>
       )}
       {notice?.on === pathname && (
@@ -155,27 +144,10 @@ export function InstanceRecord({
         </p>
       )}
       {children}
-      {settableStages(role, stage).length > 0 && (
-        <ChangeStageDialog
-          teamId={teamId}
-          projectId={projectId}
-          branch={branch}
-          stage={stage}
-          role={role}
-          open={changingStage}
-          onOpenChange={setChangingStage}
-          onChanged={setNotice}
-        />
-      )}
-      {canRemoveBranch(role, stage) && (
-        <RemoveBranchDialog
-          teamId={teamId}
-          projectId={projectId}
-          branch={branch}
-          stage={stage}
-          open={removing}
-          onOpenChange={setRemoving}
-        />
+      {manage && <UpdateNowDialog teamId={teamId} instance={instance} {...dialog("update")} />}
+      {manage && !instance.production && <CopyDatabaseDialog teamId={teamId} instance={instance} {...dialog("copy")} />}
+      {canRemoveInstance(role, instance.production) && (
+        <RemoveInstanceDialog teamId={teamId} instance={instance} {...dialog("remove")} />
       )}
     </RecordPage>
   );

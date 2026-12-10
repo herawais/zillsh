@@ -15,7 +15,6 @@ type Props = Pick<PageProps<"/teams/[teamId]/activity">, "params" | "searchParam
 
 /** One value of a search parameter. */
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function ActivityPage({ params, searchParams }: Props) {
   return (
@@ -26,9 +25,9 @@ export default function ActivityPage({ params, searchParams }: Props) {
 }
 
 // The team's activity, newest first, a page at a time: searched by message and
-// filtered by project and kind on the server. "View all" under a project's or an
-// instance's feed opens it with ?projectId= or ?instanceId=. Live: the provider
-// refreshes it as activity arrives.
+// filtered by instance and kind on the server. "View all" under an instance's
+// feed opens it with ?instanceId=. Live: the provider refreshes it as activity
+// arrives.
 async function Activity({ params, searchParams }: Props) {
   const [{ teamId }, query] = await Promise.all([params, searchParams]);
   const team = await getTeam(teamId);
@@ -36,23 +35,22 @@ async function Activity({ params, searchParams }: Props) {
   const { offset, limit } = pageOf(query.page);
   const search = one(query.q)?.trim() || undefined;
   // Only values the API takes; anything else lists everything.
-  const projectId = uuid.test(one(query.projectId) ?? "") ? one(query.projectId) : undefined;
   const instanceId = one(query.instanceId)?.trim() || undefined;
   const kind = kindGroups.find(({ value }) => value === one(query.kind))?.value;
 
-  const [activity, projects, instance] = await Promise.all([
+  const [activity, instances] = await Promise.all([
     client.GET("/teams/{teamId}/activity", {
-      params: { path: { teamId }, query: { limit, offset, q: search, projectId, instanceId, kind } },
+      params: { path: { teamId }, query: { limit, offset, q: search, instanceId, kind } },
     }),
-    // For the project filter and the rows' project names.
-    client.GET("/teams/{teamId}/projects", { params: { path: { teamId }, query: { limit: 100 } } }),
-    instanceId
-      ? client.GET("/teams/{teamId}/instances/{instanceId}", { params: { path: { teamId, instanceId } } })
-      : undefined,
+    // For the instance filter and the rows' instance names.
+    client.GET("/teams/{teamId}/instances", { params: { path: { teamId }, query: { limit: 100 } } }),
   ]);
   if (!activity.data) throw new Error(`GET activity answered ${activity.response.status}`);
   const when = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
-  const shownInstance = instance?.data;
+  const known = (instances.data ?? []).map(({ id, name }) => ({ id, name }));
+  // An instance filtered by that is gone keeps a name in the filter, so it can be cleared.
+  const filtered =
+    instanceId && !known.some(({ id }) => id === instanceId) ? [{ id: instanceId, name: "A removed instance" }] : [];
 
   return (
     <ListPage
@@ -65,15 +63,8 @@ async function Activity({ params, searchParams }: Props) {
       <ActivityList
         rows={activity.data.map((row) => ({ ...row, when: when.format(new Date(row.createdAt)) }))}
         total={totalOf(activity.response)}
-        searching={search !== undefined || projectId !== undefined || instanceId !== undefined || kind !== undefined}
-        projects={(projects.data ?? []).map(({ id, name }) => ({ id, name }))}
-        instance={
-          instanceId
-            ? shownInstance
-              ? `${shownInstance.branch} on ${shownInstance.projectName}`
-              : "a removed instance"
-            : undefined
-        }
+        searching={search !== undefined || instanceId !== undefined || kind !== undefined}
+        instances={[...known, ...filtered]}
       />
     </ListPage>
   );

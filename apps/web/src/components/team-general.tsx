@@ -83,7 +83,7 @@ export function TeamGeneral({ team, canEdit }: { team: Team; canEdit: boolean })
           title="Domain and certificates"
           description={
             <>
-              Each branch&apos;s instance answers at &lt;branch&gt;-&lt;project&gt;.&lt;base domain&gt;. Those
+              Each instance answers at &lt;name&gt;.&lt;base domain&gt;, unless it has a domain of its own. Those
               names must resolve to the server the instance runs on, for example through a wildcard DNS record.
             </>
           }
@@ -143,7 +143,7 @@ export function TeamGeneral({ team, canEdit }: { team: Team; canEdit: boolean })
             {
               title: "Delete team",
               description:
-                "Deletes the team with its memberships and invites. A team that still has servers or projects cannot be deleted.",
+                "Deletes the team with its memberships and invites. A team that still has servers or instances cannot be deleted.",
               action: (
                 <ConfirmDialog
                   trigger="Delete team…"

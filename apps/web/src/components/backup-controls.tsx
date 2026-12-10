@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -13,46 +12,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
-import { useApiCall } from "@/hooks/use-api-call";
-import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 import { apiErrorMessage, orThrow } from "@/lib/api/error-message";
-
-/**
- * Queues a manual backup of a branch's instance. A secondary button: the page
- * header's primary action is the only primary one on a page.
- */
-export function BackUpNow({ teamId, projectId, branch }: { teamId: string; projectId: string; branch: string }) {
-  const router = useRouter();
-  const hydrated = useHydrated();
-  const { pending, error, run } = useApiCall();
-  return (
-    <div>
-      <Button
-        variant="outline"
-        className="h-9 px-3.5 font-semibold"
-        disabled={!hydrated || pending}
-        onClick={() =>
-          run(
-            () =>
-              api.POST("/teams/{teamId}/projects/{projectId}/branches/{branch}/backups", {
-                params: { path: { teamId, projectId, branch } },
-              }),
-            () => router.refresh(),
-          )
-        }
-      >
-        {pending ? "Starting…" : "Back up now"}
-      </Button>
-      {error && (
-        <Alert variant="destructive" className="mt-3">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-    </div>
-  );
-}
 
 /** A backup a dialog acts on, with the time it was made, as its list shows it. */
 export type BackupRef = { id: string; label: string };

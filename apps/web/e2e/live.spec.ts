@@ -125,7 +125,7 @@ test("navigating between a team's pages keeps its one event stream open", async 
   await expect(live(page)).toHaveText("Live");
 
   const sections = page.getByRole("navigation", { name: "Main" });
-  for (const name of ["Projects", "Servers", "Activity"]) {
+  for (const name of ["Instances", "Servers", "Activity"]) {
     await sections.getByRole("link", { name }).click();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
     await expect(live(page)).toHaveText("Live");

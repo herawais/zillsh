@@ -10,14 +10,16 @@ import { formatBytes, timeAgo } from "@/lib/format";
 
 type Overview = components["schemas"]["OverviewDto"];
 type Attention = components["schemas"]["AttentionItemDto"];
-type Production = components["schemas"]["ProductionInstanceDto"];
+type Production = components["schemas"]["InstanceDto"];
 type Server = components["schemas"]["ServerOverviewDto"];
 
 /** Each of the API's lists holds this many rows at most; its total counts them all (T-052). */
 const SHOWN = 25;
 
 const problems: Record<Attention["kind"], string> = {
-  "build.failed": "Build failed",
+  "update.failed": "Update failed",
+  "instance.failed": "Instance failed",
+  "backup.overdue": "Backup overdue",
   "server.failed": "Bootstrap failed",
   "alert.unreachable": "Unreachable",
   "alert.disk": "Disk over 90 %",
@@ -35,26 +37,26 @@ const more = (total: number, href: string, name: string) => (total > SHOWN ? { h
  * The team's Overview, from GET /teams/{teamId}/overview: what needs attention,
  * production, the servers and recent activity, each a list under its heading.
  * A server component, so its times are the request's; the live provider renders
- * it anew when activity arrives. A team with no servers and no projects gets
- * one card that says where to start instead.
+ * it anew when activity arrives. A team with no servers and no instances gets
+ * one card that says where to start instead. T-071 turns it into the dashboard.
  */
 export function TeamOverview({
   teamId,
   overview,
   now,
   canAddServers,
-  canAddProjects,
+  canAddInstances,
 }: {
   teamId: string;
   overview: Overview;
   /** The request's time, for "2 min ago". */
   now: number;
   canAddServers: boolean;
-  canAddProjects: boolean;
+  canAddInstances: boolean;
 }) {
   const base = `/teams/${teamId}`;
-  if (overview.serversTotal === 0 && overview.counts.projects === 0) {
-    return <GetStarted base={base} canAddServers={canAddServers} canAddProjects={canAddProjects} />;
+  if (overview.serversTotal === 0 && overview.counts.instances === 0) {
+    return <GetStarted base={base} canAddServers={canAddServers} canAddInstances={canAddInstances} />;
   }
   const ago = (iso: string) => timeAgo(iso, now);
 
@@ -89,20 +91,20 @@ export function TeamOverview({
         <ListHeading
           title="Production"
           count={overview.productionTotal}
-          more={more(overview.productionTotal, `${base}/projects`, "View every project")}
+          more={more(overview.productionTotal, `${base}/instances`, "View every instance")}
         />
         <DataList<Production>
           kind="secondary"
           columns={[
-            { header: "Project", cell: (instance) => instance.projectName },
-            { header: "Branch", cell: (instance) => instance.branch },
+            { header: "Name", cell: (instance) => instance.name },
+            { header: "Server", cell: (instance) => instance.serverName },
             { header: "Status", cell: (instance) => <StatusPill status={statusWords.instance[instance.status]} /> },
             { header: "Memory", cell: (instance) => share(instance.memoryUsed, instance.memoryLimit), align: "end" },
             {
               header: "Last backup",
               cell: (instance) =>
-                instance.lastBackupAt ? (
-                  ago(instance.lastBackupAt)
+                instance.lastBackup ? (
+                  ago(instance.lastBackup.at)
                 ) : (
                   <span className="font-medium text-status-warning-text">Never</span>
                 ),
@@ -111,8 +113,8 @@ export function TeamOverview({
           ]}
           rows={overview.production}
           rowKey={(instance) => instance.id}
-          rowHref={(instance) => `${base}/projects/${instance.projectId}/instances/${instance.id}`}
-          empty="No production instances yet. Each project chooses its production branch in its pipeline."
+          rowHref={(instance) => `${base}/instances/${instance.id}`}
+          empty="No production instances yet. An owner switches an instance to production in its Settings."
         />
       </section>
 
@@ -156,15 +158,15 @@ function byStatus(counts: Overview["serversByStatus"]) {
   return parts.length ? parts.join(", ") : undefined;
 }
 
-/** A team with nothing in it yet: a server first, then a project on it. */
+/** A team with nothing in it yet: a server first, then an instance on it. */
 function GetStarted({
   base,
   canAddServers,
-  canAddProjects,
+  canAddInstances,
 }: {
   base: string;
   canAddServers: boolean;
-  canAddProjects: boolean;
+  canAddInstances: boolean;
 }) {
   const step = (allowed: boolean, href: string, label: string) =>
     allowed ? (
@@ -180,7 +182,7 @@ function GetStarted({
         <CardTitle>
           <h2>Get started</h2>
         </CardTitle>
-        <CardDescription>This team has no servers and no projects yet.</CardDescription>
+        <CardDescription>This team has no servers and no instances yet.</CardDescription>
       </CardHeader>
       <CardContent>
         <ol className="flex list-decimal flex-col gap-2 pl-5">
@@ -189,11 +191,11 @@ function GetStarted({
             run Odoo.
           </li>
           <li>
-            {step(canAddProjects, `${base}/projects/new`, "New project")}: a git repository of Odoo addons, deployed
-            on that server with every push.
+            {step(canAddInstances, `${base}/instances/new`, "New instance")}: an Odoo instance on that server. Attach
+            your repositories to it, and pushes update it.
           </li>
         </ol>
-        {!(canAddServers && canAddProjects) && (
+        {!(canAddServers && canAddInstances) && (
           <p className="mt-3 text-[13px] text-muted-foreground">An owner or an admin of the team adds them.</p>
         )}
       </CardContent>

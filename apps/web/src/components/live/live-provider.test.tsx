@@ -59,11 +59,9 @@ function setVisibility(state: DocumentVisibilityState) {
 
 const activity = (fields: Partial<Activity>): Activity => ({
   id: "1",
-  kind: "build.succeeded",
-  message: "Build of main on Shop succeeded",
+  kind: "update.succeeded",
+  message: "Update of shop succeeded",
   link: null,
-  projectId: null,
-  branch: null,
   instanceId: null,
   relatedInstanceId: null,
   serverId: null,
@@ -111,8 +109,8 @@ test("refreshes at most once a second for a burst of events", () => {
 
   // More within the second: one refresh when it is over, not before.
   act(() => vi.advanceTimersByTime(300));
-  source.emit("changed", { kind: "build", id: "b1", projectId: "p1" });
-  source.emit("changed", { kind: "build", id: "b1", projectId: "p1" });
+  source.emit("changed", { kind: "update", id: "u1", instanceId: "k3x9m2pa" });
+  source.emit("changed", { kind: "update", id: "u1", instanceId: "k3x9m2pa" });
   act(() => vi.advanceTimersByTime(699));
   expect(router.refresh).toHaveBeenCalledTimes(1);
   act(() => vi.advanceTimersByTime(1));
@@ -124,7 +122,7 @@ test("refreshes at most once a second for a burst of events", () => {
   expect(seen).toHaveLength(6);
   expect(seen[0]).toEqual({ type: "activity", activity: activity({ id: "41" }) });
   expect(seen[3]).toEqual({ type: "changed", kind: "instance", id: "k3x9m2pa" });
-  expect(seen[4]).toEqual({ type: "changed", kind: "build", id: "b1", projectId: "p1" });
+  expect(seen[4]).toEqual({ type: "changed", kind: "update", id: "u1", instanceId: "k3x9m2pa" });
 });
 
 test("closes the stream when the tab is hidden and refreshes once when it is shown again", () => {
@@ -197,7 +195,7 @@ test("shows Reconnecting on error and Live on open", () => {
 });
 
 test("keeps one stream while the team's pages change, and opens another for another team", () => {
-  const { rerender } = render(<LiveProvider teamId="t1">Projects</LiveProvider>);
+  const { rerender } = render(<LiveProvider teamId="t1">Instances</LiveProvider>);
   const first = FakeEventSource.all[0];
   first.open();
   // A navigation re-renders the provider, with a new router object: the stream stays.
@@ -207,7 +205,7 @@ test("keeps one stream while the team's pages change, and opens another for anot
   expect(FakeEventSource.all).toHaveLength(1);
   expect(first.closed).toBe(false);
 
-  rerender(<LiveProvider teamId="t2">Projects</LiveProvider>);
+  rerender(<LiveProvider teamId="t2">Instances</LiveProvider>);
   expect(first.closed).toBe(true);
   expect(FakeEventSource.all.map((source) => source.url)).toEqual(["/api/teams/t1/events", "/api/teams/t2/events"]);
 });

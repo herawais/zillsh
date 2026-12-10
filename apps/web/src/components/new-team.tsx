@@ -38,12 +38,12 @@ export function NewTeam({ first = false }: { first?: boolean }) {
         title={first ? "Create your first team" : "New team"}
         meta={
           first
-            ? "Servers and projects belong to a team. You can invite others to it later."
+            ? "Servers and instances belong to a team. You can invite others to it later."
             : "You become its owner, and can invite others to it."
         }
       />
       <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
-        <FormSection title="The team" description="Its servers, projects and members are its own.">
+        <FormSection title="The team" description="Its servers, instances and members are its own.">
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>

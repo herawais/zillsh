@@ -1,11 +1,9 @@
 "use client";
 
-import { X } from "lucide-react";
 import Link from "next/link";
 import { DataList } from "@/components/kit/data-list";
 import { ListToolbar } from "@/components/kit/list-toolbar";
 import { useListParam } from "@/components/kit/pager";
-import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { kindGroups } from "@/lib/activity";
 import type { components } from "@/lib/api/schema";
@@ -15,30 +13,26 @@ export type ActivityRow = components["schemas"]["ActivityDto"] & { when: string 
 
 /**
  * A page of the team's activity, newest first: search by message, filter by
- * project and kind (the API does, through ?q=, ?projectId= and ?kind=), page
- * through it. An instance filter (?instanceId=, from an Overview's "View all")
- * shows as a chip that clears it.
+ * instance and kind (the API does, through ?q=, ?instanceId= and ?kind=), page
+ * through it. An instance's "View all" opens it filtered to that instance.
  */
 export function ActivityList({
   rows,
   total,
   searching,
-  projects,
-  instance,
+  instances,
 }: {
   rows: ActivityRow[];
   /** All the rows the search and filters match, on every page. */
   total: number;
   searching: boolean;
-  projects: { id: string; name: string }[];
-  /** The instance the list is narrowed to, in words, if any. */
-  instance?: string;
+  /** For the filter and the rows' instance names; the page adds a removed one it filters by. */
+  instances: { id: string; name: string }[];
 }) {
   const [query, setQuery] = useListParam("q", 300);
-  const [project, setProject] = useListParam("projectId");
+  const [instance, setInstance] = useListParam("instanceId");
   const [kind, setKind] = useListParam("kind");
-  const [, setInstance] = useListParam("instanceId");
-  const projectName = new Map(projects.map(({ id, name }) => [id, name]));
+  const instanceName = new Map(instances.map(({ id, name }) => [id, name]));
 
   return (
     <>
@@ -46,9 +40,9 @@ export function ActivityList({
         search={{ placeholder: "Search activity", value: query, onChange: setQuery }}
         filters={
           <>
-            <NativeSelect aria-label="Project" value={project} onChange={(event) => setProject(event.target.value)}>
-              <NativeSelectOption value="">All projects</NativeSelectOption>
-              {projects.map(({ id, name }) => (
+            <NativeSelect aria-label="Instance" value={instance} onChange={(event) => setInstance(event.target.value)}>
+              <NativeSelectOption value="">All instances</NativeSelectOption>
+              {instances.map(({ id, name }) => (
                 <NativeSelectOption key={id} value={id}>
                   {name}
                 </NativeSelectOption>
@@ -62,18 +56,6 @@ export function ActivityList({
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-            {instance && (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9 gap-1.5 px-3"
-                aria-label={`Only ${instance}: show every instance`}
-                onClick={() => setInstance("")}
-              >
-                Only {instance}
-                <X aria-hidden />
-              </Button>
-            )}
           </>
         }
         pager={{ total }}
@@ -92,8 +74,7 @@ export function ActivityList({
                 row.message
               ),
           },
-          { header: "Project", cell: (row) => (row.projectId ? (projectName.get(row.projectId) ?? "–") : "–") },
-          { header: "Branch", cell: (row) => row.branch ?? "" },
+          { header: "Instance", cell: (row) => (row.instanceId ? (instanceName.get(row.instanceId) ?? "–") : "–") },
           { header: "By", cell: (row) => row.actor?.name ?? "Zillsh" },
           { header: "When", cell: (row) => row.when, align: "end" },
         ]}

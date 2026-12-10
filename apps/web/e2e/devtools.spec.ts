@@ -1,12 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { expect, test, type Page } from "@playwright/test";
-import { newDeveloper } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { instanceTab, sharedInstance } from "./helpers";
 import { adminState, teamUrl } from "./test-user";
 
-// Runs in the "devtools" project, after "deploy": e2e/projects.spec.ts deploys the
-// fixture's main branch at Odoo 17.0, and these tests use that development instance.
-const project = "sample-addons";
-const instanceHost = "main-sample-addons.zill.test";
+// Runs in the "devtools" project, after "monitor": e2e/instances.spec.ts creates "shop" at
+// Odoo 17.0 with demo data and the fixture deployed, and these tests use it.
+const instanceHost = "shop.zill.test";
 
 // The instance's host name resolves nowhere; the browser reaches it through the test
 // server's Nginx, like `curl -H 'Host: …' http://testserver` does.
@@ -15,29 +14,21 @@ test.describe.configure({ mode: "serial" });
 
 let instancePath = "";
 let teamId = "";
-let projectId = "";
 let instanceId = "";
 
-/** The instance record's tabs: links in its "Sections" navigation, each its own URL. */
-const sections = (page: Page) => page.getByRole("navigation", { name: "Sections" });
-const tab = (page: Page, name: string) => sections(page).getByRole("link", { name, exact: true });
-const tabNames = (page: Page) => sections(page).getByRole("link").allTextContents();
-/** The stage pill in the page header. */
-const stageShown = (page: Page, stage: string) =>
-  expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText(stage);
+const tab = instanceTab;
 
 test.beforeAll(async ({ browser }) => {
-  // Opens the instance's page the way a user does: from the branch on the project page.
+  // Opens the instance the way a user does: from its card on the Instances list.
   const page = await browser.newPage({ baseURL: process.env.ZILL_E2E_BASE_URL, storageState: adminState });
   await page.goto("/");
   await expect(page).toHaveURL(teamUrl);
-  await page.getByRole("link", { name: "Projects" }).click();
-  await page.getByRole("link", { name: project, exact: true }).click();
-  await page.getByRole("link", { name: "main", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "main", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: instanceHost })).toBeVisible();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Instances" }).click();
+  await page.getByRole("article", { name: "shop" }).getByRole("link", { name: "shop" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "shop", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: `http://${instanceHost}` })).toBeVisible();
   instancePath = new URL(page.url()).pathname;
-  [, , teamId, , projectId, , instanceId] = instancePath.split("/");
+  [, , teamId, , instanceId] = instancePath.split("/");
   await page.close();
 });
 
@@ -61,9 +52,9 @@ test("a password reset requested on the instance's login page appears in the Mai
   test.setTimeout(5 * 60_000);
 
   await test.step("install Odoo's Signup module, which brings the password reset", async () => {
-    // The fixture's database has base and zill_sample only, without mail, so Odoo's
-    // auto-installed auth_signup (and its /web/reset_password) is missing. A
-    // development instance has demo data, so admin's password is "admin".
+    // A new database has base only, without mail, so Odoo's auto-installed
+    // auth_signup (and its /web/reset_password) is missing. Admin's password is the
+    // one New instance showed once.
     await page.goto(`http://${instanceHost}/web/login`);
     const rpc = (path: string, params: object) =>
       page.evaluate(
@@ -86,7 +77,7 @@ test("a password reset requested on the instance's login page appears in the Mai
         args,
         kwargs: {},
       });
-    await rpc("/web/session/authenticate", { db: `zill_${instanceId}`, login: "admin", password: "admin" });
+    await rpc("/web/session/authenticate", { db: `zill_${instanceId}`, login: "admin", password: sharedInstance("shop").adminPassword });
     const missing: number[] = await call("search", [[["name", "=", "auth_signup"], ["state", "!=", "installed"]]]);
     if (missing.length > 0) await call("button_immediate_install", [missing]);
     await rpc("/web/session/destroy", {});
@@ -169,63 +160,10 @@ test("in the Shell tab, whoami shows the instance's user; leaving the tab or the
   const second = ((await (await open).json()) as { sessionId: string }).sessionId;
   await expect(shell).toContainText("$");
   end = ended(second);
-  // The breadcrumb's link to the project.
-  await page.getByRole("link", { name: project, exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: project, exact: true })).toBeVisible();
+  // The breadcrumb's link to the Instances list.
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Instances" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Instances", exact: true })).toBeVisible();
   expect((await end).status()).toBe(204);
   await refusesInput(second);
 });
 
-test("the tabs a member may not use are not shown: Mail on production, Shell for developers there", async ({
-  page,
-  browser,
-}) => {
-  const all = ["Overview", "Builds", "Logs", "Mail", "Shell", "Metrics", "Backups", "Settings"];
-  await page.goto(instancePath);
-  await expect.poll(() => tabNames(page)).toEqual(all);
-  // T-039's charts are a tab of their own.
-  await tab(page, "Metrics").click();
-  await expect(page.getByRole("heading", { name: "Metrics" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Time range" })).toBeVisible();
-
-  const developer = await newDeveloper(page, browser, teamId, {
-    name: "Devon Developer",
-    email: "devon@example.com",
-  });
-  const devPage = await developer.newPage();
-  const setStage = async (stage: string) => {
-    const answer = await page.request.patch(`/api/teams/${teamId}/projects/${projectId}/branches/main`, {
-      data: { stage },
-    });
-    expect(answer.status()).toBe(200);
-  };
-
-  await devPage.goto(instancePath);
-  await expect.poll(() => tabNames(devPage)).toEqual(all);
-
-  await setStage("production");
-  try {
-    await page.reload();
-    await stageShown(page, "Production");
-    await expect.poll(() => tabNames(page)).toEqual(all.filter((name) => name !== "Mail"));
-    await devPage.reload();
-    await stageShown(devPage, "Production");
-    await expect
-      .poll(() => tabNames(devPage))
-      .toEqual(all.filter((name) => name !== "Mail" && name !== "Shell"));
-    // The hidden tabs' own URLs say why instead of opening anything.
-    await devPage.goto(`${instancePath}/shell`);
-    await expect(devPage.getByText("Developers cannot open a shell on production.")).toBeVisible();
-    await expect(devPage.getByRole("region", { name: "Shell" })).toHaveCount(0);
-    await devPage.goto(`${instancePath}/mail`);
-    await expect(devPage.getByText("Production sends its mail for real, so none is caught here.")).toBeVisible();
-    // The API agrees: the developer may not open a shell there.
-    const refused = await devPage.request.post(`/api/teams/${teamId}/instances/${instanceId}/shell`, {
-      data: {},
-    });
-    expect(refused.status()).toBe(403);
-  } finally {
-    await setStage("development");
-    await developer.close();
-  }
-});

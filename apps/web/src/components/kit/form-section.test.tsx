@@ -51,8 +51,8 @@ test("FormSection: from lg, the title on the left third and the fields in a pane
 test("FormSection: a section that follows another starts with a rule", () => {
   render(
     <div>
-      <FormSection title="Stage">
-        <p>Development</p>
+      <FormSection title="General">
+        <p>shop</p>
       </FormSection>
       <form>
         <p role="alert">Saved.</p>
@@ -65,19 +65,19 @@ test("FormSection: a section that follows another starts with a rule", () => {
       </form>
     </div>,
   );
-  const stage = screen.getByRole("region", { name: "Stage" });
+  const general = screen.getByRole("region", { name: "General" });
   const first = screen.getByRole("region", { name: "First" });
   const second = screen.getByRole("region", { name: "Second" });
   // The rule's selectors, as Tailwind writes them for its variants: a section after
   // another in the same parent, or in a form after one. jsdom applies no stylesheet.
   const rules = { sibling: "[data-form-section] ~ *", form: "[data-form-section] ~ form > *" };
-  for (const section of [stage, first, second]) {
+  for (const section of [general, first, second]) {
     expect(classes(section)).toEqual(
       expect.arrayContaining(["[[data-form-section]~&]:border-t", "[[data-form-section]~form>&]:border-t"]),
     );
   }
   const ruled = (section: Element) => section.matches(rules.sibling) || section.matches(rules.form);
-  expect(ruled(stage)).toBe(false); // the first section has none, whatever comes before it
-  expect(ruled(first)).toBe(true); // first in its form, after the Stage section
+  expect(ruled(general)).toBe(false); // the first section has none, whatever comes before it
+  expect(ruled(first)).toBe(true); // first in its form, after the General section
   expect(ruled(second)).toBe(true); // after First, beyond the alert
 });

@@ -7,7 +7,7 @@ import { TeamOverview } from "@/components/team-overview";
 import { serverApi } from "@/lib/api/client";
 import { getTeam } from "@/lib/current-user";
 import { requestTime } from "@/lib/request-time";
-import { canManageProjects, canManageServers } from "@/lib/roles";
+import { canManageInstances, canManageServers } from "@/lib/roles";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -39,7 +39,6 @@ async function Overview({ params }: Props) {
         breadcrumb: [{ label: "Teams", href: "/teams" }, { label: team.name }],
         title: team.name,
         meta: [
-          counted(overview.counts.projects, "project", "projects"),
           counted(overview.counts.instances, "instance", "instances"),
           counted(overview.serversTotal, "server", "servers"),
         ].join(" · "),
@@ -50,7 +49,7 @@ async function Overview({ params }: Props) {
         overview={overview}
         now={now}
         canAddServers={canManageServers(team.role)}
-        canAddProjects={canManageProjects(team.role)}
+        canAddInstances={canManageInstances(team.role)}
       />
     </ListPage>
   );

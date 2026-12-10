@@ -36,7 +36,7 @@ async function Teams({ searchParams }: Props) {
       header={{
         breadcrumb: [{ label: "Teams" }],
         title: "Teams",
-        meta: "Servers, projects and members belong to a team",
+        meta: "Servers, instances and members belong to a team",
         actions: { primary: { label: "New team", href: "/teams/new" } },
       }}
     >

@@ -132,12 +132,12 @@ export function TeamMembers({
           {...(removing.userId === meId
             ? {
                 title: `Leave ${team.name}?`,
-                description: "You lose access to its servers and projects. To come back, you need a new invite.",
+                description: "You lose access to its servers and instances. To come back, you need a new invite.",
                 confirmLabel: "Leave team",
               }
             : {
                 title: `Remove ${removing.name} from ${team.name}?`,
-                description: "They lose access to this team's servers and projects at once.",
+                description: "They lose access to this team's servers and instances at once.",
                 confirmLabel: "Remove member",
               })}
           destructive

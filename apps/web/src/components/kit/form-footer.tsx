@@ -10,7 +10,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
  * then Save at the right edge. Save submits the enclosing
  * form and is enabled only when something changed; ⌘S or Ctrl+S does the same.
  * While there are unsaved changes, reloading or closing the page asks first.
- * A form that creates something names its submit after it ("Create project").
+ * A form that creates something names its submit after it ("Create instance").
  * A form with nothing to change, such as joining a team as yourself, passes
  * `requireChanges={false}`: its submit is enabled from the start.
  */

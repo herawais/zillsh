@@ -6,7 +6,7 @@ const { get, post, refresh } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), 
 vi.mock("@/lib/api/client", () => ({ api: { GET: get, POST: post } }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh, replace: vi.fn() }),
-  usePathname: () => "/teams/t1/projects/p1/instances/k3x9m2pa/backups",
+  usePathname: () => "/teams/t1/instances/k3x9m2pa/backups",
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -19,6 +19,7 @@ const label = "Dec 8, 2026, 10:00 AM UTC";
 const backup = (overrides: Partial<BackupRow> = {}): BackupRow => ({
   id: "b1",
   instanceId: "k3x9m2pa",
+  name: "shop",
   hostname: "main-acme.zill.test",
   kind: "manual",
   status: "success",

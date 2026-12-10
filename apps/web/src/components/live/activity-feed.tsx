@@ -23,26 +23,24 @@ function dotOf(kind: Activity["kind"]) {
 const newer = (a: string, b: string) => (a.length === b.length ? a > b : a.length > b.length);
 
 /**
- * What happened lately, newest first: the team's, a project's (`projectId`) or
- * an instance's (`instanceId`), as the API filters them (docs/api/events.md). For
+ * What happened lately, newest first: the team's or an instance's
+ * (`instanceId`), as the API filters them (docs/api/events.md). For
  * a page's aside: the latest `limit` rows, updated as activity arrives, and "View
  * all", which opens the team's Activity filtered the same way.
  */
 export function ActivityFeed({
   teamId,
-  projectId,
   instanceId,
   limit = 10,
   title = "Activity",
 }: {
   teamId: string;
-  projectId?: string;
   instanceId?: string;
   limit?: number;
   title?: string;
 }) {
   const headingId = useId();
-  const key = `${teamId} ${projectId} ${instanceId} ${limit}`;
+  const key = `${teamId} ${instanceId} ${limit}`;
   // `since`: the newest id of the first list, so rows that arrive later stand out.
   const [list, setList] = useState<{ key: string; rows?: Activity[]; since?: string; failed?: boolean }>();
   const requests = useRef(0);
@@ -52,7 +50,7 @@ export function ActivityFeed({
     const request = ++requests.current;
     const { data } = await api
       .GET("/teams/{teamId}/activity", {
-        params: { path: { teamId }, query: { projectId, instanceId, limit } },
+        params: { path: { teamId }, query: { instanceId, limit } },
       })
       .catch(() => ({ data: undefined }));
     if (request !== requests.current) return; // a newer request is on its way
@@ -61,7 +59,7 @@ export function ActivityFeed({
       if (!data) return { key, rows: same?.rows, since: same?.since, failed: !same?.rows };
       return { key, rows: data, since: same?.since ?? data[0]?.id ?? "0" };
     });
-  }, [key, teamId, projectId, instanceId, limit]);
+  }, [key, teamId, instanceId, limit]);
 
   useEffect(() => {
     const first = setTimeout(load); // after the effect, not inside it
@@ -77,7 +75,7 @@ export function ActivityFeed({
   });
 
   const current = list?.key === key ? list : undefined;
-  const filter = instanceId ? `?instanceId=${instanceId}` : projectId ? `?projectId=${projectId}` : "";
+  const filter = instanceId ? `?instanceId=${instanceId}` : "";
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-xl border bg-card p-5">
