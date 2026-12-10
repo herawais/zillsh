@@ -2,9 +2,18 @@
 
 The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
-## M10: instance settings
+## M11: Ubuntu 26.04
 
-From the roadmap's "Next: M10". Lean mode: one agent works through T-060, T-061, then T-062. M10 is done when T-062's full browser suite passes.
+From the roadmap's "Next: M11". Lean mode: one agent works through T-063, then T-064. M11 is done when T-064's deploy specs and full browser suite pass against a 26.04 test server.
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-063 Ubuntu 26.04 for the installer and the test images](T-063-ubuntu-2604-installer.md) | platform | T-062 |
+| [T-064 Managed servers on Ubuntu 26.04](T-064-ubuntu-2604-servers.md) | ansible | T-063 |
+
+## M10: instance settings (done)
+
+Done: T-062's full browser suite passed 45 of 45 in 30 minutes. Lean mode: one agent worked through T-060, T-061, then T-062.
 
 | Task | Area | Depends on |
 |---|---|---|

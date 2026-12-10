@@ -14,11 +14,12 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M7 Heroku-style dashboard, live** | A simple, clean dashboard where the same things are always in the same place, and everything updates live: build cards, activity, notifications and toasts |
 | **M8 Install in one command, and the team overview** | One command installs Zillsh on a fresh server and prints a URL with a one-time token for the first account. A team opens on an overview of what needs attention |
 | **M9 Releases and updates** (on hold) | Zillsh has versions and updates itself to the latest `main`. On hold since 2026-12-09: the owner rejected the first design, and the update-button design awaits approval |
-| **M10 Instance settings** | An instance's Settings tab edits its Odoo configuration and its extra Python packages. "Save and restart" applies them at once, and deploys keep them |
+| **M10 Instance settings** (done) | An instance's Settings tab edits its Odoo configuration and its extra Python packages. "Save and restart" applies them at once, and deploys keep them |
+| **M11 Ubuntu 26.04** | Zillsh installs on Ubuntu 26.04, and manages 26.04 servers as it does 24.04 ones |
 
 ## Status
 
-M0 to M8 are done, plus T-055 and T-056: every task from T-001 to T-056 is on `main`. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
+M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062, except the on-hold M9 (T-057 to T-059), is on `main`. M10 (T-060 to T-062) added instance settings: Odoo options and extra Python packages, applied with a restart and kept by deploys; its full browser suite passed 45 of 45 in 30 minutes. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
 
 ## M8 (done)
 
@@ -33,13 +34,17 @@ M0 to M8 are done, plus T-055 and T-056: every task from T-001 to T-056 is on `m
   - Recent activity, and a summary of the servers.
   - Needs a small API summary endpoint, then the page on the kit.
 
-## Next: M10 Instance settings (planned: T-060 to T-062)
+## Next: M11 Ubuntu 26.04 (planned: T-063, T-064)
 
-The roadmap's "Odoo configuration per instance" and "Python packages editable from the dashboard" below, built together: both live in the instance's Settings tab, and both apply through one short playbook that rewrites the instance's configuration, installs its packages and restarts it. Areas: ansible, api (with the engine's job), web.
+The roadmap's "Ubuntu 26.04 LTS" below: the installer and the test images first (platform), then the roles on a 26.04 test server (ansible). M11 is done when every deploy spec and the full browser suite pass against a 26.04 test server.
+
+## M10 Instance settings (done)
+
+The roadmap's "Odoo configuration per instance" and "Python packages editable from the dashboard" below, built together in T-060 to T-062: both live in the instance's Settings tab, and both apply through one playbook, `instance_configure`, that rewrites the instance's configuration, installs its packages and restarts it. A setting that stops Odoo from starting is rolled back.
 
 ## Order after M10 (owner, 2026-12-09)
 
-1. Ubuntu 26.04.
+1. Ubuntu 26.04 (M11).
 2. Install Zillsh without Docker.
 3. Slack and webhook alerts.
 4. Cloud provider integrations, after a brainstorm.
@@ -158,6 +163,7 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
 - **Odoo behind a non-standard port loses the port on redirects.** The instance's Nginx sends `X-Forwarded-Host` without the port, so after sign-in Odoo redirects to port 80. Sending `$http_host` instead fixes it. This is harmless on ports 80 and 443; found on the dev stack's port 8069.
 - **Typing into a form before it has loaded** (T-047): the text becomes the form's starting value, so Save stays disabled until it changes again. `useDirtyForm` should compare with the server's values instead of a snapshot taken at mount.
 - **Ansible task names and messages still say "Zill"** (T-054). Examples are "Bootstrap a Zill-managed server" and "Zill supports Ubuntu …", and people see them in run logs. Renaming them, without touching templates or the test fixtures, is a small ansible task.
+- **Secrets in instance settings (needs the owner's call; found in T-062).** Option values are stored in clear and returned to every member by `GET …/settings`, developers included. An owner who saves `smtp_password` (or a module's API key) as a custom parameter of production exposes it to developers through the API. The dashboard only hides such values in its forms. Proposed: options whose name looks secret (`pass`, `secret`, `token`, `key`) are stored encrypted like every other secret and are write-only: the API returns a placeholder, and a save that sends the placeholder keeps the stored value. The alternative is refusing such names and pointing to Odoo's own settings (Outgoing Mail Servers), which some modules can't use.
 - **Instance settings follow-ups** (T-060, T-061), a small ansible task:
   - `playbook-contract.md` says to tag every text variable `!unsafe`. The engine tags the whole `vars.json` mapping instead, because a tagged string loses its type (`"17.0"` becomes a float). The contract should say so.
   - A failed `instance_configure` leaves the failed list in the server's `extra-requirements.txt`, while Zillsh keeps the previous one, until the next deploy or configure. The rollback should restore that file too.
