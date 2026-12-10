@@ -17,7 +17,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /(instances|monitoring|devtools|instance|production|backups|layout)\.spec\.ts/,
+      testIgnore: /(instances|monitoring|devtools|instance|production|backups|settings|layout)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -69,13 +69,21 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["production"],
     },
-    // Last of all: walks every page, on the servers, instance, updates, backups and
-    // activity the projects before it leave.
+    // After "backups": it edits shop's odoo.conf and requirements.txt and applies them,
+    // while no other playbook runs on the test server.
+    {
+      name: "settings",
+      testMatch: /settings\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["backups"],
+    },
+    // Last of all: walks every page, on the servers, instance, updates, backups,
+    // settings versions and activity the projects before it leave.
     {
       name: "layout",
       testMatch: /layout\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["backups"],
+      dependencies: ["settings"],
     },
   ],
 });
