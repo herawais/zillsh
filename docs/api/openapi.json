@@ -1154,6 +1154,8 @@
                 "update.failed",
                 "instance.created",
                 "instance.production_changed",
+                "instance.restarted",
+                "instance.restart_failed",
                 "instance.removal_queued",
                 "instance.removed",
                 "instance.removal_failed",
@@ -3238,6 +3240,66 @@
         ]
       }
     },
+    "/teams/{teamId}/instances/{instanceId}/restart": {
+      "post": {
+        "operationId": "InstancesController_restart",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Restarts Odoo with its current settings: instance_configure with both files as applied. Its outcome is recorded as instance.restarted or instance.restart_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestartDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "code busy: something runs on the instance (an update, a settings change, a restart, a backup, a restore). no_database: no update has created its database yet. removing: it is being removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConflictDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
     "/teams/{teamId}/instances/{instanceId}/copy": {
       "post": {
         "operationId": "InstancesController_copy",
@@ -3442,7 +3504,14 @@
             "description": "Not in your team, or a kind other than odoo-conf and requirements"
           },
           "409": {
-            "description": "basedOn is not the applied version, something runs on the instance, it has no database yet, or it is being removed"
+            "description": "code conflict: basedOn is not the applied version. busy: something runs on the instance. no_database: no update has created its database yet. removing: it is being removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceConflictDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3996,7 +4065,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The team's home page: what needs attention, production and the servers",
+            "description": "The team's Overview dashboard, in one call: the stat tiles, the server and update charts, what needs attention, recent activity and the production instances",
             "content": {
               "application/json": {
                 "schema": {
@@ -4587,6 +4656,8 @@
               "update.failed",
               "instance.created",
               "instance.production_changed",
+              "instance.restarted",
+              "instance.restart_failed",
               "instance.removal_queued",
               "instance.removed",
               "instance.removal_failed",
@@ -6386,6 +6457,52 @@
           "update"
         ]
       },
+      "RestartDto": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The instance_configure run that restarts Odoo with its applied settings"
+          }
+        },
+        "required": [
+          "runId"
+        ]
+      },
+      "InstanceConflictDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 409
+          },
+          "error": {
+            "type": "string",
+            "example": "Conflict"
+          },
+          "message": {
+            "type": "string",
+            "example": "Something is running on this instance: save once it finishes"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "conflict",
+              "no_database",
+              "busy",
+              "removing"
+            ],
+            "description": "conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed"
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message",
+          "code"
+        ]
+      },
       "CopyDto": {
         "type": "object",
         "properties": {
@@ -6865,6 +6982,205 @@
           "data"
         ]
       },
+      "InstancesTileDto": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "number",
+            "description": "Instances whose status is running"
+          },
+          "total": {
+            "type": "number",
+            "description": "All the team's instances"
+          },
+          "failed": {
+            "type": "number",
+            "description": "Instances whose status is failed"
+          }
+        },
+        "required": [
+          "running",
+          "total",
+          "failed"
+        ]
+      },
+      "ServersTileDto": {
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "number",
+            "description": "Servers whose status is ready"
+          },
+          "total": {
+            "type": "number",
+            "description": "All the team's servers"
+          },
+          "unreachable": {
+            "type": "number",
+            "description": "Servers whose status is unreachable"
+          }
+        },
+        "required": [
+          "ready",
+          "total",
+          "unreachable"
+        ]
+      },
+      "BackupsTileDto": {
+        "type": "object",
+        "properties": {
+          "backedUp": {
+            "type": "number",
+            "description": "Production instances with a successful backup in the last 26 hours"
+          },
+          "total": {
+            "type": "number",
+            "description": "Production instances"
+          },
+          "overdue": {
+            "type": "number",
+            "description": "Production instances with a database and no successful backup in the last 26 hours (counted from their creation before the first): the overdue backups that need attention"
+          }
+        },
+        "required": [
+          "backedUp",
+          "total",
+          "overdue"
+        ]
+      },
+      "AlertsTileDto": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "number",
+            "description": "Alerts not resolved yet"
+          },
+          "raised": {
+            "type": "number",
+            "description": "Alerts raised in the last 24 hours, resolved since or not"
+          }
+        },
+        "required": [
+          "open",
+          "raised"
+        ]
+      },
+      "UpdatesTileDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number",
+            "description": "Updates queued in the last 7 days"
+          },
+          "failed": {
+            "type": "number",
+            "description": "Of those, the ones that failed"
+          }
+        },
+        "required": [
+          "total",
+          "failed"
+        ]
+      },
+      "OverviewTilesDto": {
+        "type": "object",
+        "properties": {
+          "instances": {
+            "$ref": "#/components/schemas/InstancesTileDto"
+          },
+          "servers": {
+            "$ref": "#/components/schemas/ServersTileDto"
+          },
+          "backups": {
+            "$ref": "#/components/schemas/BackupsTileDto"
+          },
+          "alerts": {
+            "$ref": "#/components/schemas/AlertsTileDto"
+          },
+          "updates": {
+            "$ref": "#/components/schemas/UpdatesTileDto"
+          }
+        },
+        "required": [
+          "instances",
+          "servers",
+          "backups",
+          "alerts",
+          "updates"
+        ]
+      },
+      "ServerPointDto": {
+        "type": "object",
+        "properties": {
+          "t": {
+            "format": "date-time",
+            "type": "string",
+            "description": "The start of the 15-minute bucket"
+          },
+          "cpu": {
+            "type": "number",
+            "nullable": true,
+            "description": "CPU in %: each reading's 1-minute load average divided by the server's CPU count, at most 100, averaged over the bucket. Null without a reading"
+          },
+          "memory": {
+            "type": "number",
+            "nullable": true,
+            "description": "Memory in use, in % of the total, averaged over the bucket. Null without a reading"
+          }
+        },
+        "required": [
+          "t",
+          "cpu",
+          "memory"
+        ]
+      },
+      "ServerSeriesDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "points": {
+            "description": "The 96 buckets of the last 24 hours, oldest first; the last is the current one",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServerPointDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "points"
+        ]
+      },
+      "UpdatesDayDto": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "example": "2026-12-10",
+            "description": "A day, in UTC"
+          },
+          "succeeded": {
+            "type": "number",
+            "description": "Updates queued that day that succeeded"
+          },
+          "failed": {
+            "type": "number",
+            "description": "Updates queued that day that failed"
+          }
+        },
+        "required": [
+          "day",
+          "succeeded",
+          "failed"
+        ]
+      },
       "AttentionItemDto": {
         "type": "object",
         "properties": {
@@ -6880,7 +7196,7 @@
               "alert.memory"
             ]
           },
-          "message": {
+          "details": {
             "type": "string",
             "example": "Update of shop failed"
           },
@@ -6905,128 +7221,33 @@
         },
         "required": [
           "kind",
-          "message",
+          "details",
           "since",
           "link",
           "instanceId",
           "serverId"
         ]
       },
-      "ServerOverviewDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "new",
-              "bootstrapping",
-              "ready",
-              "unreachable",
-              "failed"
-            ]
-          },
-          "readingAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true,
-            "description": "When the readings below were taken: the latest of the last 5 minutes, null without one"
-          },
-          "load1": {
-            "type": "number",
-            "nullable": true,
-            "description": "CPU: the load average over 1 minute"
-          },
-          "memoryUsed": {
-            "type": "number",
-            "nullable": true,
-            "description": "In bytes"
-          },
-          "memoryTotal": {
-            "type": "number",
-            "nullable": true,
-            "description": "In bytes"
-          },
-          "diskUsed": {
-            "type": "number",
-            "nullable": true,
-            "description": "In bytes"
-          },
-          "diskTotal": {
-            "type": "number",
-            "nullable": true,
-            "description": "In bytes"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "status",
-          "readingAt",
-          "load1",
-          "memoryUsed",
-          "memoryTotal",
-          "diskUsed",
-          "diskTotal"
-        ]
-      },
-      "ServerStatusCountsDto": {
-        "type": "object",
-        "properties": {
-          "new": {
-            "type": "number"
-          },
-          "bootstrapping": {
-            "type": "number"
-          },
-          "ready": {
-            "type": "number"
-          },
-          "unreachable": {
-            "type": "number"
-          },
-          "failed": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "new",
-          "bootstrapping",
-          "ready",
-          "unreachable",
-          "failed"
-        ]
-      },
-      "OverviewCountsDto": {
-        "type": "object",
-        "properties": {
-          "instances": {
-            "type": "number"
-          },
-          "production": {
-            "type": "number",
-            "description": "Production instances"
-          },
-          "productionBackedUp": {
-            "type": "number",
-            "description": "Production instances with a successful backup in the last 26 hours"
-          }
-        },
-        "required": [
-          "instances",
-          "production",
-          "productionBackedUp"
-        ]
-      },
       "OverviewDto": {
         "type": "object",
         "properties": {
+          "tiles": {
+            "$ref": "#/components/schemas/OverviewTilesDto"
+          },
+          "serverSeries": {
+            "description": "Each server with a reading in the last 24 hours, in the order they were added",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServerSeriesDto"
+            }
+          },
+          "updatesPerDay": {
+            "description": "The last 14 days in UTC, oldest first, today last",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpdatesDayDto"
+            }
+          },
           "attention": {
             "description": "What needs a person, newest first, at most 25",
             "type": "array",
@@ -7037,6 +7258,13 @@
           "attentionTotal": {
             "type": "number"
           },
+          "activity": {
+            "description": "The team's last 10 activities, newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityDto"
+            }
+          },
           "production": {
             "description": "The production instances, by name, at most 25",
             "type": "array",
@@ -7046,33 +7274,17 @@
           },
           "productionTotal": {
             "type": "number"
-          },
-          "servers": {
-            "description": "By name, at most 25",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ServerOverviewDto"
-            }
-          },
-          "serversTotal": {
-            "type": "number"
-          },
-          "serversByStatus": {
-            "$ref": "#/components/schemas/ServerStatusCountsDto"
-          },
-          "counts": {
-            "$ref": "#/components/schemas/OverviewCountsDto"
           }
         },
         "required": [
+          "tiles",
+          "serverSeries",
+          "updatesPerDay",
           "attention",
           "attentionTotal",
+          "activity",
           "production",
-          "productionTotal",
-          "servers",
-          "serversTotal",
-          "serversByStatus",
-          "counts"
+          "productionTotal"
         ]
       },
       "HealthStatus": {

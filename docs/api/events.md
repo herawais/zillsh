@@ -64,6 +64,7 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 | `update.started`, `update.succeeded`, `update.failed` | engine: the update's run | instance, server; the copy's source as related. The update that creates the database records `instance.created` instead of `update.succeeded` |
 | `instance.created` | engine: the first database exists | instance, server |
 | `instance.production_changed` | api: an owner switched Production (actor) | instance, server |
+| `instance.restarted`, `instance.restart_failed` | engine: the restart's `instance_configure` run (the actor who clicked Restart) | instance, server |
 | `instance.removal_queued` | api | instance, server |
 | `instance.removed`, `instance.removal_failed` | engine | instance, server |
 | `repository.attached`, `repository.detached` | api (actor) | instance, server |
@@ -80,7 +81,7 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 | `member.joined` | api: an invite accepted (the actor is the new member) | none |
 | `member.removed` | api: removed, or left (the actor is who removed them) | none |
 
-**Toast kinds** (`TOAST_KINDS` in `apps/api/src/modules/activity/kinds.ts`): `update.succeeded`, `update.failed`, `instance.created`, `settings.applied`, `settings.failed`, `backup.succeeded`, `backup.failed`, `restore.succeeded`, `restore.failed`, `alert.raised`, `server.unreachable`. Queued kinds, and the echoes of a click (`instance.production_changed`, `repository.attached`, `repository.detached`), update the page and toast nothing.
+**Toast kinds** (`TOAST_KINDS` in `apps/api/src/modules/activity/kinds.ts`): `update.succeeded`, `update.failed`, `instance.created`, `instance.restarted`, `instance.restart_failed`, `settings.applied`, `settings.failed`, `backup.succeeded`, `backup.failed`, `restore.succeeded`, `restore.failed`, `alert.raised`, `server.unreachable`. Queued kinds, and the echoes of a click (`instance.production_changed`, `repository.attached`, `repository.detached`), update the page and toast nothing.
 
 ### Changed
 
@@ -88,7 +89,7 @@ A `changed` frame says "refetch what shows this". It carries no id and is never 
 
 | `kind` | `id` is | Sent when |
 |---|---|---|
-| `instance` | the instance's id | its status changes (engine), its domain or Production changes, or its removal is queued (api), or a settings run ended (engine: `managedConf` may have changed) |
+| `instance` | the instance's id | its status changes (engine), its domain or Production changes, or its removal or a restart is queued (api), or a settings or restart run ended (engine: `managedConf` may have changed) |
 | `update` | the update's id, with `instanceId` | its current step changes, at most every 3 s (engine) |
 | `repository` | the repository's id, with `instanceId` | it is attached, changed, reordered or detached (api), or an update deployed it (engine) |
 | `settings` | the settings version's id, with `instanceId` | a version of `odoo.conf` or `requirements.txt` is saved (api), or its run applied it or failed (engine): refetch the instance's settings files |
