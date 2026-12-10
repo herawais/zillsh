@@ -9,8 +9,12 @@ const INTERRUPTED = 'Interrupted: Zillsh restarted during this run\n';
 
 /**
  * When the engine starts, runs a previous process left `running` can never
- * finish: mark them failed, with their servers. An instance an interrupted
- * update was creating is `failed`; one it was updating is `running` again.
+ * finish: mark them failed. A server whose bootstrap was interrupted is
+ * `failed`; one whose instance run was interrupted stays as it is, since its
+ * other instances still run and its metrics are still read (T-071: marking it
+ * failed stopped the readings, so every instance on it showed "–" memory).
+ * An instance an interrupted update was creating is `failed`; one it was
+ * updating is `running` again.
  * An instance whose removal was interrupted is `failed`, so it can be removed
  * again. Queued runs are left alone, because their jobs survive in Redis and
  * will run. Then no update whose run ended keeps a creation's admin password,
@@ -30,16 +34,22 @@ export class StaleRuns implements OnApplicationBootstrap {
 
   async sweep(): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
-      const [rows]: [{ id: string; server_id: string }[], number] =
-        await manager.query(
-          `UPDATE runs SET status = 'failed', finished_at = now(), log = log || $1
-           WHERE status = 'running' RETURNING id, server_id`,
-          [INTERRUPTED],
-        );
+      const [rows]: [
+        { id: string; server_id: string; playbook: string }[],
+        number,
+      ] = await manager.query(
+        `UPDATE runs SET status = 'failed', finished_at = now(), log = log || $1
+           WHERE status = 'running' RETURNING id, server_id, playbook`,
+        [INTERRUPTED],
+      );
       if (rows.length) {
         await manager.query(
           `UPDATE servers SET status = 'failed' WHERE id = ANY($1)`,
-          [rows.map((row) => row.server_id)],
+          [
+            rows
+              .filter((row) => row.playbook === 'server_bootstrap')
+              .map((row) => row.server_id),
+          ],
         );
         await manager.query(
           `UPDATE instances i

@@ -75,10 +75,29 @@ describe('StaleRuns', () => {
     // A queued removal's job survives in Redis and still runs.
     expect(await status('runs', waiting)).toBe('queued');
     expect(await status('instances', next)).toBe('removing');
-    expect(
+  });
+
+  it('fails a server only when its bootstrap was cut off, so its metrics keep being read', async () => {
+    const serverStatus = async () =>
       (await sql('SELECT status FROM servers WHERE id = $1', [serverId]))[0]
-        .status,
-    ).toBe('failed');
+        .status;
+    await sql(`UPDATE servers SET status = 'ready' WHERE id = $1`, [serverId]);
+    for (const playbook of [
+      'instance_deploy',
+      'instance_configure',
+      'instance_backup',
+      'instance_restore',
+      'instance_remove',
+    ])
+      await run(playbook, 'running');
+
+    await new StaleRuns(ctx.dataSource).sweep();
+    expect(await serverStatus()).toBe('ready');
+
+    const bootstrap = await run('server_bootstrap', 'running');
+    await new StaleRuns(ctx.dataSource).sweep();
+    expect(await status('runs', bootstrap)).toBe('failed');
+    expect(await serverStatus()).toBe('failed');
   });
 
   it('clears the admin password of every creation whose run ended, and only theirs', async () => {
