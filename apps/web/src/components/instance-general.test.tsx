@@ -19,11 +19,17 @@ function renderGeneral(rights: { canEdit: boolean; canSwitchProduction: boolean 
 
 const box = (name: string) => screen.getByRole("textbox", { name }) as HTMLInputElement;
 
-test("name, server and version read-only; the domain editable, empty for <name>.<base domain>", () => {
+test("name, server and version as text, not fields; the domain editable, empty for <name>.<base domain>", () => {
   renderGeneral({ canEdit: true, canSwitchProduction: true });
-  expect(box("Name").readOnly).toBe(true);
-  expect(box("Server").readOnly).toBe(true);
-  expect(box("Odoo version")).toHaveProperty("value", "17.0");
+  const facts = screen.getAllByRole("term").map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+  expect(facts).toEqual([
+    ["Name", "shop"],
+    ["Server", "web-1"],
+    ["Odoo version", "17.0"],
+  ]);
+  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Server" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Odoo version" })).toBeNull();
   expect(box("Domain").readOnly).toBe(false);
   expect(box("Domain").placeholder).toBe("shop.zill.test");
   expect(screen.getByText(/Leave empty for shop.zill.test/)).toBeDefined();

@@ -146,10 +146,10 @@ test('the "⋯" menu lists Copy database from… and Back up now, then Remove in
 test("Settings shows the name, server and version read-only, the domain and Production", async ({ page }) => {
   await page.goto(`${instancePath}/settings`);
   const general = page.getByRole("region", { name: "General" });
-  await expect(general.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("shop");
-  await expect(general.getByRole("textbox", { name: "Name", exact: true })).not.toBeEditable();
-  await expect(general.getByRole("textbox", { name: "Server" })).toHaveValue("build-server");
-  await expect(general.getByRole("textbox", { name: "Odoo version" })).toHaveValue("17.0");
+  // Fixed at creation, so text rather than fields.
+  await expect(general.getByRole("term")).toHaveText(["Name", "Server", "Odoo version"]);
+  await expect(general.getByRole("definition")).toHaveText(["shop", "build-server", "17.0"]);
+  await expect(general.getByRole("textbox", { name: "Name", exact: true })).toHaveCount(0);
   await expect(general.getByRole("textbox", { name: "Domain" })).toHaveAttribute("placeholder", "shop.zill.test");
   await expect(general.getByRole("switch", { name: "Production" })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
