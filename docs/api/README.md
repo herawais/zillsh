@@ -104,3 +104,35 @@ Each attention item has a `kind`, `details`, `since`, a dashboard `link`, and th
 | `backup.overdue` | A production instance with a database has no successful backup in the last 26 hours | 26 hours after its last backup, or its creation | its backups |
 | `server.failed` | A server's bootstrap failed (status `failed`) | when its last bootstrap finished | the server |
 | `alert.unreachable`, `alert.disk`, `alert.memory` | An alert is open on a server | when it opened | the server |
+
+## Running the API
+
+Docker mode runs the API in its image (`infra/docker/api.Dockerfile`). A native install (decision 0005) runs the same build from `/opt/zillsh` as the `zillsh` user, under systemd.
+
+| Command, in `apps/api` | What |
+|---|---|
+| `node dist/main.js` | The API. It also applies pending migrations when it starts |
+| `node dist/cli.js migrate` | Applies pending migrations, then exits 0. Prints `Applied <name>` for each, or `No pending migrations`. A native install's unit runs it before the API |
+| `node dist/cli.js setup-token` | Prints the one-time link that creates the first account (decision 0002) |
+| `node dist/cli.js this-server-key …` | Prepares "This server", or turns it off (`src/cli.ts` lists the options) |
+
+Each reads its settings from the environment. A missing or invalid one stops the API, or the command with exit code 1, with a message naming the variable, never its value.
+
+| Variable | Meaning |
+|---|---|
+| `DATABASE_URL` | Required. Zillsh's database, a `postgres://` URL |
+| `PORT` | The port the API listens on. Default `3000` |
+| `HOST` | The address it listens on, an IP address. Unset, every interface, as in Docker mode. A native install sets `127.0.0.1` |
+| `ZILL_SECRET_KEY` | Required. 32 bytes, base64, that encrypt the secrets Zillsh stores |
+| `ZILL_PUBLIC_URL` | Required. How people and git providers reach Zillsh; webhook URLs are built from it |
+| `ZILL_THIS_SERVER_HOST` | How the API reaches the machine it runs on, the host a team gets when it adds "This server": a host name or IP address. Default `host.docker.internal`, which `compose.prod.yml` maps to the host. A native install sets `127.0.0.1` |
+| `NODE_ENV` | `production` in every install (the image sets it): production-only checks apply, and `ZILL_SETUP_TOKEN` is refused |
+| `ZILL_SETUP_TOKEN` | Development and tests only: a setup token that never expires |
+| `ACTIVITY_RECHECK_MS` | How often an open event stream re-checks its user's membership. Default `60000` |
+| `REDIS_URL`, `ZILL_ANSIBLE_DIR`, `ZILL_PLAYBOOK_TIMEOUT`, `ZILL_ENGINE_WORKERS` | The engine's, listed in [its brief](../../apps/api/src/engine/AGENTS.md#configuration) |
+
+The engine also needs, from the API's process:
+
+- `PATH` with `ansible-playbook` (the `bin` of ansible-core's venv) and OpenSSH's `ssh`, `ssh-keygen` and `ssh-keyscan`
+- `HOME`, a folder the API's user can write: Ansible keeps its temporary files in `~/.ansible/tmp`
+- a temporary folder it can write, `TMPDIR` or else `/tmp`, with a short path: a run's SSH sockets live in it, and a socket's path is limited to 107 bytes
