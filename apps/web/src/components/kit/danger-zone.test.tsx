@@ -5,6 +5,8 @@ import { FormSection } from "./form-section";
 
 afterEach(cleanup);
 
+const classes = (element: Element) => [...element.classList];
+
 test("DangerZone lists each destructive action with what it does", () => {
   render(
     <DangerZone
@@ -23,13 +25,31 @@ test("DangerZone lists each destructive action with what it does", () => {
   expect(screen.getByRole("button", { name: "Delete team…" })).toBeDefined();
 });
 
-test("FormSection is a titled region with its description", () => {
+test("DangerZone is the last section, laid out like the others, with a red-bordered panel after a rule", () => {
   render(
-    <FormSection title="Domain and certificates" description="Where instances answer.">
-      <input aria-label="Base domain" />
-    </FormSection>,
+    <>
+      <FormSection title="Team">
+        <input aria-label="Team name" />
+      </FormSection>
+      <DangerZone
+        items={[{ title: "Delete team", description: "Deletes it.", action: <button type="button">Delete team…</button> }]}
+      />
+    </>,
   );
-  const section = screen.getByRole("region", { name: "Domain and certificates" });
-  expect(section.textContent).toContain("Where instances answer.");
-  expect(screen.getByRole("textbox", { name: "Base domain" })).toBeDefined();
+  const section = screen.getByRole("region", { name: "Team" });
+  const zone = screen.getByRole("region", { name: "Danger zone" });
+
+  // The same columns as a FormSection: the title on the left, the panel across the right two thirds.
+  const grid = zone.firstElementChild!;
+  expect(classes(grid)).toEqual(classes(section.firstElementChild!));
+  const [heading, panel] = [...grid.children];
+  expect(heading.querySelector("h2")?.textContent).toBe("Danger zone");
+  expect(classes(heading.querySelector("h2")!)).toContain("text-destructive");
+  expect(panel.matches("[data-form-panel]")).toBe(true);
+  expect(classes(panel)).toContain("lg:@3xl:col-span-2");
+  expect(classes(panel)).toContain("border-destructive/40");
+  expect(panel.contains(screen.getByRole("button", { name: "Delete team…" }))).toBe(true);
+
+  // Always after a rule, since it comes last.
+  expect(classes(zone)).toEqual(expect.arrayContaining(["border-t", "pt-6"]));
 });

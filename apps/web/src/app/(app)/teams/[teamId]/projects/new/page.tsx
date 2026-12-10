@@ -37,17 +37,15 @@ async function New({ params }: Pick<PageProps<"/teams/[teamId]/projects/new">, "
     return (
       <div className="flex flex-col gap-5">
         <PageHeader breadcrumb={breadcrumb} title="New project" />
-        <div className="w-full max-w-[720px]">
-          <FormSection title="A server first">
-            <p>
-              A project&apos;s instances run on one of the team&apos;s servers.{" "}
-              <Link href={`/teams/${team.id}/servers/new`} className="font-semibold text-primary hover:underline">
-                Add a server
-              </Link>{" "}
-              first.
-            </p>
-          </FormSection>
-        </div>
+        <FormSection title="A server first">
+          <p>
+            A project&apos;s instances run on one of the team&apos;s servers.{" "}
+            <Link href={`/teams/${team.id}/servers/new`} className="font-semibold text-primary hover:underline">
+              Add a server
+            </Link>{" "}
+            first.
+          </p>
+        </FormSection>
       </div>
     );
   }

@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/hooks/use-hydrated";
 
 /**
- * The end of every form, in pages, tabs and dialogs alike: "Unsaved changes" on
- * the left, then Cancel, then Save on the right. Save submits the enclosing
+ * The end of every form, in pages, tabs and dialogs alike, as wide as the form
+ * (the page's full width in a page): "Unsaved changes" on the left, then Cancel,
+ * then Save at the right edge. Save submits the enclosing
  * form and is enabled only when something changed; ⌘S or Ctrl+S does the same.
  * While there are unsaved changes, reloading or closing the page asks first.
  * A form that creates something names its submit after it ("Create project").
@@ -64,7 +65,7 @@ export function FormFooter({
     <div
       ref={footer}
       data-form-footer
-      className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-5 py-3.5"
+      className="flex w-full flex-wrap items-center justify-end gap-3 rounded-xl border bg-card px-5 py-3.5"
     >
       <span className="flex grow items-center gap-2 text-[13px] text-muted-foreground">
         {dirty && (

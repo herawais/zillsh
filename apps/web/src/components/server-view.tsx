@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DeleteServerDialog } from "@/components/delete-server-dialog";
 import { DangerZone } from "@/components/kit/danger-zone";
+import { FormSection } from "@/components/kit/form-section";
 import { PageHeader } from "@/components/kit/page-header";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { LogPanel } from "@/components/log-panel";
@@ -193,34 +194,27 @@ export function ServerView({
 
         {runs}
 
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2>Connection</h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm">
-              {server.hostKeyFingerprint ? (
-                <>
-                  Trusted host key: <span className="font-mono">{server.hostKeyFingerprint}</span>
-                </>
-              ) : (
-                "The host key is not confirmed yet."
-              )}
-            </p>
-            {server.thisServer ? (
+        <FormSection title="Connection">
+          <p className="text-sm">
+            {server.hostKeyFingerprint ? (
               <>
-                <CopyField label="Zillsh's public key" value={server.publicKey} />
-                <p className="text-sm text-muted-foreground">
-                  Zillsh&apos;s installer installed this key on the machine Zillsh runs on.
-                </p>
+                Trusted host key: <span className="font-mono">{server.hostKeyFingerprint}</span>
               </>
             ) : (
-              <InstallKey server={server} />
+              "The host key is not confirmed yet."
             )}
-          </CardContent>
-        </Card>
+          </p>
+          {server.thisServer ? (
+            <>
+              <CopyField label="Zillsh's public key" value={server.publicKey} />
+              <p className="text-sm text-muted-foreground">
+                Zillsh&apos;s installer installed this key on the machine Zillsh runs on.
+              </p>
+            </>
+          ) : (
+            <InstallKey server={server} />
+          )}
+        </FormSection>
 
         {canManage && !server.hostKeyFingerprint && (
           <ConnectServer teamId={teamId} server={server} onBootstrapped={started} />

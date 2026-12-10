@@ -61,7 +61,7 @@ export function TeamGeneral({ team, canEdit }: { team: Team; canEdit: boolean })
   }
 
   return (
-    <div className="flex w-full max-w-[720px] flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
         {save.error && (
           <Alert variant="destructive">

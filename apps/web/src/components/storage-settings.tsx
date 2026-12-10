@@ -61,13 +61,7 @@ export function StorageSettings({ teamId, storage }: { teamId: string; storage: 
   );
 
   return (
-    <form
-      method="post"
-      ref={formRef}
-     
-      onSubmit={onSubmit}
-      className="flex w-full max-w-[720px] flex-col gap-5"
-    >
+    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
       {error && (
         <Alert variant="destructive">
           <AlertTitle>The storage refused the check</AlertTitle>

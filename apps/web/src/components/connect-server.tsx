@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { CopyField } from "@/components/copy-field";
+import { FormSection } from "@/components/kit/form-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useApiCall } from "@/hooks/use-api-call";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
@@ -49,80 +49,67 @@ export function ConnectServer({
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Check the connection</h2>
-          </CardTitle>
-          <CardDescription>
-            Zillsh asks {server.host} for its host key, so you can confirm it is your server.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <FormSection
+        title="Check the connection"
+        description={<>Zillsh asks {server.host} for its host key, so you can confirm it is your server.</>}
+      >
+        <Button
+          className="self-start"
+          variant={fingerprint ? "outline" : "default"}
+          disabled={!hydrated || scan.pending}
+          onClick={() =>
+            scan.run(
+              () => api.POST("/teams/{teamId}/servers/{serverId}/host-key/scan", { params: { path } }),
+              (key) => setFingerprint(key.fingerprint),
+            )
+          }
+        >
+          {scan.pending ? "Checking…" : "Check connection"}
+        </Button>
+        {scan.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{scan.error}</AlertDescription>
+          </Alert>
+        )}
+        {fingerprint && (
+          <>
+            <CopyField label="Host key fingerprint" value={fingerprint} />
+            <p className="text-sm text-muted-foreground">
+              To confirm it, run{" "}
+              <code className="font-mono">ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>{" "}
+              on the server: it must show the same fingerprint.
+            </p>
+          </>
+        )}
+      </FormSection>
+
+      {fingerprint && (
+        <FormSection
+          title="Trust and bootstrap"
+          description="From now on Zillsh connects only while the server offers this host key. Bootstrapping installs what Odoo needs and takes a few minutes."
+        >
           <Button
-            variant={fingerprint ? "outline" : "default"}
-            disabled={!hydrated || scan.pending}
+            className="self-start"
+            disabled={!hydrated || bootstrap.pending}
             onClick={() =>
-              scan.run(
-                () => api.POST("/teams/{teamId}/servers/{serverId}/host-key/scan", { params: { path } }),
-                (key) => setFingerprint(key.fingerprint),
+              bootstrap.run(
+                () =>
+                  api.POST("/teams/{teamId}/servers/{serverId}/bootstrap", {
+                    params: { path },
+                    body: { fingerprint },
+                  }),
+                onBootstrapped,
               )
             }
           >
-            {scan.pending ? "Checking…" : "Check connection"}
+            {bootstrap.pending ? "Starting…" : "Trust and bootstrap"}
           </Button>
-          {scan.error && (
+          {bootstrap.error && (
             <Alert variant="destructive">
-              <AlertDescription>{scan.error}</AlertDescription>
+              <AlertDescription>{bootstrap.error}</AlertDescription>
             </Alert>
           )}
-          {fingerprint && (
-            <>
-              <CopyField label="Host key fingerprint" value={fingerprint} />
-              <p className="text-sm text-muted-foreground">
-                To confirm it, run{" "}
-                <code className="font-mono">ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>{" "}
-                on the server: it must show the same fingerprint.
-              </p>
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      {fingerprint && (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2>Trust and bootstrap</h2>
-            </CardTitle>
-            <CardDescription>
-              From now on Zillsh connects only while the server offers this host key. Bootstrapping
-              installs what Odoo needs and takes a few minutes.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Button
-              disabled={!hydrated || bootstrap.pending}
-              onClick={() =>
-                bootstrap.run(
-                  () =>
-                    api.POST("/teams/{teamId}/servers/{serverId}/bootstrap", {
-                      params: { path },
-                      body: { fingerprint },
-                    }),
-                  onBootstrapped,
-                )
-              }
-            >
-              {bootstrap.pending ? "Starting…" : "Trust and bootstrap"}
-            </Button>
-            {bootstrap.error && (
-              <Alert variant="destructive">
-                <AlertDescription>{bootstrap.error}</AlertDescription>
-              </Alert>
-            )}
-          </CardContent>
-        </Card>
+        </FormSection>
       )}
     </>
   );

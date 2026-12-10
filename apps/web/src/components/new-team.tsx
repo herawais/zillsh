@@ -42,7 +42,7 @@ export function NewTeam({ first = false }: { first?: boolean }) {
             : "You become its owner, and can invite others to it."
         }
       />
-      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex w-full max-w-[720px] flex-col gap-5">
+      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
         <FormSection title="The team" description="Its servers, projects and members are its own.">
           {error && (
             <Alert variant="destructive">

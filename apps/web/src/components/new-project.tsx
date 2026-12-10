@@ -66,7 +66,7 @@ export function NewProject({
         title="New project"
         meta="A repository of Odoo addons. Each branch gets its own instance."
       />
-      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex w-full max-w-[720px] flex-col gap-5">
+      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
         {error && (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
@@ -148,7 +148,7 @@ function Connect({
         meta="Add these to the repository, so that Zillsh can fetch it and every push deploys."
         actions={{ primary: { label: "Open the project", href: `/teams/${teamId}/projects/${project.id}` } }}
       />
-      <div className="flex w-full max-w-[720px] flex-col gap-5">
+      <div className="flex flex-col gap-5">
         {!hasBaseDomain && (
           <Alert>
             <AlertTitle>Set a base domain before the first deploy</AlertTitle>

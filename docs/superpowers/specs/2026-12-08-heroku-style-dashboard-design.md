@@ -83,6 +83,7 @@ Positions that never change:
   - Each tab is its own URL, a link with `aria-current="page"` (my call), so a tab can be linked to and reloaded.
   - The team is a record too: the header's Settings opens it, with the tabs General, Members, Backup storage and Notifications. Members moves there from its own page.
 - **Forms:**
+  - **Width rule replaced:** [decision 0004](../../decisions/0004-instances-first.md), point 13, replaced "one column at most 720px wide" below on 2026-12-10. Every page is full width, and forms are two-column sections, as `apps/web/AGENTS.md`'s "Page layout" says.
   - one column at most 720px wide, labels above the fields, help text below them, errors under the field they belong to
   - the footer always reads **Cancel, then Save on the right**, in pages, tabs and dialogs alike
   - Save is enabled only when something changed, and the footer says "Unsaved changes" on its left

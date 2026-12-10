@@ -41,7 +41,7 @@ export function AddServer({
     <div className="flex flex-col gap-5">
       <PageHeader breadcrumb={breadcrumb} title="Add server" meta="An Ubuntu server that Zillsh reaches over SSH." />
 
-      <div className="flex w-full max-w-[720px] flex-col gap-5">
+      <div className="flex flex-col gap-5">
         {offered && !created && (
           <FormSection title="Which server">
             <RadioGroup aria-label="Which server" value={choice} onValueChange={(value) => setChoice(value as Choice)}>
