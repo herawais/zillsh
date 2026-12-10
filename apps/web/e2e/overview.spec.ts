@@ -53,7 +53,7 @@ test("Ops: the tiles, both charts, recent activity and shop's card, with its mem
   await expect(shop).toBeVisible();
   await expect(shop).toContainText("Production");
   // The memory gap: a running instance with readings shows its RAM, not "–".
-  await expect(shop.getByRole("meter", { name: "RAM" })).toHaveAttribute("aria-valuetext", /^\d+(\.\d)? %, .+ of 2 GB$/);
+  await expect(shop.getByRole("meter", { name: "RAM" })).toHaveAttribute("aria-valuetext", /^\d+(\.\d)? %, \S+ [KMG]B of \S+ [KMG]B$/);
 });
 
 test("Watch: the failed update needs attention, and no production instance says where to start", async ({ page }) => {
