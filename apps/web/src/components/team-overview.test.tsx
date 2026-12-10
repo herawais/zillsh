@@ -1,191 +1,312 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { emitLiveEvent } from "@/components/live/use-live-events";
 import type { components } from "@/lib/api/schema";
-import { TeamOverview } from "./team-overview";
+import { NeedsAttention, OverviewTiles, ProductionInstances, RecentActivity, TeamOverview } from "./team-overview";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-// The feed loads and follows activity itself (activity-feed.test.tsx).
-vi.mock("@/components/live/activity-feed", () => ({
-  ActivityFeed: ({ title }: { title: string }) => <section aria-label={title} />,
-}));
+const { get } = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock("@/lib/api/client", () => ({ api: { GET: get } }));
 
-afterEach(cleanup);
+// jsdom measures nothing; the charts only need these to exist.
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
 
 type Overview = components["schemas"]["OverviewDto"];
+type Tiles = components["schemas"]["OverviewTilesDto"];
+type Instance = components["schemas"]["InstanceDto"];
 
-const now = Date.parse("2026-12-09T12:00:00Z");
+const now = Date.parse("2026-12-10T12:00:00Z");
 const minutesAgo = (n: number) => new Date(now - n * 60_000).toISOString();
+const MB = 1024 ** 2;
 const GB = 1024 ** 3;
 
-const instance = (fields: Partial<components["schemas"]["InstanceDto"]>): components["schemas"]["InstanceDto"] => ({
+const instance = (fields: Partial<Instance> = {}): Instance => ({
   id: "abcd1234",
   name: "acme",
   status: "running",
   production: true,
   edition: "community",
   serverId: "s1",
-  serverName: "hetzner-1",
+  serverName: "web-1",
   odooVersion: "17.0",
   domain: null,
-  hostname: "acme.example.com",
-  url: "https://acme.example.com",
-  memoryUsed: null,
+  hostname: "acme.zill.test",
+  url: "http://acme.zill.test",
+  memoryUsed: 512 * MB,
   memoryLimit: 2 * GB,
-  cpuPercent: null,
-  lastBackup: null,
+  cpuPercent: 3.5,
+  lastBackup: { at: minutesAgo(90), storage: null },
   firstRepository: null,
-  createdAt: minutesAgo(600),
+  createdAt: minutesAgo(6000),
   ...fields,
 });
 
-const none: Overview = {
+const tiles: Tiles = {
+  instances: { running: 3, total: 4, failed: 0 },
+  servers: { ready: 2, total: 2, unreachable: 0 },
+  backups: { backedUp: 1, total: 1, overdue: 0 },
+  alerts: { open: 0, raised: 1 },
+  updates: { total: 12, failed: 0 },
+};
+
+const overview: Overview = {
+  tiles,
+  serverSeries: [
+    {
+      id: "s1",
+      name: "web-1",
+      points: [{ t: minutesAgo(0), cpu: 12.5, memory: 40 }],
+    },
+  ],
+  updatesPerDay: Array.from({ length: 14 }, (_, n) => ({
+    day: `2026-11-${String(27 + n).padStart(2, "0")}`,
+    succeeded: n === 13 ? 2 : 0,
+    failed: 0,
+  })),
   attention: [],
   attentionTotal: 0,
-  production: [],
-  productionTotal: 0,
-  servers: [],
-  serversTotal: 0,
-  serversByStatus: { new: 0, bootstrapping: 0, ready: 0, unreachable: 0, failed: 0 },
-  counts: { instances: 0, production: 0, productionBackedUp: 0 },
-};
-
-const server = {
-  id: "s1",
-  name: "hetzner-1",
-  status: "ready" as const,
-  readingAt: minutesAgo(1),
-  load1: 0.42,
-  memoryUsed: 3 * GB,
-  memoryTotal: 8 * GB,
-  diskUsed: 40 * GB,
-  diskTotal: 80 * GB,
-};
-
-const full: Overview = {
-  ...none,
-  attention: [
+  activity: [
     {
-      kind: "update.failed",
-      message: "Update of acme failed",
-      since: minutesAgo(2),
+      id: "7",
+      kind: "update.succeeded",
+      message: "Update of acme succeeded",
       link: "/teams/t1/instances/abcd1234/updates/u1",
       instanceId: "abcd1234",
+      relatedInstanceId: null,
       serverId: "s1",
-    },
-    {
-      kind: "alert.disk",
-      message: "Server hetzner-1 is using over 90 % of its disk",
-      since: minutesAgo(60),
-      link: "/teams/t1/servers/s1",
-      instanceId: null,
-      serverId: "s1",
+      actor: null,
+      createdAt: minutesAgo(3),
     },
   ],
-  attentionTotal: 2,
-  production: [
-    instance({ id: "abcd1234", name: "acme", memoryUsed: 1.2 * GB, lastBackup: { at: minutesAgo(180), storage: "s3" } }),
-    instance({ id: "efgh5678", name: "books" }),
-  ],
-  productionTotal: 2,
-  servers: [
-    server,
-    {
-      ...server,
-      id: "s2",
-      name: "old-box",
-      status: "unreachable",
-      readingAt: null,
-      load1: null,
-      memoryUsed: null,
-      memoryTotal: null,
-      diskUsed: null,
-      diskTotal: null,
-    },
-  ],
-  serversTotal: 2,
-  serversByStatus: { new: 0, bootstrapping: 0, ready: 1, unreachable: 1, failed: 0 },
-  counts: { instances: 3, production: 2, productionBackedUp: 1 },
+  production: [instance()],
+  productionTotal: 1,
 };
 
-function show(overview: Overview, can = true) {
-  render(<TeamOverview teamId="t1" overview={overview} now={now} canAddServers={can} canAddInstances={can} />);
+const ok = (data: Overview) => ({ data, response: { ok: true, status: 200 } });
+
+function renderOverview(role: "owner" | "developer" = "owner") {
+  return render(
+    <TeamOverview teamId="t1" teamName="Ops" canAddServers={role === "owner"} canAddInstances={role === "owner"} />,
+  );
 }
 
-const section = (name: string) => screen.getByRole("region", { name });
-const rowsOf = (name: string) => within(section(name)).getAllByRole("row").slice(1); // after the header row
-const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((cell) => cell.textContent);
-
-test("an empty team gets one card: add a server, then an instance", () => {
-  show(none);
-
-  const card = section("Get started");
-  const links = within(card).getAllByRole("link");
-  expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-    ["Add server", "/teams/t1/servers/new"],
-    ["New instance", "/teams/t1/instances/new"],
-  ]);
-  expect(screen.queryByRole("region", { name: "Needs attention" })).toBeNull();
-  expect(screen.queryByRole("table")).toBeNull();
-});
-
-test("a developer's empty team says who adds them, without links", () => {
-  show(none, false);
-
-  expect(within(section("Get started")).queryAllByRole("link")).toHaveLength(0);
-  expect(screen.getByText("An owner or an admin of the team adds them.")).toBeDefined();
-});
-
-test("nothing needs attention: said in words, in green", () => {
-  show({ ...full, attention: [], attentionTotal: 0 });
-
-  const empty = within(section("Needs attention")).getByText("Nothing needs attention");
-  expect(empty.className).toContain("text-status-good-text");
-  expect(within(section("Needs attention")).queryByRole("table")).toBeNull();
-});
-
-test("what needs attention, newest first, each linking to its update or server", () => {
-  show(full);
-
-  const heading = within(section("Needs attention")).getByRole("heading", { name: "Needs attention" });
-  expect(heading.parentElement?.textContent).toBe("Needs attention2");
-  const rows = rowsOf("Needs attention");
-  expect(rows.map(cells)).toEqual([
-    ["Update failed", "Update of acme failed", "2 min ago"],
-    ["Disk over 90 %", "Server hetzner-1 is using over 90 % of its disk", "1 h ago"],
-  ]);
-  expect(within(rows[0]).getByRole("link").getAttribute("href")).toBe("/teams/t1/instances/abcd1234/updates/u1");
-  expect(within(rows[1]).getByRole("link").getAttribute("href")).toBe("/teams/t1/servers/s1");
-  // A short list shows no View all.
-  expect(screen.queryByRole("link", { name: /View/ })).toBeNull();
-});
-
-test("production, servers and recent activity, with their readings", () => {
-  show(full);
-
-  expect(rowsOf("Production").map(cells)).toEqual([
-    ["acme", "hetzner-1", "Running", "1.2 GB of 2 GB", "3 h ago"],
-    ["books", "hetzner-1", "Running", "–", "Never"],
-  ]);
-  const never = within(section("Production")).getByText("Never");
-  expect(never.className).toContain("text-status-warning-text");
-  expect(within(rowsOf("Production")[0]).getByRole("link").getAttribute("href")).toBe(
-    "/teams/t1/instances/abcd1234",
+test("every part loads inside its own panel, then the dashboard: tiles, charts, attention beside activity, production cards", async () => {
+  let answer: (value: unknown) => void = () => {};
+  get.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  renderOverview();
+  // The first request goes out after the effect.
+  await vi.waitFor(() =>
+    expect(get).toHaveBeenCalledWith("/teams/{teamId}/overview", { params: { path: { teamId: "t1" } } }),
   );
+  expect(screen.getByRole("heading", { level: 1, name: "Ops" })).toBeDefined();
+  const glance = screen.getByRole("region", { name: "At a glance" });
+  expect(glance.querySelectorAll('[data-stat-tile][aria-busy="true"]')).toHaveLength(5);
+  for (const name of ["Servers, last 24 hours", "Updates, last 14 days", "Needs attention", "Recent activity"])
+    expect(screen.getByRole("region", { name }).getAttribute("aria-busy")).toBe("true");
+  const production = screen.getByRole("region", { name: "Production instances" });
+  expect(within(production).getByRole("status").textContent).toBe("Loading…");
 
-  expect(within(section("Servers")).getByText("1 ready, 1 unreachable")).toBeDefined();
-  expect(rowsOf("Servers").map(cells)).toEqual([
-    ["hetzner-1", "Ready", "0.42", "3 GB of 8 GB", "40 GB of 80 GB"],
-    ["old-box", "Unreachable", "–", "–", "–"],
-  ]);
-
-  expect(section("Recent activity")).toBeDefined();
+  await act(async () => answer(ok(overview)));
+  const header = document.querySelector("[data-page-header]") as HTMLElement;
+  expect(header.textContent).toContain("4 instances · 2 servers");
+  expect(document.querySelectorAll('[aria-busy="true"]')).toHaveLength(0);
+  expect(within(glance).getByRole("link", { name: "Instances 3 of 4 running" })).toBeDefined();
+  expect(within(screen.getByRole("region", { name: "Servers, last 24 hours" })).getAllByRole("figure")).toHaveLength(2);
+  expect(screen.getByRole("region", { name: "Updates, last 14 days" }).textContent).toContain("Succeeded");
+  expect(screen.getByRole("region", { name: "Needs attention" }).textContent).toContain("Nothing needs attention");
+  expect(within(screen.getByRole("region", { name: "Recent activity" })).getByRole("link", { name: "Update of acme succeeded" }))
+    .toBeDefined();
+  expect(within(production).getByRole("article", { name: "acme" })).toBeDefined();
 });
 
-test("totals above 25 link to the full lists", () => {
-  show({ ...full, attentionTotal: 30, productionTotal: 26, serversTotal: 40 });
+test("the tiles: big numbers, links where the spec says, and a small line red or amber only when bad", () => {
+  const { unmount } = render(<OverviewTiles base="/teams/t1" tiles={tiles} />);
+  const glance = screen.getByRole("region", { name: "At a glance" });
+  const tileTexts = Array.from(glance.querySelectorAll("[data-stat-tile]"), (tile) => tile.textContent);
+  expect(tileTexts).toEqual([
+    "Instances3of 4 running",
+    "Servers2of 2 ready",
+    "Backups1of 1 production",
+    "Alerts01 raised in 24 hours",
+    "Updates12in 7 days · none failed",
+  ]);
+  const links = within(glance).getAllByRole("link").map((link) => link.getAttribute("href"));
+  expect(links).toEqual(["/teams/t1/instances", "/teams/t1/servers", "/teams/t1/activity?kind=alert"]);
+  expect(glance.querySelectorAll("[data-bad]")).toHaveLength(0);
+  unmount();
 
-  const links = ["View all in the team's activity", "View every instance", "View every server"].map((name) =>
-    screen.getByRole("link", { name }).getAttribute("href"),
+  render(
+    <OverviewTiles
+      base="/teams/t1"
+      tiles={{
+        instances: { running: 2, total: 4, failed: 2 },
+        servers: { ready: 1, total: 2, unreachable: 1 },
+        backups: { backedUp: 0, total: 2, overdue: 2 },
+        alerts: { open: 3, raised: 3 },
+        updates: { total: 5, failed: 1 },
+      }}
+    />,
   );
-  expect(links).toEqual(["/teams/t1/activity", "/teams/t1/instances", "/teams/t1/servers"]);
+  const bad = Array.from(document.querySelectorAll("[data-bad]"), (part) => [part.textContent, part.getAttribute("data-bad")]);
+  expect(bad).toEqual([
+    ["2 failed", "critical"],
+    ["1 unreachable", "critical"],
+    ["2 overdue", "warning"],
+    ["1 failed", "critical"],
+  ]);
+  expect(screen.getByText("2 failed").className).toContain("text-status-critical-text");
+  expect(screen.getByText("2 overdue").className).toContain("text-status-warning-text");
+  // The rest of the line, and the tile, stay as they are.
+  expect(screen.getByText("of 4 running").className).not.toMatch(/status-/);
+  for (const tile of document.querySelectorAll("[data-stat-tile]")) expect(tile.className).not.toMatch(/status-/);
+});
+
+test("what needs attention: kind pill, details linking where to act, since; nothing, in words and green", () => {
+  const { unmount } = render(
+    <NeedsAttention
+      base="/teams/t1"
+      now={now}
+      total={2}
+      items={[
+        {
+          kind: "alert.unreachable",
+          details: "Server db-1 does not answer",
+          since: minutesAgo(4),
+          link: "/teams/t1/servers/s2",
+          instanceId: null,
+          serverId: "s2",
+        },
+        {
+          kind: "update.failed",
+          details: "Update of acme failed",
+          since: minutesAgo(180),
+          link: "/teams/t1/instances/abcd1234/updates/u9",
+          instanceId: "abcd1234",
+          serverId: "s1",
+        },
+      ]}
+    />,
+  );
+  const panel = screen.getByRole("region", { name: "Needs attention" });
+  expect(panel.textContent).toContain("Needs attention2");
+  const rows = within(within(panel).getByRole("list", { name: "What needs attention" })).getAllByRole("listitem");
+  expect(rows.map((row) => row.textContent)).toEqual([
+    "UnreachableServer db-1 does not answer4 min ago",
+    "Update failedUpdate of acme failed3 h ago",
+  ]);
+  expect(within(rows[1]).getByRole("link", { name: "Update of acme failed" }).getAttribute("href")).toBe(
+    "/teams/t1/instances/abcd1234/updates/u9",
+  );
+  expect(within(panel).queryByRole("link", { name: /View all/ })).toBeNull();
+  unmount();
+
+  const { unmount: again } = render(<NeedsAttention base="/teams/t1" now={now} total={0} items={[]} />);
+  const calm = screen.getByText("Nothing needs attention");
+  expect(calm.className).toContain("text-status-good-text");
+  again();
+
+  // Past the 25 the API lists: View all.
+  render(<NeedsAttention base="/teams/t1" now={now} total={30} items={[]} />);
+  expect(screen.getByRole("link", { name: "View all in the team's activity" }).getAttribute("href")).toBe(
+    "/teams/t1/activity",
+  );
+});
+
+test("recent activity: the last events, and View all, which opens Activity", () => {
+  render(<RecentActivity base="/teams/t1" rows={overview.activity} />);
+  const panel = screen.getByRole("region", { name: "Recent activity" });
+  expect(within(panel).getByRole("link", { name: "View all activity" }).getAttribute("href")).toBe("/teams/t1/activity");
+  expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+  cleanup();
+
+  render(<RecentActivity base="/teams/t1" rows={[]} />);
+  expect(screen.getByRole("region", { name: "Recent activity" }).textContent).toContain("No activity yet.");
+});
+
+test("production instances: T-069's cards, with memory; none links owners to New instance", () => {
+  render(<ProductionInstances teamId="t1" instances={[instance()]} total={1} now={now} canAddInstances />);
+  const section = screen.getByRole("region", { name: "Production instances" });
+  expect(section.textContent).toContain("Production instances1");
+  const card = within(section).getByRole("article", { name: "acme" });
+  expect(card.textContent).toContain("25 %"); // 512 MB of 2 GB
+  cleanup();
+
+  render(<ProductionInstances teamId="t1" instances={[]} total={0} now={now} canAddInstances />);
+  const empty = screen.getByRole("region", { name: "Production instances" });
+  expect(empty.textContent).toContain("No production instances yet.");
+  expect(within(empty).getByRole("link", { name: "New instance" }).getAttribute("href")).toBe("/teams/t1/instances/new");
+  cleanup();
+
+  render(<ProductionInstances teamId="t1" instances={[]} total={0} now={now} canAddInstances={false} />);
+  expect(screen.queryByRole("link", { name: "New instance" })).toBeNull();
+});
+
+test("an empty team gets one card: add a server, then an instance; a developer's says who adds them", async () => {
+  const none: Overview = {
+    ...overview,
+    tiles: {
+      instances: { running: 0, total: 0, failed: 0 },
+      servers: { ready: 0, total: 0, unreachable: 0 },
+      backups: { backedUp: 0, total: 0, overdue: 0 },
+      alerts: { open: 0, raised: 0 },
+      updates: { total: 0, failed: 0 },
+    },
+    serverSeries: [],
+    activity: [],
+    production: [],
+    productionTotal: 0,
+  };
+  get.mockResolvedValue(ok(none));
+  renderOverview();
+  const card = await screen.findByRole("region", { name: "Get started" });
+  expect(within(card).getByRole("link", { name: "Add server" }).getAttribute("href")).toBe("/teams/t1/servers/new");
+  expect(within(card).getByRole("link", { name: "New instance" }).getAttribute("href")).toBe("/teams/t1/instances/new");
+  expect(screen.queryByRole("region", { name: "At a glance" })).toBeNull();
+  expect((document.querySelector("[data-page-header]") as HTMLElement).textContent).toContain("0 instances · 0 servers");
+  cleanup();
+
+  renderOverview("developer");
+  const theirs = await screen.findByRole("region", { name: "Get started" });
+  expect(within(theirs).queryAllByRole("link")).toHaveLength(0);
+  expect(theirs.textContent).toContain("An owner or an admin of the team adds them.");
+});
+
+test("live events refresh it at most once every 5 seconds, members' changes not at all, and readings every minute", async () => {
+  vi.useFakeTimers();
+  get.mockResolvedValue(ok(overview));
+  renderOverview();
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(get).toHaveBeenCalledTimes(1);
+
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  act(() => emitLiveEvent({ type: "activity", activity: overview.activity[0] }));
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  act(() => emitLiveEvent({ type: "changed", kind: "instance", id: "abcd1234" }));
+  expect(get).toHaveBeenCalledTimes(1);
+  await act(() => vi.advanceTimersByTimeAsync(3_000)); // 5 s after the first request
+  expect(get).toHaveBeenCalledTimes(2);
+
+  act(() => emitLiveEvent({ type: "changed", kind: "member", id: "u2" }));
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(get).toHaveBeenCalledTimes(2);
+
+  // Long after the last one: at once.
+  act(() => emitLiveEvent({ type: "reset" }));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(get).toHaveBeenCalledTimes(3);
+
+  // Readings arrive without events: every minute.
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  expect(get).toHaveBeenCalledTimes(4);
 });
