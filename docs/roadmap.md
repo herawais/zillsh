@@ -17,11 +17,11 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M10 Instance settings** (done) | An instance's Settings tab edits its Odoo configuration and its extra Python packages. "Save and restart" applies them at once, and deploys keep them |
 | **M11 Ubuntu 26.04** (cut to the installer) | Zillsh installs on Ubuntu 26.04. Managing 26.04 servers was dropped on 2026-12-10, and managed servers stay on 24.04 |
 | **M12 Instances first** (done) | Create an Odoo instance, then attach repositories to it, Enterprise included, as on CloudPepper. Edit `odoo.conf` and `requirements.txt` as files with a diff. Every page uses the full width, and the Overview is a dashboard |
-| **M13 Install without Docker** | `install.sh --mode native` installs Zillsh on the host: Node, PostgreSQL 18 and Redis 8 pinned from upstream, systemd units, Nginx with a domain |
+| **M13 Install without Docker** (done) | `install.sh --mode native` installs Zillsh on the host: Node, PostgreSQL 18 and Redis 8 pinned from upstream, systemd units, Nginx with a domain |
 
 ## Status
 
-M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062, except the on-hold M9 (T-057 to T-059), is on `main`. M11 was cut to the installer: T-063 is on `main`, and T-064 was dropped on 2026-12-10. M12 is done ([decision 0004](decisions/0004-instances-first.md)): T-065 to T-071 are on `main`. Its full API suite passed 288 of 288, every deploy spec included, in 39 minutes, and its full browser suite 50 of 50 in 50 minutes. Each suite needed one fix to an outdated test and a rerun of that spec alone. M13, installing without Docker, is next ([decision 0005](decisions/0005-install-without-docker.md)). M10 (T-060 to T-062) added instance settings: Odoo options and extra Python packages, applied with a restart and kept by deploys; its full browser suite passed 45 of 45 in 30 minutes. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
+M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062, except the on-hold M9 (T-057 to T-059), is on `main`. M11 was cut to the installer: T-063 is on `main`, and T-064 was dropped on 2026-12-10. M12 is done ([decision 0004](decisions/0004-instances-first.md)): T-065 to T-071 are on `main`. Its full API suite passed 288 of 288, every deploy spec included, in 39 minutes, and its full browser suite 50 of 50 in 50 minutes. Each suite needed one fix to an outdated test and a rerun of that spec alone. M13 is done ([decision 0005](decisions/0005-install-without-docker.md)): T-072 and T-073 are on `main`. `install.sh --mode native` installs Zillsh without Docker on 24.04 and 26.04. Every installer case passed: the Docker cases and the native ones on 24.04, and a native fresh install on 26.04. Failed cases were fixed and rerun on their own, as the owner's rule asks. M10 (T-060 to T-062) added instance settings: Odoo options and extra Python packages, applied with a restart and kept by deploys; its full browser suite passed 45 of 45 in 30 minutes. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
 
 ## M8 (done)
 
@@ -36,7 +36,7 @@ M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062,
   - Recent activity, and a summary of the servers.
   - Needs a small API summary endpoint, then the page on the kit.
 
-## Next: M13 Install without Docker (planned: T-072, T-073)
+## M13 Install without Docker (done: T-072, T-073)
 
 The owner's next priority after M12, decided in [decision 0005](decisions/0005-install-without-docker.md):
 
@@ -47,6 +47,17 @@ The owner's next priority after M12, decided in [decision 0005](decisions/0005-i
 - The mode is chosen once; a rerun upgrades in the same mode.
 
 T-072 (api) lets the API run outside a container. T-073 (platform) builds the installer's native path and its test. M13 is done when T-073's full installer test passes, Docker and native cases together.
+
+Done on 2026-12-11. The first full run on 24.04 passed every case up to the first native one. It stopped there on two installer bugs, a missing `libatomic1` and Redis not started. Once those were fixed, the native cases reran on their own.
+
+Case 20, "This server" without Docker, found two more bugs, both fixed in T-073:
+- The engine named the inventory host after its address, and Ansible treats 127.0.0.1 as itself. The host is now always named `server`, with the address in `ansible_host`.
+- PGDG's `postgresql-common` skips creating the `main` cluster beside another cluster. The postgres role now creates it.
+
+The runner and bootstrap deploy specs passed 13 of 13, then case 20 passed alone. Pinned:
+- Node 26.14.0, pnpm 12.26.0
+- uv 0.13.13, CPython 3.13.18, ansible-core 2.22.1
+- PostgreSQL 18 and Redis 8 from their apt repositories
 
 ## M12 Instances first (done: T-065 to T-071)
 
@@ -70,8 +81,8 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 ## Order (owner, updated 2026-12-10)
 
 1. ~~Instances first (M12).~~ Done.
-2. Install Zillsh without Docker (M13). **Next.**
-3. Slack and webhook alerts.
+2. ~~Install Zillsh without Docker (M13).~~ Done.
+3. Slack and webhook alerts. **Next.**
 4. Cloud provider integrations, after a brainstorm.
 5. Backups record their Odoo version (a follow-up below).
 

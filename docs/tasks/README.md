@@ -4,7 +4,7 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 
 ## M13: install without Docker
 
-From the roadmap's "Next: M13". Decision: [0005](../decisions/0005-install-without-docker.md). M13 is done when T-073's full installer test passes, Docker and native cases together.
+From the roadmap's "Next: M13". Decision: [0005](../decisions/0005-install-without-docker.md). M13 is done: T-072 and T-073 are on `main`, and every installer case, Docker and native, passed on 2026-12-11.
 
 | Task | Area | Depends on |
 |---|---|---|
