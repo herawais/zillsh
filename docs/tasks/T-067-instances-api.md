@@ -2,7 +2,7 @@
 id: T-067
 title: Instances, repositories and updates in the API and the engine
 area: api
-status: todo
+status: done
 depends_on: [T-066]
 ---
 
