@@ -15,11 +15,12 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M8 Install in one command, and the team overview** | One command installs Zillsh on a fresh server and prints a URL with a one-time token for the first account. A team opens on an overview of what needs attention |
 | **M9 Releases and updates** (on hold) | Zillsh has versions and updates itself to the latest `main`. On hold since 2026-12-09: the owner rejected the first design, and the update-button design awaits approval |
 | **M10 Instance settings** (done) | An instance's Settings tab edits its Odoo configuration and its extra Python packages. "Save and restart" applies them at once, and deploys keep them |
-| **M11 Ubuntu 26.04** | Zillsh installs on Ubuntu 26.04, and manages 26.04 servers as it does 24.04 ones |
+| **M11 Ubuntu 26.04** (cut to the installer) | Zillsh installs on Ubuntu 26.04. Managing 26.04 servers was dropped on 2026-12-10, and managed servers stay on 24.04 |
+| **M12 Instances first** | Create an Odoo instance, then attach repositories to it, Enterprise included, as on CloudPepper. Edit `odoo.conf` and `requirements.txt` as files with a diff. Every page uses the full width, and the Overview is a dashboard |
 
 ## Status
 
-M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062, except the on-hold M9 (T-057 to T-059), is on `main`. M10 (T-060 to T-062) added instance settings: Odoo options and extra Python packages, applied with a restart and kept by deploys; its full browser suite passed 45 of 45 in 30 minutes. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
+M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062, except the on-hold M9 (T-057 to T-059), is on `main`. M11 was cut to the installer: T-063 is on `main`, and T-064 was dropped on 2026-12-10. M12 is next ([decision 0004](decisions/0004-instances-first.md)). M10 (T-060 to T-062) added instance settings: Odoo options and extra Python packages, applied with a restart and kept by deploys; its full browser suite passed 45 of 45 in 30 minutes. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
 
 ## M8 (done)
 
@@ -34,21 +35,34 @@ M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062,
   - Recent activity, and a summary of the servers.
   - Needs a small API summary endpoint, then the page on the kit.
 
-## Next: M11 Ubuntu 26.04 (planned: T-063, T-064)
+## Next: M12 Instances first (planned: T-065 to T-071)
 
-The roadmap's "Ubuntu 26.04 LTS" below: the installer and the test images first (platform), then the roles on a 26.04 test server (ansible). M11 is done when every deploy spec and the full browser suite pass against a 26.04 test server.
+The owner's four points of 2026-12-10, recorded in [decision 0004](decisions/0004-instances-first.md) and designed in [the M12 spec](superpowers/specs/2026-12-10-instances-first-design.md):
+
+1. The Overview becomes a dashboard.
+2. Instances come first, as on CloudPepper. You create an instance, then attach repositories to it, Enterprise included. Projects, branches, stages and builds go away, with no migration. A Production switch decides mail, backups and the stricter rules.
+3. `odoo.conf` and `requirements.txt` are edited as files, with locked managed lines, a side-by-side diff, history and rollback.
+4. Every page uses the full width, with forms as two-column sections.
+
+M12 is done when T-071's full API suite, every deploy spec included, and its full browser suite pass.
+
+## M11 Ubuntu 26.04 (cut to the installer)
+
+T-063 is merged: the installer takes 24.04 and 26.04, and `ZILL_TESTSERVER_UBUNTU` makes the test server 26.04. The owner dropped T-064, managed servers on 26.04, on 2026-12-10 to start M12. Its findings are kept under "Ubuntu 26.04 LTS" below.
 
 ## M10 Instance settings (done)
 
 The roadmap's "Odoo configuration per instance" and "Python packages editable from the dashboard" below, built together in T-060 to T-062: both live in the instance's Settings tab, and both apply through one playbook, `instance_configure`, that rewrites the instance's configuration, installs its packages and restarts it. A setting that stops Odoo from starting is rolled back.
 
-## Order after M10 (owner, 2026-12-09)
+## Order (owner, updated 2026-12-10)
 
-1. Ubuntu 26.04 (M11).
+1. Instances first (M12).
 2. Install Zillsh without Docker.
 3. Slack and webhook alerts.
 4. Cloud provider integrations, after a brainstorm.
 5. Backups record their Odoo version (a follow-up below).
+
+Managed servers on Ubuntu 26.04 come back when the owner asks for them.
 
 ## On hold: M9 Releases and updates
 
@@ -83,6 +97,12 @@ The owner rejected [decision 0003](decisions/0003-versions-and-updates.md)'s ima
 
      Python for Odoo comes from `uv`, so it shouldn't change. 26.04 is supported once the full deploy suite passes on that test server.
   - **Areas:** platform (installer, test images), ansible (roles).
+  - **State (2026-12-10):** step 1 is done (T-063). Step 2 (T-064) was dropped by the owner for M12, after these findings on a 26.04 test server:
+    - bootstrap works, and Ubuntu 26.04 ships Postgres 18, so a backup taken there restores only onto 18 or newer
+    - the jammy patched wkhtmltopdf installs, and Odoo 17.0's PDF report rendered its header and footer
+    - GCC 15 defaults to C23 and can't build reportlab 3.5.59, Odoo 16.0's pin, without `CFLAGS=-std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -Wno-error=implicit-function-declaration -Wno-error=implicit-int`
+    - Odoo 16.0 (with those flags), 17.0 and 18.0 deployed; 19.0 wasn't tried
+    - the image's `sudo` is sudo-rs
 
 - **Install Zillsh without Docker** (owner's call, amended decision 0002). The installer's "without Docker" choice becomes real:
   - Node, the API and the dashboard run as systemd units.
@@ -91,7 +111,7 @@ The owner rejected [decision 0003](decisions/0003-versions-and-updates.md)'s ima
   - Upgrades follow the same path.
   - Areas: platform (the installer's native path and its test).
 
-- **Per-submodule deploy keys** (owner's call). Several repositories feed one instance through git submodules, the odoo.sh layout Zillsh already supports: submodules are cloned and their module folders join the addons path. What's missing is access to private submodules:
+- **Per-submodule deploy keys** (owner's call; **covered by M12:** every attached repository has its own key, so a private repository is attached itself instead of through a submodule). Several repositories feed one instance through git submodules, the odoo.sh layout Zillsh already supports: submodules are cloned and their module folders join the addons path. What's missing is access to private submodules:
   - GitHub refuses the same deploy key on more than one repository, so the project's single key can't read them.
   - A "Submodules" section in the project's Settings will list each private submodule URL with a deploy key Zillsh generates for it, whose public part the owner adds to that repository.
   - The deploy then fetches each submodule with its own key.
@@ -146,8 +166,8 @@ Start with 1 and 2 for Hetzner and DigitalOcean, the most common hosts for Odoo,
 
 Found while building v1, none blocking. Each becomes a task when the owner plans it.
 
-- **Odoo Enterprise source** (open decision 7) and **rolling out an Odoo source update** (open decision 9) are not built. Instances run Community from the shared checkout.
-- **Development instances accept `admin` / `admin`.** They load demo data (open decision 20) and answer on their public host name, as odoo.sh's do. Either document it plainly or give each fresh database a random admin password shown in the dashboard.
+- **Rolling out an Odoo source update** (open decision 9) is not built. Odoo Enterprise is covered by M12: it is attached to an instance as a repository.
+- **Development instances accept `admin` / `admin`.** Fixed by M12: every created database gets a random admin password, shown once.
 - **Mailpit's API has no authentication.** Any user on a server can read every caught mail there and send with any tag. A server belongs to one team, and every member may read its caught mail anyway, so the exposure stays inside the team. Fix: Mailpit's `--ui-auth-file` with root-only credentials, sent by the devtools API.
 - **Backups don't record their Odoo version.** The restore playbook refuses a backup of another version after downloading it. Storing the version would let the API refuse it before the run.
 - **A restore needs free disk for a second copy** of the database and filestore: it unpacks beside the live data, then swaps, for seconds of downtime.
@@ -156,14 +176,14 @@ Found while building v1, none blocking. Each becomes a task when the owner plans
 - **Let's Encrypt is untested end to end.** The test server has no public DNS; the HTTPS site was tested with a planted certificate.
 - **The test server image lacks `libnss-systemd`,** so Mailpit's dynamic user shows as a missing user to `find -nouser`.
 - **The fixture repository doesn't install `auth_signup`,** so the dashboard's mail test installs it over JSON-RPC before requesting a password reset. Making `zill_sample` depend on it removes that step.
-- **The build page reads its database line from Ansible's log** (T-027). The API now returns `database` on each build (`fresh`, `kept` or `copied`). Switch the dashboard to it after regenerating the client, so a renamed playbook task can't silently break the line.
+- **The build page reads its database line from Ansible's log** (T-027; the page is rewritten in M12, which should read `database` from the API). The API now returns `database` on each build (`fresh`, `kept` or `copied`). Switch the dashboard to it after regenerating the client, so a renamed playbook task can't silently break the line.
 - **Runs interrupted by a restart record no activity** (T-041): `StaleRuns` fails them without a `*.failed` row or a live signal.
 - **`build.queued` is recorded after the job is queued** (T-041): a worker that starts instantly could record `build.started` first. Recording before enqueueing fixes it.
 - **Backups search only the source host name** (T-046), so an instance's Backups tab search matches all or nothing. Searching by kind or date needs an api change.
 - **Odoo behind a non-standard port loses the port on redirects.** The instance's Nginx sends `X-Forwarded-Host` without the port, so after sign-in Odoo redirects to port 80. Sending `$http_host` instead fixes it. This is harmless on ports 80 and 443; found on the dev stack's port 8069.
 - **Typing into a form before it has loaded** (T-047): the text becomes the form's starting value, so Save stays disabled until it changes again. `useDirtyForm` should compare with the server's values instead of a snapshot taken at mount.
 - **Ansible task names and messages still say "Zill"** (T-054). Examples are "Bootstrap a Zill-managed server" and "Zill supports Ubuntu …", and people see them in run logs. Renaming them, without touching templates or the test fixtures, is a small ansible task.
-- **Secrets in instance settings (needs the owner's call; found in T-062).** Option values are stored in clear and returned to every member by `GET …/settings`, developers included. An owner who saves `smtp_password` (or a module's API key) as a custom parameter of production exposes it to developers through the API. The dashboard only hides such values in its forms. Proposed: options whose name looks secret (`pass`, `secret`, `token`, `key`) are stored encrypted like every other secret and are write-only: the API returns a placeholder, and a save that sends the placeholder keeps the stored value. The alternative is refusing such names and pointing to Odoo's own settings (Outgoing Mail Servers), which some modules can't use.
+- **Secrets in instance settings (settled by decision 0004, built in T-068: stored encrypted, masked for developers; found in T-062).** Option values are stored in clear and returned to every member by `GET …/settings`, developers included. An owner who saves `smtp_password` (or a module's API key) as a custom parameter of production exposes it to developers through the API. The dashboard only hides such values in its forms. Proposed: options whose name looks secret (`pass`, `secret`, `token`, `key`) are stored encrypted like every other secret and are write-only: the API returns a placeholder, and a save that sends the placeholder keeps the stored value. The alternative is refusing such names and pointing to Odoo's own settings (Outgoing Mail Servers), which some modules can't use.
 - **Instance settings follow-ups** (T-060, T-061), a small ansible task:
   - `playbook-contract.md` says to tag every text variable `!unsafe`. The engine tags the whole `vars.json` mapping instead, because a tagged string loses its type (`"17.0"` becomes a float). The contract should say so.
   - A failed `instance_configure` leaves the failed list in the server's `extra-requirements.txt`, while Zillsh keeps the previous one, until the next deploy or configure. The rollback should restore that file too.

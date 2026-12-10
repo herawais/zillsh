@@ -2,14 +2,37 @@
 
 The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
-## M11: Ubuntu 26.04
+## M12: instances first
 
-From the roadmap's "Next: M11". Lean mode: one agent works through T-063, then T-064. M11 is done when T-064's deploy specs and full browser suite pass against a 26.04 test server.
+From the roadmap's "Next: M12". Decision: [0004](../decisions/0004-instances-first.md). Design: [the M12 spec](../superpowers/specs/2026-12-10-instances-first-design.md), the only design reference, since there are no mockups. M12 is done when T-071's full API suite and full browser suite pass.
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-065 Every page at full width, forms as two-column sections](T-065-web-full-width.md) | web | T-062 |
+| [T-066 Instance playbooks for attached repositories, a created database and configuration files](T-066-instance-playbooks-repositories.md) | ansible | T-062 |
+| [T-067 Instances, repositories and updates in the API and the engine](T-067-instances-api.md) | api | T-066 |
+| [T-068 odoo.conf and requirements.txt as versioned files in the API](T-068-settings-files-api.md) | api | T-067 |
+| [T-069 Instances, repositories and updates in the dashboard](T-069-web-instances.md) | web | T-065, T-067 |
+| [T-070 The instance's Settings tab with odoo.conf and requirements.txt editors](T-070-web-settings-files.md) | web | T-068, T-069 |
+| [T-071 The team's Overview as a dashboard](T-071-dashboard.md) | web | T-069, T-070 |
+
+How M12 runs (lean mode: one agent at a time, in this order):
+
+1. **T-065** goes first and merges on its own: the full-width rule is visible at once.
+2. **T-066 to T-069 are stacked branches,** each started from the previous one's branch, T-069 with T-065 merged in. The coordinator reviews each as it finishes, but merges all four together after T-069 passes. Merged one at a time, `main` would deploy with a contract the API doesn't speak, or show pages whose API is gone.
+3. **Before merging that stack,** the owner's own stack still has old projects and instances on its test server. The coordinator removes those instances through today's API first, with the owner's yes, so the fresh-start migration leaves nothing orphaned.
+4. **T-070, then T-071,** merge one at a time. T-071 runs the milestone's full suites.
+
+Deploy specs run in T-066 (directly against the test server), T-067 and T-068, which change the engine or playbooks, and at T-071.
+
+## M11: Ubuntu 26.04 (cut to the installer)
+
+T-063 is merged. The owner dropped T-064 on 2026-12-10 to start M12; its findings are in the roadmap's "Ubuntu 26.04 LTS".
 
 | Task | Area | Depends on |
 |---|---|---|
 | [T-063 Ubuntu 26.04 for the installer and the test images](T-063-ubuntu-2604-installer.md) | platform | T-062 |
-| [T-064 Managed servers on Ubuntu 26.04](T-064-ubuntu-2604-servers.md) | ansible | T-063 |
+| [T-064 Managed servers on Ubuntu 26.04](T-064-ubuntu-2604-servers.md) (dropped) | ansible | T-063 |
 
 ## M10: instance settings (done)
 

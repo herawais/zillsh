@@ -57,3 +57,5 @@ All against a 26.04 test server (T-063). Record the commands, results and timing
 - Moving instances between servers.
 
 ## Notes
+
+**Dropped by the owner on 2026-12-10,** to start M12 ([decision 0004](../decisions/0004-instances-first.md)). An agent got partway, and its branch was deleted unmerged. What it found is in the roadmap's "Ubuntu 26.04 LTS" entry. The status stays `todo` until the owner brings it back.
