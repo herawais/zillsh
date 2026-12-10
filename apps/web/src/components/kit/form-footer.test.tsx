@@ -82,3 +82,16 @@ test("FormFooter does not save twice while saving", async () => {
   await ctrlS();
   expect(onSubmit).not.toHaveBeenCalled();
 });
+
+test("FormFooter spans the form's width, with its buttons at the right edge", () => {
+  render(<Form dirty />);
+  const footer = document.querySelector("[data-form-footer]")!;
+  expect(footer.classList.contains("w-full")).toBe(true);
+  expect(footer.classList.contains("justify-end")).toBe(true);
+  expect([...footer.classList].filter((name) => name.includes("max-w"))).toEqual([]);
+  // "Unsaved changes" first, growing to push Cancel and Save to the right edge.
+  const [status, ...buttons] = [...footer.children];
+  expect(status.textContent).toBe("Unsaved changes");
+  expect(status.classList.contains("grow")).toBe(true);
+  expect(buttons.map((button) => button.textContent)).toEqual(["Cancel", "Save"]);
+});
