@@ -1,4 +1,9 @@
-// Commands run inside the API container: `node dist/cli.js <command>`.
+// Commands run where the API runs, inside its container or as the zillsh user
+// of a native install: `node dist/cli.js <command>`.
+//
+//   migrate      Applies pending migrations and exits: a native install's
+//                systemd unit runs it before the API starts. Prints one line
+//                per migration applied, or that there was none.
 //
 //   setup-token  Prints a one-time link that creates the first account, valid
 //                for 24 hours, and voids any earlier one. Fails once an account
@@ -13,8 +18,8 @@
 //   this-server-key --remove
 //                Turns that off again.
 //
-// Prints nothing but its result: stdout is the link or the key, stderr says why
-// it failed.
+// Prints nothing but its result: stdout is the link, the key or the migrations
+// applied, stderr says why it failed.
 import { parseArgs } from 'node:util';
 import { DataSource } from 'typeorm';
 import { loadConfig } from './config/config.js';
@@ -27,7 +32,8 @@ import {
   removeThisServer,
 } from './modules/servers/this-server-key.js';
 
-const USAGE = `Usage: node dist/cli.js setup-token
+const USAGE = `Usage: node dist/cli.js migrate
+       node dist/cli.js setup-token
        node dist/cli.js this-server-key --user USER --host-key "LINE" [--port 22]
        node dist/cli.js this-server-key --remove
 `;
@@ -35,7 +41,7 @@ const USAGE = `Usage: node dist/cli.js setup-token
 async function withDatabase<T>(
   work: (dataSource: DataSource) => Promise<T>,
 ): Promise<T> {
-  // The app applies migrations when it starts; these commands only write rows.
+  // Migrations run only when asked: `migrate`, or the app when it starts.
   const dataSource = new DataSource({
     ...databaseOptions(loadConfig().databaseUrl),
     migrationsRun: false,
@@ -46,6 +52,18 @@ async function withDatabase<T>(
   } finally {
     await dataSource.destroy();
   }
+}
+
+async function migrate(): Promise<number> {
+  const applied = await withDatabase((dataSource) =>
+    dataSource.runMigrations(),
+  );
+  process.stdout.write(
+    applied.length
+      ? applied.map((migration) => `Applied ${migration.name}\n`).join('')
+      : 'No pending migrations\n',
+  );
+  return 0;
 }
 
 async function setupToken(): Promise<number> {
@@ -90,6 +108,7 @@ async function thisServerKey(args: string[]): Promise<number> {
 }
 
 const commands = new Map<string, (args: string[]) => Promise<number>>([
+  ['migrate', migrate],
   ['setup-token', setupToken],
   ['this-server-key', thisServerKey],
 ]);
