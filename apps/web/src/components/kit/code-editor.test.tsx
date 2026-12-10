@@ -96,6 +96,27 @@ test("select all, then type, also works while the own lines are empty", () => {
   expect(view.state.doc.toString()).toBe(`${managed}\nworkers = 2`);
 });
 
+test("a keystroke over a selection to the end, which Chrome reports with a line break, types only itself", () => {
+  const { view, changes } = renderEditor({ locked: managed, value: "; Two workers\nworkers = 2" });
+  const ownStart = managed.length + 1;
+  type(view, ownStart, ";\n", view.state.doc.length); // the own lines selected, then ";"
+  type(view, view.state.selection.main.head, " Two");
+  expect(changes).toHaveBeenLastCalledWith("; Two");
+  type(view, 3, "x\n", view.state.doc.length); // from inside the locked lines
+  expect(changes).toHaveBeenLastCalledWith("x");
+  expect(view.state.selection.main.head).toBe(view.state.doc.length);
+  cleanup();
+
+  const plain = renderEditor({ language: "requirements", value: "abc\ndef\nghi" });
+  type(plain.view, 7, "x\n", 11);
+  expect(plain.changes).toHaveBeenLastCalledWith("abc\ndefx");
+  // Enter, and a paste, keep their line breaks.
+  act(() => {
+    plain.view.dispatch({ changes: { from: 0, to: 8, insert: "a\n" }, userEvent: "input.paste" });
+  });
+  expect(plain.changes).toHaveBeenLastCalledWith("a\n");
+});
+
 test("without locked lines, everything is editable", () => {
   const { view, changes } = renderEditor({ language: "requirements", value: "tabulate==0.9.0" });
   type(view, 0, "requests==2.32.3\n");

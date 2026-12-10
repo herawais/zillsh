@@ -103,6 +103,7 @@ export function CodeEditor(props: CodeEditorProps) {
         extensions: [
           lockedField.init(() => lockedInfo(start)),
           problemsField,
+          typedOverEnd,
           protectLocked,
           lockedLook(lockedReason),
           lockTip(lockedReason),
@@ -264,6 +265,27 @@ const protectLocked = EditorState.transactionFilter.of((tr) => {
     selection: EditorSelection.cursor(changes.mapPos(kept[kept.length - 1].to, 1)),
     scrollIntoView: true,
     userEvent,
+  };
+});
+
+/**
+ * Chrome reports a keystroke over a selection that reaches the end of the text as
+ * the keystroke plus a line break, which would leave the cursor on a new line.
+ * Typing never adds a line break (Enter is an "input" of its own), so it is dropped.
+ */
+const typedOverEnd = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || !tr.isUserEvent("input.type")) return tr;
+  const changes: { from: number; to: number; text: string }[] = [];
+  tr.changes.iterChanges((from, to, _fromB, _toB, inserted) => changes.push({ from, to, text: inserted.toString() }));
+  const [change] = changes;
+  if (changes.length !== 1 || change.from === change.to || change.to !== tr.startState.doc.length) return tr;
+  const typed = change.text.slice(0, -1);
+  if (!change.text.endsWith("\n") || typed.includes("\n")) return tr;
+  return {
+    changes: { from: change.from, to: change.to, insert: typed },
+    selection: EditorSelection.cursor(change.from + typed.length),
+    scrollIntoView: true,
+    userEvent: tr.annotation(Transaction.userEvent),
   };
 });
 
