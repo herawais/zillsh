@@ -38,6 +38,18 @@ export interface InstanceConfigureJob {
   runId: string;
 }
 
+/**
+ * Restart an instance's Odoo with its current settings: instance_configure
+ * with both files as applied, which changes nothing and restarts (T-071).
+ */
+export const INSTANCE_RESTART = 'instance.restart';
+
+export interface InstanceRestartJob {
+  instanceId: string;
+  /** The queued Run that records it, also the instance's restartRunId. */
+  runId: string;
+}
+
 /** Remove an instance with the instance_remove playbook, then delete it with its repositories and updates. */
 export const INSTANCE_REMOVE = 'instance.remove';
 

@@ -8,11 +8,13 @@ import {
   INSTANCE_BACKUP,
   INSTANCE_CONFIGURE,
   INSTANCE_REMOVE,
+  INSTANCE_RESTART,
   INSTANCE_RESTORE,
   INSTANCE_UPDATE,
   type InstanceBackupJob,
   type InstanceConfigureJob,
   type InstanceRemoveJob,
+  type InstanceRestartJob,
   type InstanceRestoreJob,
   type InstanceUpdateJob,
   METRICS_COLLECT,
@@ -99,6 +101,8 @@ export class EngineProcessor extends WorkerHost {
         return this.instanceRemove.run(job.data as InstanceRemoveJob);
       case INSTANCE_CONFIGURE:
         return this.instanceConfigure.run(job.data as InstanceConfigureJob);
+      case INSTANCE_RESTART:
+        return this.instanceConfigure.restart(job.data as InstanceRestartJob);
       case INSTANCE_BACKUP:
         return this.instanceBackup.run(job.data as InstanceBackupJob);
       case INSTANCE_RESTORE:

@@ -845,3 +845,43 @@ export class SavedSettingsDto {
   })
   runId: string | null;
 }
+
+/**
+ * Why a settings save or a restart answers 409: `conflict`, the file changed
+ * since the editor loaded it (a stale basedOn); `no_database`, no update has
+ * created the database yet; `busy`, a run is active on the instance;
+ * `removing`, it is being removed.
+ */
+export const CONFLICT_CODES = [
+  'conflict',
+  'no_database',
+  'busy',
+  'removing',
+] as const;
+export type ConflictCode = (typeof CONFLICT_CODES)[number];
+
+export class InstanceConflictDto {
+  @ApiProperty({ example: 409 }) statusCode: number;
+  @ApiProperty({ example: 'Conflict' }) error: string;
+
+  @ApiProperty({
+    example: 'Something is running on this instance: save once it finishes',
+  })
+  message: string;
+
+  @ApiProperty({
+    enum: CONFLICT_CODES,
+    description:
+      'conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed',
+  })
+  code: ConflictCode;
+}
+
+export class RestartDto {
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'The instance_configure run that restarts Odoo with its applied settings',
+  })
+  runId: string;
+}

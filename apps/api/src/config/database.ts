@@ -15,6 +15,7 @@ import { InstancesFirst1796900656052 } from '../migrations/1796900656052-Instanc
 import { UpdateAdminPassword1796900656053 } from '../migrations/1796900656053-UpdateAdminPassword.js';
 import { InstanceRemovalRun1796900656054 } from '../migrations/1796900656054-InstanceRemovalRun.js';
 import { SettingsVersions1796904103222 } from '../migrations/1796904103222-SettingsVersions.js';
+import { InstanceRestartRun1796911200000 } from '../migrations/1796911200000-InstanceRestartRun.js';
 import { Metric } from '../engine/metrics/metric.entity.js';
 import { Activity } from '../modules/activity/activity.entity.js';
 import { Session } from '../modules/auth/session.entity.js';
@@ -77,6 +78,7 @@ const migrations = [
   UpdateAdminPassword1796900656053,
   InstanceRemovalRun1796900656054,
   SettingsVersions1796904103222,
+  InstanceRestartRun1796911200000,
 ];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).

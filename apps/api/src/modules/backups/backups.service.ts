@@ -253,13 +253,14 @@ export class BackupsService {
       const [busy] = (await manager.query(
         `SELECT 1 FROM runs r WHERE r.status IN ('queued', 'running') AND r.id IN (
            SELECT run_id FROM updates WHERE instance_id = $1
-           UNION ALL SELECT run_id FROM settings_versions WHERE instance_id = $1)
+           UNION ALL SELECT run_id FROM settings_versions WHERE instance_id = $1
+           UNION ALL SELECT restart_run_id FROM instances WHERE id = $1)
          LIMIT 1`,
         [instance.id],
       )) as unknown[];
       if (busy)
         throw new ConflictException(
-          'An update or a settings change of this instance is queued or running: restore once it finishes',
+          'An update, a settings change or a restart of this instance is queued or running: restore once it finishes',
         );
       const run = await manager.save(
         manager.create(Run, {

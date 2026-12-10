@@ -43,6 +43,7 @@ import {
   CreatedInstanceDto,
   DetachedDto,
   InstanceChangeDto,
+  InstanceConflictDto,
   InstanceDetailDto,
   InstanceDto,
   InstancesQuery,
@@ -54,6 +55,7 @@ import {
   RepositoryDto,
   RepositoryOrderDto,
   RepositoryOrderResultDto,
+  RestartDto,
   UpdateDto,
   UpdateInstanceDto,
   UpdateLogDto,
@@ -63,6 +65,7 @@ import {
 import { InstancesService } from './instances.service.js';
 import { rolesFor } from './permissions.js';
 import { RepositoriesService } from './repositories.service.js';
+import { SettingsService } from './settings.service.js';
 import { UpdatesService } from './updates.service.js';
 
 const offset = (value?: string) =>
@@ -80,6 +83,7 @@ export class InstancesController {
     private readonly instances: InstancesService,
     private readonly repositories: RepositoriesService,
     private readonly updates: UpdatesService,
+    private readonly settings: SettingsService,
   ) {}
 
   @Get()
@@ -332,6 +336,27 @@ export class InstancesController {
       body.upgrade,
       me.userId,
     );
+  }
+
+  @Post(':instanceId/restart')
+  @HttpCode(202)
+  @TeamRoles(...rolesFor('change'))
+  @ApiAcceptedResponse({
+    type: RestartDto,
+    description:
+      'Restarts Odoo with its current settings: instance_configure with both files as applied. Its outcome is recorded as instance.restarted or instance.restart_failed',
+  })
+  @ApiConflictResponse({
+    type: InstanceConflictDto,
+    description:
+      'code busy: something runs on the instance (an update, a settings change, a restart, a backup, a restore). no_database: no update has created its database yet. removing: it is being removed',
+  })
+  @ApiForbiddenResponse({ description: 'Developers' })
+  restart(
+    @CurrentMembership() me: Membership,
+    @Param('instanceId') instanceId: string,
+  ): Promise<RestartDto> {
+    return this.settings.restart(me.teamId, instanceId, me.userId);
   }
 
   @Post(':instanceId/copy')

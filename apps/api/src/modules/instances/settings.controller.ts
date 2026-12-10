@@ -28,6 +28,7 @@ import {
   TeamRoles,
 } from '../teams/team.guard.js';
 import {
+  InstanceConflictDto,
   SavedSettingsDto,
   SaveSettingsDto,
   SettingsFileDto,
@@ -85,8 +86,9 @@ export class SettingsController {
   })
   @ApiForbiddenResponse({ description: 'Developers' })
   @ApiConflictResponse({
+    type: InstanceConflictDto,
     description:
-      'basedOn is not the applied version, something runs on the instance, it has no database yet, or it is being removed',
+      'code conflict: basedOn is not the applied version. busy: something runs on the instance. no_database: no update has created its database yet. removing: it is being removed',
   })
   async save(
     @CurrentMembership() me: Membership,
