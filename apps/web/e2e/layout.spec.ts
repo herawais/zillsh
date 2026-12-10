@@ -1,14 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
+import { sharedInstance } from "./helpers";
 import { admin, teamPathOf, teamUrl } from "./test-user";
 
 // The layout system's fixed positions (the design's "Layout system (hard rule)"),
 // and the full-width rule (decision 0004, point 13), checked on every page an owner
 // reaches. Runs last, on what the projects before it leave: web-1 and its runs, shop,
-// production, with its repository, updates, backups and activity. A fresh team of its
-// own gives the empty lists.
+// production, with its repository, updates, backups, settings versions and activity. A
+// fresh team of its own gives the empty lists.
 
-/** A page to check; `paginated` when its primary list must show a pager. */
-type Entry = { name: string; path: string; paginated?: boolean };
+/**
+ * A page to check; `paginated` when its primary list must show a pager; `prepare`
+ * brings the page to the view to check, as a user does, once it has loaded.
+ */
+type Entry = { name: string; path: string; paginated?: boolean; prepare?: (page: Page) => Promise<void> };
 
 /** The full-width rule's viewport first, then the other widths everything must line up at. */
 const widths = [1440, 1280, 1920];
@@ -35,6 +39,24 @@ test("every page keeps the layout's positions", async ({ page }) => {
   entries.push(...(await recordTabs(page, instance, "Instance", ["Updates", "Backups"])));
   const update = await firstRowLink(page, `${instance}/updates`);
   entries.push({ name: "Instance: an update", path: update });
+  // The Settings tab's other views, on shop, whose odoo.conf e2e/settings.spec.ts changed:
+  // its History in the panel, and a version beside the current file, at full width.
+  const settings = `${sharedInstance("shop").path}/settings`;
+  entries.push(
+    { name: "Instance: Settings, odoo.conf's History", path: settings, prepare: openHistory },
+    {
+      name: "Instance: Settings, a version compared with the current file",
+      path: settings,
+      prepare: async (page) => {
+        await openHistory(page);
+        const conf = page.getByRole("region", { name: "Odoo configuration" });
+        const older = conf.getByRole("list", { name: "Versions of odoo.conf" }).getByRole("listitem").nth(1);
+        await older.getByRole("button", { name: /^Actions for/ }).click();
+        await page.getByRole("menuitem", { name: "Compare with the current file" }).click();
+        await expect(conf.getByRole("group", { name: "Comparison" })).toBeVisible();
+      },
+    },
+  );
   // shop is production, which has no Mail tab: "watch", in team Watch (e2e/monitoring.spec.ts), has.
   await page.goto("/teams");
   await page.getByRole("link", { name: "Watch", exact: true }).click();
@@ -94,6 +116,15 @@ test("every page keeps the layout's positions", async ({ page }) => {
     }
   }
 });
+
+/** Opens odoo.conf's History, on an instance's Settings tab; clicks again until the page has hydrated. */
+async function openHistory(page: Page) {
+  const conf = page.getByRole("region", { name: "Odoo configuration" });
+  await expect(async () => {
+    await conf.getByRole("button", { name: "History" }).click();
+    await expect(conf.getByRole("list", { name: "Versions of odoo.conf" })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+}
 
 /** The href of the first card of the Instances list at `path`, in its card view: the instance it opens. */
 async function firstCardLink(page: Page, path: string) {
@@ -184,13 +215,14 @@ function misplacedDestructive(page: Page) {
   });
 }
 
-async function check(page: Page, { name, path, paginated }: Entry) {
+async function check(page: Page, { name, path, paginated, prepare }: Entry) {
   await test.step(name, async () => {
     await page.setViewportSize({ width: widths[0], height: 900 });
     await page.goto(path);
     await page.locator("[data-page-header]:visible").first().waitFor();
     await expect(page.locator('[aria-busy="true"]:visible')).toHaveCount(0);
     await expect(page.getByRole("banner").getByRole("button", { name: admin.name })).toBeVisible();
+    if (prepare) await prepare(page);
 
     // One page header; at most one primary action.
     await expect.soft(page.locator("[data-page-header]:visible"), `${name}: one page header`).toHaveCount(1);
@@ -254,9 +286,11 @@ async function check(page: Page, { name, path, paginated }: Entry) {
 }
 
 /**
- * The full-width rule, at 1440px: every section is in two columns, and nothing in
- * `main` has a max-width below the content width, except inside dialogs, menus and
- * popovers, and text cut short with an ellipsis. Saves the page's screenshot.
+ * The full-width rule, at 1440px: every section is in two columns (a wide one, the
+ * side-by-side diff's, has its title above a panel as wide as the section), and
+ * nothing in `main` has a max-width below the content width, except inside dialogs,
+ * menus, popovers and tooltips, and text cut short with an ellipsis. Saves the
+ * page's screenshot.
  */
 async function checkFullWidth(page: Page, name: string) {
   const width = widths[0];
@@ -284,11 +318,18 @@ async function checkFullWidth(page: Page, name: string) {
           return below ? [`${describe(element)}: max-width ${max}`] : [];
         });
       const sections = [...main.querySelectorAll("[data-form-section]")].filter(shown).map((section) => {
+        const box = section.getBoundingClientRect();
         const heading = section.querySelector("[data-form-section-heading]")!.getBoundingClientRect();
         const panel = section.querySelector("[data-form-panel]")!.getBoundingClientRect();
+        const wide = section.hasAttribute("data-form-section-wide");
         return {
           title: section.getAttribute("aria-label"),
-          columns: panel.left >= heading.right && Math.abs(panel.top - heading.top) <= 1,
+          wide,
+          columns: wide
+            ? panel.top >= heading.bottom - 1 &&
+              Math.abs(panel.left - box.left) <= 1 &&
+              Math.abs(panel.right - box.right) <= 1
+            : panel.left >= heading.right && Math.abs(panel.top - heading.top) <= 1,
         };
       });
       return { narrowed, sections };
@@ -298,7 +339,8 @@ async function checkFullWidth(page: Page, name: string) {
   const at = `${name} at ${width}px`;
   expect.soft(measured.narrowed, `${at}: nothing in main narrower than the content width`).toEqual([]);
   for (const section of measured.sections) {
-    expect.soft(section.columns, `${at}: the "${section.title}" section has its title beside its panel`).toBe(true);
+    const layout = section.wide ? "its title above its panel, which spans it" : "its title beside its panel";
+    expect.soft(section.columns, `${at}: the "${section.title}" section has ${layout}`).toBe(true);
   }
   const file = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   await page.screenshot({ path: `test-results/layout/${file}-${width}.png`, fullPage: true, animations: "disabled" });
@@ -356,7 +398,7 @@ async function contentEdges(page: Page) {
 
 /**
  * The page lines up with the app header at `width`: the page header, toolbars, list
- * cards and form footers start where the Zillsh mark does; the page header, its last
+ * cards, form footers and a wide section's panel start where the Zillsh mark does; the page header, its last
  * action, toolbars, list cards, form footers and every form section's panel end where
  * the user menu does. The primary action is the last action, or only the "⋯" follows it.
  */
@@ -393,8 +435,9 @@ async function checkAlignment(page: Page, name: string, width: number) {
               : el.matches("[data-form-panel]")
                 ? `"${el.closest("[data-form-section]")?.getAttribute("aria-label")}" section's panel`
                 : "toolbar",
-          // A section's panel starts at its second column; everything else at the content's left edge.
-          panel: el.matches("[data-form-panel]"),
+          // A section's panel starts at its second column, a wide section's at the content's
+          // left edge, like everything else.
+          panel: el.matches("[data-form-panel]") && !el.closest("[data-form-section-wide]"),
           ...box(el)!,
         })),
     };
