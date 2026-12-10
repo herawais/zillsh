@@ -2,7 +2,7 @@
 id: T-073
 title: The installer's native path
 area: platform
-status: todo
+status: done
 depends_on: [T-072]
 ---
 
