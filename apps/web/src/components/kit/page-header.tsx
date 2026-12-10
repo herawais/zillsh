@@ -14,7 +14,7 @@ export type PageHeaderProps = {
   /** From the team or list down to this page; the last one is this page and has no href. */
   breadcrumb: Crumb[];
   title: string;
-  /** Status and stage pills, beside the title. */
+  /** Status pills and tags (Production, edition), beside the title. */
   pills?: ReactNode;
   /** One line under the title: a URL, a repository, a short description. */
   meta?: ReactNode;

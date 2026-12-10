@@ -27,7 +27,7 @@ const row = (fields: Partial<UpdateRow>): UpdateRow => ({
   ...fields,
 });
 
-test("the columns of the Builds design, renamed: Commit, Trigger, Upgrade, Status, Queued, Took", () => {
+test("the columns: Commit, Trigger, Upgrade, Status, Queued, Took", () => {
   render(
     <UpdatesList
       updates={[

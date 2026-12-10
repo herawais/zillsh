@@ -195,7 +195,7 @@ test("shows Reconnecting on error and Live on open", () => {
 });
 
 test("keeps one stream while the team's pages change, and opens another for another team", () => {
-  const { rerender } = render(<LiveProvider teamId="t1">Projects</LiveProvider>);
+  const { rerender } = render(<LiveProvider teamId="t1">Instances</LiveProvider>);
   const first = FakeEventSource.all[0];
   first.open();
   // A navigation re-renders the provider, with a new router object: the stream stays.
@@ -205,7 +205,7 @@ test("keeps one stream while the team's pages change, and opens another for anot
   expect(FakeEventSource.all).toHaveLength(1);
   expect(first.closed).toBe(false);
 
-  rerender(<LiveProvider teamId="t2">Projects</LiveProvider>);
+  rerender(<LiveProvider teamId="t2">Instances</LiveProvider>);
   expect(first.closed).toBe(true);
   expect(FakeEventSource.all.map((source) => source.url)).toEqual(["/api/teams/t1/events", "/api/teams/t2/events"]);
 });
