@@ -55,7 +55,7 @@ Every path below is under `/teams/:teamId`, and another team's instance or repos
 | `POST /instances/:id/copy` | `{fromInstanceId, upgrade?}` (`all` by default): 202 `{update}`. 409 into a production instance, from another server or version, or from an instance without a database |
 | `POST /webhooks/repositories/:repositoryId` | GitHub's push webhook, outside the team path; see below |
 
-**The admin password** is in the creation's 201 only, and is never stored or shown again. When a creation fails, the instance is `failed` and has no database: the next `POST /instances/:id/updates` creates it again, and its 202 carries a new `adminPassword`. Only then; every other 202 has none. While that creation is queued or running, `POST …/updates` and `…/copy` answer 409.
+**The admin password** is random, and is in the creation's 201 only. It is kept encrypted on its update until the run ends, then cleared, and is never shown again. When a creation fails, the instance is `failed` and has no database: the next `POST /instances/:id/updates` creates it again, and its 202 carries a new `adminPassword`. Only then; every other 202 has none. While that creation is queued or running, `POST …/updates` and `…/copy` answer 409.
 
 **The webhook** answers 401 for a missing or wrong `X-Hub-Signature-256`, or a repository id it doesn't know, and creates nothing. It answers 200 `{updateId}`: null for `ping`, a push to another branch, a branch deletion, or Update on push off; otherwise the update the push queued, or the queued one it joined. Only GitHub's format is read.
 

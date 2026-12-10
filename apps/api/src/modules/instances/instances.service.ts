@@ -9,7 +9,6 @@ import { DataSource, type EntityManager } from 'typeorm';
 import { contains, type Page, paging } from '../../common/pagination.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { BackupStorage } from '../backups/entities.js';
-import { SecretBox } from '../secrets/secret-box.js';
 import { Run, Server } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import type { Role } from '../teams/roles.js';
@@ -53,7 +52,6 @@ export class InstancesService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly updates: UpdatesService,
-    private readonly secrets: SecretBox,
     private readonly activity: ActivityService,
   ) {}
 
@@ -170,7 +168,7 @@ export class InstancesService {
     return {
       instance: await this.get(teamId, inserted.instance.id),
       update,
-      adminPassword: this.secrets.adminPassword(update.id),
+      adminPassword: inserted.adminPassword as string, // a create always has one
     };
   }
 

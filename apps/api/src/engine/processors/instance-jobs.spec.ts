@@ -397,8 +397,13 @@ describe('instance update and remove jobs', () => {
       expect(created.started_at!.getTime()).toBeGreaterThanOrEqual(
         boot.finished_at!.getTime(),
       );
-      // The password is in no log or row.
+      // The password is in no log or row: its encrypted copy went when the run ended.
       expect(created.log).not.toContain(shop.adminPassword);
+      expect(
+        await db.query(
+          'SELECT count(*)::int AS n FROM updates WHERE admin_password IS NOT NULL',
+        ),
+      ).toEqual([{ n: 0 }]);
       expect(
         JSON.stringify(await db.query('SELECT * FROM updates')),
       ).not.toContain(shop.adminPassword);
@@ -610,6 +615,11 @@ describe('instance update and remove jobs', () => {
       expect(failed.log).toMatch(/Permission denied \(publickey\)/);
       expect(failed.log).not.toMatch(/PRIVATE KEY|b3BlbnNzaC1rZXk/);
       expect((await instanceRow(broken.instance.id)).status).toBe('failed');
+      expect(
+        await db.query('SELECT admin_password FROM updates WHERE id = $1', [
+          broken.update.id,
+        ]),
+      ).toEqual([{ admin_password: null }]);
       await vi.waitFor(
         async () =>
           expect(

@@ -1,7 +1,7 @@
 // The rules of the M12 spec's Model that need no database: names, domains,
 // the database's language and country, the Enterprise repository's branch and
 // the order of the Addons repositories. Each returns a message to show, or null.
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import type { OdooVersion, RepositoryKind } from './entities.js';
 
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -11,6 +11,13 @@ export const newId = () =>
   Array.from({ length: 8 }, () => ID_CHARS[randomInt(ID_CHARS.length)]).join(
     '',
   );
+
+/**
+ * The `admin` password of a database an update creates: 24 URL-safe
+ * characters (144 random bits). Shown once, and kept encrypted on its update
+ * only until the run ends.
+ */
+export const newAdminPassword = () => randomBytes(18).toString('base64url');
 
 /** 2 to 32 characters: a lowercase letter first, letters, digits and `-`, no `-` last. */
 export const INSTANCE_NAME = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/;

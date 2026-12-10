@@ -287,6 +287,19 @@ export class Update {
   @Column({ name: 'created_by', type: 'uuid', nullable: true })
   createdBy: string | null;
 
+  /**
+   * For an update that creates the database: the `admin` password, encrypted,
+   * until its run ends (then null, whatever the outcome). Never selected
+   * unless asked for, never in a job payload, a log or a response.
+   */
+  @Column({
+    name: 'admin_password',
+    type: 'text',
+    nullable: true,
+    select: false,
+  })
+  adminPassword: string | null;
+
   @ManyToOne(() => User, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'created_by' })
   creator: Relation<User> | null;

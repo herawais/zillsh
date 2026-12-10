@@ -36,6 +36,7 @@ import {
   type Upgrade,
 } from './entities.js';
 import { repositoryName } from './git.js';
+import { newAdminPassword } from './rules.js';
 import { toUpgrade } from './upgrade.js';
 import {
   instanceLink,
@@ -63,6 +64,8 @@ export interface Inserted {
   run: Run;
   instance: Instance;
   request: UpdateRequest;
+  /** For a create: the admin password, to show once. Stored only encrypted. */
+  adminPassword: string | null;
 }
 
 /**
@@ -141,6 +144,8 @@ export class UpdatesService {
         createdBy: request.userId,
       }),
     );
+    const adminPassword =
+      request.database === 'create' ? newAdminPassword() : null;
     const update = await manager.save(
       manager.create(Update, {
         instanceId: instance.id,
@@ -151,9 +156,10 @@ export class UpdatesService {
         toHeads: request.toHeads ?? request.database === 'create',
         copyFromId: request.copyFrom?.id ?? null,
         createdBy: request.userId,
+        adminPassword: adminPassword && this.secrets.encrypt(adminPassword),
       }),
     );
-    return { update, run, instance, request };
+    return { update, run, instance, request, adminPassword };
   }
 
   /** After the commit: the job, then the team's activity. `detail` ends the message. */
@@ -216,8 +222,8 @@ export class UpdatesService {
       });
     });
     const update = await this.announce(inserted);
-    return inserted.request.database === 'create'
-      ? { update, adminPassword: this.secrets.adminPassword(update.id) }
+    return inserted.adminPassword
+      ? { update, adminPassword: inserted.adminPassword }
       : { update };
   }
 
@@ -471,6 +477,11 @@ export class UpdatesService {
         status: 'failed',
         log: 'Could not queue the job. Is Redis running?',
       });
+      // The run is over: a creation's admin password is never needed now.
+      await this.dataSource.query(
+        'UPDATE updates SET admin_password = NULL WHERE run_id = $1',
+        [runId],
+      );
       throw new ServiceUnavailableException(
         'Could not queue the job. Try again.',
       );

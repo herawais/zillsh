@@ -5,6 +5,7 @@ import {
   domainProblem,
   INSTANCE_NAME,
   LANGUAGE,
+  newAdminPassword,
   newId,
   orderProblem,
 } from './rules.js';
@@ -125,5 +126,11 @@ describe('the order of Addons repositories', () => {
 describe('ids', () => {
   it('are 8 lowercase letters and digits', () => {
     for (let i = 0; i < 50; i++) expect(newId()).toMatch(/^[a-z0-9]{8}$/);
+  });
+
+  it('makes admin passwords of 24 URL-safe characters, never the same twice', () => {
+    const passwords = Array.from({ length: 50 }, newAdminPassword);
+    for (const p of passwords) expect(p).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect(new Set(passwords).size).toBe(50);
   });
 });

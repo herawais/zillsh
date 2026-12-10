@@ -59,7 +59,19 @@ export class InstanceUpdate {
     private readonly activity: ActivityService,
   ) {}
 
-  async run({ updateId, runId }: InstanceUpdateJob): Promise<void> {
+  async run(job: InstanceUpdateJob): Promise<void> {
+    try {
+      await this.process(job);
+    } finally {
+      // A creation's admin password lives only until its run ends, whatever the outcome.
+      await this.dataSource.query(
+        'UPDATE updates SET admin_password = NULL WHERE id = $1 AND admin_password IS NOT NULL',
+        [job.updateId],
+      );
+    }
+  }
+
+  private async process({ updateId, runId }: InstanceUpdateJob) {
     const claimed = await this.runs.claim(runId);
     if (!claimed) return;
     const db = this.dataSource.manager;
@@ -85,6 +97,33 @@ export class InstanceUpdate {
         ],
       );
       await this.runs.finish(runId, { ok: false, unreachable: false });
+      await changed();
+      return;
+    }
+    // A creation's admin password, still encrypted: decrypted only into vars.json.
+    const storedPassword =
+      update.database === 'create'
+        ? ((
+            (await this.dataSource.query(
+              'SELECT admin_password FROM updates WHERE id = $1',
+              [update.id],
+            )) as { admin_password: string | null }[]
+          )[0]?.admin_password ?? null)
+        : null;
+    if (update.database === 'create' && !storedPassword) {
+      await this.dataSource.query(
+        'UPDATE runs SET log = log || $2 WHERE id = $1',
+        [
+          runId,
+          "Zillsh: this creation's admin password is gone, so it did not run. Update now creates the database with a new one.\n",
+        ],
+      );
+      await this.runs.finish(runId, { ok: false, unreachable: false });
+      await this.dataSource.query(
+        `UPDATE instances SET status = CASE WHEN current_update_id IS NULL THEN 'failed' ELSE 'running' END
+         WHERE id = $1 AND status <> 'removing'`,
+        [instance.id],
+      );
       await changed();
       return;
     }
@@ -166,8 +205,10 @@ export class InstanceUpdate {
               zill_language: instance.language,
               zill_country: instance.country,
               zill_demo: instance.demo,
-              // Derived from the update's id: never stored, only in vars.json.
-              zill_admin_password: this.secrets.adminPassword(update.id),
+              // Kept encrypted on the update until this run ends; only ever in vars.json.
+              zill_admin_password: this.secrets.decrypt(
+                storedPassword as string,
+              ),
             }
           : {}),
         zill_upgrade: update.upgrade,

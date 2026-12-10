@@ -3,6 +3,7 @@ import type { Queue } from 'bullmq';
 import { createHmac } from 'node:crypto';
 import request from 'supertest';
 import { ENGINE_QUEUE } from '../src/engine/engine.module.js';
+import { SecretBox } from '../src/modules/secrets/secret-box.js';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
 import { SETUP_TOKEN } from './test-env.js';
 
@@ -244,6 +245,13 @@ describe('instances, repositories, updates and the push webhook', () => {
       [shop.id],
     );
     expect(JSON.stringify(stored)).not.toContain(adminPassword);
+    // Kept only encrypted on its update, until the run ends (the engine clears it).
+    const [{ admin_password: kept }] = await ctx.dataSource.query(
+      'SELECT admin_password FROM updates WHERE id = $1',
+      [update.id],
+    );
+    expect(kept).toMatch(/^v1\./);
+    expect(ctx.app.get(SecretBox).decrypt(kept)).toBe(adminPassword);
   });
 
   it('checks names, domains, versions and the server', async () => {
@@ -579,6 +587,11 @@ describe('instances, repositories, updates and the push webhook', () => {
     });
     const job = await queue.getJob(res.body.update.runId);
     expect(JSON.stringify(job?.data)).not.toContain(res.body.adminPassword);
+    const [{ admin_password: kept }] = await ctx.dataSource.query(
+      'SELECT admin_password FROM updates WHERE id = $1',
+      [res.body.update.id],
+    );
+    expect(ctx.app.get(SecretBox).decrypt(kept)).toBe(res.body.adminPassword);
 
     await deployed(shop.id);
     const shown = (
@@ -604,6 +617,12 @@ describe('instances, repositories, updates and the push webhook', () => {
       .send({ upgrade: ['sale_custom', 'sale_custom'] })
       .expect(202);
     expect(res.body.adminPassword).toBeUndefined();
+    expect(
+      await ctx.dataSource.query(
+        'SELECT admin_password FROM updates WHERE id = $1',
+        [res.body.update.id],
+      ),
+    ).toEqual([{ admin_password: null }]);
     expect(res.body.update).toMatchObject({
       trigger: 'manual',
       database: 'keep',
