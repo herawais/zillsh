@@ -177,15 +177,25 @@ describe('AnsibleRunner', () => {
         zill_http_port: 8100,
         zill_demo: false,
         zill_copy_from: undefined,
-        zill_odoo_options: { workers: '2' },
-        zill_python_packages: ['a==1'],
-        zill_deploy_key: 'line 1\nline "2"\n',
+        zill_repositories: [
+          {
+            id: 'r4n8q2xd',
+            url: 'git@github.com:acme/addons.git',
+            branch: 'main',
+            commit: '',
+            deploy_key: 'line 1\nline "2"\n',
+            kind: 'addons',
+          },
+        ],
+        zill_upgrade: ['sale_custom'],
+        zill_odoo_conf: '',
         zill_odd: 'del\u007f nel\u0085 ls\u2028 é 😀',
       }),
     ).toBe(
       '!unsafe {"zill_instance_id":"k3x9m2pa","zill_odoo_version":"17.0","zill_http_port":8100,' +
-        '"zill_demo":false,"zill_odoo_options":{"workers":"2"},"zill_python_packages":["a==1"],' +
-        '"zill_deploy_key":"line 1\\nline \\"2\\"\\n",' +
+        '"zill_demo":false,"zill_repositories":[{"id":"r4n8q2xd","url":"git@github.com:acme/addons.git",' +
+        '"branch":"main","commit":"","deploy_key":"line 1\\nline \\"2\\"\\n","kind":"addons"}],' +
+        '"zill_upgrade":["sale_custom"],"zill_odoo_conf":"",' +
         '"zill_odd":"del\\u007f nel\\u0085 ls\\u2028 é 😀"}',
     );
   });
