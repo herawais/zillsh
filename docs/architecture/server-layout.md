@@ -17,7 +17,6 @@ No user on the server may be named `zill`: that user's private group would be th
 | Zillsh's root | `/opt/zill/` |
 | The Zillsh host itself | Can also be a managed server ("This server"): Zillsh's own install stays in `/opt/zillsh/`, beside `/opt/zill/` |
 | Shared Odoo source | `/opt/zill/src/<version>/odoo/`, for example `/opt/zill/src/17.0/odoo/`: a shallow clone of that branch of `github.com/odoo/odoo`, made by the first deploy of the version on the server |
-| Enterprise source, if present | `/opt/zill/src/<version>/enterprise/` |
 | Shared group | `zill`. Every instance user is a member |
 | Postgres | One native cluster from the Ubuntu package |
 | Nginx | From the Ubuntu package. Zillsh's vhosts are named `zill-*` and Zillsh touches no others |
@@ -30,9 +29,9 @@ No user on the server may be named `zill`: that user's private group would be th
 | Instance unit template | `/etc/systemd/system/zill-odoo@.service`, see [The unit template](#the-unit-template) |
 | Mail catcher | Mailpit, `/opt/zill/mailpit/<version>/mailpit`, run by `zill-mailpit.service` as a dynamic user (open decision 11). SMTP on 127.0.0.1:1025, its API and web UI on 127.0.0.1:8025. Any SMTP user name is accepted and becomes the message's tag. Messages in `/var/lib/zill-mailpit/`, the newest 500 kept |
 
-The shared source belongs to root and is readable by the `zill` group. No instance can write to it.
+The shared source belongs to root and is readable by the `zill` group. No instance can write to it. Odoo Enterprise is not shared: it is one of an instance's attached repositories, checked out in that instance's home.
 
-**Updating the shared source changes the code under every instance of that version on the server, production included.** It is therefore its own explicit action and never part of a build.
+**Updating the shared source changes the code under every instance of that version on the server, production included.** It is therefore its own explicit action and never part of an update.
 
 ## Per instance
 
@@ -42,19 +41,19 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 |---|---|
 | Linux user and its group | `zill_<id>`, a system user with `/bin/bash` (for the web shell), no password, member of `zill` |
 | Home | `/opt/zill/instances/<id>/`, mode 0750. Everything in it belongs to the instance user unless noted |
-| Python venv | `/opt/zill/instances/<id>/venv/`, made by the instance user from `/opt/zill/python`. Holds Odoo's, the repository's and the instance's extra packages; on Odoo 16.0 and 17.0 also `setuptools<82`, for gevent's `pkg_resources` |
+| Python venv | `/opt/zill/instances/<id>/venv/`, made by the instance user from `/opt/zill/python`. Holds Odoo's, the repositories' and the instance's own packages; on Odoo 16.0 and 17.0 also `setuptools<82`, for gevent's `pkg_resources` |
 | Package caches | `/opt/zill/instances/<id>/.cache/` (pip, uv): each instance downloads and builds its own packages, so no instance can plant one for another |
-| Project repository, with submodules | `/opt/zill/instances/<id>/repo/` |
-| Deploy key | `/opt/zill/instances/<id>/.ssh/deploy_key`, mode 0600, when the project has one |
+| Attached repositories, with submodules | `/opt/zill/instances/<id>/repos/<repo id>/`, mode 0750, one per repository the instance has, Enterprise included, `<repo id>` being the repository's 8 lowercase letters and digits. Each holds its branch only, checked out at the deployed commit (a detached head). A repository no longer attached is deleted by the next update |
+| Deploy keys | `/opt/zill/instances/<id>/.ssh/repo_<repo id>`, mode 0600, one per repository with an SSH URL and a key, used for that repository only. During an update's fetch, the key it brings sits beside it as `repo_<repo id>.new` until every fetch succeeded. Deleted with the repository |
 | Git hosts' keys | `/opt/zill/instances/<id>/.ssh/known_hosts`, accepted on first contact (open decision 21) |
 | Odoo data directory (filestore, sessions) | `/opt/zill/instances/<id>/data/` |
 | Odoo config | `/opt/zill/instances/<id>/odoo.conf`, mode 0600 |
 | Build constraints | `/opt/zill/instances/<id>/build-constraints.txt`, owned by root: build dependencies pip must use for the instance's Odoo version when it builds a package that has no wheel |
-| Extra Python packages | `/opt/zill/instances/<id>/extra-requirements.txt`, owned by root, mode 0644: the instance's extra packages, one requirement line each, as the last deploy or `instance_configure` installed them. The next run uninstalls those it no longer lists. Empty when there are none |
+| The instance's Python requirements | `/opt/zill/instances/<id>/extra-requirements.txt`, owned by root, mode 0644: the instance's own requirements text, comments included, as the last update or `instance_configure` installed it. The next run uninstalls the packages it no longer lists. Empty when there are none |
 | Unit environment | `/opt/zill/instances/<id>/instance.env`, owned by root: `ZILL_ODOO_SOURCE`, the instance's shared Odoo source, for example `/opt/zill/src/17.0/odoo` |
 | systemd unit | `zill-odoo@<id>.service`, from the one template unit |
 | Postgres role | `zill_<id>` |
-| Database | `zill_<id>` |
+| Database | `zill_<id>`. Created with only `base` installed, see [The database](#the-database) |
 | Nginx vhost | `/etc/nginx/sites-available/zill-<id>.conf`, linked into `sites-enabled` |
 | Certificate, with Let's Encrypt | `/etc/letsencrypt/live/<host name>/`, certbot's certificate named after the host name |
 | Ports | One HTTP port and one gevent port, chosen by the API, listening on 127.0.0.1 only. Threaded Odoo (`workers = 0`, the default) leaves the gevent port unused; prefork Odoo (`workers` above 0, from the instance's settings) serves websockets on it (open decision 19) |
@@ -63,19 +62,31 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 ## How the pieces connect
 
 - **Database access uses peer authentication.** The Linux user `zill_<id>` connects over the unix socket as the Postgres role of the same name. There is no database password anywhere. The role owns its one database and can neither create databases nor connect to another instance's: every instance database revokes `CONNECT` from `PUBLIC`.
-- **Odoo config** sets the database name, a database filter matching only that database, the database manager disabled (and a random `admin_passwd`, made on the first deploy and kept), proxy mode on, threaded mode (`workers = 0`), both ports on 127.0.0.1, `data_dir`, and the addons path: shared Odoo addons, enterprise if present, then every folder in `repo/` that directly holds modules (hidden folders, symbolic links and folders inside modules are not searched). After Zillsh's lines come the instance's extra options from its settings, sorted by name, under the comment `; From the instance's settings in Zillsh.` They never repeat a name Zillsh writes, since Odoo refuses a file with a name twice; an extra `workers` replaces Zillsh's `workers = 0` in place.
+- **Odoo config** sets the database name, a database filter matching only that database, the database manager disabled (and a random `admin_passwd`, made on the first deploy and kept), proxy mode on, threaded mode (`workers = 0`), both ports on 127.0.0.1, `data_dir`, and the addons path.
+  - **The addons path,** in this order: each Addons repository in the order the instance lists them, then the Enterprise repository, then Odoo's own addons (`/opt/zill/src/<version>/odoo/odoo/addons` and `…/odoo/addons`). Each repository adds every folder in it that directly holds modules, sorted (hidden folders, symbolic links and folders inside modules are not searched). A module in two repositories loads from the first.
+  - **The instance's own lines** follow Zillsh's, under the comment `; From the instance's configuration in Zillsh.`, as the instance's text gives them, comments included. They never set a key Zillsh writes, nor one key twice, since Odoo refuses a file with a key twice; a `workers` line replaces Zillsh's `workers = 0` in place.
 - **Nginx** sends every request to the HTTP port. Websockets (`/websocket`) go there too while Odoo runs threaded, which serves both on one port, and to the gevent port when `workers` is above 0 (open decision 19). Uploads may be as large as Odoo's own limit, 128 MB. Odoo is never reachable except through Nginx. With Let's Encrypt, port 80 redirects to HTTPS.
 - **systemd** runs Odoo as `zill_<id>` from the template unit, with a memory limit per instance.
-- **Mail** of development and staging instances goes to Mailpit: `odoo.conf` sends it to 127.0.0.1:1025 as the SMTP user `zill_<id>`, so each message is tagged `zill_<id>`. Production instances use Odoo's own outgoing mail settings. Outgoing mail servers set up in an instance's database take precedence over `odoo.conf`.
+- **Mail** of instances off production goes to Mailpit: `odoo.conf` sends it to 127.0.0.1:1025 as the SMTP user `zill_<id>`, so each message is tagged `zill_<id>`. Production instances use Odoo's own outgoing mail settings. Outgoing mail servers set up in an instance's database take precedence over `odoo.conf`.
+
+## The database
+
+Creating an instance creates a ready database, as Odoo's own database manager does, with nothing of the repositories in it:
+
+1. The database is dropped if it exists, with the files of the dropped one, and created empty, owned by the instance's role.
+2. Odoo installs only `base` (and the modules `base` installs on its own), with demo data only when asked, and the instance's language when it is not `en_US`.
+3. The `admin` user gets that language and the password the api generated; the main company gets the instance's country, if any, and that country's currency.
+
+Updates never install modules: users install them from Odoo's Apps. An update upgrades only the modules it is asked to, or all of them. A repository detached from the instance leaves its modules installed: users uninstall them in Odoo first.
 
 ## Copying an instance
 
-A staging instance's database is a copy of the production instance's on the same server (open decision 23). The copy is made while production keeps running, and production is only read:
+An instance's database can be made a copy of another instance's on the same server, at the same Odoo version (open decision 23). The copy is made while the source keeps running, and the source is only read:
 
-1. The target's database is dropped and created empty, owned by the target's role. Production's database is streamed into it with `pg_dump` and `pg_restore`, every object owned by the target's role, without production's grants.
-2. Production's `data/filestore/zill_<production id>/` is copied to the target's `data/filestore/zill_<target id>/`, owned by the target's user. Sessions are not copied.
+1. The target's database is dropped and created empty, owned by the target's role. The source's database is streamed into it with `pg_dump` and `pg_restore`, every object owned by the target's role, without the source's grants.
+2. The source's `data/filestore/zill_<source id>/` is copied to the target's `data/filestore/zill_<target id>/`, owned by the target's user. Sessions are not copied.
 3. Odoo's own `neutralize` runs on the copy: mail servers disabled and their credentials removed, scheduled actions stopped, webhooks cut, `database.is_neutralized` set. When the copy's mail is caught, the mail server neutralizing adds at host `invalid` is removed, so `odoo.conf`'s Mailpit applies.
-4. The copy gets its own `database.secret`, `database.uuid` and `web.base.url`, as Odoo's own database duplication does, so tokens signed on the copy are worthless in production.
+4. The copy gets its own `database.secret`, `database.uuid` and `web.base.url`, as Odoo's own database duplication does, so tokens signed on the copy are worthless in the source.
 
 ## The unit template
 
