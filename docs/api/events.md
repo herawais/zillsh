@@ -67,7 +67,8 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 | `instance.removal_queued` | api | instance, server |
 | `instance.removed`, `instance.removal_failed` | engine | instance, server |
 | `repository.attached`, `repository.detached` | api (actor) | instance, server |
-| `settings.queued`, `settings.applied`, `settings.failed` | T-068: an instance's Odoo configuration or Python requirements | instance, server |
+| `settings.queued` | api: an owner or admin saved a new version of `odoo.conf` or `requirements.txt` (actor). The message names the file: "Change to odoo.conf of shop queued" | instance, server |
+| `settings.applied`, `settings.failed` | engine: the version's `instance_configure` run (the actor who saved it) | instance, server |
 | `backup.queued` | api: a click (actor) or the schedule (no actor) | instance, server |
 | `backup.succeeded`, `backup.failed` | engine | the same |
 | `restore.queued` | api | the target instance and its server; the backup's instance as related, when it is another |
@@ -87,9 +88,10 @@ A `changed` frame says "refetch what shows this". It carries no id and is never 
 
 | `kind` | `id` is | Sent when |
 |---|---|---|
-| `instance` | the instance's id | its status changes (engine), its domain or Production changes, or its removal is queued (api) |
+| `instance` | the instance's id | its status changes (engine), its domain or Production changes, or its removal is queued (api), or a settings run ended (engine: `managedConf` may have changed) |
 | `update` | the update's id, with `instanceId` | its current step changes, at most every 3 s (engine) |
 | `repository` | the repository's id, with `instanceId` | it is attached, changed, reordered or detached (api), or an update deployed it (engine) |
+| `settings` | the settings version's id, with `instanceId` | a version of `odoo.conf` or `requirements.txt` is saved (api), or its run applied it or failed (engine): refetch the instance's settings files |
 | `server` | the server's id | its status changes during a bootstrap (engine) |
 | `backup` | the backup's id | its status changes (engine) |
 | `notification` | the notification's id | a notification is raised: refresh the bell |

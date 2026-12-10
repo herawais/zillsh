@@ -125,7 +125,7 @@ export class BackupsController {
   @ApiAcceptedResponse({ type: QueuedRunDto })
   @ApiConflictResponse({
     description:
-      "Not finished, another instance's backup into a production instance, an instance without a database, or an update on its way",
+      "Not finished, another instance's backup into a production instance, an instance without a database, or an update or settings change on its way",
   })
   @ApiForbiddenResponse()
   restore(

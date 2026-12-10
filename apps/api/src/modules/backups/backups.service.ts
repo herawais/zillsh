@@ -251,13 +251,15 @@ export class BackupsService {
           'This instance has no database yet: run Update now first',
         );
       const [busy] = (await manager.query(
-        `SELECT 1 FROM updates u JOIN runs r ON r.id = u.run_id
-         WHERE u.instance_id = $1 AND r.status IN ('queued', 'running') LIMIT 1`,
+        `SELECT 1 FROM runs r WHERE r.status IN ('queued', 'running') AND r.id IN (
+           SELECT run_id FROM updates WHERE instance_id = $1
+           UNION ALL SELECT run_id FROM settings_versions WHERE instance_id = $1)
+         LIMIT 1`,
         [instance.id],
       )) as unknown[];
       if (busy)
         throw new ConflictException(
-          'An update of this instance is queued or running: restore once it finishes',
+          'An update or a settings change of this instance is queued or running: restore once it finishes',
         );
       const run = await manager.save(
         manager.create(Run, {

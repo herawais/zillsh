@@ -11,6 +11,10 @@ import {
 } from '../../modules/instances/entities.js';
 import { isHttpsUrl, repositoryName } from '../../modules/instances/git.js';
 import {
+  appliedVersions,
+  runTexts,
+} from '../../modules/instances/settings-store.js';
+import {
   instanceLink,
   updateLink,
   updateSubject,
@@ -165,6 +169,8 @@ export class InstanceUpdate {
         commitMessage: null,
       }),
     );
+    // The applied settings files, also fixed now.
+    const settings = await appliedVersions(db, instance.id);
     await db.update(Update, update.id, { repositories: deploying });
     await this.dataSource.query(
       `UPDATE instances SET status = $2 WHERE id = $1 AND status <> 'removing'`,
@@ -214,9 +220,8 @@ export class InstanceUpdate {
         zill_upgrade: update.upgrade,
         // Production sends real mail; every other instance's is caught.
         zill_mail_catcher: !instance.production,
-        // The instance's own settings arrive with T-068.
-        zill_odoo_conf: '',
-        zill_requirements: '',
+        // The applied files; smtp_* lines only once mail is sent (production).
+        ...runTexts(settings, this.secrets, !instance.production),
       }),
       {
         onStep: () =>

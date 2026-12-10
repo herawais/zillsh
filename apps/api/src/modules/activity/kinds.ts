@@ -59,6 +59,7 @@ export const CHANGE_KINDS = [
   'instance',
   'update',
   'repository',
+  'settings',
   'server',
   'backup',
   'notification',
@@ -69,7 +70,7 @@ export type ChangeKind = (typeof CHANGE_KINDS)[number];
 export interface Change {
   kind: ChangeKind;
   id: string;
-  /** For `update` and `repository`: the instance it belongs to. */
+  /** For `update`, `repository` and `settings`: the instance it belongs to. */
   instanceId?: string;
 }
 

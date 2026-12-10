@@ -8,6 +8,7 @@ import { SecretsModule } from '../../modules/secrets/secrets.module.js';
 import {
   Instance,
   Repository,
+  SettingsVersion,
   Update,
 } from '../../modules/instances/entities.js';
 import { Run, Server } from '../../modules/servers/entities.js';
@@ -19,6 +20,7 @@ import {
   InstanceBackup,
   InstanceRestore,
 } from './backup-jobs.js';
+import { InstanceConfigure } from './instance-configure.js';
 import { InstanceRemove, InstanceUpdate } from './instance-jobs.js';
 import { PlaybookRuns } from './playbook-runs.js';
 import { ServerBootstrap } from './server-bootstrap.js';
@@ -36,6 +38,7 @@ import { StaleRuns } from './stale-runs.js';
       Instance,
       Repository,
       Update,
+      SettingsVersion,
       Backup,
       BackupStorage,
     ]),
@@ -51,6 +54,7 @@ import { StaleRuns } from './stale-runs.js';
     ServerBootstrap,
     InstanceUpdate,
     InstanceRemove,
+    InstanceConfigure,
     InstanceBackup,
     InstanceRestore,
     BackupSchedule,
@@ -61,6 +65,7 @@ import { StaleRuns } from './stale-runs.js';
     ServerBootstrap,
     InstanceUpdate,
     InstanceRemove,
+    InstanceConfigure,
     InstanceBackup,
     InstanceRestore,
     BackupSchedule,

@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   IsArray,
@@ -12,6 +12,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { PageQuery } from '../../common/pagination.js';
+import { ActorDto } from '../activity/dto.js';
 import type { RunStatus } from '../servers/entities.js';
 import {
   DATABASE_MODES,
@@ -22,11 +23,14 @@ import {
   type OdooVersion,
   REPOSITORY_KINDS,
   type RepositoryKind,
+  SETTINGS_STATUSES,
+  type SettingsStatus,
   UPDATE_TRIGGERS,
   type Upgrade,
   type UpdateTrigger,
 } from './entities.js';
 import { GIT_URL } from './git.js';
+import { FILE_PATHS, type FilePath, MAX_FILE_BYTES } from './settings-files.js';
 import { COUNTRY, INSTANCE_NAME, LANGUAGE } from './rules.js';
 import { IsUpgrade } from './upgrade.js';
 
@@ -633,4 +637,211 @@ export class WebhookResultDto {
     description: 'The update the push queued or joined; null when ignored',
   })
   updateId: string | null;
+}
+
+// ----- Settings files (T-068) -----
+
+export class SaveSettingsDto {
+  @ApiProperty({
+    example: '; Two workers\nworkers = 2\n',
+    description:
+      "The whole file: odoo.conf's own lines (key = value, comments and blank lines), or requirements.txt. At most 64 KB",
+  })
+  @IsString()
+  @MaxLength(MAX_FILE_BYTES)
+  text: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      "The applied version the edit started from: the file's versionId, null while it has none. Any other answers 409, so two editors never overwrite each other",
+  })
+  @ValidateIf((_, value) => value !== null)
+  @IsUUID()
+  basedOn: string | null;
+}
+
+export class SettingsVersionsQuery extends OmitType(PageQuery, [
+  'q',
+] as const) {}
+
+export class SettingsProblemDto {
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 3,
+    description:
+      "The line of the text, from 1 (Zillsh's managed lines not counted); null for the whole file",
+  })
+  line: number | null;
+
+  @ApiPropertyOptional({ example: 'workers' }) key?: string;
+
+  @ApiProperty({
+    example: 'workers must be a whole number of 0 or more',
+    description: 'Never repeats a value',
+  })
+  message: string;
+}
+
+export class SettingsRefusedDto {
+  @ApiProperty({ example: 400 }) statusCode: number;
+  @ApiProperty({ example: 'Bad Request' }) error: string;
+
+  @ApiProperty({
+    type: [String],
+    example: ['Line 3: workers must be a whole number of 0 or more'],
+    description: 'Each problem as a sentence, its line first',
+  })
+  message: string[];
+
+  @ApiProperty({
+    type: [SettingsProblemDto],
+    description: 'The first 100 problems, then one telling how many more',
+  })
+  errors: SettingsProblemDto[];
+}
+
+export class PendingVersionDto {
+  @ApiProperty({ format: 'uuid' }) versionId: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      "The instance_configure run applying it: its log is the server's run",
+  })
+  runId: string | null;
+}
+
+export class FailedVersionDto extends PendingVersionDto {
+  @ApiProperty({
+    example:
+      'Odoo did not answer on port 8100 with the new settings. The previous settings were restored and Odoo answers again. …',
+    description: "The run's failure, as the playbook reported it",
+  })
+  error: string;
+}
+
+export class RepositoryRequirementsDto {
+  @ApiProperty({ example: 'r4n8q2xd' }) id: string;
+  @ApiProperty({ example: 'acme/addons' }) name: string;
+  @ApiProperty({ enum: REPOSITORY_KINDS }) kind: RepositoryKind;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'tabulate==0.9.0',
+    description:
+      'Its requirements.txt at the last update that included it, as text (never markup): "" when it has none, null before',
+  })
+  requirements: string | null;
+}
+
+export class SettingsFileDto {
+  @ApiProperty({ enum: Object.keys(FILE_PATHS) }) kind: FilePath;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "odoo-conf: Zillsh's lines of odoo.conf as the last run reported them, secrets masked; shown locked above the text. Without the workers line when the text sets workers. Null for requirements, and before the first update",
+  })
+  managed: string | null;
+
+  @ApiProperty({
+    example: 'workers = 2\n',
+    description:
+      "The current file: the latest applied version's text, '' before the first. For developers, odoo-conf values whose key contains pass, secret, token or key read ********",
+  })
+  text: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'The applied version: send it back as basedOn. Null before the first',
+  })
+  versionId: string | null;
+
+  @ApiProperty({
+    type: PendingVersionDto,
+    nullable: true,
+    description: 'A version being applied: the instance restarts with it',
+  })
+  pending: PendingVersionDto | null;
+
+  @ApiProperty({
+    type: FailedVersionDto,
+    nullable: true,
+    description:
+      'The latest failed version, if newer than the applied one: the applied file is still in place',
+  })
+  lastFailed: FailedVersionDto | null;
+
+  @ApiProperty({
+    type: [RepositoryRequirementsDto],
+    nullable: true,
+    description:
+      "requirements: each attached repository's own requirements.txt, in addons path order, read-only. Null for odoo-conf",
+  })
+  repositories: RepositoryRequirementsDto[] | null;
+}
+
+export class SettingsVersionDto {
+  @ApiProperty({ format: 'uuid' }) id: string;
+
+  @ApiProperty({
+    enum: SETTINGS_STATUSES,
+    description: 'pending while its run applies it',
+  })
+  status: SettingsStatus;
+
+  @ApiProperty({
+    description:
+      'The whole file. For developers, odoo-conf values whose key contains pass, secret, token or key read ********',
+  })
+  text: string;
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  runId: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Why its run failed, for a failed version; otherwise null',
+  })
+  error: string | null;
+
+  @ApiProperty({
+    type: ActorDto,
+    nullable: true,
+    description: 'Null once that user is deleted',
+  })
+  createdBy: ActorDto | null;
+
+  @ApiProperty() createdAt: Date;
+}
+
+export class SavedSettingsDto {
+  @ApiProperty({
+    type: SettingsVersionDto,
+    nullable: true,
+    description:
+      'The new pending version (202); null when the text is unchanged (200)',
+  })
+  version: SettingsVersionDto | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'The instance_configure run that applies it; null when unchanged',
+  })
+  runId: string | null;
 }

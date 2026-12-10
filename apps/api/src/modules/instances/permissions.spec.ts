@@ -36,6 +36,14 @@ const TABLE = {
     [true, true, true],
     [true, true, true],
   ],
+  settings: [
+    [true, true, false],
+    [true, true, false],
+  ],
+  unmasked: [
+    [true, true, false],
+    [true, true, false],
+  ],
 } as const;
 const ROLES: Role[] = ['owner', 'admin', 'developer'];
 
@@ -58,5 +66,6 @@ describe('the Roles table', () => {
     expect(rolesFor('remove')).toEqual(['owner', 'admin']);
     expect(rolesFor('production')).toEqual(['owner']);
     expect(rolesFor('shell')).toEqual(['owner', 'admin', 'developer']);
+    expect(rolesFor('settings')).toEqual(['owner', 'admin']);
   });
 });
