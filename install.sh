@@ -1255,9 +1255,11 @@ setup_redis() {
   install -d -m 0755 /etc/systemd/system/redis-server.service.d
   install_file /etc/systemd/system/redis-server.service.d/zillsh.conf 0644 root:root <<'EOF'
 # Written by the Zillsh installer: Zillsh's settings, after the package's own.
+# The unit is Type=notify: Ubuntu's own redis.conf says "daemonize yes", which
+# its unit overrides as these flags do (packages.redis.io's needs none).
 [Service]
 ExecStart=
-ExecStart=/usr/bin/redis-server /etc/redis/redis.conf --include /etc/redis/zillsh.conf
+ExecStart=/usr/bin/redis-server /etc/redis/redis.conf --supervised systemd --daemonize no --include /etc/redis/zillsh.conf
 EOF
   if $changed; then
     systemctl daemon-reload
