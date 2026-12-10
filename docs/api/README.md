@@ -46,7 +46,7 @@ Every path below is under `/teams/:teamId`, and another team's instance or repos
 | `GET /instances`, `GET /instances/:id` | Cards: status, production, edition, server, version, domain, host name, URL, `memoryUsed` and `memoryLimit` (bytes), `cpuPercent` (over the last 5 minutes, of all the server's CPUs; null without two readings), `lastBackup` (`at` and the storage's host), `firstRepository` (`branch`, `deployedAt`). One instance adds language, country, demo, Python version, database name, `managedConf`, and its `currentUpdate` and `latestUpdate` |
 | `POST /instances` | 201 `{instance, update, adminPassword}`. 409 when the server isn't `ready`, the team has no base domain and no `domain` is given, or the name or host name is taken |
 | `PATCH /instances/:id` | `{domain?, production?}`: 200 `{instance, update}`, `update` null when nothing queued |
-| `DELETE /instances/:id` | 202 `{runId}`: the run of `instance_remove` |
+| `DELETE /instances/:id` | 202 `{runId}`: the run of `instance_remove`. A production instance needs the body `{confirmName}` equal to its name, typed to confirm, else 400; other instances need nothing |
 | `GET`, `POST /instances/:id/repositories` | In order, the Enterprise repository last. Attaching answers 201 with the public `deployKey`, `webhookUrl` and `webhookSecret`. The secret is shown to owners and admins only, null for developers |
 | `PATCH`, `DELETE /instances/:id/repositories/:repositoryId` | `{branch?, updateOnPush?}`; detach. Each answers with the update it queued, or null |
 | `PUT /instances/:id/repositories/order` | `{ids}`: every Addons repository's id, each once; anything else is 400 |

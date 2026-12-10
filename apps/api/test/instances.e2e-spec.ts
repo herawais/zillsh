@@ -898,10 +898,11 @@ describe('instances, repositories, updates and the push webhook', () => {
     expect(filtered.headers['x-total-count']).toBe('1');
   });
 
-  it('lets admins remove a plain instance, and only owners a production one', async () => {
+  it('lets admins remove a plain instance, and only owners a production one, by its typed name', async () => {
     await request(ctx.http)
       .delete(api(`/${shop.id}`))
       .set('Cookie', admin)
+      .send({ confirmName: 'shop' })
       .expect(403);
     const res = await request(ctx.http)
       .delete(api(`/${staging.id}`))
@@ -932,9 +933,31 @@ describe('instances, repositories, updates and the push webhook', () => {
       .expect(409);
     await attach(staging.id, { url: 'git@h:x.git' }).expect(409);
 
+    // A production instance needs its name typed; a plain one needed nothing.
+    for (const body of [undefined, {}, { confirmName: 'Shop' }]) {
+      const refused = await request(ctx.http)
+        .delete(api(`/${shop.id}`))
+        .set('Cookie', owner)
+        .send(body)
+        .expect(400);
+      expect(refused.body.message).toMatch(/^confirmName must be/);
+    }
     await request(ctx.http)
       .delete(api(`/${shop.id}`))
       .set('Cookie', owner)
+      .send({ confirmName: 'shop', other: 1 })
+      .expect(400);
+    expect(
+      (
+        await request(ctx.http)
+          .get(api(`/${shop.id}`))
+          .set('Cookie', owner)
+      ).body.status,
+    ).not.toBe('removing');
+    await request(ctx.http)
+      .delete(api(`/${shop.id}`))
+      .set('Cookie', owner)
+      .send({ confirmName: 'shop' })
       .expect(202);
   });
 

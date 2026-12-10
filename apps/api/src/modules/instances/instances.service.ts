@@ -266,6 +266,7 @@ export class InstancesService {
   async remove(
     teamId: string,
     instanceId: string,
+    confirmName: string | undefined,
     actor: { userId: string; role: Role },
   ): Promise<RemovalDto> {
     const { instance, run } = await this.dataSource.transaction(
@@ -274,6 +275,11 @@ export class InstancesService {
         if (!allowed(actor.role, 'remove', instance))
           throw new ForbiddenException(
             'Only owners remove a production instance',
+          );
+        // As restore asks for the host name: the name, typed, for production.
+        if (instance.production && confirmName !== instance.name)
+          throw new BadRequestException(
+            "confirmName must be the instance's name, typed to remove a production instance",
           );
         if (instance.status === 'removing')
           throw new ConflictException('This instance is already being removed');

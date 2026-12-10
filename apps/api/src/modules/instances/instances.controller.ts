@@ -16,6 +16,7 @@ import {
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
@@ -48,6 +49,7 @@ import {
   NewInstanceDto,
   QueuedUpdateDto,
   RemovalDto,
+  RemoveInstanceDto,
   RepositoryChangeDto,
   RepositoryDto,
   RepositoryOrderDto,
@@ -145,10 +147,15 @@ export class InstancesController {
   @Delete(':instanceId')
   @HttpCode(202)
   @TeamRoles(...rolesFor('remove'))
+  @ApiBody({ type: RemoveInstanceDto, required: false })
   @ApiAcceptedResponse({
     type: RemovalDto,
     description:
       'Being removed from its server; then it is deleted with its repositories and updates',
+  })
+  @ApiBadRequestResponse({
+    description:
+      "A production instance without confirmName equal to the instance's name",
   })
   @ApiForbiddenResponse({
     description: 'Developers; and admins, for a production instance',
@@ -157,8 +164,14 @@ export class InstancesController {
   remove(
     @CurrentMembership() me: Membership,
     @Param('instanceId') instanceId: string,
+    @Body() body: RemoveInstanceDto | undefined,
   ): Promise<RemovalDto> {
-    return this.instances.remove(me.teamId, instanceId, actor(me));
+    return this.instances.remove(
+      me.teamId,
+      instanceId,
+      body?.confirmName,
+      actor(me),
+    );
   }
 
   @Get(':instanceId/repositories')

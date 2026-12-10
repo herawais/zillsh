@@ -645,6 +645,8 @@ describe('instance update and remove jobs', () => {
         await request(ctx.http)
           .delete(team(`/instances/${id}`))
           .set('Cookie', owner)
+          // Only the production one needs its name typed; the others ignore it.
+          .send(id === instance.id ? { confirmName: 'sample-addons' } : {})
           .expect(202);
       const removals: { id: string }[] = await db.query(
         `SELECT id FROM runs WHERE playbook = 'instance_remove' AND server_id = $1`,

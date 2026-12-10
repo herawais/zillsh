@@ -138,6 +138,18 @@ export class UpdateInstanceDto {
   production?: boolean;
 }
 
+export class RemoveInstanceDto {
+  @ApiPropertyOptional({
+    example: 'shop',
+    description:
+      'Required to remove a production instance: its name, typed to confirm. Other instances need nothing',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  confirmName?: string;
+}
+
 export class InstancesQuery extends PageQuery {
   @ApiPropertyOptional({ enum: INSTANCE_STATUSES })
   @IsOptional()

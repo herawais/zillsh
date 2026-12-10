@@ -443,6 +443,7 @@ describe('backup and restore jobs', () => {
         await request(ctx.http)
           .delete(team(`/instances/${id}`))
           .set('Cookie', owner)
+          .send({ confirmName: 'shop' })
           .expect(202)
       ).body as { runId: string };
       expect((await settled(removal, 5)).status).toBe('success');

@@ -2643,6 +2643,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveInstanceDto"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "description": "Being removed from its server; then it is deleted with its repositories and updates",
@@ -2653,6 +2663,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "A production instance without confirmName equal to the instance's name"
           },
           "403": {
             "description": "Developers; and admins, for a production instance"
@@ -5590,6 +5603,16 @@
           "instance",
           "update"
         ]
+      },
+      "RemoveInstanceDto": {
+        "type": "object",
+        "properties": {
+          "confirmName": {
+            "type": "string",
+            "example": "shop",
+            "description": "Required to remove a production instance: its name, typed to confirm. Other instances need nothing"
+          }
+        }
       },
       "RemovalDto": {
         "type": "object",
