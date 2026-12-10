@@ -254,6 +254,13 @@ export class Update {
   @Column({ type: 'varchar', length: 8 })
   database: DatabaseMode;
 
+  /**
+   * Update now (and "Deploy it", and creating the database): every repository
+   * to its branch's head, whatever the targets. Otherwise each goes to its target.
+   */
+  @Column({ name: 'to_heads', default: false })
+  toHeads: boolean;
+
   /** For a copy: the source instance. No foreign key, so it outlives the source. */
   @Column({
     name: 'copy_from_id',

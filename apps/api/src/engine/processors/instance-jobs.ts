@@ -110,8 +110,7 @@ export class InstanceUpdate {
 
     // What it deploys, fixed now: later changes wait for the next update.
     const plan = converge(
-      update.trigger,
-      update.database,
+      update,
       await db.findBy(Repository, { instanceId: instance.id }),
     );
     const deploying: UpdateRepository[] = plan.map(({ repository, commit }) => ({

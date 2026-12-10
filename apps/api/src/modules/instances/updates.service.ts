@@ -8,7 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Queue } from 'bullmq';
-import { DataSource, type EntityManager } from 'typeorm';
+import { DataSource, type EntityManager, IsNull } from 'typeorm';
 import { contains, type Page, paging } from '../../common/pagination.js';
 import { ENGINE_QUEUE } from '../../engine/engine.module.js';
 import {
@@ -51,6 +51,8 @@ export interface UpdateRequest {
   trigger: UpdateTrigger;
   upgrade: Upgrade;
   database: DatabaseMode;
+  /** Every repository to its head; true for Update now and creating the database. */
+  toHeads?: boolean;
   copyFrom?: Instance | null;
   userId: string | null;
 }
@@ -142,6 +144,7 @@ export class UpdatesService {
         trigger: request.trigger,
         upgrade: request.upgrade,
         database: request.database,
+        toHeads: request.toHeads ?? request.database === 'create',
         copyFromId: request.copyFrom?.id ?? null,
         createdBy: request.userId,
       }),
@@ -171,82 +174,40 @@ export class UpdatesService {
   }
 
   /**
-   * Update now: every repository to its branch's head. While no update has
-   * created the instance's database, this one creates it, with a new admin
-   * password shown only in the answer.
+   * Update now: every repository to its branch's head. "Deploy it", after
+   * attaching a repository, is one too, recorded with trigger `repository`.
+   * While no update has created the instance's database, this one creates
+   * it, with a new admin password shown only in the answer.
    */
-  updateNow(
+  async updateNow(
     teamId: string,
     instanceId: string,
     upgrade: Upgrade | undefined,
     userId: string,
   ): Promise<QueuedUpdateDto> {
-    return this.queueNow(teamId, instanceId, userId, {
-      trigger: 'manual',
-      upgrade: toUpgrade(upgrade, 'none'),
+    const inserted = await this.dataSource.transaction(async (manager) => {
+      const instance = await this.lock(manager, teamId, instanceId);
+      this.notRemoving(instance);
+      const database: DatabaseMode = instance.currentUpdateId
+        ? 'keep'
+        : 'create';
+      if (database === 'create' && (await this.busy(manager, instance.id)))
+        throw new ConflictException(
+          "This instance's database is being created: wait for that update to finish",
+        );
+      const undeployed = await manager.existsBy(Repository, {
+        instanceId: instance.id,
+        deployedCommit: IsNull(),
+      });
+      return this.insert(manager, instance, {
+        trigger: database === 'keep' && undeployed ? 'repository' : 'manual',
+        upgrade: toUpgrade(upgrade, 'none'),
+        database,
+        toHeads: true,
+        userId,
+      });
     });
-  }
-
-  /**
-   * "Deploy it", after attaching a repository: an update that converges the
-   * instance, so the new repository goes to its branch's head and the others
-   * stay at their commits. Without a database yet, it is an Update now.
-   */
-  deployRepository(
-    teamId: string,
-    instanceId: string,
-    repositoryId: string,
-    userId: string,
-  ): Promise<QueuedUpdateDto> {
-    return this.queueNow(teamId, instanceId, userId, {
-      trigger: 'repository',
-      upgrade: 'none',
-      repositoryId,
-    });
-  }
-
-  private async queueNow(
-    teamId: string,
-    instanceId: string,
-    userId: string,
-    request: { trigger: UpdateTrigger; upgrade: Upgrade; repositoryId?: string },
-  ): Promise<QueuedUpdateDto> {
-    const { inserted, deploys } = await this.dataSource.transaction(
-      async (manager) => {
-        const instance = await this.lock(manager, teamId, instanceId);
-        this.notRemoving(instance);
-        let deploys: string | null = null;
-        if (request.repositoryId !== undefined) {
-          const repository = INSTANCE_ID.test(request.repositoryId)
-            ? await manager.findOneBy(Repository, {
-                id: request.repositoryId,
-                instanceId: instance.id,
-              })
-            : null;
-          if (!repository) throw new NotFoundException('Repository not found');
-          deploys = repositoryName(repository.url);
-        }
-        const database: DatabaseMode = instance.currentUpdateId
-          ? 'keep'
-          : 'create';
-        if (database === 'create' && (await this.busy(manager, instance.id)))
-          throw new ConflictException(
-            "This instance's database is being created: wait for that update to finish",
-          );
-        const inserted = await this.insert(manager, instance, {
-          // Creating the database brings every repository to its head.
-          trigger: database === 'create' ? 'manual' : request.trigger,
-          upgrade: request.upgrade,
-          database,
-          userId,
-        });
-        return { inserted, deploys };
-      },
-    );
-    const update = await this.announce(
-      inserted,
-      deploys ? `deploys ${deploys}` : undefined,
-    );
+    const update = await this.announce(inserted);
     return inserted.request.database === 'create'
       ? { update, adminPassword: this.secrets.adminPassword(update.id) }
       : { update };

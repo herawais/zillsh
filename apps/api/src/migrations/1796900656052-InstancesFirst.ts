@@ -64,7 +64,7 @@ export class InstancesFirst1796900656052 implements MigrationInterface {
       `CREATE UNIQUE INDEX "UQ_repositories_one_enterprise" ON "repositories"  ("instance_id") WHERE kind = 'enterprise'`,
     );
     await queryRunner.query(
-      `CREATE TABLE "updates" ("id" uuid NOT NULL DEFAULT gen_random_uuid(), "instance_id" character varying(8) NOT NULL, "run_id" uuid NOT NULL, "trigger" character varying(16) NOT NULL, "upgrade" jsonb NOT NULL, "database" character varying(8) NOT NULL, "copy_from_id" character varying(8), "repositories" jsonb NOT NULL DEFAULT '[]', "duplicates" jsonb NOT NULL DEFAULT '[]', "skipped_upgrades" jsonb NOT NULL DEFAULT '[]', "created_by" uuid, "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(), CONSTRAINT "PK_6029912acac4189b62b8b57c880" PRIMARY KEY ("id"))`,
+      `CREATE TABLE "updates" ("id" uuid NOT NULL DEFAULT gen_random_uuid(), "instance_id" character varying(8) NOT NULL, "run_id" uuid NOT NULL, "trigger" character varying(16) NOT NULL, "upgrade" jsonb NOT NULL, "database" character varying(8) NOT NULL, "to_heads" boolean NOT NULL DEFAULT false, "copy_from_id" character varying(8), "repositories" jsonb NOT NULL DEFAULT '[]', "duplicates" jsonb NOT NULL DEFAULT '[]', "skipped_upgrades" jsonb NOT NULL DEFAULT '[]', "created_by" uuid, "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(), CONSTRAINT "PK_6029912acac4189b62b8b57c880" PRIMARY KEY ("id"))`,
     );
     await queryRunner.query(
       `CREATE INDEX "IDX_25f5877e03c67037c72919b1c9" ON "updates"  ("instance_id", "created_at") `,

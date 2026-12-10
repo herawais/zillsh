@@ -4,14 +4,10 @@
 // - every update that deploys a repository pins its target to that commit,
 //   so updates for other reasons leave it where it is
 // - a push sets one repository's target to the pushed commit: it moves alone
-// - Update now (`manual`) and the update that creates the database ignore the
-//   targets: every repository moves to its head
+// - Update now, "Deploy it" and the update that creates the database ignore
+//   the targets: every repository moves to its head
 // - changing a branch clears that repository's target
-import type {
-  DatabaseMode,
-  Repository,
-  UpdateTrigger,
-} from './entities.js';
+import type { Repository, Update } from './entities.js';
 
 export type RepositoryState = Pick<
   Repository,
@@ -34,10 +30,6 @@ export const afterPush = <T extends RepositoryState>(
   commit: string,
 ): T[] => repositories.map((r) => (r.id === id ? { ...r, target: commit } : r));
 
-/** Whether an update brings every repository to its branch's head, whatever the targets. */
-export const toHeads = (trigger: UpdateTrigger, database: DatabaseMode) =>
-  trigger === 'manual' || database === 'create';
-
 /**
  * The repositories an update deploys, in order, each with the commit it
  * brings it to (`''` for the head). A push leaves out repositories that were
@@ -46,11 +38,10 @@ export const toHeads = (trigger: UpdateTrigger, database: DatabaseMode) =>
  * added to the git host) stays undeployed.
  */
 export function converge<T extends RepositoryState>(
-  trigger: UpdateTrigger,
-  database: DatabaseMode,
+  update: Pick<Update, 'trigger' | 'toHeads'>,
   repositories: T[],
 ): { repository: T; commit: string }[] {
-  const heads = toHeads(trigger, database);
+  const { trigger, toHeads: heads } = update;
   return inOrder(repositories)
     .filter(
       (r) => trigger !== 'push' || r.deployedCommit !== null || r.target,

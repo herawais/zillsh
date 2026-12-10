@@ -233,32 +233,6 @@ export class InstancesController {
     );
   }
 
-  @Post(':instanceId/repositories/:repositoryId/deploy')
-  @HttpCode(202)
-  @TeamRoles(...rolesFor('change'))
-  @ApiAcceptedResponse({
-    type: QueuedUpdateDto,
-    description:
-      "Deploy it: an update that brings this repository to its branch's head and leaves the others at their commits. Before an update created the database, an Update now (with adminPassword)",
-  })
-  @ApiConflictResponse({
-    description:
-      'Being removed, or its database is being created by an update not finished yet',
-  })
-  @ApiForbiddenResponse({ description: 'Developers' })
-  deploy(
-    @CurrentMembership() me: Membership,
-    @Param('instanceId') instanceId: string,
-    @Param('repositoryId') repositoryId: string,
-  ): Promise<QueuedUpdateDto> {
-    return this.updates.deployRepository(
-      me.teamId,
-      instanceId,
-      repositoryId,
-      me.userId,
-    );
-  }
-
   @Delete(':instanceId/repositories/:repositoryId')
   @TeamRoles(...rolesFor('change'))
   @ApiOkResponse({ type: DetachedDto })
@@ -318,7 +292,7 @@ export class InstancesController {
   @ApiAcceptedResponse({
     type: QueuedUpdateDto,
     description:
-      "Update now: every repository to its branch's head. adminPassword only when this update creates the database",
+      "Update now: every repository to its branch's head. Deploying a newly attached repository is one, with trigger repository. adminPassword only when this update creates the database",
   })
   @ApiConflictResponse({
     description:
