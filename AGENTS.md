@@ -123,6 +123,7 @@ dc up -d --build --wait testserver          # after changing ZILL_TESTSERVER_UBU
 - **The owner merges.** You stop when the task is done. You never merge into `main`, and nothing counts as done for other agents until it is on `main`.
 - **Commits** are small, with a message saying what changed and why. Start the subject with the task id: `T-002: add health endpoint`.
 - **Verify before claiming.** Run every acceptance criterion and read the output. Report failures as failures.
+- **Finish first, then test once (the owner's rule).** Build everything the task asks for before running its slow checks. While you work, run only fast ones: lint, `tsc`, and the unit tests of what you just changed. Run browser projects, deploy specs and full suites once, when the work is complete. If something fails, fix it and rerun only what failed. Never run a suite after each small change.
 - **Decisions are the owner's.** Settled ones are in [docs/decisions/0001-foundations.md](docs/decisions/0001-foundations.md); do not reopen them. For anything in [docs/decisions/open.md](docs/decisions/open.md), use its default and note it. For anything not covered, stop and ask.
 - **Keep it small.** Build what the task asks. No speculative abstractions, no scaffolding for later.
 - **Words matter.** Use the terms from [docs/architecture/domain-model.md](docs/architecture/domain-model.md) in code, API paths and UI.
