@@ -29,3 +29,12 @@ export function EditionPill({ edition }: { edition: Edition }) {
     <Tag label="Community" className="bg-status-neutral-surface text-status-neutral-text" />
   );
 }
+
+/** A repository's kind, on the Repositories tab: Addons, or Odoo Enterprise. */
+export function RepositoryKindPill({ kind }: { kind: "addons" | "enterprise" }) {
+  return kind === "enterprise" ? (
+    <Tag label="Enterprise" className="bg-tag-enterprise-surface text-tag-enterprise-text" />
+  ) : (
+    <Tag label="Addons" className="bg-status-neutral-surface text-status-neutral-text" />
+  );
+}

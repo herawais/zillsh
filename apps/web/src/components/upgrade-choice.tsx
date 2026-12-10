@@ -27,13 +27,6 @@ export function upgradeOf(value: UpgradeValue): { upgrade: Upgrade } | { error: 
   return { upgrade: names };
 }
 
-/** The words for an update's upgrade, as its row and page show it. */
-export function upgradeWords(upgrade: Upgrade): string {
-  if (upgrade === "none") return "None";
-  if (upgrade === "all") return "All modules";
-  return upgrade.join(", ");
-}
-
 /**
  * Which modules an update upgrades: none (it only restarts Odoo), these (a
  * text field of comma-separated names) or all. Updates never install a module.

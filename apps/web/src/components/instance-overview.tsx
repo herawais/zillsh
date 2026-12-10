@@ -1,51 +1,45 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { BackUpNow } from "@/components/backup-controls";
+import { lastBackupText, ramOf } from "@/components/instance-card";
+import { EditionPill } from "@/components/kit/instance-pills";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
+import { UsageBar } from "@/components/kit/usage-bar";
 import { ActivityFeed } from "@/components/live/activity-feed";
-import { InstanceCpu } from "@/components/metrics";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { serverApi } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { duration, formatBytes, timeAgo } from "@/lib/format";
+import { duration, timeAgo } from "@/lib/format";
 import { getInstance } from "@/lib/instance";
 import { requestTime } from "@/lib/request-time";
-import { canBackUp, type Role } from "@/lib/roles";
+import { triggerWords, upgradeWords } from "@/lib/update";
 
-type Build = components["schemas"]["BuildDto"];
 type Instance = components["schemas"]["InstanceDetailDto"];
-type Backup = components["schemas"]["BackupDto"];
+type Update = components["schemas"]["UpdateDto"];
+type Repository = components["schemas"]["RepositoryDto"];
 
 /**
- * An instance's Overview: its current build, resources and backups on the left,
- * its activity on the right. Rendered on the server, so its times are the
- * server's; the live layer renders it anew when something changes.
+ * An instance's Overview: what it is, its last update, last backup, CPU and RAM
+ * and its repositories on the left; its recent activity on the right. Rendered
+ * on the server, so its times are the server's; the live layer renders it anew
+ * when something changes.
  */
-export async function InstanceOverview({
-  teamId,
-  projectId,
-  instanceId,
-  role,
-}: {
-  teamId: string;
-  projectId: string;
-  instanceId: string;
-  role: Role;
-}) {
-  const instance = await getInstance(teamId, projectId, instanceId);
-  const { data: backups = [] } = await serverApi((await cookies()).toString()).GET("/teams/{teamId}/backups", {
-    params: { path: { teamId }, query: { instanceId } },
-  });
+export async function InstanceOverview({ teamId, instanceId }: { teamId: string; instanceId: string }) {
+  const instance = await getInstance(teamId, instanceId);
+  const { data: repositories = [] } = await serverApi((await cookies()).toString()).GET(
+    "/teams/{teamId}/instances/{instanceId}/repositories",
+    { params: { path: { teamId, instanceId } } },
+  );
   const now = await requestTime();
-  const base = `/teams/${teamId}/projects/${projectId}/instances/${instanceId}`;
+  const base = `/teams/${teamId}/instances/${instanceId}`;
 
   return (
     <div className="flex flex-wrap items-start gap-5">
       <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
-        <CurrentBuild teamId={teamId} projectId={projectId} build={instance.currentBuild} base={base} now={now} />
-        <Resources teamId={teamId} instance={instance} base={base} />
-        <Backups teamId={teamId} instance={instance} backups={backups} base={base} role={role} now={now} />
+        <Summary teamId={teamId} instance={instance} />
+        <LastUpdate update={instance.latestUpdate} base={base} now={now} />
+        <BackupAndResources instance={instance} base={base} now={now} />
+        <Repositories repositories={repositories} base={base} now={now} />
       </div>
       <aside aria-label="Activity" className="min-w-0 flex-[1_1_320px]">
         <ActivityFeed teamId={teamId} instanceId={instanceId} />
@@ -76,7 +70,7 @@ function Facts({ facts }: { facts: [string, ReactNode][] }) {
   return (
     <dl className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-3">
       {facts.map(([label, value]) => (
-        <div key={label}>
+        <div key={label} className="min-w-0">
           <dt className="text-xs text-muted-foreground">{label}</dt>
           <dd className="font-semibold [overflow-wrap:anywhere]">{value}</dd>
         </div>
@@ -85,108 +79,21 @@ function Facts({ facts }: { facts: [string, ReactNode][] }) {
   );
 }
 
-const databaseWords: Record<NonNullable<Build["database"]>, string> = {
-  fresh: "Created fresh",
-  kept: "Kept, modules updated",
-  copied: "Copied from production",
-};
-
-function CurrentBuild({
-  teamId,
-  projectId,
-  build,
-  base,
-  now,
-}: {
-  teamId: string;
-  projectId: string;
-  build: Build | null;
-  base: string;
-  now: number;
-}) {
-  if (!build) {
-    return (
-      <Card role="region" aria-label="Current build">
-        <Header title="Current build" />
-        <CardContent className="text-[13px] text-muted-foreground">
-          No builds yet. Deploy builds the branch&apos;s head; so does every push to it.
-        </CardContent>
-      </Card>
-    );
-  }
-  const active = build.status === "queued" || build.status === "running";
-  const how = build.trigger === "push" ? "by push" : "by hand";
-  const when = {
-    queued: ["Queued", build.createdAt],
-    running: ["Started", build.startedAt ?? build.createdAt],
-    success: ["Deployed", build.finishedAt ?? build.createdAt],
-    failed: ["Failed", build.finishedAt ?? build.createdAt],
-  }[build.status];
-
+function Summary({ teamId, instance }: { teamId: string; instance: Instance }) {
   return (
-    <Card role="region" aria-label="Current build">
-      <Header title="Current build" link={{ label: "All builds", href: `${base}/builds` }} />
-      <CardContent className="flex flex-col gap-3.5">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <StatusPill status={statusWords.build[build.status]} />
-          <span className="font-mono text-[13px] text-muted-foreground">
-            {build.commit?.slice(0, 7) ?? "head"}
-          </span>
-          {build.commitMessage && <span className="font-medium">{build.commitMessage}</span>}
-          <Link
-            href={`/teams/${teamId}/projects/${projectId}/builds/${build.id}`}
-            className="ml-auto text-[13px] font-semibold text-primary hover:underline"
-          >
-            View log
-          </Link>
-        </div>
-        {active && (
-          <div className="flex flex-col gap-1.5">
-            <div
-              role="progressbar"
-              aria-label="Build in progress"
-              className="h-1.5 overflow-hidden rounded-full bg-muted"
-            >
-              <div className="h-full w-1/4 animate-indeterminate rounded-full bg-primary" />
-            </div>
-            <p className="text-[13px] text-muted-foreground">
-              {build.currentStep ?? (build.status === "queued" ? "Waiting for the server" : "Starting")}
-            </p>
-          </div>
-        )}
+    <Card role="region" aria-label="Instance">
+      <Header title="Instance" />
+      <CardContent>
         <Facts
           facts={[
-            [when[0], `${timeAgo(when[1], now)}, ${how}`],
+            ["Status", <StatusPill key="status" status={statusWords.instance[instance.status]} />],
             [
-              "Duration",
-              build.startedAt && build.finishedAt
-                ? duration(build.startedAt, build.finishedAt)
-                : active
-                  ? "In progress"
-                  : "–",
+              "URL",
+              <a key="url" href={instance.url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                {instance.hostname}
+              </a>,
             ],
-            ["Database", build.database ? databaseWords[build.database] : active ? "Set up during the build" : "–"],
-          ]}
-        />
-      </CardContent>
-    </Card>
-  );
-}
-
-function Resources({ teamId, instance, base }: { teamId: string; instance: Instance; base: string }) {
-  const used = instance.memoryUsed;
-  const share = used == null ? 0 : Math.min(100, (used / instance.memoryLimit) * 100);
-  const memoryText =
-    used == null
-      ? "No reading in the last 5 minutes"
-      : `${formatBytes(used)} of ${formatBytes(instance.memoryLimit)}`;
-
-  return (
-    <Card role="region" aria-label="Resources">
-      <Header title="Resources" link={{ label: "All metrics", href: `${base}/metrics` }} />
-      <CardContent className="flex flex-col gap-4">
-        <Facts
-          facts={[
+            ["Edition", <EditionPill key="edition" edition={instance.edition} />],
             [
               "Server",
               <Link key="server" href={`/teams/${teamId}/servers/${instance.serverId}`} className="hover:underline">
@@ -197,67 +104,146 @@ function Resources({ teamId, instance, base }: { teamId: string; instance: Insta
             ["Database", <span key="database" className="font-mono">{instance.database}</span>],
           ]}
         />
-        <div className="flex flex-col gap-1.5">
-          <div className="flex justify-between gap-2 text-[13px]">
-            <span className="font-medium">Memory</span>
-            <span className="text-muted-foreground">{memoryText}</span>
-          </div>
-          <div
-            role="meter"
-            aria-label="Memory"
-            aria-valuemin={0}
-            aria-valuemax={instance.memoryLimit}
-            aria-valuenow={used ?? 0}
-            aria-valuetext={memoryText}
-            className="h-2 overflow-hidden rounded-full bg-muted"
-          >
-            <div className="h-full rounded-full bg-primary" style={{ width: `${share}%` }} />
-          </div>
-        </div>
-        <InstanceCpu teamId={teamId} instanceId={instance.id} />
       </CardContent>
     </Card>
   );
 }
 
-function Backups({
-  teamId,
-  instance,
-  backups,
-  base,
-  role,
-  now,
-}: {
-  teamId: string;
-  instance: Instance;
-  backups: Backup[];
-  base: string;
-  role: Role;
-  now: number;
-}) {
-  // Newest first, as the API returns them.
-  const latest = backups[0];
-  const lastGood = backups.find((backup) => backup.status === "success");
-  const size = lastGood && (lastGood.databaseBytes ?? 0) + (lastGood.filestoreBytes ?? 0);
-  const state =
-    latest?.status === "queued"
-      ? "A backup is queued."
-      : latest?.status === "running"
-        ? "A backup is running."
-        : lastGood
-          ? `Last backup ${timeAgo(lastGood.createdAt, now)}${size ? `, ${formatBytes(size)}` : ""}.`
-          : "No backups yet.";
-  const schedule =
-    instance.stage === "production" ? "Production is backed up daily." : "Backed up when someone asks.";
+function LastUpdate({ update, base, now }: { update: Update | null; base: string; now: number }) {
+  if (!update) {
+    return (
+      <Card role="region" aria-label="Last update">
+        <Header title="Last update" />
+        <CardContent className="text-[13px] text-muted-foreground">No updates yet.</CardContent>
+      </Card>
+    );
+  }
+  const active = update.status === "queued" || update.status === "running";
+  const when = {
+    queued: ["Queued", update.createdAt],
+    running: ["Started", update.startedAt ?? update.createdAt],
+    success: ["Finished", update.finishedAt ?? update.createdAt],
+    failed: ["Failed", update.finishedAt ?? update.createdAt],
+  }[update.status];
 
   return (
-    <Card role="region" aria-label="Backups">
-      <Header title="Backups" link={{ label: "All backups", href: `${base}/backups` }} />
-      <CardContent className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[13px] text-muted-foreground">
-          {state} {schedule}
-        </p>
-        {canBackUp(role) && <BackUpNow teamId={teamId} projectId={instance.projectId} branch={instance.branch} />}
+    <Card role="region" aria-label="Last update">
+      <Header title="Last update" link={{ label: "All updates", href: `${base}/updates` }} />
+      <CardContent className="flex flex-col gap-3.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <StatusPill status={statusWords.update[update.status]} />
+          <span className="font-medium">{triggerWords[update.trigger]}</span>
+          <Link
+            href={`${base}/updates/${update.id}`}
+            className="ml-auto text-[13px] font-semibold text-primary hover:underline"
+          >
+            View update
+          </Link>
+        </div>
+        {active && (
+          <div className="flex flex-col gap-1.5">
+            <div role="progressbar" aria-label="Update in progress" className="h-1.5 overflow-hidden rounded-full bg-muted">
+              <div className="h-full w-1/4 animate-indeterminate rounded-full bg-primary" />
+            </div>
+            <p className="text-[13px] text-muted-foreground">
+              {update.currentStep ?? (update.status === "queued" ? "Waiting for the server" : "Starting")}
+            </p>
+          </div>
+        )}
+        {update.repositories.length > 0 && (
+          <ul aria-label="Commits" className="flex flex-col gap-1.5 text-[13px]">
+            {update.repositories.map((repository) => (
+              <li key={repository.id} className="flex min-w-0 gap-2">
+                <span className="shrink-0 font-medium">{repository.name}</span>
+                <span className="shrink-0 text-muted-foreground">{repository.branch}</span>
+                <span className="shrink-0 font-mono text-muted-foreground">{repository.commit.slice(0, 7)}</span>
+                {repository.commitMessage && <span className="truncate">{repository.commitMessage}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <Facts
+          facts={[
+            [when[0], timeAgo(when[1], now)],
+            [
+              "Took",
+              update.startedAt && update.finishedAt
+                ? duration(update.startedAt, update.finishedAt)
+                : active
+                  ? "In progress"
+                  : "–",
+            ],
+            ["Upgrade", upgradeWords(update.upgrade)],
+          ]}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function BackupAndResources({ instance, base, now }: { instance: Instance; base: string; now: number }) {
+  const ram = ramOf(instance);
+  return (
+    <Card role="region" aria-label="Backup and resources">
+      <Header title="Backup and resources" link={{ label: "All metrics", href: `${base}/metrics` }} />
+      <CardContent>
+        <dl className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-4 gap-y-3 text-[13px]">
+          <dt className="text-muted-foreground">Last backup</dt>
+          <dd className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+            <span className="truncate">{lastBackupText(instance, now)}</span>
+            <Link href={`${base}/backups`} className="font-semibold text-primary hover:underline">
+              All backups
+            </Link>
+          </dd>
+          <dt className="text-muted-foreground">CPU</dt>
+          <dd>
+            <UsageBar label="CPU" percent={instance.cpuPercent} />
+          </dd>
+          <dt className="text-muted-foreground">RAM</dt>
+          <dd>
+            <UsageBar label="RAM" percent={ram.percent} detail={ram.detail} />
+          </dd>
+        </dl>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Repositories({ repositories, base, now }: { repositories: Repository[]; base: string; now: number }) {
+  return (
+    <Card role="region" aria-label="Repositories">
+      <Header title="Repositories" link={{ label: "Manage repositories", href: `${base}/repositories` }} />
+      <CardContent>
+        {repositories.length === 0 ? (
+          <p className="text-[13px] text-muted-foreground">
+            No repository yet. Attach one on the Repositories tab, then deploy it.
+          </p>
+        ) : (
+          <ol className="flex flex-col">
+            {repositories.map((repository) => (
+              <li
+                key={repository.id}
+                className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t py-2.5 text-[13px] first:border-t-0 first:pt-0 last:pb-0"
+              >
+                <span className="font-semibold">{repository.name}</span>
+                <span className="text-muted-foreground">{repository.branch}</span>
+                {repository.deployedCommit ? (
+                  <>
+                    <span className="font-mono text-muted-foreground">{repository.deployedCommit.slice(0, 7)}</span>
+                    {repository.deployedMessage && (
+                      <span className="min-w-0 flex-1 truncate">{repository.deployedMessage}</span>
+                    )}
+                    {repository.deployedAt && (
+                      <span className="ml-auto text-muted-foreground">{timeAgo(repository.deployedAt, now)}</span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">Not deployed yet</span>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
       </CardContent>
     </Card>
   );

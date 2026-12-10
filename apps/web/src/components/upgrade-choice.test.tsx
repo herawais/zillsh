@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, test } from "vitest";
-import { upgradeOf, UpgradeChoice, upgradeWords, type UpgradeValue } from "./upgrade-choice";
+import { upgradeOf, UpgradeChoice, type UpgradeValue } from "./upgrade-choice";
 
 afterEach(cleanup);
 
@@ -49,10 +49,4 @@ test("an error shows under the module names", () => {
   const modules = screen.getByRole("textbox", { name: "Modules to upgrade" });
   expect(modules.getAttribute("aria-invalid")).toBe("true");
   expect(screen.getByText("x-y isn't a module name")).toBeDefined();
-});
-
-test("the words for an update's upgrade", () => {
-  expect(upgradeWords("none")).toBe("None");
-  expect(upgradeWords("all")).toBe("All modules");
-  expect(upgradeWords(["sale_custom", "stock"])).toBe("sale_custom, stock");
 });
