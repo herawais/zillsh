@@ -71,9 +71,16 @@ apps/web/
 
 ## Page layout
 
-The owner's hard rule: the same thing is always in the same place, so every page has the same structure. Pages are composed from the kit in `src/components/kit/` (its API is in T-043's Notes). A `page.tsx` or `layout.tsx` under `src/app/` imports kit templates and organisms and feature components, never an atom from `components/ui/`: lint refuses it. `e2e/layout.spec.ts` walks every page and checks the positions below.
+The owner's hard rule: the same thing is always in the same place, so every page has the same structure. Pages are composed from the kit in `src/components/kit/` (its API is in T-043's Notes). A `page.tsx` or `layout.tsx` under `src/app/` imports kit templates and organisms and feature components, never an atom from `components/ui/`: lint refuses it. `e2e/layout.spec.ts` walks every page and checks the positions below, and the full-width rule: at 1440×900, every `FormSection` panel, `DataList` card and `FormFooter` ends at the page header's right edge, and nothing in `main` has a narrower `max-width`; at 768px, sections stack and nothing overflows sideways.
 
-- **Templates:** a list is a `ListPage`; a record is a `RecordPage`, in the record's `layout.tsx`; a form is a `PageHeader`, then one column at most 720px wide of `FormSection`s, then the `FormFooter`; Settings ends with a `DangerZone`.
+- **Templates:** a list is a `ListPage`; a record is a `RecordPage`, in the record's `layout.tsx`; a form is a `PageHeader`, then `FormSection`s, then the `FormFooter`; Settings ends with a `DangerZone`.
+- **Full width,** on every page (decision 0004, point 13): content spans the app header's content width, 1240px, from the Zillsh mark's left edge to the user menu's right edge, as the Builds tab does. No element inside `main` has a narrower `max-width`, except text cut short with an ellipsis. Only `/login`, `/setup` and `/invite/…` are narrow; dialogs, menus and popovers keep their own sizes. Loading skeletons are full width too.
+- **Forms and settings are two-column sections** (`FormSection`):
+  - from `lg`, the section's title and a one- or two-line description take the left third, and its fields a panel across the right two thirds; below `lg` they stack
+  - sections follow each other separated by a rule, not as separate cards
+  - fields take the panel's width; short related fields (soft and hard memory) may sit two to a row
+  - the `FormFooter` spans the content width, its buttons at the right edge
+  - the `DangerZone` is the last section: "Danger zone" on the left, a red-bordered panel on the right
 - **Page header,** exactly one per page: the breadcrumb at top left, the title and its pills below it, one line of meta. Actions on the right: secondary ones, then the one primary action, then "⋯". Its left edge and its last action's right edge line up with the app header's content edges (the Zillsh mark and the user menu).
 - **Delete and remove** appear only as the last, red item of a "⋯" menu (`destructive: true`), in a `DangerZone`, or in a `ConfirmDialog`, never as a button beside other actions.
 - **Lists:**
