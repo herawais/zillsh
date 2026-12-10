@@ -1,6 +1,6 @@
 # Dashboard (`apps/web`)
 
-The Next.js dashboard. Users manage teams, servers, projects, branches, builds and backups here. It talks only to the API.
+The Next.js dashboard. Users manage teams, servers, instances, their repositories, updates and backups here. It talks only to the API.
 
 Read the root [AGENTS.md](../../AGENTS.md) first.
 
@@ -27,7 +27,7 @@ Everything in `apps/web/`.
 - **Forms** are validated in the browser for convenience, but the API is the authority. Show the API's error messages. A form uses `method="post"` and keeps its submit button disabled until `useHydrated()` is true and while it submits, as `login-form.tsx` does: a click before hydration would otherwise submit natively, and Playwright does not wait for hydration.
 - **Element ids** come from `useId()`, never fixed strings. Next.js keeps pages you navigated away from in the DOM, hidden, so a fixed `id` can exist twice and a label then points at the hidden copy.
 - **Accessibility:** every control has a label, everything works with the keyboard, and status is never shown by color alone.
-- **Words:** UI text uses the terms from [domain-model.md](../../docs/architecture/domain-model.md). A Build is a build, an Instance is an instance.
+- **Words:** UI text uses the terms from [domain-model.md](../../docs/architecture/domain-model.md). An Instance is an instance, an Update an update.
 - **Secrets:** a stored secret is never shown again. The dashboard shows the public part or a placeholder.
 - **Tests:** component tests next to the component as `*.test.tsx`, run by Vitest in jsdom. jsdom lacks some browser APIs; stub them in the test file, as `metrics.test.tsx` does for `ResizeObserver`. Other code is tested in `*.test.ts`; start the file with `// @vitest-environment node` when it needs Node rather than a browser, as `route.test.ts` does. Browser tests are Playwright specs in `e2e/`; see End-to-end tests.
 - **Versions:** Next.js 16, React 19, Tailwind 4, shadcn/ui 4 with the `base-nova` style. **These components are built on Base UI, not Radix.** Compose with the `render` prop, not `asChild`. Read a component's file before using it.
@@ -50,15 +50,19 @@ apps/web/
    ├─ app/               routes (App Router)
    │  ├─ (app)/          pages that need a session, under the header
    │  │  ├─ page.tsx     opens the team used last (lib/last-team.ts), or the first; with none, asks to create one
-   │  │  └─ teams/       /teams (the teams list), /teams/new, and /teams/[teamId]/ with projects, servers, and settings/ (General, Members, Backup storage, Notifications)
+   │  │  └─ teams/       /teams (the teams list), /teams/new, and /teams/[teamId]/ with instances/ (the list, new, and each instance's tabs), servers/, activity/ and settings/ (General, Members, Backup storage, Notifications)
    │  ├─ (auth)/         /login, /setup and /invite/[token], centered, without the header
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
    │  ├─ app-header.tsx  the header: Zillsh mark and the team's sections; live slot, team-switcher.tsx, bell, user menu
    │  ├─ kit/            the layout kit: templates, page header, lists, forms, menus, dialogs, pills
    │  ├─ notification-bell.tsx  the header's bell: the current team's notifications
-   │  ├─ instance-record.tsx  an instance's header, "⋯" menu and tabs; each tab is a page under projects/[projectId]/instances/[instanceId]/, its content an instance-*.tsx
-   │  ├─ instance-configuration.tsx  the Settings tab's Odoo configuration and Python packages, live, with custom-parameters.tsx
+   │  ├─ instances-list.tsx  the Instances list, as instance-card.tsx cards or as rows (`?view=list`)
+   │  ├─ new-instance.tsx  New instance; admin-password-dialog.tsx shows the admin login once
+   │  ├─ instance-record.tsx  an instance's header, "⋯" menu and tabs; each tab is a page under instances/[instanceId]/, its content an instance-*.tsx
+   │  ├─ update-now.tsx  Update now and its upgrade-choice.tsx; copy-database-dialog.tsx and remove-instance-dialog.tsx are the "⋯" menu's
+   │  ├─ instance-repositories.tsx  the Repositories tab, ordered, with attach-repository-dialog.tsx
+   │  ├─ updates-list.tsx  the Updates tab's list; update-view.tsx one update, its commits and log
    │  ├─ metrics.tsx     server and instance charts, and the Overview's CPU line
    │  ├─ backups-list.tsx  an instance's backups, with backup-controls.tsx
    │  └─ ui/             shadcn/ui components
@@ -74,7 +78,7 @@ apps/web/
 The owner's hard rule: the same thing is always in the same place, so every page has the same structure. Pages are composed from the kit in `src/components/kit/` (its API is in T-043's Notes). A `page.tsx` or `layout.tsx` under `src/app/` imports kit templates and organisms and feature components, never an atom from `components/ui/`: lint refuses it. `e2e/layout.spec.ts` walks every page and checks the positions below, and the full-width rule: at 1440×900, every `FormSection` panel, `DataList` card and `FormFooter` ends at the page header's right edge, and nothing in `main` has a narrower `max-width`; at 768px, sections stack and nothing overflows sideways.
 
 - **Templates:** a list is a `ListPage`; a record is a `RecordPage`, in the record's `layout.tsx`; a form is a `PageHeader`, then `FormSection`s, then the `FormFooter`; Settings ends with a `DangerZone`.
-- **Full width,** on every page (decision 0004, point 13): content spans the app header's content width, 1240px, from the Zillsh mark's left edge to the user menu's right edge, as the Builds tab does. No element inside `main` has a narrower `max-width`, except text cut short with an ellipsis. Only `/login`, `/setup` and `/invite/…` are narrow; dialogs, menus and popovers keep their own sizes. Loading skeletons are full width too.
+- **Full width,** on every page (decision 0004, point 13): content spans the app header's content width, 1240px, from the Zillsh mark's left edge to the user menu's right edge, as the Updates tab does. No element inside `main` has a narrower `max-width`, except text cut short with an ellipsis. Only `/login`, `/setup` and `/invite/…` are narrow; dialogs, menus and popovers keep their own sizes. Loading skeletons are full width too.
 - **Forms and settings are two-column sections** (`FormSection`):
   - from `lg`, the section's title and a one- or two-line description take the left third, and its fields a panel across the right two thirds; below `lg` they stack
   - sections follow each other separated by a rule, not as separate cards
@@ -84,12 +88,12 @@ The owner's hard rule: the same thing is always in the same place, so every page
 - **Page header,** exactly one per page: the breadcrumb at top left, the title and its pills below it, one line of meta. Actions on the right: secondary ones, then the one primary action, then "⋯". Its left edge and its last action's right edge line up with the app header's content edges (the Zillsh mark and the user menu).
 - **Delete and remove** appear only as the last, red item of a "⋯" menu (`destructive: true`), in a `DangerZone`, or in a `ConfirmDialog`, never as a button beside other actions.
 - **Lists:**
-  - a page has one primary list (`DataList`, `data-list="primary"`), under a `ListToolbar` directly under the header or the tabs: the search first, then filters, then the count, or on a paginated list the pager at its right end; "/" focuses the search
+  - a page has one primary list (`DataList`, or `CardGrid` for cards, `data-list="primary"`), under a `ListToolbar` directly under the header or the tabs: the search first, then filters, then the count, or on a paginated list the pager at its right end; "/" focuses the search
   - a record's tab may add secondary lists (pending invites on Members): `kind="secondary"`, under a `ListHeading` with their count instead of a toolbar
   - toolbars and list cards, primary and secondary, span the content width
   - a row opens its record, and its own actions are in a "⋯" at its end
   - empty, loading and error states show inside the `DataList` card, never as bare text
-- **Paginated lists** (25 a page, the page in `?page=`, search and filters on the server): the teams list (`/teams`), Projects, Servers, Builds and Backups (of a project and of an instance), the team's Activity, Members, a server's runs. Not paginated: the pipeline, the bell, and an Overview's activity feed.
+- **Paginated lists** (25 a page, the page in `?page=`, search and filters on the server): the teams list (`/teams`), Instances (both views), Servers, an instance's Updates and Backups, the team's Activity, Members, a server's runs. Not paginated: an instance's Repositories (a short ordered list), the bell, and an Overview's activity feed.
 - **Record tabs** sit under the header: links with `aria-current="page"`, the overview first, Settings last.
 - **Forms:** labels above the fields, help text below, errors under their field. The footer reads "Unsaved changes", then Cancel, then Save (or "Create …") on the right, enabled once something changed; `⌘S`/`Ctrl+S` saves. Dialogs end the same way.
 - **Something the kit lacks** is added to `src/components/kit/` with a test, rather than placed in a page by hand.
@@ -144,7 +148,7 @@ dc run --rm e2e sh -c 'until curl -sf http://web:3000/api/health; do sleep 1; do
 dc run --rm e2e npx playwright test # or one file: npx playwright test e2e/<file>
 ```
 
-The `until curl` line waits until the dashboard is up and reaches the API. The whole suite takes about 15 minutes on a fresh test server: its bootstrap (about 3), the first deploy of Odoo 17.0 in `e2e/projects.spec.ts` (about 10), and the specs after it. A failed test keeps its trace in `test-results/`.
+The `until curl` line waits until the dashboard is up and reaches the API. The whole suite takes about 15 minutes on a fresh test server: its bootstrap (about 3), the first instance of Odoo 17.0 in `e2e/instances.spec.ts` (about 10), and the specs after it. A failed test keeps its trace in `test-results/`.
 
 Every spec follows this state convention:
 
@@ -153,10 +157,10 @@ Every spec follows this state convention:
 - **Never log out of the shared session.** A spec that logs out first logs in on its own, in a context without the saved state (`test.use({ storageState: { cookies: [], origins: [] } })`), as `e2e/auth.spec.ts` does.
 - **A second browser** is `browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })`. Without the empty state it inherits the project's and is logged in as the owner.
 - **The test server** is reachable from the `e2e` service as `ubuntu@testserver` with the dev key. `e2e/helpers.ts` runs commands there (`onTestServer`), adds and bootstraps it through the UI (`addServer`, `trustAndBootstrap`), and adds a developer or an admin to a team (`newDeveloper`, `newMember`). Servers that specs bootstrap there stay for the rest of the run.
-- **The fixture repository and Odoo:** `sampleAddons(...)` runs T-018's `sample-addons.sh` (`publish`, `authorize`, `commit`, `branch <name>`). `odoo(hostname, instanceId)` calls an instance's XML-RPC as `admin` / `admin` through the test server's Nginx, to create and count records and read system parameters.
-- **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `deploy` Playwright project, which starts after `chromium` (see `playwright.config.ts`). The `monitor` project starts after `deploy`, for the same reason; it also reads the readings of `web-1` from `e2e/servers.spec.ts`. The `stages` project then makes `deploy`'s `main` instance production, and the `backups` project backs it up and restores it. The `pipeline` project then builds branches and watches their cards change live, the `settings` project changes the `staging` instance's Odoo configuration and Python packages (`e2e/settings.spec.ts`), and the `layout` project, last, walks every page on what they all leave (`e2e/layout.spec.ts`).
+- **The fixture repository and Odoo:** `sampleAddons(...)` runs T-018's `sample-addons.sh` (`publish`, `authorize`, `commit`, `branch <name>`). `odoo(hostname, instanceId, password)` calls an instance's XML-RPC as `admin`, with the password New instance showed once, through the test server's Nginx, to create and count records and read system parameters.
+- **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `instances` Playwright project, which starts after `chromium` (see `playwright.config.ts`). The `monitor` project starts after `instances`, for the same reason; it also reads the readings of `web-1` from `e2e/servers.spec.ts`. Then `devtools` and `instance` read shop, `production` makes it production and copies it into a new instance (`e2e/production.spec.ts`), `backups` backs it up and restores it, and the `layout` project, last, walks every page on what they all leave (`e2e/layout.spec.ts`).
 - **A spec that needs its own notifications or settings** creates a team of its own, named after "Ops" alphabetically, as `e2e/monitoring.spec.ts` does.
-- **A deployed instance** comes from `e2e/projects.spec.ts`, which deploys the fixture's `main` in the `deploy` project. Specs that need one run in the `devtools` project, after `monitor` (whose bootstrap must not run meanwhile), as `e2e/devtools.spec.ts` does, or in the `instance` project after it, as `e2e/instance.spec.ts` does, and open the instance from the project's page.
+- **A deployed instance** comes from `e2e/instances.spec.ts`, which creates "shop" (17.0, demo data) in the `instances` project, deploys the fixture's `main` into it, and saves its id, path, host name and admin password to `e2e/.auth/instance-shop.json` (git-ignored): `sharedInstance("shop")` reads it. Specs that need it run in a project after `instances` and open it from its card on the Instances list, as `e2e/instance.spec.ts` does.
 
 Writing specs against this app:
 
