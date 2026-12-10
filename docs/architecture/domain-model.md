@@ -1,27 +1,28 @@
 # Domain model
 
-> **Status: proposal.** Build to it as written (open decision 3 in [open.md](../decisions/open.md)). The owner may change it. Owned by the api area.
+> **Status: proposal.** Build to it as written (open decision 3 in [open.md](../decisions/open.md)). The owner may change it. Owned by the api area. Since M12 the model is instances first ([decision 0004](../decisions/0004-instances-first.md)).
 
-These are the words Zillsh uses. Use them exactly, in code, API paths, UI text and docs.
+These are the words Zillsh uses. Use them exactly, in code, API paths, UI text and docs. *Project*, *branch* as a record, *stage* and *build* are gone. A *branch* is only ever a git branch.
 
 ## Glossary
 
 | Term | Meaning |
 |---|---|
-| **Team** | The owner of everything else. Every server, project and backup belongs to exactly one team |
+| **Team** | The owner of everything else. Every server, instance and backup belongs to exactly one team |
 | **User** | A person who logs in. Belongs to teams through memberships |
 | **Session** | One logged-in browser: a random token in the `zill_session` cookie, valid 30 days |
 | **Setup token** | The one-time token in the link the installer prints, which creates the first account. Valid 24 hours; a new one voids the old one ([decision 0002](../decisions/0002-installer-and-setup-token.md)) |
 | **Membership** | A user's role in one team: `owner`, `admin` or `developer` |
 | **Invite** | A single-use link that adds one person to a team with one role, valid 7 days |
 | **Server** | A machine Zillsh manages over SSH |
-| **Project** | One git repository of Odoo addons, deployed at one Odoo version |
-| **Branch** | A git branch of a project that Zillsh tracks. Has a stage |
-| **Stage** | `development`, `staging` or `production`. Decides how a branch's database is created and whether mail is real |
-| **Run** | One playbook execution against a server, such as a bootstrap. Has a status and a log |
-| **Build** | One attempt to deploy one commit of a branch. Has a status and a log |
-| **Instance** | The running Odoo process for a branch on a server |
-| **Settings** | An instance's extra Odoo options (lines of its `odoo.conf`) and extra Python packages (requirement lines), applied by a run of `instance_configure` and kept by every deploy |
+| **Instance** | One Odoo installation on a server: its own Linux user, venv, database, `odoo.conf`, unit and site. A record of its own in a team |
+| **Production** | An instance's switch. On: mail is sent, a backup runs daily, and the stricter rules apply. Off: mail is caught, and no backups are scheduled |
+| **Edition** | *Enterprise* when an Enterprise repository is attached, otherwise *Community*. Derived, never stored |
+| **Repository** | A git repository attached to an instance, with its URL, branch, kind (*Addons* or *Enterprise*), position, deploy key and Update on push switch |
+| **Update** | One pull-and-restart of an instance. Each has a trigger, the commits it deployed, a module upgrade choice, and a run with status and log |
+| **Run** | One playbook execution against a server, such as a bootstrap or an update. Has a status and a log |
+| **Odoo configuration** | The instance's own lines of `odoo.conf`, kept as a text file with versions (T-068) |
+| **Python requirements** | The instance's own `requirements.txt`, kept as a text file with versions (T-068) |
 | **Backup** | A stored copy of an instance's database and filestore |
 | **Notification** | Something a team should know: a failed run, a server down or recovered, high disk or memory. Read state is per user |
 | **Alert** | An open problem on a server (unreachable, disk, memory), raised once and resolved once |
@@ -33,14 +34,13 @@ erDiagram
   TEAM ||--o{ MEMBERSHIP : has
   USER ||--o{ MEMBERSHIP : has
   TEAM ||--o{ SERVER : owns
-  TEAM ||--o{ PROJECT : owns
-  TEAM ||--o{ BACKUP_STORAGE : owns
-  PROJECT ||--o{ BRANCH : tracks
-  BRANCH ||--o{ BUILD : has
-  BRANCH ||--o| INSTANCE : "runs as"
+  TEAM ||--o{ INSTANCE : owns
+  TEAM ||--o| BACKUP_STORAGE : owns
   SERVER ||--o{ INSTANCE : hosts
-  INSTANCE ||--o{ DOMAIN : "served at"
-  INSTANCE ||--o{ BACKUP : has
+  INSTANCE ||--o{ REPOSITORY : "has attached"
+  INSTANCE ||--o{ UPDATE : has
+  UPDATE ||--|| RUN : "runs as"
+  INSTANCE |o--o{ BACKUP : has
   BACKUP_STORAGE ||--o{ BACKUP : stores
 ```
 
@@ -49,25 +49,23 @@ erDiagram
 | User | email (stored lower-case, unique), password hash (scrypt), name |
 | Session | user, SHA-256 of the cookie's token, expires at |
 | SetupToken | SHA-256 of the link's token, expires at, created at; at most one, deleted when the first account is created |
-| Team | name, webhook URL and secret (encrypted), base domain (instances get `<branch>-<project>.<base domain>`), certificates (`none` or `letsencrypt`) and their email |
+| Team | name, webhook URL and secret (encrypted), base domain (instances without a domain get `<name>.<base domain>`), certificates (`none` or `letsencrypt`) and their email |
 | Membership | user, team, role; one per user and team |
 | Invite | team, role, SHA-256 of the link's token, created by, expires at, accepted at and by |
 | Server | team, name, host, SSH port, SSH user, private key (encrypted), public key, host key (trusted), scanned host key (offered, not yet trusted), status (`new`, `bootstrapping`, `ready`, `unreachable`, `failed`), facts reported by bootstrap, this server (the machine Zillsh runs on: true for one server at most, across all teams) |
 | ThisServerKey | a single row: SSH user, SSH port, private key (encrypted), public key, host key (trusted). Written by the installer (`node dist/cli.js this-server-key`) when it allows adding the machine Zillsh runs on. A team that adds it gets a Server with `host.docker.internal` as its host and a copy of this key; deleting that server frees it for any team |
 | Run | server, playbook, status (`queued`, `running`, `success`, `failed`), log, result, created by, created, started and finished at |
-| Project | team, name, slug (unique in the team), git URL (SSH or HTTPS), deploy key (public part, and private part encrypted), webhook secret (encrypted), Odoo version (`16.0` to `19.0`), server new instances run on |
-| Branch | project, name (unique in the project), stage (`development` until M3) |
-| Build | branch, its run (which holds status, log and times), commit hash and message (from the push, or reported by the deploy), trigger (`push`, `manual`), created by |
-| Instance | id (8 lowercase letters and digits), branch (one at most), server, HTTP and gevent ports (unique per server, from 8100), host name, status (`deploying`, `running`, `failed`, `removing`), current build; its settings: Odoo options (name to value) and Python packages (a list) as last applied, empty for a new instance, a staging copy included; pending settings and the settings run (the latest `instance_configure` run, which applies the pending ones); requirements (the repository's `requirements.txt` at the last successful deploy) |
-| Domain | instance, hostname, certificate status |
+| Instance | id (8 lowercase letters and digits), team, name (`^[a-z][a-z0-9-]{0,30}[a-z0-9]$`, unique in the team, never changed), server (one of the team's `ready` servers, never changed), Odoo version (`16.0` to `19.0`, never changed), domain (optional, lower-case), host name (the domain, or `<name>.<team base domain>`; unique across all instances), production, language (an Odoo language code, default `en_US`), country (ISO 3166 alpha-2, or empty), demo, status (`creating`, `updating`, `running`, `failed`, `removing`), HTTP and gevent ports (unique per server, from 8100), current update (the latest successful one), managed configuration (the masked, Zillsh-managed part of `odoo.conf`, as the last update reported it), created at |
+| Repository | id (8 lowercase letters and digits, unique across Zillsh), instance, kind (`addons` or `enterprise`), position (1, 2, … among the instance's Addons repositories; none for Enterprise, which always comes last), URL (SSH or public HTTPS), name (derived from the URL's path, for example `acme/addons`), branch (a git branch; for Enterprise always the Odoo version), deploy key (an ed25519 pair: public part, private part encrypted; unused for HTTPS), webhook secret (encrypted), Update on push, deployed commit, its first line and when (empty until an update includes it), target (the commit the next update brings it to; empty means the branch head), requirements (its `requirements.txt` at the last update), created at |
+| Update | id, instance, run (which holds status, log, times and who queued it), trigger (`create`, `manual`, `push`, `repository`, `copy`, `domain`, `production`), upgrade (`none`, `all`, or a list of module names), database (`create`, `keep` or `copy`), copy from (the source instance of a copy), to heads (whether it brings every repository to its branch head), repositories (what it deployed: per repository its id, name, branch, commit and commit message), duplicates (modules found in more than one repository), skipped upgrades, created at |
 | Notification | team, kind, severity (`info`, `warning`, `critical`, `resolved`), message, link, created at; reads per user |
-| Activity | team, kind (`build.queued`, `build.started`, `build.succeeded`, `build.failed`, `stage.changed`, `backup.*`, `restore.*`, `server.*`, `alert.*`, `member.*` and the rest in [events.md](../api/events.md)), project, branch, instance, related instance, server, actor, message, link, created at; kept 90 days. Every event worth showing a person, and the stream's replay source |
+| Activity | team, kind (`update.*`, `instance.created`, `instance.production_changed`, `instance.removal_*`, `repository.attached`, `repository.detached`, `settings.*`, `backup.*`, `restore.*`, `server.*`, `alert.*`, `member.*`; the list is in [events.md](../api/events.md)), instance, related instance, server, actor, message, link, created at; kept 90 days. Every event worth showing a person, and the stream's replay source |
 | Alert | server, kind (`unreachable`, `disk`, `memory`), opened at, resolved at; one open per server and kind |
-| Metric | server, instance id (null for the server itself), time, load, memory, disk, CPU seconds; kept 7 days |
+| Metric | server, instance id (null for the server itself), time, load, memory, disk, CPU seconds, the server's CPU count; kept 7 days |
 | BackupStorage | team (one each), endpoint, region, bucket, path prefix, access key, secret key (encrypted), retention: daily, weekly and monthly counts (7, 4, 3) |
-| Backup | team, instance (null once removed; its id and host name are kept), project, kind (`scheduled`, `manual`), object key (`<prefix>/<team>/<project>/<instance>/<UTC time>`, holding `database.dump` and `filestore.tar.gz`), status, run, sizes, created by and at |
+| Backup | team, instance (null once removed), the instance's id, name and host name (kept after removal), kind (`scheduled`, `manual`), object key (`<prefix>/<team>/<instance id>/<UTC time>`, holding `database.dump` and `filestore.tar.gz`), status, run, sizes, created by and at |
 
-The instance's Linux user, database, Postgres role, systemd unit and vhost names are all derived from its id. See [server-layout.md](server-layout.md).
+The instance's Linux user, database, Postgres role, systemd unit and vhost names are all derived from its id, and each repository's checkout and key from the repository's id. See [server-layout.md](server-layout.md).
 
 ## Roles
 
@@ -77,27 +75,35 @@ The instance's Linux user, database, Postgres role, systemd unit and vhost names
 | Invite, change roles, remove members | yes | yes, except owners | no |
 | Grant or remove the owner role | yes | no | no |
 | Add, bootstrap and delete servers | yes | yes | no |
-| See an instance's settings | yes | yes | yes |
-| Change an instance's settings | yes | yes, except on production | no |
 | Rename or delete the team | yes | no | no |
+| See instances, repositories, updates, backups | yes | yes | yes |
+| Create an instance | yes | yes | no |
+| Attach, change, reorder, detach repositories; Update now; copy a database | yes | yes | no |
+| Change an instance's domain | yes | yes | no |
+| Switch Production on or off | yes | no | no |
+| Remove an instance | yes | yes, if not production | no |
+| Back up an instance, download a backup | yes | yes | no |
+| Restore a backup into an instance | yes | no | no |
+| See a repository's webhook secret | yes | yes | no |
+| See the Odoo configuration and Python requirements (T-068) | yes | yes | masked |
+| Change them (T-068) | yes | yes, production included | no |
+| Open a shell | yes | yes | yes, if not production |
+| See caught mail | yes | yes | yes, only when not production |
+
+**Masked** means every value in `odoo.conf` whose key contains `pass`, `secret`, `token` or `key` (case-insensitive) reads `********`.
 
 A team always keeps at least one owner. Anyone may leave a team, except its last owner.
 
 ## Rules
 
-- A project has at most **one production branch** (a partial unique index enforces it). Only owners choose it, change it, remove it, or delete a project that has one.
-- A branch's stage takes effect at its next build. Branches created by a push start as `development`.
-- A branch has at most **one instance**. A new build redeploys that instance; it does not create a second one.
-- A build belongs to one branch and never changes branch.
-- Deleting a branch in git removes its instance. A push deleting the production branch is ignored: its instance stays.
-- An instance's settings change through a run: saving stores them as pending and queues `instance_configure`, and they become the applied ones only if it succeeds. A failed or interrupted run drops them, and the applied ones stay, as the playbook restores them on the server. One change at a time per instance, and only once it has been deployed.
-- Every deploy applies the instance's applied settings. While its stage catches mail, `smtp_*` options are left out: they stay stored, and apply again in production.
-
-## What a stage means
-
-| | development | staging | production |
-|---|---|---|---|
-| Database on first build | Fresh, with demo data | Neutralized copy of production | Fresh, without demo data, or restored from a backup |
-| Database on later builds | Dropped and created fresh | A new neutralized copy of production | Kept; the repository's modules are updated |
-| Outgoing mail | Caught | Caught | Sent |
-| Scheduled backups | No | No | Yes |
+- **Creating an instance** stores it (`creating`) with its ports and queues an update with trigger `create`. The answer carries the `admin` password once; it is passed to the playbook in `vars.json` only, and never stored, logged or shown again. On success the instance is `running`. On failure it is `failed`, and the next Update now creates the database again, with a new password, until one exists.
+- **An update converges the instance to its repositories:** the attached ones, in order, each at its target. A create, an Update now or a copy brings every repository to its branch head; a push moves only the pushed repository, to the pushed commit, and the others stay at their deployed commits. After a successful update each repository's target is its deployed commit, unless it got a new target while the update ran.
+- **What queues an update:** creating (`create`); Update now (`manual`, or `repository` while a newly attached repository waits to be deployed); detaching a deployed repository, reordering, or changing a branch, which resets that repository's target (`repository`); a push to a repository's branch with Update on push on (`push`; a newer push joins a queued one); a copy (`copy`); changing the domain (`domain`); switching Production (`production`). Attaching a repository queues nothing. A change to an instance with no database yet is only stored: the update that creates the database applies it.
+- **One run at a time per server.** Updates of an instance queue behind each other. A restore answers 409 while an update of the instance is queued or running.
+- **Module upgrade:** `none` restarts only, `all` runs `-u all`, a list runs `-u` on those modules that are installed and reports the others as skipped. Nothing is ever installed by an update.
+- **Repositories:** at most one Enterprise repository per instance, its branch the instance's Odoo version, with no position. Reordering takes every Addons repository's id, each once. Update on push defaults to on, or off for a production instance.
+- **The push webhook** (`POST /webhooks/repositories/:repositoryId`) checks GitHub's `X-Hub-Signature-256` against the repository's secret, with a constant-time comparison, before it reads anything else. A bad or missing signature gets 401 and creates nothing. A push to another branch, a branch deletion, or a push while Update on push is off is ignored.
+- **Copying a database:** the source is another instance of the team, on the same server, at the same Odoo version, with a database. The target is never production. The copy is neutralized and its mail is caught.
+- **Production:** daily scheduled backups, mail sent, no Mail tab, no shell for developers. Off production, mail goes to the server's mail catcher. A production instance only takes its own backups on restore.
+- **Removing** runs `instance_remove`, then deletes the instance with its repositories and updates. Its backups and activity stay.
+- **Instance status follows its runs:** an update makes it `creating` (no database yet) or `updating`; a success makes it `running`; a failure leaves it `running` if it had a database, else `failed`. A failed removal makes it `failed`; removing it again finishes the job.
