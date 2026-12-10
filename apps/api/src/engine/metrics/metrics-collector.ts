@@ -92,6 +92,7 @@ export class MetricsCollector implements OnApplicationBootstrap {
         memoryTotal: String(reading.memoryTotal),
         diskUsed: String(reading.diskUsed),
         diskTotal: String(reading.diskTotal),
+        cpuCount: reading.cpuCount,
       },
       ...reading.instances.map((i) => ({
         serverId: server.id,
