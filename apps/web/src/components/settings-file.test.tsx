@@ -148,6 +148,20 @@ test("reviewing: the live file against the edit, side by side at full width; Bac
   expect(screen.getByText("Unsaved changes")).toBeDefined();
 });
 
+test("⌘S in the editor opens the review; in the review it applies nothing", async () => {
+  serve({ file: fileOf() });
+  renderFile();
+  await settle();
+  typeAtEnd("\n; Two");
+  const content = editor().contentDOM;
+  content.focus();
+  await act(async () => fireEvent.keyDown(content, { key: "s", metaKey: true }));
+  expect(screen.getByRole("group", { name: "Review" })).toBeDefined();
+  await act(async () => fireEvent.keyDown(document.body, { key: "s", ctrlKey: true }));
+  expect(put).not.toHaveBeenCalled();
+  expect(screen.getByRole("group", { name: "Review" })).toBeDefined();
+});
+
 test("applying: Apply and restart sends basedOn, then the editor is read-only, says Applying… and shows the outcome live", async () => {
   const api = serve({ file: fileOf() });
   put.mockResolvedValue({
