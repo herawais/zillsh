@@ -317,17 +317,30 @@ describe('instance settings files on the server', () => {
       expect((await viaNginx(hostname)).status).toBe(200);
       expect(first.run.log).not.toContain('smtp.example.test');
 
-      // !unsafe with the real playbook: a template reaches odoo.conf as
-      // written. The API refuses braces, so it goes in behind it.
+      // !unsafe with the real playbook: a template reaches the playbook as
+      // written, never rendered, and its check refuses braces before anything
+      // changes, as the contract says. The API refuses them too, so it goes in
+      // behind it.
       const probe = await configureBehindTheApi(
         id,
         `${CONF}x_probe = ${PROBE}\n`,
       );
-      const probed = await succeeded(probe.runId, 5);
-      expect(await odooConf(id)).toContain(`\nx_probe = ${PROBE}\n`);
+      const probed = await settled(probe.runId, 5);
+      expect(probed.status).toBe('failed');
+      expect(probed.log).toMatch(
+        /zill_odoo_conf line \d+: the value of x_probe must be one line/,
+      );
       expect(probed.log).not.toMatch(/uid=\d+/);
+      expect(probed.log).not.toContain(PROBE); // a message never repeats a value
+      expect((await versionRow(probe.versionId)).status).toBe('failed');
+      await vi.waitFor(
+        async () =>
+          expect((await settingsKinds(id)).at(-1)).toBe('settings.failed'),
+        SOON,
+      );
+      expect(await odooConf(id)).not.toContain('x_probe');
       const current = (await file(id, 'odoo-conf')).versionId as string;
-      expect(current).toBe(probe.versionId);
+      expect(current).toBe(first.version.id);
 
       // Criterion 3: workers = abc. The API refuses it; behind it, Odoo
       // fails to start, the playbook rolls back, the version fails and the
@@ -350,12 +363,14 @@ describe('instance settings files on the server', () => {
       expect(failed.log).toContain('The previous settings were restored');
       await vi.waitFor(
         async () =>
-          expect((await settingsKinds(id)).at(-1)).toBe('settings.failed'),
+          expect(
+            (await settingsKinds(id)).filter((k) => k === 'settings.failed'),
+          ).toHaveLength(2),
         SOON,
       );
       const afterFailure = await file(id, 'odoo-conf');
       expect(afterFailure).toMatchObject({
-        text: `${CONF}x_probe = ${PROBE}\n`,
+        text: CONF,
         versionId: current,
         pending: null,
         lastFailed: { versionId: broken.versionId, runId: broken.runId },
@@ -376,8 +391,12 @@ describe('instance settings files on the server', () => {
       expect(added.run.status, added.run.log.slice(-3000)).toBe('success');
       expect(await tabulate(id)).toBe('0.9.0');
       expect(await extras(id)).toBe('# For the reports\ntabulate==0.9.0\n');
-      // The other file came along as applied.
-      expect(await odooConf(id)).toContain(`\nx_probe = ${PROBE}\n`);
+      // The other file came along as applied (workers in Zillsh's place).
+      const along = await odooConf(id);
+      expect(along).toContain(
+        '; Two workers, so websockets go to the gevent port\n',
+      );
+      expect(along).toMatch(/^workers = 2$/m);
       const removed = await save(id, 'requirements', '# For the reports\n');
       expect(removed.run.status, removed.run.log.slice(-3000)).toBe('success');
       expect(await tabulate(id)).toBeNull();
@@ -400,9 +419,10 @@ describe('instance settings files on the server', () => {
         error: 'Interrupted: Zillsh restarted during this run',
       });
       expect((await file(id, 'requirements')).text).toBe('# For the reports\n');
-      await db.query(`UPDATE servers SET status = 'ready' WHERE id = $1`, [
-        serverId,
-      ]);
+      // Only a cut-off bootstrap fails its server, whose readings go on (T-071).
+      expect(
+        await db.query('SELECT status FROM servers WHERE id = $1', [serverId]),
+      ).toEqual([{ status: 'ready' }]);
 
       // Criterion 3: a following update keeps the applied files.
       const updated = (
@@ -418,7 +438,7 @@ describe('instance settings files on the server', () => {
         '; Two workers, so websockets go to the gevent port\n',
       );
       expect(conf).toMatch(/^workers = 2$/m);
-      expect(conf).toContain(`\nx_probe = ${PROBE}\n`);
+      expect(conf).not.toContain('x_probe');
       expect(conf).not.toContain('smtp.example.test');
       expect(await extras(id)).toBe('# For the reports\n');
       expect(await tabulate(id)).toBeNull();
