@@ -12,7 +12,7 @@ For every job the engine creates a **run directory** with mode 0700 in the syste
 
 | File | Mode | Content |
 |---|---|---|
-| `inventory.yml` | 0600 | One host in the group `target` |
+| `inventory.yml` | 0600 | One host, named `server`, in the group `target` |
 | `id_key` | 0600 | The server's SSH private key, decrypted for this run only |
 | `known_hosts` | 0600 | The host key recorded when the server was added |
 | `vars.json` | 0600 | Every variable for the playbook |
@@ -26,7 +26,7 @@ ansible-playbook -i <run>/inventory.yml -e @<run>/vars.json playbooks/<name>.yml
 
 The engine kills a run that exceeds its timeout (`ZILL_PLAYBOOK_TIMEOUT`, default 60 minutes: a first deploy on a busy server can spend 30 building Python packages) and records it as failed.
 
-The inventory sets `ansible_host`, `ansible_port`, `ansible_user`, `ansible_ssh_private_key_file`, and SSH arguments that point at the run's `known_hosts` with strict host key checking.
+The inventory sets `ansible_host` (the server's address), `ansible_port`, `ansible_user`, `ansible_ssh_private_key_file`, and SSH arguments that point at the run's `known_hosts` with strict host key checking. The host's name is always `server`, never the address: Ansible treats a host named 127.0.0.1, localhost or ::1 as itself, and would then run `delegate_to: localhost` tasks on the server.
 
 No variable is ever passed on the command line, because command lines are visible to other processes.
 

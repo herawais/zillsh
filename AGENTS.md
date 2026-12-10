@@ -146,6 +146,11 @@ The platform area owns everything at the root that no app owns: `package.json`, 
 
 - `compose.dev.yml` serves development. Postgres and Redis publish no host ports. App ports come from environment variables, so two checkouts can run at once.
 - `compose.prod.yml` installs the control plane. Containers run as non-root users. The API image contains Ansible, an SSH client and the playbooks.
+- `install.sh` installs the control plane on Ubuntu 24.04 or 26.04, in one of two modes, chosen once ([decision 0005](docs/decisions/0005-install-without-docker.md)):
+  - `--mode docker`, the default, runs `compose.prod.yml`.
+  - `--mode native` runs the systemd units `zillsh-api` and `zillsh-web` as the user `zillsh`, with the settings in `/etc/zillsh/zillsh.env`. Its tools are pinned in `install.sh` to Docker mode's versions.
+  - Its flags are in `--help` and the README's Install section. Native mode adds `--database-url`, a PostgreSQL of the operator's own instead of the installer's cluster on 127.0.0.1:5433, and refuses `--proxy caddy`.
+  - `infra/docker/installer-test.sh` tests both modes.
 - The `testserver` service is an Ubuntu container with systemd and SSH. It stands in for a managed server during development and is never part of production.
 - Pin tool versions (Node, pnpm, Ansible, base images). Update them in a task of their own, not on the side.
 

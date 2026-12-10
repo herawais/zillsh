@@ -3,14 +3,16 @@
 # container, as `curl … | sudo bash` would run it on a new server. On the host,
 # with git and Docker only:
 #
-#   infra/docker/installer-test.sh [case …]    # 1 to 16; all of them when none given
+#   infra/docker/installer-test.sh [case …]    # 1 to 21; all of them when none given
 #
 # The container is the test server's image: Ubuntu 24.04, or 26.04 when
 # ZILL_TESTSERVER_UBUNTU names the resolute tag (in the environment or .env).
 # install.sh and the code it installs come from the last commit of the current
 # branch (or ZILL_INSTALLER_REF): commit before testing. Cases 1, 3 and 8 start
 # from an empty Docker data directory. The others reuse its images and build
-# cache, but never Zillsh's containers, volumes, /opt/zillsh or .env.
+# cache, but never Zillsh's containers, volumes, /opt/zillsh or .env. Cases 17
+# to 20 install without Docker (decision 0005); 17 also starts the test server,
+# and 18 the dev stack's postgres, as a PostgreSQL of the operator's own.
 # Each case's output, timed, goes to test-results/installer/case<N>.log.
 # It runs with macOS's bash 3.2 too: keep backslash-newlines out of "$(…)",
 # which that bash splits into extra words.
@@ -212,14 +214,22 @@ case2() { # the questions through a pseudo-terminal: Docker, no domain, yes
   tidy
 }
 
-case3() { # without Docker
+case3() { # flags that don't go with the mode, refused before anything changes
   local log=$results/case3.log
   fresh cold
-  run_installer "$log" --mode native
-  check 'exits 0' test "$status" = 0
-  check 'says it comes in a later release' grep -q 'comes in a later release' "$log"
-  check 'installs nothing: no Docker, no /opt/zillsh' \
-    inside '! command -v docker && ! dpkg -s docker-ce >/dev/null 2>&1 && [ ! -e /opt/zillsh ] && [ ! -e /var/log/zillsh-install.log ]'
+  run_installer "$log" --mode native --domain zill.test --proxy caddy --yes
+  check 'without Docker, --proxy caddy stops with an error' test "$status" = 1
+  check 'it says Caddy runs only in Docker' grep -q 'Caddy runs only in Docker' "$log"
+  : >"$log.docker"
+  run_installer "$log.docker" --mode docker --database-url postgres://zill:secret@db.example.test:5432/zill --yes
+  check 'with Docker, --database-url stops with an error' test "$status" = 1
+  check 'it says the flag is for installing without Docker' grep -q -- '--database-url is for installing without Docker' "$log.docker"
+  check 'installs nothing: no Docker, no /opt/zillsh, no zillsh user, no Node, no log' nothing_installed
+}
+
+nothing_installed() {
+  inside '! command -v docker && ! dpkg -s docker-ce >/dev/null 2>&1 && [ ! -e /opt/zillsh ] && [ ! -e /etc/zillsh ] &&
+    ! id zillsh >/dev/null 2>&1 && [ ! -e /usr/local/lib/zillsh ] && [ ! -e /var/log/zillsh-install.log ]'
 }
 
 case4() { # a second run after the account exists
@@ -545,9 +555,303 @@ case16() { # this server: a team adds it, and its bootstrap reaches Ready here (
   tidy
 }
 
-# Cold cases first, so the warm ones reuse case 1's images.
+case21() { # a Docker install refuses --mode native, before anything changes
+  local log=$results/case21.log before
+  fresh warm
+  run_installer "$log" --yes
+  check 'the Docker install exits 0' test "$status" = 0
+  before=$(inside 'sha256sum /opt/zillsh/.env')
+  : >"$log.again"
+  run_installer "$log.again" --mode native --yes
+  check 'a later run with --mode native stops with an error' test "$status" = 1
+  check 'it says the mode is chosen once, and that switching takes a backup and a fresh install' \
+    grep -q 'installed here with Docker, and the mode is chosen once.*back up its data and install it afresh' "$log.again"
+  check 'nothing changed: .env, and no zillsh user, /etc/zillsh or Node' bash -c \
+    "test \"\$1\" = \"$before\"" _ "$(inside 'sha256sum /opt/zillsh/.env')"
+  check '…' inside '[ ! -e /etc/zillsh ] && ! id zillsh >/dev/null 2>&1 && [ ! -e /usr/local/lib/zillsh ]'
+  tidy
+}
+
+# --- Without Docker (decision 0005) ----------------------------------------------
+
+native_env=/etc/zillsh/zillsh.env
+
+native_env_has() { # LINE…: each is a whole line of the env file
+  local line
+  for line; do inside_env "LINE=$line" -- 'grep -qxF -- "$LINE" /etc/zillsh/zillsh.env' || return 1; done
+}
+
+native_env_ok() { # its owner and mode, and the API's settings
+  inside 'f=/etc/zillsh/zillsh.env
+    [ "$(stat -c %U:%G:%a $f)" = root:zillsh:640 ] && [ "$(stat -c %U:%G:%a /etc/zillsh)" = root:zillsh:750 ] &&
+    grep -qx "NODE_ENV=production" $f && grep -qx "HOST=127.0.0.1" $f && grep -qx "PORT=3001" $f &&
+    grep -qx "ZILL_ANSIBLE_DIR=/opt/zillsh/infra/ansible" $f && grep -qx "ZILL_THIS_SERVER_HOST=127.0.0.1" $f &&
+    grep -qE "^DATABASE_URL=postgres://" $f && grep -qE "^REDIS_URL=redis://:[0-9a-f]{64}@127\.0\.0\.1:6379$" $f &&
+    grep -qE "^ZILL_SECRET_KEY=[A-Za-z0-9+/]{43}=$" $f && grep -qE "^ZILL_PUBLIC_URL=https?://" $f'
+}
+
+# FILE…: none holds a secret of the env file (the database's password, Redis'
+# password, ZILL_SECRET_KEY).
+native_secrets_absent() {
+  local value file
+  while IFS= read -r value; do
+    [[ -n $value ]] || continue
+    for file; do grep -qF -- "$value" "$file" && return 1; done
+  done < <(inside "sed -n 's|^DATABASE_URL=postgres://[^:]*:\([^@]*\)@.*|\1|p; s|^REDIS_URL=redis://:\([^@]*\)@.*|\1|p; s/^ZILL_SECRET_KEY=//p' $native_env")
+  return 0
+}
+
+listens_only_local() { # PORT: something listens on it, on 127.0.0.1 only
+  inside_env "PORT=$1" -- 'out=$(ss -Hltn "sport = :$PORT"); [ -n "$out" ] && ! printf "%s\n" "$out" | awk "{ print \$4 }" | grep -qv "^127\.0\.0\.1:"'
+}
+
+native_versions() { # Node, pnpm as package.json names it, ansible-core and its Python
+  inside 'set -e
+    tools=/usr/local/lib/zillsh
+    [ "$($tools/node/bin/node --version)" = v26.14.0 ]
+    want=$(sed -n "s/.*\"packageManager\": *\"pnpm@\([^\"+]*\).*/\1/p" /opt/zillsh/package.json)
+    [ "$(PATH=$tools/node/bin:$PATH pnpm --version)" = "$want" ]
+    found=$($tools/ansible/bin/ansible-playbook --version 2>/dev/null)
+    case $found in *"[core 2.22.1]"*"python version = 3.13.18 "*) ;; *) exit 1 ;; esac'
+}
+
+redis_ok() { # a password, and Docker mode's settings
+  inside 'pw=$(sed -n "s|^REDIS_URL=redis://:\([0-9a-f]*\)@.*|\1|p" /etc/zillsh/zillsh.env)
+    redis-cli ping 2>&1 | grep -q NOAUTH &&
+    [ "$(REDISCLI_AUTH=$pw redis-cli config get appendonly | tail -n 1)" = yes ] &&
+    [ "$(REDISCLI_AUTH=$pw redis-cli config get maxmemory-policy | tail -n 1)" = noeviction ] &&
+    REDISCLI_AUTH=$pw redis-cli info server | grep -q "^redis_version:8\."'
+}
+
+units_ok() { # both units active, enabled, and running as zillsh
+  inside 'for unit in zillsh-api zillsh-web; do
+      systemctl is-active --quiet $unit && systemctl is-enabled --quiet $unit || exit 1
+      [ "$(ps -o user= -p "$(systemctl show -p MainPID --value $unit)")" = zillsh ] || exit 1
+    done'
+}
+
+# PostgreSQL's clusters here, as sorted "VERSION NAME PORT STATUS" lines. (In a
+# function: macOS's bash 3.2 splits this script inside "$(…)".)
+clusters() { inside 'pg_lsclusters --no-header | awk "{ print \$1, \$2, \$3, \$4 }" | sort'; }
+
+# What every fresh install without Docker is checked for. LOG is the run's
+# output; the install log, the journal and the process list are saved beside it.
+# When the install failed, it stops there and returns 1: the case ends.
+check_native_install() {
+  local log=$1
+  inside 'cat /var/log/zillsh-install.log' >"$log.install" 2>&1 || true
+  inside 'journalctl -o cat --no-pager' >"$log.journal" 2>&1 || true
+  inside 'ps -eo user,args' >"$log.ps" 2>&1 || true
+  inside 'tools=/usr/local/lib/zillsh; $tools/node/bin/node --version; PATH=$tools/node/bin:$PATH pnpm --version
+    $tools/ansible/bin/ansible-playbook --version 2>/dev/null | grep -E "core|python version"; redis-server --version
+    pg_lsclusters --no-header 2>/dev/null || true' >"$log.versions" 2>&1 || true
+  if [[ $status != 0 ]]; then
+    fail "the install failed, so the rest of the case is skipped: see $log.install"
+    return 1
+  fi
+  check 'the env file is root:zillsh, mode 0640, in /etc/zillsh (0750), with the API'"'"'s settings' native_env_ok
+  check 'no secret in the output, the install log, the journal or a command line' \
+    native_secrets_absent "$log" "$log.install" "$log.journal" "$log.ps"
+  check 'Docker is not installed' inside '! command -v docker && ! dpkg -s docker-ce >/dev/null 2>&1'
+  check 'zillsh-api and zillsh-web are active, enabled, and run as zillsh' units_ok
+  check 'the API listens on 127.0.0.1:3001 only' listens_only_local 3001
+  check 'Node 26.14.0, pnpm as package.json names it, ansible-core 2.22.1 on CPython 3.13.18' native_versions
+  check '/opt/zillsh is zillsh'"'"'s, and nothing in it is world-writable' \
+    inside '[ "$(stat -c %U /opt/zillsh)" = zillsh ] && [ -z "$(find /opt/zillsh -perm -o+w ! -type l -print -quit)" ]'
+  check 'Redis wants the password, keeps an append-only file and never evicts' redis_ok
+}
+
+# bootstrap_state SERVER LOG: waits up to 15 minutes while SERVER bootstraps,
+# then prints its status. Unless it is ready, its run goes to LOG.bootstrap.
+bootstrap_state() {
+  local server=$1 log=$2 state='' i run
+  for ((i = 0; i < 180; i++)); do
+    state=$(api GET "/teams/\$TEAM/servers/$server" | json status)
+    [[ $state == bootstrapping ]] || break
+    sleep 5
+  done
+  printf '  (bootstrap ended as %s after about %ds)\n' "${state:-nothing}" $((i * 5)) >&2
+  if [[ $state != ready ]]; then
+    run=$(api GET "/teams/\$TEAM/servers/$server/runs" | json id)
+    api GET "/teams/\$TEAM/servers/$server/runs/$run" >"$log.bootstrap" 2>&1 || true
+  fi
+  printf '%s' "$state"
+}
+
+case17() { # without Docker: a fresh install, the test server bootstrapped from it,
+  # a later run that upgrades, and Docker refused
+  local log=$results/case17.log addr link server key fingerprint state before invocation version supported=false
+  fresh warm
+  dc up -d --wait testserver >/dev/null 2>&1
+  version=$(inside '. /etc/os-release && printf %s "$VERSION_ID"')
+  if roles_take "$version"; then supported=true; fi
+  run_installer "$log" --mode native --yes
+  addr=$(address)
+  link=$(link_in "$log")
+  check 'exits 0' test "$status" = 0
+  check "prints http://$addr:3000/setup?token=…" test "${link%%\?*}" = "http://$addr:3000/setup"
+  check_native_install "$log" || return 0
+  check "DATABASE_URL is the installer's: zill, a generated password, 127.0.0.1:5433" \
+    inside "grep -qE '^DATABASE_URL=postgres://zill:[0-9a-f]{64}@127\.0\.0\.1:5433/zill$' $native_env"
+  expect "Zillsh's PostgreSQL 18 is the cluster zillsh, alone, on 5433" '18 zillsh 5433 online' "$(clusters)"
+  check '…listening on 127.0.0.1 only' listens_only_local 5433
+  check 'the dashboard listens on every address, as with Docker without a domain' \
+    inside 'ss -Hltn "sport = :3000" | awk "{ print \$4 }" | grep -qx "0\.0\.0\.0:3000"'
+  expect 'the link answers 200' 200 "$(inside_env "URL=$link" -- 'curl -s -o /dev/null -w "%{http_code}" "$URL"')"
+  check 'the link creates the first account (and a team)' api_login "$(token_of "$link")"
+
+  server=$(api POST '/teams/$TEAM/servers' '{"name":"Test server","host":"testserver","port":22,"user":"ubuntu"}')
+  key=$(json publicKey <<<"$server")
+  server=$(json id <<<"$server")
+  check 'the test server is added, with its key' grep -q '^ssh-ed25519 ' <<<"$key"
+  printf '%s\n' "$key" | dc exec -T testserver bash -c 'f=/home/ubuntu/.ssh/authorized_keys
+    cat >>$f && chown ubuntu:ubuntu $f && chmod 600 $f'
+  fingerprint=$(api POST "/teams/\$TEAM/servers/$server/host-key/scan" | json fingerprint)
+  check 'its host key is read over SSH' grep -q '^SHA256:' <<<"$fingerprint"
+  api POST "/teams/\$TEAM/servers/$server/bootstrap" "{\"fingerprint\":\"$fingerprint\"}" >/dev/null
+  state=$(bootstrap_state "$server" "$log")
+  if $supported; then
+    expect 'its bootstrap reaches Ready: Ansible runs from this install' ready "$state"
+  else
+    expect "its bootstrap fails: the roles don't take Ubuntu $version yet" failed "$state"
+    check 'the run says why: Ansible ran from this install, over SSH' grep -q "this server runs Ubuntu $version" "$log.bootstrap"
+  fi
+
+  before=$(inside "sha256sum $native_env /etc/redis/zillsh.conf")
+  invocation=$(inside 'systemctl show -p InvocationID --value zillsh-api')
+  : >"$log.again"
+  run_installer "$log.again" --yes
+  check 'a later run exits 0' test "$status" = 0
+  check 'it upgrades, and rebuilds as zillsh' bash -c \
+    "grep -q 'Upgrading Zillsh in /opt/zillsh' '$log.again' && grep -q '==> Building Zillsh as zillsh' '$log.again'"
+  check 'it prints no link' bash -c "! grep -q 'setup?token=' '$log.again'"
+  expect "the env file and Redis' settings are unchanged, byte for byte" "$before" \
+    "$(inside "sha256sum $native_env /etc/redis/zillsh.conf")"
+  check 'zillsh-api restarted' test "$(inside 'systemctl show -p InvocationID --value zillsh-api')" != "$invocation"
+  check 'its migrate ran first, and found nothing to apply' \
+    inside 'journalctl -u zillsh-api -o cat --no-pager | grep -q "No pending migrations"'
+  expect 'the account still signs in' 200 "$(login http://127.0.0.1:3000)"
+  expect 'the data is kept: the test server is as it was' "$state" "$(api GET "/teams/\$TEAM/servers/$server" | json status)"
+  check 'zillsh-api and zillsh-web are active again' units_ok
+
+  before=$(inside "sha256sum $native_env")
+  : >"$log.docker"
+  run_installer "$log.docker" --mode docker --yes
+  check 'a later run with --mode docker stops with an error' test "$status" = 1
+  check 'it says the mode is chosen once, and that switching takes a backup and a fresh install' \
+    grep -q 'installed here without Docker, and the mode is chosen once.*back up its data and install it afresh' "$log.docker"
+  expect 'nothing changed: the env file' "$before" "$(inside "sha256sum $native_env")"
+  check '…and no Docker, no .env' inside '! command -v docker && [ ! -e /opt/zillsh/.env ]'
+}
+
+case18() { # without Docker, with your own PostgreSQL, by URL
+  local log=$results/case18.log password url
+  password=own-db-$RANDOM$RANDOM$RANDOM
+  url=postgres://zillsh_own:$password@postgres:5432/zillsh_own
+  fresh warm # first: an earlier run's container would still be connected
+  dc up -d --wait postgres >/dev/null 2>&1
+  printf '%s\n' 'DROP DATABASE IF EXISTS zillsh_own WITH (FORCE);' 'DROP ROLE IF EXISTS zillsh_own;' \
+    "CREATE ROLE zillsh_own LOGIN PASSWORD '$password';" 'CREATE DATABASE zillsh_own OWNER zillsh_own;' |
+    dc exec -T postgres psql -q -U zill -d zill -v ON_ERROR_STOP=1 >/dev/null
+  run_installer "$log" --mode native --database-url postgres://zillsh_own:wrong@postgres:5432/zillsh_own --yes
+  check 'a wrong password stops with an error' test "$status" = 1
+  check 'it gives the server'"'"'s reason' grep -q 'password authentication failed for user "zillsh_own"' "$log"
+  check 'and changes nothing' nothing_installed
+  : >"$log.right"
+  run_installer "$log.right" --mode native --database-url "$url" --yes
+  check 'with the right URL, exits 0' test "$status" = 0
+  check 'it logged in to the database before changing anything' \
+    grep -q 'Database: logging in to postgres:5432/zillsh_own' "$log.right"
+  check 'DATABASE_URL is that URL, in the env file' native_env_has "DATABASE_URL=$url" ZILL_DATABASE=own
+  check_native_install "$log.right" || return 0
+  check 'no PostgreSQL here: no package, no cluster, no PGDG' \
+    inside '! dpkg -s postgresql-18 >/dev/null 2>&1 && [ ! -e /etc/postgresql ] && ! grep -rqs apt.postgresql.org /etc/apt/sources.list.d'
+  expect 'the link creates the first account' 201 \
+    "$(setup "http://$(address):3000" "$(token_of "$(link_in "$log.right")")")"
+  expect 'in your database' 1 "$(dc exec -T postgres psql -U zill -d zillsh_own -tAc 'SELECT count(*) FROM users' | tr -d '[:space:]')"
+}
+
+case19() { # without Docker, a domain with Nginx
+  local log=$results/case19.log frames
+  fresh warm
+  run_installer "$log" --mode native --domain zill.test --yes
+  check 'exits 0' test "$status" = 0
+  check_native_install "$log" || return 0
+  check 'Nginx runs with the zillsh site' \
+    inside 'systemctl is-active --quiet nginx && [ -L /etc/nginx/sites-enabled/zillsh ] && grep -q "server_name zill.test" /etc/nginx/sites-available/zillsh'
+  check "curl -H 'Host: zill.test' http://127.0.0.1/ reaches the dashboard" \
+    inside 'curl -fsSL -H "Host: zill.test" http://127.0.0.1/ | grep -q "Open the setup link the installer printed"'
+  check "the dashboard listens on 127.0.0.1:3000 only" listens_only_local 3000
+  check "certbot's failure is reported" grep -q "Let's Encrypt gave no certificate for zill.test" "$log"
+  check 'it finishes with the http:// address' grep -q 'Zillsh is running at http://zill.test' "$log"
+  check 'the env file holds the settings' native_env_has ZILL_DOMAIN=zill.test ZILL_PROXY=nginx \
+    ZILL_PUBLIC_URL=http://zill.test ZILL_WEB_BIND=127.0.0.1
+  frames=$(events http://127.0.0.1 "$(token_of "$(link_in "$log")")" -HHost:zill.test)
+  check 'live updates stream through Nginx (curl -N shows the ready frame)' grep -q '^event: ready' <<<"$frames"
+}
+
+case20() { # without Docker, this server: a team adds it, and its bootstrap reaches
+  # Ready beside Zillsh, Odoo's PostgreSQL on 5432 and Zillsh's on 5433
+  local log=$results/case20.log server state key version want supported=false
+  fresh warm
+  version=$(inside '. /etc/os-release && printf %s "$VERSION_ID"')
+  if roles_take "$version"; then supported=true; fi
+  real_ssh
+  run_installer "$log" --mode native --this-server --yes
+  check 'exits 0' test "$status" = 0
+  check_native_install "$log" || return 0
+  check 'it says root accepts the key from this server itself only' \
+    grep -q "accepts Zillsh's key from this server itself (127.0.0.1 and ::1) only" "$log"
+  expect "root's authorized_keys holds exactly one Zillsh line" 1 "$(zillsh_lines)"
+  check 'that line has from="127.0.0.1,::1"' \
+    inside 'grep -qxE "from=\"127\.0\.0\.1,::1\" ssh-ed25519 [A-Za-z0-9+/]+=* zillsh-this-server" /root/.ssh/authorized_keys'
+  check 'ZILL_THIS_SERVER=yes and ZILL_THIS_SERVER_HOST=127.0.0.1' native_env_has ZILL_THIS_SERVER=yes ZILL_THIS_SERVER_HOST=127.0.0.1
+
+  check 'the link creates the first account (and a team)' api_login "$(token_of "$(link_in "$log")")"
+  expect 'GET this-server: available' '{"available":true}' "$(api GET '/teams/$TEAM/this-server')"
+  server=$(api POST '/teams/$TEAM/this-server' '{"name":"This server"}')
+  check 'adding it gives 127.0.0.1, as root, bootstrapping' \
+    grep -q '"host":"127.0.0.1","port":22,"user":"root","status":"bootstrapping"' <<<"$server"
+  server=$(json id <<<"$server")
+  state=$(bootstrap_state "$server" "$log")
+  if $supported; then
+    expect 'its bootstrap reaches Ready, on this container itself' ready "$state"
+    want=18
+    if [[ $version == 24.04 ]]; then want=16; fi
+    expect "Odoo's PostgreSQL, main, on 5432 and Zillsh's, zillsh, on 5433, both online" \
+      "$want main 5432 online"$'\n''18 zillsh 5433 online' "$(clusters)"
+    expect "the bootstrap's PostgreSQL is the one Ubuntu's postgresql names, as on any server" "$want" \
+      "$(api GET "/teams/\$TEAM/servers/$server" | json postgresVersion)"
+    check 'Nginx runs' inside 'systemctl is-active --quiet nginx'
+  else
+    expect "its bootstrap fails: the roles don't take Ubuntu $version yet" failed "$state"
+    check 'the run says why' grep -q "this server runs Ubuntu $version" "$log.bootstrap"
+  fi
+  check "Zillsh's units are still active" units_ok
+  expect 'the dashboard still answers on its port' 200 \
+    "$(inside_env "ADDR=$(address)" -- 'curl -s -o /dev/null -w "%{http_code}" "http://$ADDR:3000/login"')"
+  expect "root's authorized_keys still holds exactly one Zillsh line" 1 "$(zillsh_lines)"
+
+  key=$(zillsh_key)
+  : >"$log.again"
+  run_installer "$log.again" --yes
+  check 'a later run exits 0' test "$status" = 0
+  expect 'it replaces the key: still one Zillsh line' 1 "$(zillsh_lines)"
+  check 'with a new key' test "$(zillsh_key)" != "$key"
+  expect 'the added server holds the new key' "$(zillsh_key) zill" "$(api GET "/teams/\$TEAM/servers/$server" | json publicKey)"
+
+  : >"$log.off"
+  run_installer "$log.off" --no-this-server --yes
+  check 'turning it off exits 0' test "$status" = 0
+  expect "root's authorized_keys has no Zillsh line" 0 "$(zillsh_lines)"
+  expect 'GET this-server: not available' '{"available":false}' "$(api GET '/teams/$TEAM/this-server')"
+  check 'ZILL_THIS_SERVER=no' native_env_has ZILL_THIS_SERVER=no
+}
+
+# Cold cases first, so the warm ones reuse case 1's images. Then those without
+# Docker, which need no images.
 cases=("$@")
-((${#cases[@]})) || cases=(9 3 8 1 2 4 5 6 7 10 11 12 13 14 15 16)
+((${#cases[@]})) || cases=(9 3 8 1 2 4 5 6 7 10 11 12 13 14 15 16 21 17 18 19 20)
 dc build installer-test
 release=$(docker run --rm "$(dc config --images installer-test)" sh -c '. /etc/os-release && printf %s "$PRETTY_NAME"')
 printf 'install.sh from %s, on %s; logs in %s\n' "$ref" "$release" "$results"
