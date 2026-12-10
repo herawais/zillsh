@@ -17,6 +17,9 @@ import { useHydrated } from "@/hooks/use-hydrated";
  * names its Cancel (`cancelLabel="Back"`); one whose submit must never be a
  * keystroke away, such as "Apply and restart", passes `shortcut={false}`, and
  * ⌘S then does nothing in it.
+ * A page of several forms whose footers would mostly sit disabled, such as an
+ * instance's Settings tab, passes `onlyWhenDirty`: the footer shows once its form
+ * has changes, or while it saves, and is hidden otherwise.
  */
 export function FormFooter({
   dirty,
@@ -27,6 +30,7 @@ export function FormFooter({
   cancelLabel = "Cancel",
   requireChanges = true,
   shortcut = true,
+  onlyWhenDirty = false,
 }: {
   dirty: boolean;
   saving: boolean;
@@ -36,6 +40,8 @@ export function FormFooter({
   cancelLabel?: string;
   requireChanges?: boolean;
   shortcut?: boolean;
+  /** Hidden while the form has no changes and isn't saving. */
+  onlyWhenDirty?: boolean;
 }) {
   const hydrated = useHydrated();
   const footer = useRef<HTMLDivElement>(null);
@@ -68,6 +74,9 @@ export function FormFooter({
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
   }, [dirty, saving]);
+
+  // Hidden, it still keeps ⌘S from opening the browser's "Save page as" in its form.
+  if (onlyWhenDirty && !dirty && !saving) return <div ref={footer} hidden />;
 
   return (
     <div
