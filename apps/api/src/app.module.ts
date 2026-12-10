@@ -10,9 +10,9 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { BackupsModule } from './modules/backups/backups.module.js';
 import { DevtoolsModule } from './modules/devtools/devtools.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { InstancesModule } from './modules/instances/instances.module.js';
 import { MonitoringModule } from './modules/monitoring/monitoring.module.js';
 import { OverviewModule } from './modules/overview/overview.module.js';
-import { ProjectsModule } from './modules/projects/projects.module.js';
 import { ServersModule } from './modules/servers/servers.module.js';
 import { TeamsModule } from './modules/teams/teams.module.js';
 
@@ -26,7 +26,7 @@ import { TeamsModule } from './modules/teams/teams.module.js';
     AuthModule,
     TeamsModule,
     ServersModule,
-    ProjectsModule,
+    InstancesModule,
     BackupsModule,
     MonitoringModule,
     ActivityModule,
