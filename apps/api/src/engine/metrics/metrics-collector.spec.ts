@@ -107,6 +107,7 @@ describe('metrics collection', () => {
     expect(own?.load1).toBeGreaterThanOrEqual(0);
     expect(Number(own?.memoryTotal)).toBeGreaterThan(Number(own?.memoryUsed));
     expect(Number(own?.diskTotal)).toBeGreaterThan(Number(own?.diskUsed));
+    expect(own?.cpuCount).toBeGreaterThanOrEqual(1);
 
     const unit = rows.find((r) => r.instanceId === 'mtest001');
     expect(unit).toBeDefined();

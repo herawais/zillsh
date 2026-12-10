@@ -93,11 +93,10 @@ export async function deleteBackups(
   }
 }
 
-/** The object prefix of a new backup: <prefix>/<team>/<project>/<instance>/<UTC time>. */
+/** The object prefix of a new backup: <prefix>/<team>/<instance id>/<UTC time>. */
 export function backupKey(
   prefix: string,
   teamId: string,
-  projectSlug: string,
   instanceId: string,
   at = new Date(),
 ) {
@@ -105,7 +104,5 @@ export function backupKey(
     .toISOString()
     .replace(/[-:]/g, '')
     .replace(/\.\d+Z$/, 'Z');
-  return [prefix, teamId, projectSlug, instanceId, stamp]
-    .filter(Boolean)
-    .join('/');
+  return [prefix, teamId, instanceId, stamp].filter(Boolean).join('/');
 }

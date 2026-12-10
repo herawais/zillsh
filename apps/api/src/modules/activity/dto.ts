@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsUUID, Matches } from 'class-validator';
+import { IsIn, IsOptional, Matches } from 'class-validator';
 import { PageQuery } from '../../common/pagination.js';
 import { ACTIVITY_GROUPS, ACTIVITY_KINDS, type ActivityKind } from './kinds.js';
 
@@ -30,18 +30,13 @@ export class ActivityDto {
   })
   link: string | null;
 
-  @ApiProperty({ type: String, format: 'uuid', nullable: true })
-  projectId: string | null;
-
-  @ApiProperty({ type: String, nullable: true }) branch: string | null;
-
   @ApiProperty({ type: String, nullable: true }) instanceId: string | null;
 
   @ApiProperty({
     type: String,
     nullable: true,
     description:
-      'Another instance the event touched, for example production for a staging build that copied its database',
+      'Another instance the event touched: the source of a copy, or of a restored backup',
   })
   relatedInstanceId: string | null;
 
@@ -59,14 +54,6 @@ export class ActivityDto {
 }
 
 export class ActivityQueryDto extends PageQuery {
-  @ApiPropertyOptional({
-    format: 'uuid',
-    description: "The project's rows and its server's rows",
-  })
-  @IsOptional()
-  @IsUUID()
-  projectId?: string;
-
   @ApiPropertyOptional({
     example: 'a1b2c3d4',
     description:
@@ -88,7 +75,7 @@ export class ActivityQueryDto extends PageQuery {
   @ApiPropertyOptional({
     enum: [...ACTIVITY_GROUPS, ...ACTIVITY_KINDS],
     description:
-      'One kind (`build.failed`) or a group, the part before the dot (`build`)',
+      'One kind (`update.failed`) or a group, the part before the dot (`update`)',
   })
   @IsOptional()
   @IsIn([...ACTIVITY_GROUPS, ...ACTIVITY_KINDS], {

@@ -1112,16 +1112,6 @@
             }
           },
           {
-            "name": "projectId",
-            "required": false,
-            "in": "query",
-            "description": "The project's rows and its server's rows",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
             "name": "instanceId",
             "required": false,
             "in": "query",
@@ -1145,27 +1135,30 @@
             "name": "kind",
             "required": false,
             "in": "query",
-            "description": "One kind (`build.failed`) or a group, the part before the dot (`build`)",
+            "description": "One kind (`update.failed`) or a group, the part before the dot (`update`)",
             "schema": {
               "type": "string",
               "enum": [
-                "build",
+                "update",
                 "instance",
-                "stage",
+                "repository",
                 "settings",
                 "backup",
                 "restore",
                 "server",
                 "alert",
                 "member",
-                "build.queued",
-                "build.started",
-                "build.succeeded",
-                "build.failed",
+                "update.queued",
+                "update.started",
+                "update.succeeded",
+                "update.failed",
+                "instance.created",
+                "instance.production_changed",
                 "instance.removal_queued",
                 "instance.removed",
                 "instance.removal_failed",
-                "stage.changed",
+                "repository.attached",
+                "repository.detached",
                 "settings.queued",
                 "settings.applied",
                 "settings.failed",
@@ -1432,16 +1425,6 @@
             }
           },
           {
-            "name": "projectId",
-            "required": false,
-            "in": "query",
-            "description": "The project's backups",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
             "name": "status",
             "required": false,
             "in": "query",
@@ -1502,12 +1485,12 @@
         ]
       }
     },
-    "/teams/{teamId}/projects/{projectId}/branches/{branch}/backups": {
-      "post": {
-        "operationId": "BackupsController_backUp",
+    "/teams/{teamId}/instances/{instanceId}/backups": {
+      "get": {
+        "operationId": "BackupsController_listOfInstance",
         "parameters": [
           {
-            "name": "projectId",
+            "name": "instanceId",
             "required": true,
             "in": "path",
             "schema": {
@@ -1515,7 +1498,111 @@
             }
           },
           {
-            "name": "branch",
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "default": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Case-insensitive search for this text; what it searches is in the response description",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "instanceId",
+            "required": false,
+            "in": "query",
+            "description": "The instance's backups",
+            "schema": {
+              "example": "a1b2c3d4",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "running",
+                "success",
+                "failed"
+              ]
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The instance's backups, newest first",
+            "headers": {
+              "X-Total-Count": {
+                "description": "How many rows match the query, ignoring limit and offset",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BackupDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "backups"
+        ]
+      },
+      "post": {
+        "operationId": "BackupsController_backUp",
+        "parameters": [
+          {
+            "name": "instanceId",
             "required": true,
             "in": "path",
             "schema": {
@@ -1613,7 +1700,7 @@
             "description": "Not in your team"
           },
           "409": {
-            "description": "Not finished, or another project's backup into production"
+            "description": "Not finished, another instance's backup into a production instance, an instance without a database, or an update on its way"
           }
         },
         "security": [
@@ -2275,9 +2362,9 @@
         ]
       }
     },
-    "/teams/{teamId}/projects": {
+    "/teams/{teamId}/instances": {
       "get": {
-        "operationId": "ProjectsController_list",
+        "operationId": "InstancesController_list",
         "parameters": [
           {
             "name": "limit",
@@ -2307,522 +2394,6 @@
             "description": "Case-insensitive search for this text; what it searches is in the response description",
             "schema": {
               "maxLength": 100,
-              "type": "string"
-            }
-          },
-          {
-            "name": "odooVersion",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "16.0",
-                "17.0",
-                "18.0",
-                "19.0"
-              ]
-            }
-          },
-          {
-            "name": "serverId",
-            "required": false,
-            "in": "query",
-            "description": "Projects deployed to this server",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "By name. `q` searches the name and the repository",
-            "headers": {
-              "X-Total-Count": {
-                "description": "How many rows match the query, ignoring limit and offset",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 0
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ProjectSummaryDto"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not in your team"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "tags": [
-          "projects"
-        ]
-      },
-      "post": {
-        "operationId": "ProjectsController_create",
-        "parameters": [
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewProjectDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Includes the webhook secret, shown only here",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreatedProjectDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": ""
-          },
-          "404": {
-            "description": "Not in your team"
-          },
-          "409": {
-            "description": "A project with that name exists"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "tags": [
-          "projects"
-        ]
-      }
-    },
-    "/teams/{teamId}/projects/{projectId}": {
-      "get": {
-        "operationId": "ProjectsController_get",
-        "parameters": [
-          {
-            "name": "projectId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProjectDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not in your team"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "tags": [
-          "projects"
-        ]
-      },
-      "patch": {
-        "operationId": "ProjectsController_update",
-        "parameters": [
-          {
-            "name": "projectId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateProjectDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The project; its slug and host names never change",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProjectDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": ""
-          },
-          "404": {
-            "description": "Not in your team"
-          },
-          "409": {
-            "description": "A project with that name exists"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "tags": [
-          "projects"
-        ]
-      },
-      "delete": {
-        "operationId": "ProjectsController_remove",
-        "parameters": [
-          {
-            "name": "projectId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "403": {
-            "description": ""
-          },
-          "404": {
-            "description": "Not in your team"
-          },
-          "409": {
-            "description": "The project still has instances"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "tags": [
-          "projects"
-        ]
-      }
-    },
-    "/teams/{teamId}/projects/{projectId}/branches/{branch}/builds": {
-      "post": {
-        "operationId": "ProjectsController_build",
-        "parameters": [
-          {
-            "name": "projectId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "branch",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "The queued build of the branch's head",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BuildDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": ""
-          },
-          "404": {
-            "description": "Not in your team"
-          },
-          "409": {
-            "description": "No base domain yet, or the instance is being removed"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "tags": [
-          "projects"
-        ]
-      }
-    },
-    "/teams/{teamId}/projects/{projectId}/branches/{branch}": {
-      "patch": {
-        "operationId": "ProjectsController_setStage",
-        "parameters": [
-          {
-            "name": "projectId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "branch",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StageDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The branch; its new stage applies from its next build",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BranchDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only owners choose the production branch"
-          },
-          "404": {
-            "description": "Not in your team"
-          },
-          "409": {
-            "description": "The project already has a production branch"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "tags": [
-          "projects"
-        ]
-      },
-      "delete": {
-        "operationId": "ProjectsController_removeBranch",
-        "parameters": [
-          {
-            "name": "projectId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "branch",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Removed, or its instance is being removed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RemovalDto"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": ""
-          },
-          "404": {
-            "description": "Not in your team"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "tags": [
-          "projects"
-        ]
-      }
-    },
-    "/teams/{teamId}/projects/{projectId}/builds": {
-      "get": {
-        "operationId": "ProjectsController_builds",
-        "parameters": [
-          {
-            "name": "projectId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 25,
-              "type": "integer"
-            }
-          },
-          {
-            "name": "offset",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 0,
-              "default": 0,
-              "type": "integer"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Case-insensitive search for this text; what it searches is in the response description",
-            "schema": {
-              "maxLength": 100,
-              "type": "string"
-            }
-          },
-          {
-            "name": "branch",
-            "required": false,
-            "in": "query",
-            "description": "Only this branch's builds",
-            "schema": {
               "type": "string"
             }
           },
@@ -2830,14 +2401,14 @@
             "name": "status",
             "required": false,
             "in": "query",
-            "description": "The build's run status",
             "schema": {
               "type": "string",
               "enum": [
-                "queued",
+                "creating",
+                "updating",
                 "running",
-                "success",
-                "failed"
+                "failed",
+                "removing"
               ]
             }
           },
@@ -2853,7 +2424,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Newest first. `q` searches the branch, the commit and its message",
+            "description": "By name. `q` searches the name and the host name",
             "headers": {
               "X-Total-Count": {
                 "description": "How many rows match the query, ignoring limit and offset",
@@ -2868,7 +2439,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/BuildDto"
+                    "$ref": "#/components/schemas/InstanceDto"
                   }
                 }
               }
@@ -2884,39 +2455,12 @@
           }
         ],
         "tags": [
-          "projects"
+          "instances"
         ]
-      }
-    },
-    "/teams/{teamId}/projects/{projectId}/builds/{buildId}": {
-      "get": {
-        "operationId": "ProjectsController_getBuild",
+      },
+      "post": {
+        "operationId": "InstancesController_create",
         "parameters": [
-          {
-            "name": "projectId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "buildId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "logOffset",
-            "required": false,
-            "in": "query",
-            "description": "Return the log from this character on",
-            "schema": {
-              "type": "number"
-            }
-          },
           {
             "name": "teamId",
             "required": true,
@@ -2927,19 +2471,38 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewInstanceDto"
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "",
+          "201": {
+            "description": "Stored as creating, with the queued update that creates its database. adminPassword is shown only here",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BuildLogDto"
+                  "$ref": "#/components/schemas/CreatedInstanceDto"
                 }
               }
             }
           },
+          "400": {
+            "description": "A field breaks a rule"
+          },
+          "403": {
+            "description": "Developers"
+          },
           "404": {
             "description": "Not in your team"
+          },
+          "409": {
+            "description": "The name or host name is taken, the server is not ready, or the team has no base domain for an instance without a domain"
           }
         },
         "security": [
@@ -2948,7 +2511,7 @@
           }
         ],
         "tags": [
-          "projects"
+          "instances"
         ]
       }
     },
@@ -2995,58 +2558,11 @@
           }
         ],
         "tags": [
-          "projects"
-        ]
-      }
-    },
-    "/teams/{teamId}/instances/{instanceId}/settings": {
-      "get": {
-        "operationId": "InstancesController_getSettings",
-        "parameters": [
-          {
-            "name": "instanceId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "teamId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InstanceSettingsDto"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not in your team"
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
-        "tags": [
-          "projects"
+          "instances"
         ]
       },
-      "put": {
-        "operationId": "InstancesController_putSettings",
+      "patch": {
+        "operationId": "InstancesController_change",
         "parameters": [
           {
             "name": "instanceId",
@@ -3071,50 +2587,30 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/InstanceSettingsInput"
+                "$ref": "#/components/schemas/UpdateInstanceDto"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Nothing changed, so no run",
+            "description": "The instance, and the update a change queued. Before an update created the database, a change waits for the one that will",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InstanceSettingsDto"
-                }
-              }
-            }
-          },
-          "202": {
-            "description": "Stored as pending; `pending.runId` is the run applying them, which restarts the instance",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InstanceSettingsDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Settings that break a rule, each named by field and line",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SettingsErrorsDto"
+                  "$ref": "#/components/schemas/InstanceChangeDto"
                 }
               }
             }
           },
           "403": {
-            "description": "Developers; and admins, on a production instance"
+            "description": "Developers; and admins, for Production"
           },
           "404": {
             "description": "Not in your team"
           },
           "409": {
-            "description": "A change is being applied, the instance is being removed, or it was never deployed"
+            "description": "The host name is taken, there is no base domain for the default one, or the instance is being removed"
           }
         },
         "security": [
@@ -3123,16 +2619,694 @@
           }
         ],
         "tags": [
-          "projects"
+          "instances"
+        ]
+      },
+      "delete": {
+        "operationId": "InstancesController_remove",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveInstanceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Being removed from its server; then it is deleted with its repositories and updates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A production instance without confirmName equal to the instance's name"
+          },
+          "403": {
+            "description": "Developers; and admins, for a production instance"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "Already being removed"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
         ]
       }
     },
-    "/webhooks/git/{projectId}": {
+    "/teams/{teamId}/instances/{instanceId}/repositories": {
+      "get": {
+        "operationId": "InstancesController_repositoriesOf",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "In addons path order: Addons by position, the Enterprise one last",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RepositoryDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      },
+      "post": {
+        "operationId": "InstancesController_attach",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachRepositoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Attached, with its deploy key, webhook URL and secret. Nothing is queued: deploy it with an Update now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachedRepositoryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad URL or branch, or an Enterprise branch other than the instance's Odoo version"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "A second Enterprise repository, or the instance is being removed"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/repositories/order": {
+      "put": {
+        "operationId": "InstancesController_reorder",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryOrderResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ids does not name every Addons repository of the instance exactly once"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/repositories/{repositoryId}": {
+      "patch": {
+        "operationId": "InstancesController_changeRepository",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repositoryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeRepositoryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryChangeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad branch, or any branch change of the Enterprise repository"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      },
+      "delete": {
+        "operationId": "InstancesController_detach",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repositoryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetachedDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/updates": {
+      "get": {
+        "operationId": "InstancesController_updatesOf",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "default": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Case-insensitive search for this text; what it searches is in the response description",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "The update's run status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "running",
+                "success",
+                "failed"
+              ]
+            }
+          },
+          {
+            "name": "trigger",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "create",
+                "manual",
+                "push",
+                "repository",
+                "copy",
+                "domain",
+                "production"
+              ]
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first. `q` searches the repositories, their commits and messages",
+            "headers": {
+              "X-Total-Count": {
+                "description": "How many rows match the query, ignoring limit and offset",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UpdateDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      },
+      "post": {
+        "operationId": "InstancesController_updateNow",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNowDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Update now: every repository to its branch's head. Deploying a newly attached repository is one, with trigger repository. adminPassword only when this update creates the database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueuedUpdateDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "Being removed, or its database is being created by an update not finished yet"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/updates/{updateId}": {
+      "get": {
+        "operationId": "InstancesController_update",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "updateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "logOffset",
+            "required": false,
+            "in": "query",
+            "description": "Return the log from this character on",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateLogDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/copy": {
+      "post": {
+        "operationId": "InstancesController_copy",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The update that makes this instance's database a neutralized copy of the source's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueuedUpdateDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "This instance is production, or the source is on another server, runs another version or has no database"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/webhooks/repositories/{repositoryId}": {
       "post": {
         "operationId": "WebhooksController_receive",
         "parameters": [
           {
-            "name": "projectId",
+            "name": "repositoryId",
             "required": true,
             "in": "path",
             "schema": {
@@ -3141,15 +3315,22 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Verified; a build was queued or the event ignored"
+          "200": {
+            "description": "Verified: a ping, a push that queued or joined an update, or an event ignored (another branch, a deleted branch, Update on push off)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookResultDto"
+                }
+              }
+            }
           },
           "401": {
-            "description": "The signature is missing or not valid"
+            "description": "X-Hub-Signature-256 is missing or is not the body's HMAC with the repository's secret"
           }
         },
         "tags": [
-          "projects"
+          "instances"
         ]
       }
     },
@@ -3834,7 +4015,7 @@
           "baseDomain": {
             "type": "string",
             "example": "zill.example.com",
-            "description": "Instances get <branch>-<project>.<baseDomain>"
+            "description": "Instances without a domain of their own get <name>.<baseDomain>. Existing instances keep their host name"
           },
           "tls": {
             "type": "string",
@@ -4153,14 +4334,17 @@
           "kind": {
             "type": "string",
             "enum": [
-              "build.queued",
-              "build.started",
-              "build.succeeded",
-              "build.failed",
+              "update.queued",
+              "update.started",
+              "update.succeeded",
+              "update.failed",
+              "instance.created",
+              "instance.production_changed",
               "instance.removal_queued",
               "instance.removed",
               "instance.removal_failed",
-              "stage.changed",
+              "repository.attached",
+              "repository.detached",
               "settings.queued",
               "settings.applied",
               "settings.failed",
@@ -4190,15 +4374,6 @@
             "nullable": true,
             "description": "A dashboard path"
           },
-          "projectId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "branch": {
-            "type": "string",
-            "nullable": true
-          },
           "instanceId": {
             "type": "string",
             "nullable": true
@@ -4206,7 +4381,7 @@
           "relatedInstanceId": {
             "type": "string",
             "nullable": true,
-            "description": "Another instance the event touched, for example production for a staging build that copied its database"
+            "description": "Another instance the event touched: the source of a copy, or of a restored backup"
           },
           "serverId": {
             "type": "string",
@@ -4233,8 +4408,6 @@
           "kind",
           "message",
           "link",
-          "projectId",
-          "branch",
           "instanceId",
           "relatedInstanceId",
           "serverId",
@@ -4346,6 +4519,11 @@
             "nullable": true,
             "description": "Null once the instance is removed"
           },
+          "name": {
+            "type": "string",
+            "example": "shop",
+            "description": "The instance's name, kept after it is removed"
+          },
           "hostname": {
             "type": "string",
             "description": "The instance's host name when it was backed up"
@@ -4387,6 +4565,7 @@
         "required": [
           "id",
           "instanceId",
+          "name",
           "hostname",
           "kind",
           "status",
@@ -4784,88 +4963,42 @@
           "name"
         ]
       },
-      "ProjectSummaryDto": {
+      "LastBackupDto": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "gitUrl": {
-            "type": "string"
-          },
-          "odooVersion": {
-            "type": "string",
-            "enum": [
-              "16.0",
-              "17.0",
-              "18.0",
-              "19.0"
-            ]
-          },
-          "serverId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "branchCount": {
-            "type": "number",
-            "description": "How many branches have been built here"
-          },
-          "createdAt": {
+          "at": {
             "format": "date-time",
             "type": "string"
+          },
+          "storage": {
+            "type": "string",
+            "nullable": true,
+            "example": "s3.eu-central-1.amazonaws.com",
+            "description": "The host of the team's backup storage"
           }
         },
         "required": [
-          "id",
-          "name",
-          "slug",
-          "gitUrl",
-          "odooVersion",
-          "serverId",
-          "branchCount",
-          "createdAt"
+          "at",
+          "storage"
         ]
       },
-      "NewProjectDto": {
+      "FirstRepositoryDto": {
         "type": "object",
         "properties": {
-          "name": {
+          "branch": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 64
+            "example": "main"
           },
-          "gitUrl": {
+          "deployedAt": {
+            "format": "date-time",
             "type": "string",
-            "example": "git@github.com:acme/addons.git",
-            "description": "SSH (uses the deploy key) or HTTPS (public repositories)"
-          },
-          "odooVersion": {
-            "type": "string",
-            "enum": [
-              "16.0",
-              "17.0",
-              "18.0",
-              "19.0"
-            ]
-          },
-          "serverId": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The server new instances run on"
+            "nullable": true,
+            "description": "When an update last deployed it"
           }
         },
         "required": [
-          "name",
-          "gitUrl",
-          "odooVersion",
-          "serverId"
+          "branch",
+          "deployedAt"
         ]
       },
       "InstanceDto": {
@@ -4875,516 +5008,34 @@
             "type": "string",
             "example": "k3x9m2pa"
           },
-          "hostname": {
+          "name": {
             "type": "string",
-            "example": "main-acme-addons.zill.test"
-          },
-          "url": {
-            "type": "string",
-            "example": "https://main-acme-addons.zill.test"
+            "example": "shop"
           },
           "status": {
             "type": "string",
             "enum": [
-              "deploying",
+              "creating",
+              "updating",
               "running",
               "failed",
               "removing"
             ]
           },
-          "serverId": {
-            "type": "string",
-            "format": "uuid"
+          "production": {
+            "type": "boolean"
           },
-          "memoryUsed": {
-            "type": "number",
-            "nullable": true,
-            "description": "Memory in use, in bytes: the latest reading of the last 5 minutes"
-          },
-          "memoryLimit": {
-            "type": "number",
-            "example": 2147483648,
-            "description": "The instance's memory limit, in bytes"
-          },
-          "lastBackupAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true,
-            "description": "When its latest successful backup was made"
-          }
-        },
-        "required": [
-          "id",
-          "hostname",
-          "url",
-          "status",
-          "serverId",
-          "memoryUsed",
-          "memoryLimit",
-          "lastBackupAt"
-        ]
-      },
-      "BuildDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "branch": {
-            "type": "string"
-          },
-          "commit": {
-            "type": "string",
-            "nullable": true
-          },
-          "commitMessage": {
-            "type": "string",
-            "nullable": true
-          },
-          "trigger": {
+          "edition": {
             "type": "string",
             "enum": [
-              "push",
-              "manual"
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "queued",
-              "running",
-              "success",
-              "failed"
+              "community",
+              "enterprise"
             ],
-            "description": "The build's run status"
-          },
-          "runId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "startedAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          },
-          "finishedAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          },
-          "database": {
-            "type": "string",
-            "enum": [
-              "fresh",
-              "kept",
-              "copied"
-            ],
-            "nullable": true,
-            "description": "What the deploy did to the database: created it fresh, kept it, or copied production's (staging). Null until the build succeeds"
-          },
-          "currentStep": {
-            "type": "string",
-            "nullable": true,
-            "example": "Install the Python packages of Odoo and the repository",
-            "description": "The playbook task the build is at, from its log. Only while it's running"
-          }
-        },
-        "required": [
-          "id",
-          "branch",
-          "commit",
-          "commitMessage",
-          "trigger",
-          "status",
-          "runId",
-          "createdAt",
-          "startedAt",
-          "finishedAt",
-          "database",
-          "currentStep"
-        ]
-      },
-      "BranchDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "stage": {
-            "type": "string",
-            "enum": [
-              "development",
-              "staging",
-              "production"
-            ]
-          },
-          "instance": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/InstanceDto"
-              }
-            ]
-          },
-          "latestBuild": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BuildDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "name",
-          "stage",
-          "instance",
-          "latestBuild"
-        ]
-      },
-      "CreatedProjectDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "gitUrl": {
-            "type": "string"
-          },
-          "odooVersion": {
-            "type": "string",
-            "enum": [
-              "16.0",
-              "17.0",
-              "18.0",
-              "19.0"
-            ]
+            "description": "enterprise when an Enterprise repository is attached"
           },
           "serverId": {
             "type": "string",
             "format": "uuid"
-          },
-          "branchCount": {
-            "type": "number",
-            "description": "How many branches have been built here"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "deployKey": {
-            "type": "string",
-            "description": "Add it to the repository as a read-only deploy key"
-          },
-          "webhookUrl": {
-            "type": "string",
-            "description": "Add it to the repository's push webhooks (content type JSON)"
-          },
-          "branches": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BranchDto"
-            }
-          },
-          "webhookSecret": {
-            "type": "string",
-            "description": "The webhook's secret. Shown only once."
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "slug",
-          "gitUrl",
-          "odooVersion",
-          "serverId",
-          "branchCount",
-          "createdAt",
-          "deployKey",
-          "webhookUrl",
-          "branches",
-          "webhookSecret"
-        ]
-      },
-      "ProjectDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "gitUrl": {
-            "type": "string"
-          },
-          "odooVersion": {
-            "type": "string",
-            "enum": [
-              "16.0",
-              "17.0",
-              "18.0",
-              "19.0"
-            ]
-          },
-          "serverId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "branchCount": {
-            "type": "number",
-            "description": "How many branches have been built here"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "deployKey": {
-            "type": "string",
-            "description": "Add it to the repository as a read-only deploy key"
-          },
-          "webhookUrl": {
-            "type": "string",
-            "description": "Add it to the repository's push webhooks (content type JSON)"
-          },
-          "branches": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BranchDto"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "slug",
-          "gitUrl",
-          "odooVersion",
-          "serverId",
-          "branchCount",
-          "createdAt",
-          "deployKey",
-          "webhookUrl",
-          "branches"
-        ]
-      },
-      "UpdateProjectDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          "gitUrl": {
-            "type": "string",
-            "example": "git@github.com:acme/addons.git",
-            "description": "SSH (uses the deploy key) or HTTPS (public repositories)"
-          }
-        }
-      },
-      "StageDto": {
-        "type": "object",
-        "properties": {
-          "stage": {
-            "type": "string",
-            "enum": [
-              "development",
-              "staging",
-              "production"
-            ],
-            "description": "Takes effect at the branch's next build"
-          }
-        },
-        "required": [
-          "stage"
-        ]
-      },
-      "RemovalDto": {
-        "type": "object",
-        "properties": {
-          "runId": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The run removing the instance, if it had one"
-          }
-        }
-      },
-      "BuildLogDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "branch": {
-            "type": "string"
-          },
-          "commit": {
-            "type": "string",
-            "nullable": true
-          },
-          "commitMessage": {
-            "type": "string",
-            "nullable": true
-          },
-          "trigger": {
-            "type": "string",
-            "enum": [
-              "push",
-              "manual"
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "queued",
-              "running",
-              "success",
-              "failed"
-            ],
-            "description": "The build's run status"
-          },
-          "runId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "startedAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          },
-          "finishedAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true
-          },
-          "database": {
-            "type": "string",
-            "enum": [
-              "fresh",
-              "kept",
-              "copied"
-            ],
-            "nullable": true,
-            "description": "What the deploy did to the database: created it fresh, kept it, or copied production's (staging). Null until the build succeeds"
-          },
-          "currentStep": {
-            "type": "string",
-            "nullable": true,
-            "example": "Install the Python packages of Odoo and the repository",
-            "description": "The playbook task the build is at, from its log. Only while it's running"
-          },
-          "log": {
-            "type": "string",
-            "description": "The log from logOffset on"
-          },
-          "logLength": {
-            "type": "number",
-            "description": "The whole log's length, the next logOffset"
-          }
-        },
-        "required": [
-          "id",
-          "branch",
-          "commit",
-          "commitMessage",
-          "trigger",
-          "status",
-          "runId",
-          "createdAt",
-          "startedAt",
-          "finishedAt",
-          "database",
-          "currentStep",
-          "log",
-          "logLength"
-        ]
-      },
-      "InstanceDetailDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "k3x9m2pa"
-          },
-          "hostname": {
-            "type": "string",
-            "example": "main-acme-addons.zill.test"
-          },
-          "url": {
-            "type": "string",
-            "example": "https://main-acme-addons.zill.test"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "deploying",
-              "running",
-              "failed",
-              "removing"
-            ]
-          },
-          "serverId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "memoryUsed": {
-            "type": "number",
-            "nullable": true,
-            "description": "Memory in use, in bytes: the latest reading of the last 5 minutes"
-          },
-          "memoryLimit": {
-            "type": "number",
-            "example": 2147483648,
-            "description": "The instance's memory limit, in bytes"
-          },
-          "lastBackupAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true,
-            "description": "When its latest successful backup was made"
-          },
-          "stage": {
-            "type": "string",
-            "enum": [
-              "development",
-              "staging",
-              "production"
-            ]
-          },
-          "branch": {
-            "type": "string",
-            "description": "The branch's name"
-          },
-          "projectId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "projectName": {
-            "type": "string"
           },
           "serverName": {
             "type": "string"
@@ -5398,6 +5049,435 @@
               "19.0"
             ]
           },
+          "domain": {
+            "type": "string",
+            "nullable": true,
+            "description": "Its own host name, null for the default"
+          },
+          "hostname": {
+            "type": "string",
+            "example": "shop.zill.test"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://shop.zill.test"
+          },
+          "memoryUsed": {
+            "type": "number",
+            "nullable": true,
+            "description": "Memory in use, in bytes: the latest reading of the last 5 minutes"
+          },
+          "memoryLimit": {
+            "type": "number",
+            "example": 2147483648,
+            "description": "The instance's memory limit, in bytes"
+          },
+          "cpuPercent": {
+            "type": "number",
+            "nullable": true,
+            "example": 12.5,
+            "description": "CPU used over the last 5 minutes, in % of the server's CPUs; null without two readings"
+          },
+          "lastBackup": {
+            "nullable": true,
+            "description": "Its latest successful backup",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastBackupDto"
+              }
+            ]
+          },
+          "firstRepository": {
+            "nullable": true,
+            "description": "Its first repository in addons path order, null when none",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FirstRepositoryDto"
+              }
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "production",
+          "edition",
+          "serverId",
+          "serverName",
+          "odooVersion",
+          "domain",
+          "hostname",
+          "url",
+          "memoryUsed",
+          "memoryLimit",
+          "cpuPercent",
+          "lastBackup",
+          "firstRepository",
+          "createdAt"
+        ]
+      },
+      "NewInstanceDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "shop",
+            "description": "2 to 32 characters: lowercase letters, digits and -, a letter first, not - last. Unique in the team; never changes"
+          },
+          "serverId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "One of the team’s ready servers; never changes"
+          },
+          "odooVersion": {
+            "type": "string",
+            "enum": [
+              "16.0",
+              "17.0",
+              "18.0",
+              "19.0"
+            ],
+            "description": "Never changes"
+          },
+          "domain": {
+            "type": "string",
+            "nullable": true,
+            "example": "shop.example.com",
+            "description": "Its own host name, unique across Zillsh. Left out: <name>.<the team's base domain>, which the team must have"
+          },
+          "production": {
+            "type": "boolean",
+            "default": false,
+            "description": "On: mail is sent, a backup runs daily, stricter rules apply. Off: mail is caught"
+          },
+          "language": {
+            "type": "string",
+            "default": "en_US",
+            "example": "fr_BE",
+            "description": "An Odoo language code: the database's language"
+          },
+          "country": {
+            "type": "string",
+            "default": "",
+            "example": "BE",
+            "description": "An ISO 3166 alpha-2 code: the main company's country and currency. Empty for none"
+          },
+          "demo": {
+            "type": "boolean",
+            "default": false,
+            "description": "Load Odoo's demo data"
+          }
+        },
+        "required": [
+          "name",
+          "serverId",
+          "odooVersion"
+        ]
+      },
+      "UpdateRepositoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "r4n8q2xd"
+          },
+          "name": {
+            "type": "string",
+            "example": "acme/addons"
+          },
+          "branch": {
+            "type": "string",
+            "example": "main"
+          },
+          "commit": {
+            "type": "string",
+            "description": "The full commit id it deployed; '' for the branch's head until the run reports it"
+          },
+          "commitMessage": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "branch",
+          "commit",
+          "commitMessage"
+        ]
+      },
+      "DuplicateDto": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string",
+            "example": "sale_custom"
+          },
+          "repositories": {
+            "description": "The repositories that hold it, in addons path order: the first one’s copy is the one Odoo loads",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "module",
+          "repositories"
+        ]
+      },
+      "UpdateDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "instanceId": {
+            "type": "string",
+            "example": "k3x9m2pa"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "create",
+              "manual",
+              "push",
+              "repository",
+              "copy",
+              "domain",
+              "production"
+            ]
+          },
+          "upgrade": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "all"
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_]+$"
+                }
+              }
+            ],
+            "example": [
+              "sale_custom"
+            ]
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "create",
+              "keep",
+              "copy"
+            ],
+            "description": "What it does to the database: create it (only base), keep it, or copy another instance's"
+          },
+          "copyFromId": {
+            "type": "string",
+            "nullable": true,
+            "description": "For a copy: the source instance"
+          },
+          "repositories": {
+            "description": "What it deploys, in addons path order: set when it starts, with the commits once it succeeds",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpdateRepositoryDto"
+            }
+          },
+          "duplicates": {
+            "description": "Modules found in more than one repository",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateDto"
+            }
+          },
+          "skippedUpgrades": {
+            "description": "Modules of the upgrade list that are not installed",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "success",
+              "failed"
+            ],
+            "description": "Its run's status"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "currentStep": {
+            "type": "string",
+            "nullable": true,
+            "example": "Install the Python packages",
+            "description": "The playbook task it is at, from its log. Only while it's running"
+          }
+        },
+        "required": [
+          "id",
+          "instanceId",
+          "trigger",
+          "upgrade",
+          "database",
+          "copyFromId",
+          "repositories",
+          "duplicates",
+          "skippedUpgrades",
+          "status",
+          "runId",
+          "createdAt",
+          "startedAt",
+          "finishedAt",
+          "currentStep"
+        ]
+      },
+      "InstanceDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "k3x9m2pa"
+          },
+          "name": {
+            "type": "string",
+            "example": "shop"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "creating",
+              "updating",
+              "running",
+              "failed",
+              "removing"
+            ]
+          },
+          "production": {
+            "type": "boolean"
+          },
+          "edition": {
+            "type": "string",
+            "enum": [
+              "community",
+              "enterprise"
+            ],
+            "description": "enterprise when an Enterprise repository is attached"
+          },
+          "serverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serverName": {
+            "type": "string"
+          },
+          "odooVersion": {
+            "type": "string",
+            "enum": [
+              "16.0",
+              "17.0",
+              "18.0",
+              "19.0"
+            ]
+          },
+          "domain": {
+            "type": "string",
+            "nullable": true,
+            "description": "Its own host name, null for the default"
+          },
+          "hostname": {
+            "type": "string",
+            "example": "shop.zill.test"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://shop.zill.test"
+          },
+          "memoryUsed": {
+            "type": "number",
+            "nullable": true,
+            "description": "Memory in use, in bytes: the latest reading of the last 5 minutes"
+          },
+          "memoryLimit": {
+            "type": "number",
+            "example": 2147483648,
+            "description": "The instance's memory limit, in bytes"
+          },
+          "cpuPercent": {
+            "type": "number",
+            "nullable": true,
+            "example": 12.5,
+            "description": "CPU used over the last 5 minutes, in % of the server's CPUs; null without two readings"
+          },
+          "lastBackup": {
+            "nullable": true,
+            "description": "Its latest successful backup",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastBackupDto"
+              }
+            ]
+          },
+          "firstRepository": {
+            "nullable": true,
+            "description": "Its first repository in addons path order, null when none",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FirstRepositoryDto"
+              }
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "example": "en_US"
+          },
+          "country": {
+            "type": "string",
+            "example": "BE",
+            "description": "'' for none"
+          },
+          "demo": {
+            "type": "boolean"
+          },
           "pythonVersion": {
             "type": "string",
             "enum": [
@@ -5409,80 +5489,549 @@
             "type": "string",
             "example": "zill_k3x9m2pa"
           },
-          "currentBuild": {
+          "managedConf": {
+            "type": "string",
             "nullable": true,
-            "description": "The branch's latest build",
+            "description": "Zillsh's lines of odoo.conf, the database manager password masked, as the last successful run reported them"
+          },
+          "currentUpdate": {
+            "nullable": true,
+            "description": "The latest successful update",
             "type": "object",
             "allOf": [
               {
-                "$ref": "#/components/schemas/BuildDto"
+                "$ref": "#/components/schemas/UpdateDto"
+              }
+            ]
+          },
+          "latestUpdate": {
+            "nullable": true,
+            "description": "The latest update, whatever its status: a failed one leaves a running instance running",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UpdateDto"
               }
             ]
           }
         },
         "required": [
           "id",
-          "hostname",
-          "url",
+          "name",
           "status",
+          "production",
+          "edition",
           "serverId",
-          "memoryUsed",
-          "memoryLimit",
-          "lastBackupAt",
-          "stage",
-          "branch",
-          "projectId",
-          "projectName",
           "serverName",
           "odooVersion",
+          "domain",
+          "hostname",
+          "url",
+          "memoryUsed",
+          "memoryLimit",
+          "cpuPercent",
+          "lastBackup",
+          "firstRepository",
+          "createdAt",
+          "language",
+          "country",
+          "demo",
           "pythonVersion",
           "database",
-          "currentBuild"
+          "managedConf",
+          "currentUpdate",
+          "latestUpdate"
         ]
       },
-      "PendingSettingsDto": {
+      "CreatedInstanceDto": {
         "type": "object",
         "properties": {
-          "odooOptions": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "example": {
-              "workers": "2",
-              "limit_time_real": "240"
-            },
-            "description": "Extra odoo.conf options, name to value. Names: lowercase letters, digits and _, starting with a letter; not one Zillsh sets, nor smtp_* while the stage catches mail, unless already applied with that value. Values: one line of at most 1024 characters, without control characters, { or }. workers, max_cron_threads, limit_time_cpu, limit_time_real, limit_request, limit_memory_soft and limit_memory_hard are whole numbers (memory in bytes), log_level one of Odoo's levels, server_wide_modules module names separated by commas, base and web included"
+          "instance": {
+            "$ref": "#/components/schemas/InstanceDetailDto"
           },
-          "pythonPackages": {
-            "maxItems": 50,
-            "example": [
-              "phonenumbers==8.13.40"
+          "update": {
+            "description": "The queued update that creates its database",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UpdateDto"
+              }
+            ]
+          },
+          "adminPassword": {
+            "type": "string",
+            "description": "The password of the database's admin user. Shown only here, never stored"
+          }
+        },
+        "required": [
+          "instance",
+          "update",
+          "adminPassword"
+        ]
+      },
+      "UpdateInstanceDto": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string",
+            "nullable": true,
+            "description": "Owners and admins. Its own host name, or null for <name>.<the team's base domain>. Queues an update"
+          },
+          "production": {
+            "type": "boolean",
+            "description": "Owners only. Queues an update"
+          }
+        }
+      },
+      "InstanceChangeDto": {
+        "type": "object",
+        "properties": {
+          "instance": {
+            "$ref": "#/components/schemas/InstanceDetailDto"
+          },
+          "update": {
+            "nullable": true,
+            "description": "The update the change queued, if any",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UpdateDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "instance",
+          "update"
+        ]
+      },
+      "RemoveInstanceDto": {
+        "type": "object",
+        "properties": {
+          "confirmName": {
+            "type": "string",
+            "example": "shop",
+            "description": "Required to remove a production instance: its name, typed to confirm. Other instances need nothing"
+          }
+        }
+      },
+      "RemovalDto": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The run removing it"
+          }
+        },
+        "required": [
+          "runId"
+        ]
+      },
+      "RepositoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "r4n8q2xd"
+          },
+          "instanceId": {
+            "type": "string",
+            "example": "k3x9m2pa"
+          },
+          "position": {
+            "type": "number",
+            "nullable": true,
+            "description": "1, 2, … among Addons repositories; null for Enterprise"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "addons",
+              "enterprise"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "example": "acme/addons"
+          },
+          "branch": {
+            "type": "string",
+            "example": "main"
+          },
+          "deployKey": {
+            "type": "string",
+            "description": "Add it to the repository as a read-only deploy key. Not used for HTTPS URLs"
+          },
+          "webhookUrl": {
+            "type": "string",
+            "description": "The push webhook's URL (content type application/json, push events only)"
+          },
+          "webhookSecret": {
+            "type": "string",
+            "nullable": true,
+            "description": "The webhook's secret: for owners and admins, null for developers"
+          },
+          "updateOnPush": {
+            "type": "boolean"
+          },
+          "deployedCommit": {
+            "type": "string",
+            "nullable": true,
+            "description": "What the last update that included it deployed; null before"
+          },
+          "deployedMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "deployedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "target": {
+            "type": "string",
+            "nullable": true,
+            "description": "The commit the next update brings it to; null for its branch's head. The deployed commit when nothing waits"
+          },
+          "requirements": {
+            "type": "string",
+            "nullable": true,
+            "example": "tabulate==0.9.0",
+            "description": "Its requirements.txt at the last update that included it, as text (show it as text, never markup): \"\" when it has none, null before"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "instanceId",
+          "position",
+          "kind",
+          "url",
+          "name",
+          "branch",
+          "deployKey",
+          "webhookUrl",
+          "webhookSecret",
+          "updateOnPush",
+          "deployedCommit",
+          "deployedMessage",
+          "deployedAt",
+          "target",
+          "requirements",
+          "createdAt"
+        ]
+      },
+      "AttachRepositoryDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "git@github.com:acme/addons.git",
+            "description": "SSH (read with the repository's own deploy key) or HTTPS (public repositories)"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "addons",
+              "enterprise"
             ],
-            "description": "Extra Python packages, one requirement line each (at most 200 characters): a name, optional extras, versions and an environment marker. Removing one uninstalls it, unless Odoo or the repository needs it",
+            "default": "addons",
+            "description": "At most one enterprise repository per instance"
+          },
+          "branch": {
+            "type": "string",
+            "example": "main",
+            "description": "Default main. For enterprise, always the instance's Odoo version, its default"
+          },
+          "updateOnPush": {
+            "type": "boolean",
+            "description": "Default on, or off when the instance is production"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "AttachedRepositoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "r4n8q2xd"
+          },
+          "instanceId": {
+            "type": "string",
+            "example": "k3x9m2pa"
+          },
+          "position": {
+            "type": "number",
+            "nullable": true,
+            "description": "1, 2, … among Addons repositories; null for Enterprise"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "addons",
+              "enterprise"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "example": "acme/addons"
+          },
+          "branch": {
+            "type": "string",
+            "example": "main"
+          },
+          "deployKey": {
+            "type": "string",
+            "description": "Add it to the repository as a read-only deploy key. Not used for HTTPS URLs"
+          },
+          "webhookUrl": {
+            "type": "string",
+            "description": "The push webhook's URL (content type application/json, push events only)"
+          },
+          "webhookSecret": {
+            "type": "string",
+            "nullable": true,
+            "description": "The webhook's secret"
+          },
+          "updateOnPush": {
+            "type": "boolean"
+          },
+          "deployedCommit": {
+            "type": "string",
+            "nullable": true,
+            "description": "What the last update that included it deployed; null before"
+          },
+          "deployedMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "deployedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "target": {
+            "type": "string",
+            "nullable": true,
+            "description": "The commit the next update brings it to; null for its branch's head. The deployed commit when nothing waits"
+          },
+          "requirements": {
+            "type": "string",
+            "nullable": true,
+            "example": "tabulate==0.9.0",
+            "description": "Its requirements.txt at the last update that included it, as text (show it as text, never markup): \"\" when it has none, null before"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "instanceId",
+          "position",
+          "kind",
+          "url",
+          "name",
+          "branch",
+          "deployKey",
+          "webhookUrl",
+          "webhookSecret",
+          "updateOnPush",
+          "deployedCommit",
+          "deployedMessage",
+          "deployedAt",
+          "target",
+          "requirements",
+          "createdAt"
+        ]
+      },
+      "RepositoryOrderDto": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "example": [
+              "r4n8q2xd",
+              "m2k7c9wa"
+            ],
+            "description": "Every Addons repository's id, in the new order",
             "type": "array",
             "items": {
               "type": "string"
             }
-          },
-          "runId": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The run applying them"
           }
         },
         "required": [
-          "odooOptions",
-          "pythonPackages",
-          "runId"
+          "ids"
         ]
       },
-      "SettingsRunDto": {
+      "RepositoryOrderResultDto": {
+        "type": "object",
+        "properties": {
+          "repositories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryDto"
+            }
+          },
+          "update": {
+            "nullable": true,
+            "description": "The update the new order queued; null when it did not change",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UpdateDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "repositories",
+          "update"
+        ]
+      },
+      "ChangeRepositoryDto": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "string",
+            "description": "Not for enterprise. Queues an update that brings the repository to the new branch's head"
+          },
+          "updateOnPush": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RepositoryChangeDto": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "$ref": "#/components/schemas/RepositoryDto"
+          },
+          "update": {
+            "nullable": true,
+            "description": "The update a branch change queued, if any",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UpdateDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "repository",
+          "update"
+        ]
+      },
+      "DetachedDto": {
+        "type": "object",
+        "properties": {
+          "update": {
+            "nullable": true,
+            "description": "The update that deletes it from the server, if any",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UpdateDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "update"
+        ]
+      },
+      "UpdateLogDto": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "instanceId": {
+            "type": "string",
+            "example": "k3x9m2pa"
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "create",
+              "manual",
+              "push",
+              "repository",
+              "copy",
+              "domain",
+              "production"
+            ]
+          },
+          "upgrade": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "all"
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_]+$"
+                }
+              }
+            ],
+            "example": [
+              "sale_custom"
+            ]
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "create",
+              "keep",
+              "copy"
+            ],
+            "description": "What it does to the database: create it (only base), keep it, or copy another instance's"
+          },
+          "copyFromId": {
+            "type": "string",
+            "nullable": true,
+            "description": "For a copy: the source instance"
+          },
+          "repositories": {
+            "description": "What it deploys, in addons path order: set when it starts, with the commits once it succeeds",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpdateRepositoryDto"
+            }
+          },
+          "duplicates": {
+            "description": "Modules found in more than one repository",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateDto"
+            }
+          },
+          "skippedUpgrades": {
+            "description": "Modules of the upgrade list that are not installed",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "status": {
             "type": "string",
@@ -5491,173 +6040,152 @@
               "running",
               "success",
               "failed"
-            ]
+            ],
+            "description": "Its run's status"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
           },
           "finishedAt": {
             "format": "date-time",
             "type": "string",
             "nullable": true
+          },
+          "currentStep": {
+            "type": "string",
+            "nullable": true,
+            "example": "Install the Python packages",
+            "description": "The playbook task it is at, from its log. Only while it's running"
+          },
+          "log": {
+            "type": "string",
+            "description": "The log from logOffset on"
+          },
+          "logLength": {
+            "type": "number",
+            "description": "The whole log's length, the next logOffset"
           }
         },
         "required": [
           "id",
+          "instanceId",
+          "trigger",
+          "upgrade",
+          "database",
+          "copyFromId",
+          "repositories",
+          "duplicates",
+          "skippedUpgrades",
           "status",
-          "finishedAt"
+          "runId",
+          "createdAt",
+          "startedAt",
+          "finishedAt",
+          "currentStep",
+          "log",
+          "logLength"
         ]
       },
-      "InstanceSettingsDto": {
+      "UpdateNowDto": {
         "type": "object",
         "properties": {
-          "odooOptions": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "example": {
-              "workers": "2",
-              "limit_time_real": "240"
-            },
-            "description": "Extra odoo.conf options, name to value. Names: lowercase letters, digits and _, starting with a letter; not one Zillsh sets, nor smtp_* while the stage catches mail, unless already applied with that value. Values: one line of at most 1024 characters, without control characters, { or }. workers, max_cron_threads, limit_time_cpu, limit_time_real, limit_request, limit_memory_soft and limit_memory_hard are whole numbers (memory in bytes), log_level one of Odoo's levels, server_wide_modules module names separated by commas, base and web included"
-          },
-          "pythonPackages": {
-            "maxItems": 50,
-            "example": [
-              "phonenumbers==8.13.40"
-            ],
-            "description": "Extra Python packages, one requirement line each (at most 200 characters): a name, optional extras, versions and an environment marker. Removing one uninstalls it, unless Odoo or the repository needs it",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "requirements": {
-            "type": "string",
-            "nullable": true,
-            "example": "tabulate==0.9.0",
-            "description": "The repository's requirements.txt at the last successful deploy, as text (show it as text, never markup): \"\" when it has none, null before the first deploy"
-          },
-          "pending": {
-            "nullable": true,
-            "description": "Settings being applied, null when none are. odooOptions and pythonPackages are the applied ones until the run succeeds",
-            "type": "object",
-            "allOf": [
+          "upgrade": {
+            "oneOf": [
               {
-                "$ref": "#/components/schemas/PendingSettingsDto"
-              }
-            ]
-          },
-          "lastRun": {
-            "nullable": true,
-            "description": "The latest settings run: the one applying `pending`, or the last one that ran. A failed one means the instance kept its previous settings. Its log: GET /teams/{teamId}/servers/{serverId}/runs/{id}, with the instance's serverId",
-            "type": "object",
-            "allOf": [
+                "type": "string",
+                "enum": [
+                  "none",
+                  "all"
+                ]
+              },
               {
-                "$ref": "#/components/schemas/SettingsRunDto"
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_]+$"
+                }
               }
-            ]
-          }
-        },
-        "required": [
-          "odooOptions",
-          "pythonPackages",
-          "requirements",
-          "pending",
-          "lastRun"
-        ]
-      },
-      "InstanceSettingsInput": {
-        "type": "object",
-        "properties": {
-          "odooOptions": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "example": {
-              "workers": "2",
-              "limit_time_real": "240"
-            },
-            "description": "Extra odoo.conf options, name to value. Names: lowercase letters, digits and _, starting with a letter; not one Zillsh sets, nor smtp_* while the stage catches mail, unless already applied with that value. Values: one line of at most 1024 characters, without control characters, { or }. workers, max_cron_threads, limit_time_cpu, limit_time_real, limit_request, limit_memory_soft and limit_memory_hard are whole numbers (memory in bytes), log_level one of Odoo's levels, server_wide_modules module names separated by commas, base and web included"
-          },
-          "pythonPackages": {
-            "maxItems": 50,
-            "example": [
-              "phonenumbers==8.13.40"
             ],
-            "description": "Extra Python packages, one requirement line each (at most 200 characters): a name, optional extras, versions and an environment marker. Removing one uninstalls it, unless Odoo or the repository needs it",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "odooOptions",
-          "pythonPackages"
-        ]
-      },
-      "SettingsErrorDto": {
-        "type": "object",
-        "properties": {
-          "field": {
-            "type": "string",
-            "enum": [
-              "odooOptions",
-              "pythonPackages"
-            ]
-          },
-          "option": {
-            "type": "string",
-            "description": "The option the error is about"
-          },
-          "index": {
-            "type": "number",
-            "description": "The package's position in pythonPackages, from 0"
-          },
-          "message": {
-            "type": "string",
-            "example": "must be a whole number of 0 or more"
-          }
-        },
-        "required": [
-          "field",
-          "message"
-        ]
-      },
-      "SettingsErrorsDto": {
-        "type": "object",
-        "properties": {
-          "statusCode": {
-            "type": "number",
-            "example": 400
-          },
-          "error": {
-            "type": "string",
-            "example": "Bad Request"
-          },
-          "message": {
             "example": [
-              "odooOptions.workers must be a whole number of 0 or more"
+              "sale_custom"
             ],
-            "description": "Each error as one sentence, naming its field and line",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+            "default": "none",
+            "description": "none restarts only, all upgrades every module, a list upgrades those modules that are installed"
+          }
+        }
+      },
+      "QueuedUpdateDto": {
+        "type": "object",
+        "properties": {
+          "update": {
+            "$ref": "#/components/schemas/UpdateDto"
           },
-          "errors": {
-            "description": "The same errors, to show on their fields",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SettingsErrorDto"
-            }
+          "adminPassword": {
+            "type": "string",
+            "description": "Only when this update creates the instance's database (no update created it yet): the new admin user's password. Shown only here, never stored"
           }
         },
         "required": [
-          "statusCode",
-          "error",
-          "message",
-          "errors"
+          "update"
+        ]
+      },
+      "CopyDto": {
+        "type": "object",
+        "properties": {
+          "fromInstanceId": {
+            "type": "string",
+            "example": "k3x9m2pa",
+            "description": "Another instance of the team, on the same server, at the same Odoo version"
+          },
+          "upgrade": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "all"
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_]+$"
+                }
+              }
+            ],
+            "example": [
+              "sale_custom"
+            ],
+            "default": "all"
+          }
+        },
+        "required": [
+          "fromInstanceId"
+        ]
+      },
+      "WebhookResultDto": {
+        "type": "object",
+        "properties": {
+          "updateId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The update the push queued or joined; null when ignored"
+          }
+        },
+        "required": [
+          "updateId"
         ]
       },
       "LogDto": {
@@ -5795,7 +6323,9 @@
           "kind": {
             "type": "string",
             "enum": [
-              "build.failed",
+              "update.failed",
+              "instance.failed",
+              "backup.overdue",
               "server.failed",
               "alert.unreachable",
               "alert.disk",
@@ -5804,25 +6334,16 @@
           },
           "message": {
             "type": "string",
-            "example": "Build of main on Shop failed"
+            "example": "Update of shop failed"
           },
           "since": {
             "format": "date-time",
             "type": "string",
-            "description": "When it started: the failed build finished, the bootstrap failed or the alert opened"
+            "description": "When it started: the failed update finished, the removal or restore failed, the backup fell due, the bootstrap failed or the alert opened"
           },
           "link": {
             "type": "string",
-            "example": "/teams/…/projects/…/builds/…"
-          },
-          "projectId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "branch": {
-            "type": "string",
-            "nullable": true
+            "example": "/teams/…/instances/…/updates/…"
           },
           "instanceId": {
             "type": "string",
@@ -5839,80 +6360,8 @@
           "message",
           "since",
           "link",
-          "projectId",
-          "branch",
           "instanceId",
           "serverId"
-        ]
-      },
-      "ProductionInstanceDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "k3x9m2pa"
-          },
-          "hostname": {
-            "type": "string",
-            "example": "main-acme-addons.zill.test"
-          },
-          "url": {
-            "type": "string",
-            "example": "https://main-acme-addons.zill.test"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "deploying",
-              "running",
-              "failed",
-              "removing"
-            ]
-          },
-          "serverId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "memoryUsed": {
-            "type": "number",
-            "nullable": true,
-            "description": "Memory in use, in bytes: the latest reading of the last 5 minutes"
-          },
-          "memoryLimit": {
-            "type": "number",
-            "example": 2147483648,
-            "description": "The instance's memory limit, in bytes"
-          },
-          "lastBackupAt": {
-            "format": "date-time",
-            "type": "string",
-            "nullable": true,
-            "description": "When its latest successful backup was made"
-          },
-          "projectId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "projectName": {
-            "type": "string"
-          },
-          "branch": {
-            "type": "string",
-            "example": "main"
-          }
-        },
-        "required": [
-          "id",
-          "hostname",
-          "url",
-          "status",
-          "serverId",
-          "memoryUsed",
-          "memoryLimit",
-          "lastBackupAt",
-          "projectId",
-          "projectName",
-          "branch"
         ]
       },
       "ServerOverviewDto": {
@@ -6009,16 +6458,22 @@
       "OverviewCountsDto": {
         "type": "object",
         "properties": {
-          "projects": {
-            "type": "number"
-          },
           "instances": {
             "type": "number"
+          },
+          "production": {
+            "type": "number",
+            "description": "Production instances"
+          },
+          "productionBackedUp": {
+            "type": "number",
+            "description": "Production instances with a successful backup in the last 26 hours"
           }
         },
         "required": [
-          "projects",
-          "instances"
+          "instances",
+          "production",
+          "productionBackedUp"
         ]
       },
       "OverviewDto": {
@@ -6035,10 +6490,10 @@
             "type": "number"
           },
           "production": {
-            "description": "The instances of production branches, by project, at most 25",
+            "description": "The production instances, by name, at most 25",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ProductionInstanceDto"
+              "$ref": "#/components/schemas/InstanceDto"
             }
           },
           "productionTotal": {

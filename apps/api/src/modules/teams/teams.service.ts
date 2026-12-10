@@ -113,13 +113,13 @@ export class TeamsService {
     try {
       await this.dataSource.manager.delete(Team, teamId);
     } catch (error) {
-      // servers.team_id is ON DELETE RESTRICT (Postgres 23001): the team
-      // still has servers.
+      // servers.team_id and instances.team_id are ON DELETE RESTRICT
+      // (Postgres 23001): the team still has some.
       const code = (error as { driverError?: { code?: string } }).driverError
         ?.code;
       if (code === '23001' || code === '23503')
         throw new ConflictException(
-          "Delete the team's projects and servers first",
+          "Remove the team's instances and servers first",
         );
       throw error;
     }

@@ -1,0 +1,636 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
+import { PageQuery } from '../../common/pagination.js';
+import type { RunStatus } from '../servers/entities.js';
+import {
+  DATABASE_MODES,
+  type DatabaseMode,
+  INSTANCE_STATUSES,
+  type InstanceStatus,
+  ODOO_VERSIONS,
+  type OdooVersion,
+  REPOSITORY_KINDS,
+  type RepositoryKind,
+  UPDATE_TRIGGERS,
+  type Upgrade,
+  type UpdateTrigger,
+} from './entities.js';
+import { GIT_URL } from './git.js';
+import { COUNTRY, INSTANCE_NAME, LANGUAGE } from './rules.js';
+import { IsUpgrade } from './upgrade.js';
+
+const INSTANCE_ID = /^[a-z0-9]{8}$/;
+const RUN_STATUSES: RunStatus[] = ['queued', 'running', 'success', 'failed'];
+
+const UPGRADE_SCHEMA = {
+  oneOf: [
+    { type: 'string', enum: ['none', 'all'] },
+    { type: 'array', items: { type: 'string', pattern: '^[A-Za-z0-9_]+$' } },
+  ],
+  example: ['sale_custom'],
+};
+
+// ----- Requests -----
+
+export class NewInstanceDto {
+  @ApiProperty({
+    example: 'shop',
+    description:
+      '2 to 32 characters: lowercase letters, digits and -, a letter first, not - last. Unique in the team; never changes',
+  })
+  @IsString()
+  @Matches(INSTANCE_NAME, {
+    message:
+      'name must be 2 to 32 lowercase letters, digits and -, starting with a letter and not ending with -',
+  })
+  name: string;
+
+  @ApiProperty({
+    format: 'uuid',
+    description: 'One of the team’s ready servers; never changes',
+  })
+  @IsUUID()
+  serverId: string;
+
+  @ApiProperty({ enum: ODOO_VERSIONS, description: 'Never changes' })
+  @IsIn(ODOO_VERSIONS)
+  odooVersion: OdooVersion;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'shop.example.com',
+    description:
+      "Its own host name, unique across Zillsh. Left out: <name>.<the team's base domain>, which the team must have",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(253)
+  domain?: string | null;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'On: mail is sent, a backup runs daily, stricter rules apply. Off: mail is caught',
+  })
+  @IsOptional()
+  @IsBoolean()
+  production?: boolean;
+
+  @ApiPropertyOptional({
+    default: 'en_US',
+    example: 'fr_BE',
+    description: "An Odoo language code: the database's language",
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(LANGUAGE, { message: 'language must be an Odoo language code' })
+  language?: string;
+
+  @ApiPropertyOptional({
+    default: '',
+    example: 'BE',
+    description:
+      "An ISO 3166 alpha-2 code: the main company's country and currency. Empty for none",
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(COUNTRY, {
+    message: 'country must be a two-letter country code, or empty',
+  })
+  country?: string;
+
+  @ApiPropertyOptional({ default: false, description: "Load Odoo's demo data" })
+  @IsOptional()
+  @IsBoolean()
+  demo?: boolean;
+}
+
+export class UpdateInstanceDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      "Owners and admins. Its own host name, or null for <name>.<the team's base domain>. Queues an update",
+  })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(253)
+  domain?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Owners only. Queues an update',
+  })
+  @IsOptional()
+  @IsBoolean()
+  production?: boolean;
+}
+
+export class RemoveInstanceDto {
+  @ApiPropertyOptional({
+    example: 'shop',
+    description:
+      'Required to remove a production instance: its name, typed to confirm. Other instances need nothing',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  confirmName?: string;
+}
+
+export class InstancesQuery extends PageQuery {
+  @ApiPropertyOptional({ enum: INSTANCE_STATUSES })
+  @IsOptional()
+  @IsIn(INSTANCE_STATUSES)
+  status?: InstanceStatus;
+}
+
+export class AttachRepositoryDto {
+  @ApiProperty({
+    example: 'git@github.com:acme/addons.git',
+    description:
+      "SSH (read with the repository's own deploy key) or HTTPS (public repositories)",
+  })
+  @IsString()
+  @MaxLength(300)
+  @Matches(GIT_URL, { message: 'url must be an SSH or HTTPS repository URL' })
+  url: string;
+
+  @ApiPropertyOptional({
+    enum: REPOSITORY_KINDS,
+    default: 'addons',
+    description: 'At most one enterprise repository per instance',
+  })
+  @IsOptional()
+  @IsIn(REPOSITORY_KINDS)
+  kind?: RepositoryKind;
+
+  @ApiPropertyOptional({
+    example: 'main',
+    description:
+      "Default main. For enterprise, always the instance's Odoo version, its default",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  branch?: string;
+
+  @ApiPropertyOptional({
+    description: 'Default on, or off when the instance is production',
+  })
+  @IsOptional()
+  @IsBoolean()
+  updateOnPush?: boolean;
+}
+
+export class ChangeRepositoryDto {
+  @ApiPropertyOptional({
+    description:
+      "Not for enterprise. Queues an update that brings the repository to the new branch's head",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  branch?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  updateOnPush?: boolean;
+}
+
+export class RepositoryOrderDto {
+  @ApiProperty({
+    type: [String],
+    example: ['r4n8q2xd', 'm2k7c9wa'],
+    description: "Every Addons repository's id, in the new order",
+  })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  ids: string[];
+}
+
+export class UpdateNowDto {
+  @ApiPropertyOptional({
+    ...UPGRADE_SCHEMA,
+    default: 'none',
+    description:
+      'none restarts only, all upgrades every module, a list upgrades those modules that are installed',
+  })
+  @IsOptional()
+  @IsUpgrade()
+  upgrade?: Upgrade;
+}
+
+export class CopyDto {
+  @ApiProperty({
+    example: 'k3x9m2pa',
+    description:
+      'Another instance of the team, on the same server, at the same Odoo version',
+  })
+  @IsString()
+  @Matches(INSTANCE_ID, { message: 'fromInstanceId is not an instance id' })
+  fromInstanceId: string;
+
+  @ApiPropertyOptional({ ...UPGRADE_SCHEMA, default: 'all' })
+  @IsOptional()
+  @IsUpgrade()
+  upgrade?: Upgrade;
+}
+
+export class UpdatesQuery extends PageQuery {
+  @ApiPropertyOptional({
+    enum: RUN_STATUSES,
+    description: "The update's run status",
+  })
+  @IsOptional()
+  @IsIn(RUN_STATUSES)
+  status?: RunStatus;
+
+  @ApiPropertyOptional({ enum: UPDATE_TRIGGERS })
+  @IsOptional()
+  @IsIn(UPDATE_TRIGGERS)
+  trigger?: UpdateTrigger;
+}
+
+// ----- Responses -----
+
+export class UpdateRepositoryDto {
+  @ApiProperty({ example: 'r4n8q2xd' }) id: string;
+  @ApiProperty({ example: 'acme/addons' }) name: string;
+  @ApiProperty({ example: 'main' }) branch: string;
+
+  @ApiProperty({
+    description:
+      "The full commit id it deployed; '' for the branch's head until the run reports it",
+  })
+  commit: string;
+
+  @ApiProperty({ type: String, nullable: true }) commitMessage: string | null;
+}
+
+export class DuplicateDto {
+  @ApiProperty({ example: 'sale_custom' }) module: string;
+
+  @ApiProperty({
+    type: [String],
+    description:
+      'The repositories that hold it, in addons path order: the first one’s copy is the one Odoo loads',
+  })
+  repositories: string[];
+}
+
+export class UpdateDto {
+  @ApiProperty({ format: 'uuid' }) id: string;
+  @ApiProperty({ example: 'k3x9m2pa' }) instanceId: string;
+  @ApiProperty({ enum: UPDATE_TRIGGERS }) trigger: UpdateTrigger;
+  @ApiProperty(UPGRADE_SCHEMA) upgrade: Upgrade;
+
+  @ApiProperty({
+    enum: DATABASE_MODES,
+    description:
+      "What it does to the database: create it (only base), keep it, or copy another instance's",
+  })
+  database: DatabaseMode;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'For a copy: the source instance',
+  })
+  copyFromId: string | null;
+
+  @ApiProperty({
+    type: [UpdateRepositoryDto],
+    description:
+      'What it deploys, in addons path order: set when it starts, with the commits once it succeeds',
+  })
+  repositories: UpdateRepositoryDto[];
+
+  @ApiProperty({
+    type: [DuplicateDto],
+    description: 'Modules found in more than one repository',
+  })
+  duplicates: DuplicateDto[];
+
+  @ApiProperty({
+    type: [String],
+    description: 'Modules of the upgrade list that are not installed',
+  })
+  skippedUpgrades: string[];
+
+  @ApiProperty({ enum: RUN_STATUSES, description: "Its run's status" })
+  status: RunStatus;
+
+  @ApiProperty({ format: 'uuid' }) runId: string;
+  @ApiProperty() createdAt: Date;
+  @ApiProperty({ type: Date, nullable: true }) startedAt: Date | null;
+  @ApiProperty({ type: Date, nullable: true }) finishedAt: Date | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Install the Python packages',
+    description:
+      "The playbook task it is at, from its log. Only while it's running",
+  })
+  currentStep: string | null;
+}
+
+export class UpdateLogDto extends UpdateDto {
+  @ApiProperty({ description: 'The log from logOffset on' })
+  log: string;
+
+  @ApiProperty({ description: "The whole log's length, the next logOffset" })
+  logLength: number;
+}
+
+export class LastBackupDto {
+  @ApiProperty() at: Date;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 's3.eu-central-1.amazonaws.com',
+    description: "The host of the team's backup storage",
+  })
+  storage: string | null;
+}
+
+export class FirstRepositoryDto {
+  @ApiProperty({ example: 'main' }) branch: string;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: 'When an update last deployed it',
+  })
+  deployedAt: Date | null;
+}
+
+/** What an instance's card shows. */
+export class InstanceDto {
+  @ApiProperty({ example: 'k3x9m2pa' }) id: string;
+  @ApiProperty({ example: 'shop' }) name: string;
+  @ApiProperty({ enum: INSTANCE_STATUSES }) status: InstanceStatus;
+  @ApiProperty() production: boolean;
+
+  @ApiProperty({
+    enum: ['community', 'enterprise'],
+    description: 'enterprise when an Enterprise repository is attached',
+  })
+  edition: 'community' | 'enterprise';
+
+  @ApiProperty({ format: 'uuid' }) serverId: string;
+  @ApiProperty() serverName: string;
+  @ApiProperty({ enum: ODOO_VERSIONS }) odooVersion: OdooVersion;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Its own host name, null for the default',
+  })
+  domain: string | null;
+
+  @ApiProperty({ example: 'shop.zill.test' }) hostname: string;
+  @ApiProperty({ example: 'https://shop.zill.test' }) url: string;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'Memory in use, in bytes: the latest reading of the last 5 minutes',
+  })
+  memoryUsed: number | null;
+
+  @ApiProperty({
+    example: 2147483648,
+    description: "The instance's memory limit, in bytes",
+  })
+  memoryLimit: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 12.5,
+    description:
+      "CPU used over the last 5 minutes, in % of the server's CPUs; null without two readings",
+  })
+  cpuPercent: number | null;
+
+  @ApiProperty({
+    type: LastBackupDto,
+    nullable: true,
+    description: 'Its latest successful backup',
+  })
+  lastBackup: LastBackupDto | null;
+
+  @ApiProperty({
+    type: FirstRepositoryDto,
+    nullable: true,
+    description: 'Its first repository in addons path order, null when none',
+  })
+  firstRepository: FirstRepositoryDto | null;
+
+  @ApiProperty() createdAt: Date;
+}
+
+export class InstanceDetailDto extends InstanceDto {
+  @ApiProperty({ example: 'en_US' }) language: string;
+  @ApiProperty({ example: 'BE', description: "'' for none" }) country: string;
+  @ApiProperty() demo: boolean;
+  @ApiProperty({ enum: ['3.10', '3.12'] }) pythonVersion: '3.10' | '3.12';
+  @ApiProperty({ example: 'zill_k3x9m2pa' }) database: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "Zillsh's lines of odoo.conf, the database manager password masked, as the last successful run reported them",
+  })
+  managedConf: string | null;
+
+  @ApiProperty({
+    type: UpdateDto,
+    nullable: true,
+    description: 'The latest successful update',
+  })
+  currentUpdate: UpdateDto | null;
+
+  @ApiProperty({
+    type: UpdateDto,
+    nullable: true,
+    description:
+      'The latest update, whatever its status: a failed one leaves a running instance running',
+  })
+  latestUpdate: UpdateDto | null;
+}
+
+export class CreatedInstanceDto {
+  @ApiProperty({ type: InstanceDetailDto }) instance: InstanceDetailDto;
+
+  @ApiProperty({
+    type: UpdateDto,
+    description: 'The queued update that creates its database',
+  })
+  update: UpdateDto;
+
+  @ApiProperty({
+    description:
+      "The password of the database's admin user. Shown only here, never stored",
+  })
+  adminPassword: string;
+}
+
+export class InstanceChangeDto {
+  @ApiProperty({ type: InstanceDetailDto }) instance: InstanceDetailDto;
+
+  @ApiProperty({
+    type: UpdateDto,
+    nullable: true,
+    description: 'The update the change queued, if any',
+  })
+  update: UpdateDto | null;
+}
+
+export class QueuedUpdateDto {
+  @ApiProperty({ type: UpdateDto }) update: UpdateDto;
+
+  @ApiPropertyOptional({
+    description:
+      "Only when this update creates the instance's database (no update created it yet): the new admin user's password. Shown only here, never stored",
+  })
+  adminPassword?: string;
+}
+
+export class RemovalDto {
+  @ApiProperty({ format: 'uuid', description: 'The run removing it' })
+  runId: string;
+}
+
+export class RepositoryDto {
+  @ApiProperty({ example: 'r4n8q2xd' }) id: string;
+  @ApiProperty({ example: 'k3x9m2pa' }) instanceId: string;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: '1, 2, … among Addons repositories; null for Enterprise',
+  })
+  position: number | null;
+
+  @ApiProperty({ enum: REPOSITORY_KINDS }) kind: RepositoryKind;
+  @ApiProperty() url: string;
+  @ApiProperty({ example: 'acme/addons' }) name: string;
+  @ApiProperty({ example: 'main' }) branch: string;
+
+  @ApiProperty({
+    description:
+      'Add it to the repository as a read-only deploy key. Not used for HTTPS URLs',
+  })
+  deployKey: string;
+
+  @ApiProperty({
+    description:
+      "The push webhook's URL (content type application/json, push events only)",
+  })
+  webhookUrl: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "The webhook's secret: for owners and admins, null for developers",
+  })
+  webhookSecret: string | null;
+
+  @ApiProperty() updateOnPush: boolean;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'What the last update that included it deployed; null before',
+  })
+  deployedCommit: string | null;
+
+  @ApiProperty({ type: String, nullable: true }) deployedMessage: string | null;
+  @ApiProperty({ type: Date, nullable: true }) deployedAt: Date | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "The commit the next update brings it to; null for its branch's head. The deployed commit when nothing waits",
+  })
+  target: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'tabulate==0.9.0',
+    description:
+      'Its requirements.txt at the last update that included it, as text (show it as text, never markup): "" when it has none, null before',
+  })
+  requirements: string | null;
+
+  @ApiProperty() createdAt: Date;
+}
+
+export class AttachedRepositoryDto extends RepositoryDto {
+  @ApiProperty({ description: "The webhook's secret" })
+  declare webhookSecret: string;
+}
+
+export class RepositoryChangeDto {
+  @ApiProperty({ type: RepositoryDto }) repository: RepositoryDto;
+
+  @ApiProperty({
+    type: UpdateDto,
+    nullable: true,
+    description: 'The update a branch change queued, if any',
+  })
+  update: UpdateDto | null;
+}
+
+export class RepositoryOrderResultDto {
+  @ApiProperty({ type: [RepositoryDto] }) repositories: RepositoryDto[];
+
+  @ApiProperty({
+    type: UpdateDto,
+    nullable: true,
+    description: 'The update the new order queued; null when it did not change',
+  })
+  update: UpdateDto | null;
+}
+
+export class DetachedDto {
+  @ApiProperty({
+    type: UpdateDto,
+    nullable: true,
+    description: 'The update that deletes it from the server, if any',
+  })
+  update: UpdateDto | null;
+}
+
+export class WebhookResultDto {
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'The update the push queued or joined; null when ignored',
+  })
+  updateId: string | null;
+}

@@ -3,7 +3,9 @@ import type { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
+import { createHmac } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
+import { request as httpRequest } from 'node:http';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import {
@@ -27,10 +29,11 @@ import { SERVER_BOOTSTRAP } from '../jobs.js';
 import { SshExec } from '../ssh/ssh-exec.js';
 import { EngineWorkersModule } from './engine-workers.module.js';
 
-// Deploys T-018's fixture repository on the compose test server, end to end:
-// the API enqueues, this file's own workers process. Start the server first:
+// Creates, updates, copies and removes instances of T-018's fixture repository
+// on the compose test server, end to end: the API enqueues, this file's own
+// workers process. Start the server first:
 //   docker compose -f compose.dev.yml up -d --wait testserver
-// A first deploy of Odoo 17.0 on a fresh test server takes about 10 minutes.
+// The first instance of Odoo 17.0 on a fresh test server takes about 10 minutes.
 const MINUTE = 60_000;
 const FIRST_COMMIT = 'c523b2815122a0d4a111e7fd033b1a567903192c';
 const password = 'a long enough password';
@@ -43,11 +46,40 @@ type RunRow = {
   started_at: Date | null;
   finished_at: Date | null;
 };
+type Repository = { id: string; deployKey: string; webhookSecret: string };
 
-describe('instance deploy and remove jobs', () => {
+/** POSTs JSON through the test server's Nginx by host name. */
+const postViaNginx = (hostname: string, path: string, body: object) =>
+  new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const data = JSON.stringify(body);
+    const req = httpRequest(
+      {
+        host: 'testserver',
+        path,
+        method: 'POST',
+        headers: {
+          Host: hostname,
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(data),
+        },
+      },
+      (res) => {
+        let text = '';
+        res.on('data', (chunk: Buffer) => (text += chunk.toString()));
+        res.on('end', () =>
+          resolve({ status: res.statusCode ?? 0, body: text }),
+        );
+      },
+    );
+    req.on('error', reject);
+    req.end(data);
+  });
+
+describe('instance update and remove jobs', () => {
   let ctx: Awaited<ReturnType<typeof createTestApp>>;
   let workers: INestApplicationContext;
   let db: DataSource;
+  let queue: Queue;
   let owner: string;
   let teamId: string;
   let serverId: string;
@@ -104,38 +136,160 @@ describe('instance deploy and remove jobs', () => {
     }
     return row;
   };
-  const newProject = async (name: string) =>
+  /** Waits for an update's run, and expects it to end with `status`. */
+  const finished = async (
+    update: { id: string; runId: string },
+    minutes: number,
+    status = 'success',
+  ) => {
+    const row = await settled(update.runId, minutes);
+    expect(row.status, row.log.slice(-3000)).toBe(status);
+    return row;
+  };
+  const updateRow = async (updateId: string) =>
     (
-      await request(ctx.http)
-        .post(team('/projects'))
-        .set('Cookie', owner)
-        .send({
-          name,
-          gitUrl: 'git@testserver:/srv/git/sample_addons.git',
-          odooVersion: '17.0',
-          serverId,
-        })
-        .expect(201)
-    ).body as { id: string; deployKey: string };
-  const deploy = async (projectId: string) => {
-    await request(ctx.http)
-      .post(team(`/projects/${projectId}/branches/main/builds`))
-      .set('Cookie', owner)
-      .expect(202);
-    const [build] = await db.query(
-      `SELECT b.id, b.run_id, i.id AS instance_id, i.hostname FROM builds b JOIN branches br ON br.id = b.branch_id
-       JOIN instances i ON i.branch_id = br.id WHERE br.project_id = $1 ORDER BY b.created_at DESC LIMIT 1`,
-      [projectId],
-    );
-    return build as {
-      id: string;
-      run_id: string;
-      instance_id: string;
-      hostname: string;
+      await db.query(
+        `SELECT trigger, upgrade, database, copy_from_id, repositories, skipped_upgrades
+         FROM updates WHERE id = $1`,
+        [updateId],
+      )
+    )[0] as {
+      trigger: string;
+      upgrade: unknown;
+      database: string;
+      copy_from_id: string | null;
+      repositories: { id: string; branch: string; commit: string }[];
+      skipped_upgrades: string[];
     };
+  const instanceRow = async (instanceId: string) =>
+    (
+      await db.query(
+        'SELECT status, current_update_id, managed_conf FROM instances WHERE id = $1',
+        [instanceId],
+      )
+    )[0] as {
+      status: string;
+      current_update_id: string | null;
+      managed_conf: string | null;
+    };
+  /**
+   * An instance with the fixture repository attached before its creation
+   * runs: the queue waits while it is created and its key authorized.
+   */
+  const newInstance = async (
+    name: string,
+    body: object = {},
+    { authorize = true } = {},
+  ) => {
+    await queue.pause();
+    try {
+      const created = (
+        await request(ctx.http)
+          .post(team('/instances'))
+          .set('Cookie', owner)
+          .send({ name, odooVersion: '17.0', serverId, ...body })
+          .expect(201)
+      ).body as {
+        instance: { id: string; hostname: string };
+        update: { id: string; runId: string };
+        adminPassword: string;
+      };
+      const repository = (
+        await request(ctx.http)
+          .post(team(`/instances/${created.instance.id}/repositories`))
+          .set('Cookie', owner)
+          .send({
+            url: 'git@testserver:/srv/git/sample_addons.git',
+            branch: 'main',
+            updateOnPush: true,
+          })
+          .expect(201)
+      ).body as Repository;
+      if (authorize) fixture('authorize', repository.deployKey);
+      return { ...created, repository };
+    } finally {
+      await queue.resume();
+    }
   };
   const onServer = (script: string) =>
-    new SshExec().run(target, ['sh', '-c', script], { timeoutMs: 60_000 });
+    new SshExec().run(target, ['sh', '-c', script], { timeoutMs: 120_000 });
+  const sql = async (instanceId: string, query: string) => {
+    const result = await new SshExec().run(target, [
+      'sudo',
+      '-n',
+      '-u',
+      `zill_${instanceId}`,
+      'psql',
+      '-d',
+      `zill_${instanceId}`,
+      '-tAc',
+      query,
+    ]);
+    if (result.exitCode !== 0) throw new Error(result.stderr);
+    return result.stdout.trim();
+  };
+  const param = (instanceId: string, key: string) =>
+    sql(
+      instanceId,
+      `SELECT value FROM ir_config_parameter WHERE key = '${key}'`,
+    );
+  /** Odoo's JSON-RPC login as `admin`, through Nginx: the user id, or null. */
+  const logIn = async (
+    instance: { id: string; hostname: string },
+    adminPassword: string,
+  ) => {
+    const res = await postViaNginx(
+      instance.hostname,
+      '/web/session/authenticate',
+      {
+        jsonrpc: '2.0',
+        method: 'call',
+        params: {
+          db: `zill_${instance.id}`,
+          login: 'admin',
+          password: adminPassword,
+        },
+      },
+    );
+    expect(res.status).toBe(200);
+    const answer = JSON.parse(res.body) as { result?: { uid?: number } };
+    return answer.result?.uid ?? null;
+  };
+  /** Sends a mail from the instance's Odoo (only base: ir.mail_server), as its own user. */
+  const sendMail = (instanceId: string, subject: string) =>
+    onServer(
+      [
+        `sudo -n -u zill_${instanceId} sh -c 'cd /opt/zill/instances/${instanceId} && . ./instance.env && venv/bin/python "$ZILL_ODOO_SOURCE/odoo-bin" shell -c odoo.conf -d zill_${instanceId} --no-http' <<'PY'`,
+        "server = env['ir.mail_server']",
+        `server.send_email(server.build_email('odoo@example.test', ['someone@example.test'], '${subject}', 'Caught'))`,
+        'env.cr.commit()',
+        'PY',
+      ].join('\n'),
+    );
+  /** The subjects Mailpit caught with the instance's tag. */
+  const caught = async (instanceId: string) => {
+    const result = await onServer(
+      `curl -sf 'http://127.0.0.1:8025/api/v1/search?query=tag:zill_${instanceId}&limit=50'`,
+    );
+    expect(result.exitCode, result.stderr).toBe(0);
+    return (
+      JSON.parse(result.stdout) as { messages: { Subject: string }[] }
+    ).messages.map((m) => m.Subject);
+  };
+  /** What of the instance is on the server: '' when nothing is. */
+  const traceOf = async (instanceId: string) =>
+    (
+      await onServer(
+        [
+          `id zill_${instanceId} >/dev/null 2>&1 && echo user`,
+          `test -e /opt/zill/instances/${instanceId} && echo home`,
+          `test -e /etc/nginx/sites-enabled/zill-${instanceId}.conf && echo site`,
+          `sudo -n -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'zill_${instanceId}'" | grep -q 1 && echo database`,
+          `systemctl is-active -q zill-odoo@${instanceId} && echo unit`,
+          'true',
+        ].join('; '),
+      )
+    ).stdout.trim();
 
   beforeAll(async () => {
     await lookup('testserver').catch(() => {
@@ -150,10 +304,9 @@ describe('instance deploy and remove jobs', () => {
     ).toBe(0);
     ctx = await createTestApp();
     db = ctx.dataSource;
+    queue = ctx.app.get<Queue>(getQueueToken(ENGINE_QUEUE));
     await resetDatabase(db);
-    await ctx.app
-      .get<Queue>(getQueueToken(ENGINE_QUEUE))
-      .obliterate({ force: true });
+    await queue.obliterate({ force: true });
     // The API app enqueues; this module, sharing its database and Redis, processes.
     workers = await (
       await Test.createTestingModule({
@@ -199,9 +352,10 @@ describe('instance deploy and remove jobs', () => {
         .set('Cookie', owner)
         .send({ name: 'Box', host: 'testserver', user: 'ubuntu' })
     ).body.id;
-    // The test server trusts the compose key, not the one Zillsh generated.
+    // The test server trusts the compose key, not the one Zillsh generated;
+    // ready, so instances can be created while its bootstrap runs again.
     await db.query(
-      'UPDATE servers SET private_key = $2, host_key = $3 WHERE id = $1',
+      `UPDATE servers SET private_key = $2, host_key = $3, status = 'ready' WHERE id = $1`,
       [
         serverId,
         workers.get(SecretBox).encrypt(target.privateKey),
@@ -218,158 +372,296 @@ describe('instance deploy and remove jobs', () => {
   });
 
   it(
-    'deploys, redeploys a new commit, refuses a wrong key, and removes without a trace',
+    'creates, updates on a push and on demand, copies, and removes without a trace',
     async () => {
-      // Bootstrap (idempotent), with a deploy queued while it runs: one at a time per server.
+      // Bootstrap (idempotent), with a creation queued behind it: one run at a time per server.
       const [{ id: bootstrapRun }] = await db.query(
         `INSERT INTO runs (server_id, playbook, status) VALUES ($1, 'server_bootstrap', 'queued') RETURNING id`,
         [serverId],
       );
-      await ctx.app
-        .get<Queue>(getQueueToken(ENGINE_QUEUE))
-        .add(
-          SERVER_BOOTSTRAP,
-          { serverId, runId: bootstrapRun },
-          { jobId: bootstrapRun },
-        );
+      await queue.add(
+        SERVER_BOOTSTRAP,
+        { serverId, runId: bootstrapRun },
+        { jobId: bootstrapRun },
+      );
       while ((await run(bootstrapRun)).status === 'queued')
         await new Promise((r) => setTimeout(r, 300));
 
-      const project = await newProject('Sample addons');
-      fixture('authorize', project.deployKey);
-      const first = await deploy(project.id);
-
+      // Creation: a production 17.0 instance with one repository.
+      const shop = await newInstance('sample-addons', { production: true });
+      const { instance } = shop;
+      expect(instance.hostname).toBe('sample-addons.zill.test');
       const boot = await settled(bootstrapRun, 10);
       expect(boot.status).toBe('success');
-      const deployed = await settled(first.run_id, 20);
-      expect(deployed.status, deployed.log.slice(-3000)).toBe('success');
-      // Criterion 4: the deploy started only after the bootstrap had finished.
-      expect(deployed.started_at!.getTime()).toBeGreaterThanOrEqual(
+      const created = await finished(shop.update, 25);
+      expect(created.started_at!.getTime()).toBeGreaterThanOrEqual(
         boot.finished_at!.getTime(),
       );
+      // The password is in no log or row: its encrypted copy went when the run ended.
+      expect(created.log).not.toContain(shop.adminPassword);
+      expect(
+        await db.query(
+          'SELECT count(*)::int AS n FROM updates WHERE admin_password IS NOT NULL',
+        ),
+      ).toEqual([{ n: 0 }]);
+      expect(
+        JSON.stringify(await db.query('SELECT * FROM updates')),
+      ).not.toContain(shop.adminPassword);
 
-      // Criterion 1: the build holds the commit, the instance runs and answers through Nginx.
-      const [build] = await db.query(
-        'SELECT commit, commit_message FROM builds WHERE id = $1',
-        [first.id],
-      );
-      expect(build).toEqual({
-        commit: FIRST_COMMIT,
-        commit_message: 'Add the sample module',
-      });
-      const [instance] = await db.query(
-        'SELECT status, current_build_id FROM instances WHERE id = $1',
-        [first.instance_id],
-      );
-      expect(instance).toEqual({
+      // The update holds the commit it deployed; the repository is pinned to it.
+      expect((await updateRow(shop.update.id)).repositories).toEqual([
+        {
+          id: shop.repository.id,
+          name: 'srv/git/sample_addons',
+          branch: 'main',
+          commit: FIRST_COMMIT,
+          commitMessage: 'Add the sample module',
+        },
+      ]);
+      expect(
+        await db.query(
+          'SELECT deployed_commit, target FROM repositories WHERE id = $1',
+          [shop.repository.id],
+        ),
+      ).toEqual([{ deployed_commit: FIRST_COMMIT, target: FIRST_COMMIT }]);
+      const row = await instanceRow(instance.id);
+      expect(row).toMatchObject({
         status: 'running',
-        current_build_id: first.id,
+        current_update_id: shop.update.id,
       });
-      expect(first.hostname).toBe('main-sample-addons.zill.test');
-      const login = await viaNginx(first.hostname);
+      expect(row.managed_conf).toMatch(/^; Managed by Zillsh/);
+      expect(row.managed_conf).toContain('admin_passwd = ********');
+
+      // It answers through Nginx, and admin logs in with the password shown once.
+      const login = await viaNginx(instance.hostname);
       expect(login.status).toBe(200);
       expect(login.body).toContain('name="login"');
+      expect(await logIn(instance, shop.adminPassword)).toBe(2);
+      expect(await logIn(instance, 'not the password')).toBeNull();
+      // Created as asked: no demo data.
+      expect(
+        await sql(
+          instance.id,
+          "SELECT demo FROM ir_module_module WHERE name = 'base'",
+        ),
+      ).toBe('f');
 
-      // T-041: the build's activity, in order, by who queued it.
-      expect(await kindsOf(first.instance_id, 3)).toEqual([
-        'build.queued',
-        'build.started',
-        'build.succeeded',
+      // The creation's activity, in order, by who created it.
+      expect(await kindsOf(instance.id, 4)).toEqual([
+        'update.queued',
+        'repository.attached',
+        'update.started',
+        'instance.created',
       ]);
-      expect((await activityOf(first.instance_id))[2]).toMatchObject({
-        link: team(`/projects/${project.id}/builds/${first.id}`),
+      expect((await activityOf(instance.id))[3]).toMatchObject({
+        link: team(`/instances/${instance.id}/updates/${shop.update.id}`),
         actor_id: ownerId,
         server_id: serverId,
         related_instance_id: null,
       });
-      // The bootstrap's outcome is a server-level row (no project, no instance).
+      // The bootstrap's outcome is a server-level row.
       expect(
         await db.query(
-          `SELECT kind, project_id, instance_id FROM activities WHERE server_id = $1 AND kind LIKE 'server.%'`,
+          `SELECT kind, instance_id FROM activities WHERE server_id = $1 AND kind LIKE 'server.%'`,
           [serverId],
         ),
-      ).toEqual([
-        {
-          kind: 'server.bootstrap_succeeded',
-          project_id: null,
-          instance_id: null,
-        },
-      ]);
-      expect(changed('server', serverId)).toHaveLength(1);
-      // Live: the instance's status changes (deploying, running), and the
-      // build's step signal. The throttle is 3 s; each signal waits for its
+      ).toEqual([{ kind: 'server.bootstrap_succeeded', instance_id: null }]);
+      // Live: the instance's status changes (creating, running), and the
+      // update's step signal. The throttle is 3 s; each signal waits for its
       // log write first, which adds jitter, so only a storm fails the gap.
       await vi.waitFor(
-        () => expect(changed('instance', first.instance_id).length).toBe(2),
+        () =>
+          expect(
+            changed('instance', instance.id).length,
+          ).toBeGreaterThanOrEqual(2),
         SOON,
       );
-      const steps = changed('build', first.id);
+      const steps = changed('update', shop.update.id);
       expect(steps.length).toBeGreaterThan(2);
       for (let i = 1; i < steps.length; i++)
         expect(steps[i].at - steps[i - 1].at).toBeGreaterThan(1000);
       expect(steps[0].event).toEqual({
         type: 'changed',
-        kind: 'build',
-        id: first.id,
-        projectId: project.id,
+        kind: 'update',
+        id: shop.update.id,
+        instanceId: instance.id,
       });
 
-      // Criterion 2: a new commit, deployed again.
-      const second = fixture('commit', 'Second build');
-      const again = await deploy(project.id);
-      expect(again.instance_id).toBe(first.instance_id);
-      const redeployed = await settled(again.run_id, 15);
-      expect(redeployed.status, redeployed.log.slice(-3000)).toBe('success');
-      expect(
-        (
-          await db.query('SELECT commit FROM builds WHERE id = $1', [again.id])
-        )[0].commit,
-      ).toBe(second);
-
-      // Criterion 5: a deploy key the git server does not know fails, and no key reaches the log.
-      const unknown = await newProject('Unknown key');
-      const refused = await deploy(unknown.id);
-      const failed = await settled(refused.run_id, 10);
-      expect(failed.status).toBe('failed');
-      expect(failed.log).toMatch(/Permission denied \(publickey\)/);
-      expect(failed.log).not.toMatch(/PRIVATE KEY|b3BlbnNzaC1rZXk/);
-      expect(
-        (
-          await db.query('SELECT status FROM instances WHERE id = $1', [
-            refused.instance_id,
-          ])
-        )[0].status,
-      ).toBe('failed');
-      // A failed build raises an alert.
-      const [alert] = await db.query(
-        `SELECT message FROM notifications WHERE team_id = $1 AND kind = 'run_failed'`,
-        [teamId],
+      // A signed push webhook updates it to the new commit, and keeps its data.
+      await sql(
+        instance.id,
+        "INSERT INTO ir_config_parameter (key, value) VALUES ('zill.survivor', 'yes')",
       );
-      expect(alert?.message).toMatch(/Build of main on Unknown key failed/);
-      expect(await kindsOf(refused.instance_id, 3)).toEqual([
-        'build.queued',
-        'build.started',
-        'build.failed',
+      const second = fixture('commit', 'Second commit');
+      const raw = JSON.stringify({
+        ref: 'refs/heads/main',
+        after: second,
+        head_commit: { message: 'Second commit' },
+      });
+      const pushed = (
+        await request(ctx.http)
+          .post(`/webhooks/repositories/${shop.repository.id}`)
+          .set('Content-Type', 'application/json')
+          .set('X-GitHub-Event', 'push')
+          .set(
+            'X-Hub-Signature-256',
+            `sha256=${createHmac('sha256', shop.repository.webhookSecret).update(raw).digest('hex')}`,
+          )
+          .send(raw)
+          .expect(200)
+      ).body as { updateId: string };
+      const [{ run_id: pushRun }] = await db.query(
+        'SELECT run_id FROM updates WHERE id = $1',
+        [pushed.updateId],
+      );
+      await finished({ id: pushed.updateId, runId: pushRun }, 15);
+      expect(await updateRow(pushed.updateId)).toMatchObject({
+        trigger: 'push',
+        database: 'keep',
+        repositories: [{ id: shop.repository.id, commit: second }],
+      });
+      expect(
+        (
+          await db.query(
+            'SELECT deployed_commit FROM repositories WHERE id = $1',
+            [shop.repository.id],
+          )
+        )[0].deployed_commit,
+      ).toBe(second);
+      expect(await param(instance.id, 'zill.survivor')).toBe('yes');
+      expect((await viaNginx(instance.hostname)).status).toBe(200);
+
+      // Update now with a module list: base is upgraded, the module that is
+      // not installed (a creation installs only base) is skipped and reported.
+      const now = (
+        await request(ctx.http)
+          .post(team(`/instances/${instance.id}/updates`))
+          .set('Cookie', owner)
+          .send({ upgrade: ['base', 'zill_sample'] })
+          .expect(202)
+      ).body as {
+        update: { id: string; runId: string };
+        adminPassword?: string;
+      };
+      expect(now.adminPassword).toBeUndefined();
+      await finished(now.update, 15);
+      expect(await updateRow(now.update.id)).toMatchObject({
+        trigger: 'manual',
+        upgrade: ['base', 'zill_sample'],
+        skipped_upgrades: ['zill_sample'],
+        repositories: [{ commit: second }],
+      });
+      expect(await kindsOf(instance.id, 10)).toEqual([
+        'update.queued',
+        'repository.attached',
+        'update.started',
+        'instance.created',
+        'update.queued',
+        'update.started',
+        'update.succeeded',
+        'update.queued',
+        'update.started',
+        'update.succeeded',
       ]);
 
-      // Criterion 3: removal deletes the instance and branch, and leaves nothing on the server.
-      for (const p of [project.id, unknown.id]) {
+      // A copy into a second, non-production instance: neutralized, its mail caught.
+      const staging = await newInstance('staging');
+      await finished(staging.update, 15);
+      const copy = (
         await request(ctx.http)
-          .delete(team(`/projects/${p}/branches/main`))
+          .post(team(`/instances/${staging.instance.id}/copy`))
           .set('Cookie', owner)
+          .send({ fromInstanceId: instance.id, upgrade: 'none' })
+          .expect(202)
+      ).body as { update: { id: string; runId: string } };
+      await finished(copy.update, 15);
+      expect(await updateRow(copy.update.id)).toMatchObject({
+        trigger: 'copy',
+        database: 'copy',
+        copy_from_id: instance.id,
+      });
+      const copied = staging.instance.id;
+      expect(await param(copied, 'zill.survivor')).toBe('yes');
+      expect(await param(copied, 'database.is_neutralized')).toMatch(/^true$/i);
+      // The source is only read: not neutralized, and its own secret kept.
+      expect(await param(instance.id, 'database.is_neutralized')).toBe('');
+      expect(await param(copied, 'database.secret')).not.toBe(
+        await param(instance.id, 'database.secret'),
+      );
+      const subject = `zill-caught-${copied}`;
+      const sent = await sendMail(copied, subject);
+      expect(sent.exitCode, sent.stderr).toBe(0);
+      await vi.waitFor(
+        async () => expect(await caught(copied)).toContain(subject),
+        SOON,
+      );
+      // The copy's success names its source, so the source's feed shows it.
+      await vi.waitFor(
+        async () =>
+          expect(
+            await db.query(
+              `SELECT related_instance_id FROM activities WHERE kind = 'update.succeeded' AND instance_id = $1`,
+              [copied],
+            ),
+          ).toEqual([{ related_instance_id: instance.id }]),
+        SOON,
+      );
+      expect((await viaNginx(staging.instance.hostname)).status).toBe(200);
+
+      // A first creation that fails (a deploy key the git server does not
+      // know) leaves the instance failed, with no key in the log.
+      const broken = await newInstance('broken', {}, { authorize: false });
+      const failed = await finished(broken.update, 10, 'failed');
+      expect(failed.log).toMatch(/Permission denied \(publickey\)/);
+      expect(failed.log).not.toMatch(/PRIVATE KEY|b3BlbnNzaC1rZXk/);
+      expect((await instanceRow(broken.instance.id)).status).toBe('failed');
+      expect(
+        await db.query('SELECT admin_password FROM updates WHERE id = $1', [
+          broken.update.id,
+        ]),
+      ).toEqual([{ admin_password: null }]);
+      await vi.waitFor(
+        async () =>
+          expect(
+            await db.query(
+              `SELECT message FROM notifications WHERE team_id = $1 AND kind = 'run_failed'`,
+              [teamId],
+            ),
+          ).toEqual([{ message: 'Update of broken failed' }]),
+        SOON,
+      );
+      expect(await kindsOf(broken.instance.id, 4)).toEqual([
+        'update.queued',
+        'repository.attached',
+        'update.started',
+        'update.failed',
+      ]);
+      // It got as far as its Linux user and home: the removal takes them too.
+      expect(await traceOf(broken.instance.id)).toMatch(/^user\nhome/);
+
+      // Removal deletes the instances, and leaves nothing on the server.
+      const removed = [instance.id, copied, broken.instance.id];
+      for (const id of removed)
+        await request(ctx.http)
+          .delete(team(`/instances/${id}`))
+          .set('Cookie', owner)
+          // Only the production one needs its name typed; the others ignore it.
+          .send(id === instance.id ? { confirmName: 'sample-addons' } : {})
           .expect(202);
-      }
       const removals: { id: string }[] = await db.query(
         `SELECT id FROM runs WHERE playbook = 'instance_remove' AND server_id = $1`,
         [serverId],
       );
-      expect(removals).toHaveLength(2);
-      for (const r of removals)
-        expect((await settled(r.id, 5)).status).toBe('success');
-      expect(await db.query('SELECT id FROM branches')).toEqual([]);
+      expect(removals).toHaveLength(3);
+      for (const r of removals) {
+        const done = await settled(r.id, 5);
+        expect(done.status, done.log.slice(-3000)).toBe('success');
+      }
       expect(await db.query('SELECT id FROM instances')).toEqual([]);
+      expect(await db.query('SELECT id FROM repositories')).toEqual([]);
+      expect(await db.query('SELECT id FROM updates')).toEqual([]);
       // Activity outlives the instance it names.
-      for (const id of [first.instance_id, refused.instance_id]) {
+      for (const id of removed) {
         await vi.waitFor(
           async () =>
             expect((await activityOf(id)).at(-1)?.kind).toBe(
@@ -382,24 +674,12 @@ describe('instance deploy and remove jobs', () => {
           { kind: 'instance.removed', actor_id: ownerId, server_id: serverId },
         ]);
       }
-      // Events carry ids, kinds and short messages: never log text or a key.
-      expect(JSON.stringify(events)).not.toMatch(
-        /TASK \[|PLAY RECAP|PRIVATE KEY/,
-      );
-      for (const id of [first.instance_id, refused.instance_id]) {
-        const trace = await onServer(
-          [
-            `id zill_${id} 2>/dev/null && echo user`,
-            `test -e /opt/zill/instances/${id} && echo home`,
-            `test -e /etc/nginx/sites-enabled/zill-${id}.conf && echo site`,
-            `sudo -n -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'zill_${id}'" | grep -q 1 && echo database`,
-            `systemctl is-active -q zill-odoo@${id} && echo unit`,
-            'true',
-          ].join('; '),
-        );
-        expect(trace.stdout.trim()).toBe('');
-      }
+      // Events carry ids, kinds and short messages: never log text, a key or the password.
+      const streamed = JSON.stringify(events);
+      expect(streamed).not.toMatch(/TASK \[|PLAY RECAP|PRIVATE KEY/);
+      expect(streamed).not.toContain(shop.adminPassword);
+      for (const id of removed) expect(await traceOf(id)).toBe('');
     },
-    45 * MINUTE,
+    60 * MINUTE,
   );
 });

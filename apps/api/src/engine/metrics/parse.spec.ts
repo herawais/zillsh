@@ -20,6 +20,8 @@ CPUUsageNSec=[not set]
 Id=zill-odoo@bad-name.service
 MemoryCurrent=1
 CPUUsageNSec=1
+--- cpus
+4
 `;
 
 describe('parseMetrics', () => {
@@ -30,6 +32,7 @@ describe('parseMetrics', () => {
       memoryUsed: 2_000_000 * 1024,
       diskUsed: 21474836480,
       diskTotal: 107374182400,
+      cpuCount: 4,
       instances: [
         { id: 'k3x9m2pa', memory: 314572800, cpuSeconds: 12.5 },
         { id: 'stopped1', memory: null, cpuSeconds: null },
@@ -41,6 +44,18 @@ describe('parseMetrics', () => {
     expect(
       parseMetrics(output.split('--- units')[0] + '--- units\n').instances,
     ).toEqual([]);
+  });
+
+  it('reads the CPU count after the units, and none when it is missing or odd', () => {
+    const noUnits = `${output.split('--- units')[0]}--- units\n--- cpus\n2\n`;
+    expect(parseMetrics(noUnits).cpuCount).toBe(2);
+    expect(parseMetrics(output.split('--- cpus')[0]).cpuCount).toBeNull();
+    expect(
+      parseMetrics(output.replace('--- cpus\n4', '--- cpus\n0')).cpuCount,
+    ).toBeNull();
+    expect(
+      parseMetrics(output.replace('--- cpus\n4', '--- cpus\nmany')).cpuCount,
+    ).toBeNull();
   });
 
   it('refuses output it cannot read', () => {

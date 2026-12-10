@@ -3,14 +3,17 @@
 import type { ActivityDto } from './dto.js';
 
 export const ACTIVITY_KINDS = [
-  'build.queued',
-  'build.started',
-  'build.succeeded',
-  'build.failed',
+  'update.queued',
+  'update.started',
+  'update.succeeded',
+  'update.failed',
+  'instance.created',
+  'instance.production_changed',
   'instance.removal_queued',
   'instance.removed',
   'instance.removal_failed',
-  'stage.changed',
+  'repository.attached',
+  'repository.detached',
   'settings.queued',
   'settings.applied',
   'settings.failed',
@@ -32,10 +35,15 @@ export const ACTIVITY_KINDS = [
 ] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 
-/** The outcomes the dashboard announces with a toast. Queued and changed never toast. */
+/**
+ * The outcomes the dashboard announces with a toast. Queued kinds and the
+ * echoes of a click (attached, detached, production changed) never toast. A
+ * successful update that created the database is recorded as instance.created.
+ */
 export const TOAST_KINDS: ActivityKind[] = [
-  'build.succeeded',
-  'build.failed',
+  'update.succeeded',
+  'update.failed',
+  'instance.created',
   'settings.applied',
   'settings.failed',
   'backup.succeeded',
@@ -49,7 +57,8 @@ export const TOAST_KINDS: ActivityKind[] = [
 /** What a `changed` event says changed. Not history: never stored or replayed. */
 export const CHANGE_KINDS = [
   'instance',
-  'build',
+  'update',
+  'repository',
   'server',
   'backup',
   'notification',
@@ -60,14 +69,15 @@ export type ChangeKind = (typeof CHANGE_KINDS)[number];
 export interface Change {
   kind: ChangeKind;
   id: string;
-  projectId?: string;
+  /** For `update` and `repository`: the instance it belongs to. */
+  instanceId?: string;
 }
 
 /** What crosses Redis to every open stream of a team. */
 export type LiveEvent =
   { type: 'activity'; activity: ActivityDto } | ({ type: 'changed' } & Change);
 
-/** The groups a kind belongs to, the part before its dot: `build`, `backup`, `server`… */
+/** The groups a kind belongs to, the part before its dot: `update`, `backup`, `server`… */
 export const ACTIVITY_GROUPS = [
   ...new Set(ACTIVITY_KINDS.map((kind) => kind.split('.')[0])),
 ];

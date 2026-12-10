@@ -10,7 +10,7 @@ import {
   PrimaryGeneratedColumn,
   type Relation,
 } from 'typeorm';
-import { Instance, Project } from '../projects/entities.js';
+import { Instance } from '../instances/entities.js';
 import { Run } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import { User } from '../users/user.entity.js';
@@ -70,7 +70,7 @@ export class Backup {
   @JoinColumn({ name: 'team_id' })
   team: Relation<Team>;
 
-  /** Null once the instance is removed; its id and host name are kept below. */
+  /** Null once the instance is removed; its id, name and host name are kept below. */
   @Column({ name: 'instance_id', type: 'varchar', length: 8, nullable: true })
   instanceId: string | null;
 
@@ -81,15 +81,11 @@ export class Backup {
   @Column({ name: 'source_instance_id', type: 'varchar', length: 8 })
   sourceInstanceId: string;
 
+  @Column({ name: 'source_name', type: 'varchar', length: 32 })
+  sourceName: string;
+
   @Column({ name: 'source_hostname' })
   sourceHostname: string;
-
-  @Column({ name: 'project_id', type: 'uuid', nullable: true })
-  projectId: string | null;
-
-  @ManyToOne(() => Project, { onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'project_id' })
-  project: Relation<Project> | null;
 
   @Column({ type: 'varchar', length: 16 })
   kind: 'scheduled' | 'manual';

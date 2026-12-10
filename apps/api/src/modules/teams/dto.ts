@@ -31,7 +31,8 @@ export class UpdateTeamDto {
 
   @ApiPropertyOptional({
     example: 'zill.example.com',
-    description: 'Instances get <branch>-<project>.<baseDomain>',
+    description:
+      'Instances without a domain of their own get <name>.<baseDomain>. Existing instances keep their host name',
   })
   @IsOptional()
   @Matches(BASE_DOMAIN, { message: 'baseDomain must be a lower-case DNS name' })

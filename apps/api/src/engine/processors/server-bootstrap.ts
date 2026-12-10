@@ -45,7 +45,7 @@ export class ServerBootstrap {
     });
     if (!outcome.ok) await this.alerts.runFailed(runId);
     const result = outcome.ok ? 'succeeded' : 'failed';
-    // Neither project nor instance: a server-level row, in every feed of the server.
+    // No instance: a server-level row, in every feed of the server.
     await this.activity.record({
       teamId: server.teamId,
       kind: `server.bootstrap_${result}`,

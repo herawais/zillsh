@@ -26,21 +26,14 @@ describe('backup storage and backups', () => {
   let admin: string;
   let developer: string;
   let teamId: string;
-  let projectId: string;
-  let otherProjectId: string;
+  // addons: a plain instance; shop: a production one. Both have a database.
+  let addons: { id: string; hostname: string };
+  let shop: { id: string; hostname: string };
 
   const team = (path: string) => `/teams/${teamId}${path}`;
-  const instanceOf = async (project: string, branch: string) =>
-    (
-      await ctx.dataSource.query(
-        `SELECT i.id, i.hostname FROM instances i JOIN branches b ON b.id = i.branch_id
-         WHERE b.project_id = $1 AND b.name = $2`,
-        [project, branch],
-      )
-    )[0] as { id: string; hostname: string };
-  const finishedBackup = async () => {
+  const finishedBackup = async (instance = addons) => {
     const res = await request(ctx.http)
-      .post(team(`/projects/${projectId}/branches/main/backups`))
+      .post(team(`/instances/${instance.id}/backups`))
       .set('Cookie', owner);
     await ctx.dataSource.query(
       `UPDATE backups SET status = 'success' WHERE id = $1`,
@@ -93,31 +86,26 @@ describe('backup storage and backups', () => {
         .set('Cookie', owner)
         .send({ name: 'Box', host: 'testserver', user: 'ubuntu' })
     ).body.id;
-    const newProject = async (name: string) =>
+    await ctx.dataSource.query(
+      `UPDATE servers SET status = 'ready' WHERE id = $1`,
+      [serverId],
+    );
+    const newInstance = async (name: string, production: boolean) =>
       (
         await request(ctx.http)
-          .post(team('/projects'))
+          .post(team('/instances'))
           .set('Cookie', owner)
-          .send({
-            name,
-            gitUrl: 'git@testserver:/srv/git/sample_addons.git',
-            odooVersion: '17.0',
-            serverId,
-          })
-      ).body.id as string;
-    projectId = await newProject('Addons');
-    otherProjectId = await newProject('Other');
-    for (const p of [projectId, otherProjectId])
-      await request(ctx.http)
-        .post(team(`/projects/${p}/branches/main/builds`))
-        .set('Cookie', owner)
-        .expect(202);
-    await ctx.dataSource.query(`UPDATE instances SET status = 'running'`);
-    await request(ctx.http)
-      .patch(team(`/projects/${otherProjectId}/branches/main`))
-      .set('Cookie', owner)
-      .send({ stage: 'production' })
-      .expect(200);
+          .send({ name, odooVersion: '17.0', serverId, production })
+          .expect(201)
+      ).body.instance as { id: string; hostname: string };
+    addons = await newInstance('addons', false);
+    shop = await newInstance('shop', true);
+    // As if their creation succeeded.
+    await ctx.dataSource.query(`UPDATE runs SET status = 'success'`);
+    await ctx.dataSource.query(
+      `UPDATE instances i SET status = 'running', current_update_id =
+         (SELECT id FROM updates WHERE instance_id = i.id)`,
+    );
   });
 
   afterAll(async () => {
@@ -175,14 +163,15 @@ describe('backup storage and backups', () => {
 
   it('queues a manual backup with ids only in the job', async () => {
     const res = await request(ctx.http)
-      .post(team(`/projects/${projectId}/branches/main/backups`))
+      .post(team(`/instances/${addons.id}/backups`))
       .set('Cookie', admin)
       .expect(202);
-    const instance = await instanceOf(projectId, 'main');
+    const instance = addons;
     expect(res.body).toMatchObject({
       kind: 'manual',
       status: 'queued',
       instanceId: instance.id,
+      name: 'addons',
       hostname: instance.hostname,
     });
     const job = await queue.getJob(res.body.runId);
@@ -193,8 +182,48 @@ describe('backup storage and backups', () => {
       [res.body.id],
     );
     expect(backup.key).toMatch(
-      new RegExp(`^e2e/${teamId}/addons/${instance.id}/\\d{8}T\\d{6}Z$`),
+      new RegExp(`^e2e/${teamId}/${instance.id}/\\d{8}T\\d{6}Z$`),
     );
+    // The instance's own list, and another team's id or an instance being created.
+    const own = await request(ctx.http)
+      .get(team(`/instances/${addons.id}/backups`))
+      .set('Cookie', developer)
+      .expect(200);
+    expect(own.body.map((b: { id: string }) => b.id)).toEqual([res.body.id]);
+    await request(ctx.http)
+      .post(team('/instances/zzzzzzzz/backups'))
+      .set('Cookie', owner)
+      .expect(404);
+  });
+
+  it('keeps a backup listed, with its instance id, name and host name, after the instance is removed', async () => {
+    const backup = await finishedBackup();
+    await ctx.dataSource.query(
+      `INSERT INTO instances (id, team_id, name, server_id, odoo_version, hostname, status, http_port, gevent_port)
+       SELECT 'gone0001', team_id, 'gone', server_id, odoo_version, 'gone.zill.test', 'running', 8900, 8901
+       FROM instances WHERE id = $1`,
+      [addons.id],
+    );
+    await ctx.dataSource.query(
+      `UPDATE backups SET instance_id = 'gone0001', source_instance_id = 'gone0001',
+         source_name = 'gone', source_hostname = 'gone.zill.test' WHERE id = $1`,
+      [backup.id],
+    );
+    await ctx.dataSource.query(`DELETE FROM instances WHERE id = 'gone0001'`);
+    const listed = (
+      await request(ctx.http)
+        .get(team('/backups?q=gone'))
+        .set('Cookie', owner)
+        .expect(200)
+    ).body;
+    expect(listed).toEqual([
+      expect.objectContaining({
+        id: backup.id,
+        instanceId: null,
+        name: 'gone',
+        hostname: 'gone.zill.test',
+      }),
+    ]);
   });
 
   it('hands out download links that fetch the backup files', async () => {
@@ -241,9 +270,9 @@ describe('backup storage and backups', () => {
     );
   });
 
-  it("restores only for owners, with the host name typed, and never another project's backup into production", async () => {
+  it("restores only for owners, with the host name typed, and never another instance's backup into production", async () => {
     const backup = await finishedBackup();
-    const target = await instanceOf(projectId, 'main');
+    const target = addons;
     const restore = (body: object, cookie = owner) =>
       request(ctx.http)
         .post(team(`/backups/${backup.id}/restore`))
@@ -269,11 +298,31 @@ describe('backup storage and backups', () => {
       runId: queued.body.runId,
     });
 
-    const production = await instanceOf(otherProjectId, 'main');
-    await restore({
-      instanceId: production.id,
-      confirm: production.hostname,
+    const into = await restore({
+      instanceId: shop.id,
+      confirm: shop.hostname,
     }).expect(409);
+    expect(into.body.message).toMatch(/own backups/);
+    // Its own backup is fine.
+    const own = await finishedBackup(shop);
+    await request(ctx.http)
+      .post(team(`/backups/${own.id}/restore`))
+      .set('Cookie', owner)
+      .send({ instanceId: shop.id, confirm: shop.hostname })
+      .expect(202);
+    // Not while an update of the instance waits.
+    await request(ctx.http)
+      .post(team(`/instances/${addons.id}/updates`))
+      .set('Cookie', owner)
+      .send({})
+      .expect(202);
+    const busy = await restore({
+      instanceId: target.id,
+      confirm: target.hostname,
+    }).expect(409);
+    expect(busy.body.message).toMatch(/update/);
+    // Another team's instance is not found.
+    await restore({ instanceId: 'zzzzzzzz', confirm: 'x' }).expect(404);
   });
 
   it('lets developers list backups but not make, download or restore them', async () => {
@@ -282,7 +331,7 @@ describe('backup storage and backups', () => {
       .set('Cookie', developer)
       .expect(200);
     await request(ctx.http)
-      .post(team(`/projects/${projectId}/branches/main/backups`))
+      .post(team(`/instances/${addons.id}/backups`))
       .set('Cookie', developer)
       .expect(403);
     const backup = await finishedBackup();

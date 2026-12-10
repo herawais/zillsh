@@ -177,15 +177,25 @@ describe('AnsibleRunner', () => {
         zill_http_port: 8100,
         zill_demo: false,
         zill_copy_from: undefined,
-        zill_odoo_options: { workers: '2' },
-        zill_python_packages: ['a==1'],
-        zill_deploy_key: 'line 1\nline "2"\n',
+        zill_repositories: [
+          {
+            id: 'r4n8q2xd',
+            url: 'git@github.com:acme/addons.git',
+            branch: 'main',
+            commit: '',
+            deploy_key: 'line 1\nline "2"\n',
+            kind: 'addons',
+          },
+        ],
+        zill_upgrade: ['sale_custom'],
+        zill_odoo_conf: '',
         zill_odd: 'del\u007f nel\u0085 ls\u2028 é 😀',
       }),
     ).toBe(
       '!unsafe {"zill_instance_id":"k3x9m2pa","zill_odoo_version":"17.0","zill_http_port":8100,' +
-        '"zill_demo":false,"zill_odoo_options":{"workers":"2"},"zill_python_packages":["a==1"],' +
-        '"zill_deploy_key":"line 1\\nline \\"2\\"\\n",' +
+        '"zill_demo":false,"zill_repositories":[{"id":"r4n8q2xd","url":"git@github.com:acme/addons.git",' +
+        '"branch":"main","commit":"","deploy_key":"line 1\\nline \\"2\\"\\n","kind":"addons"}],' +
+        '"zill_upgrade":["sale_custom"],"zill_odoo_conf":"",' +
         '"zill_odd":"del\\u007f nel\\u0085 ls\\u2028 é 😀"}',
     );
   });
@@ -193,18 +203,18 @@ describe('AnsibleRunner', () => {
   it(
     'passes every value to the server as written, never rendering a template',
     async () => {
-      // A playbook of this test's own, in a project folder of its own: it
+      // A playbook of this test's own, in an Ansible folder of its own: it
       // copies its variables onto the server as JSON.
-      const project = await mkdtemp(join(tmpdir(), 'zill-unsafe-test-'));
+      const ansibleDir = await mkdtemp(join(tmpdir(), 'zill-unsafe-test-'));
       const ran = join(tmpdir(), `zill-unsafe-ran-${process.pid}`);
       try {
-        await mkdir(join(project, 'playbooks'));
+        await mkdir(join(ansibleDir, 'playbooks'));
         await writeFile(
-          join(project, 'ansible.cfg'),
+          join(ansibleDir, 'ansible.cfg'),
           '[defaults]\ninterpreter_python = auto_silent\n',
         );
         await writeFile(
-          join(project, 'playbooks', 'unsafe_probe.yml'),
+          join(ansibleDir, 'playbooks', 'unsafe_probe.yml'),
           [
             '- hosts: target',
             '  gather_facts: false',
@@ -238,7 +248,7 @@ describe('AnsibleRunner', () => {
           flag: true,
         };
         const run = await new AnsibleRunner(
-          { ansibleDir: project, playbookTimeoutMs: MINUTE },
+          { ansibleDir, playbookTimeoutMs: MINUTE },
           recordingSpawn,
         ).run({
           target: testserver(),
@@ -261,7 +271,7 @@ describe('AnsibleRunner', () => {
         // No lookup ran in the control plane.
         expect(existsSync(ran)).toBe(false);
       } finally {
-        await rm(project, { recursive: true, force: true });
+        await rm(ansibleDir, { recursive: true, force: true });
         await rm(ran, { force: true });
       }
     },

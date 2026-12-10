@@ -49,6 +49,10 @@ export class Metric {
   @Column({ name: 'disk_total', type: 'bigint', nullable: true })
   diskTotal: string | null;
 
+  /** The server's CPU count, which turns an instance's CPU seconds into a share (M12). */
+  @Column({ name: 'cpu_count', type: 'smallint', nullable: true })
+  cpuCount: number | null;
+
   // Instance readings (memoryUsed above holds the instance's memory)
   @Column({ name: 'cpu_seconds', type: 'double precision', nullable: true })
   cpuSeconds: number | null;

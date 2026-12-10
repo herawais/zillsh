@@ -87,7 +87,23 @@ export class BackupsController {
     return sendPage(res, rows, total);
   }
 
-  @Post('projects/:projectId/branches/:branch/backups')
+  @Get('instances/:instanceId/backups')
+  @ApiPage(BackupDto, "The instance's backups, newest first")
+  async listOfInstance(
+    @CurrentMembership() me: Membership,
+    @Param('instanceId') instanceId: string,
+    @Query() query: BackupsQuery,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<BackupDto[]> {
+    const { rows, total } = await this.backups.listOfInstance(
+      me.teamId,
+      instanceId,
+      query,
+    );
+    return sendPage(res, rows, total);
+  }
+
+  @Post('instances/:instanceId/backups')
   @HttpCode(202)
   @TeamRoles(...MANAGERS)
   @ApiAcceptedResponse({ type: BackupDto, description: 'The queued backup' })
@@ -98,10 +114,9 @@ export class BackupsController {
   backUp(
     @CurrentMembership() me: Membership,
     @CurrentUser() user: User,
-    @Param('projectId', ParseUUIDPipe) projectId: string,
-    @Param('branch') branch: string,
+    @Param('instanceId') instanceId: string,
   ): Promise<BackupDto> {
-    return this.backups.backUp(me.teamId, projectId, branch, user.id);
+    return this.backups.backUp(me.teamId, instanceId, user.id);
   }
 
   @Post('backups/:backupId/restore')
@@ -109,7 +124,8 @@ export class BackupsController {
   @TeamRoles('owner')
   @ApiAcceptedResponse({ type: QueuedRunDto })
   @ApiConflictResponse({
-    description: "Not finished, or another project's backup into production",
+    description:
+      "Not finished, another instance's backup into a production instance, an instance without a database, or an update on its way",
   })
   @ApiForbiddenResponse()
   restore(

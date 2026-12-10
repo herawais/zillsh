@@ -8,7 +8,6 @@ import {
   PrimaryGeneratedColumn,
   type Relation,
 } from 'typeorm';
-import { Project } from '../projects/entities.js';
 import { Server } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import { User } from '../users/user.entity.js';
@@ -22,7 +21,6 @@ import type { ActivityKind } from './kinds.js';
 @Index(['teamId', 'id'])
 @Index(['instanceId', 'id'])
 @Index(['relatedInstanceId', 'id'])
-@Index(['projectId', 'id'])
 @Index(['serverId', 'id'])
 export class Activity {
   @PrimaryGeneratedColumn('identity', {
@@ -41,21 +39,11 @@ export class Activity {
   @Column({ type: 'varchar', length: 32 })
   kind: ActivityKind;
 
-  @Column({ name: 'project_id', type: 'uuid', nullable: true })
-  projectId: string | null;
-
-  @ManyToOne(() => Project, { onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'project_id' })
-  project: Relation<Project> | null;
-
-  @Column({ type: 'varchar', length: 200, nullable: true })
-  branch: string | null;
-
   /** No foreign key, so the history outlives the instance. */
   @Column({ name: 'instance_id', type: 'varchar', length: 8, nullable: true })
   instanceId: string | null;
 
-  /** Another instance the event touched: production, for a staging build that copied it. */
+  /** Another instance the event touched: the source of a copy, or of a restored backup. */
   @Column({
     name: 'related_instance_id',
     type: 'varchar',
@@ -83,7 +71,7 @@ export class Activity {
   @Column({ type: 'varchar', length: 500 })
   message: string;
 
-  /** A dashboard path, for example /teams/<id>/projects/<id>. */
+  /** A dashboard path, for example /teams/<id>/instances/<id>. */
   @Column({ type: 'varchar', length: 300, nullable: true })
   link: string | null;
 

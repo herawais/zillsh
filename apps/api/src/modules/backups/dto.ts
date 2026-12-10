@@ -4,7 +4,6 @@ import {
   IsInt,
   IsOptional,
   IsString,
-  IsUUID,
   Length,
   Matches,
   Max,
@@ -127,6 +126,12 @@ export class BackupDto {
   instanceId: string | null;
 
   @ApiProperty({
+    example: 'shop',
+    description: "The instance's name, kept after it is removed",
+  })
+  name: string;
+
+  @ApiProperty({
     description: "The instance's host name when it was backed up",
   })
   hostname: string;
@@ -191,11 +196,6 @@ export class BackupsQuery extends PageQuery {
   @IsOptional()
   @Matches(/^[a-z0-9]{8}$/, { message: 'instanceId is not an instance id' })
   instanceId?: string;
-
-  @ApiPropertyOptional({ format: 'uuid', description: "The project's backups" })
-  @IsOptional()
-  @IsUUID()
-  projectId?: string;
 
   @ApiPropertyOptional({ enum: BACKUP_STATUSES })
   @IsOptional()

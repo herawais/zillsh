@@ -39,8 +39,8 @@ apps/api/
 │  ├─ openapi.ts         writes docs/api/openapi.json
 │  ├─ config/            config.ts (environment), database.ts (TypeORM options)
 │  ├─ modules/           one folder per feature: health, then auth, teams, servers,
-│  │                     projects, branches, builds, instances, backups,
-│  │                     monitoring, webhooks
+│  │                     instances (with repositories, updates and webhooks),
+│  │                     backups, monitoring, activity, overview
 │  ├─ migrations/
 │  └─ engine/            the engine area, see its own AGENTS.md
 └─ test/                 end-to-end tests of the API (*.e2e-spec.ts)
@@ -80,11 +80,11 @@ dc run --rm dev pnpm --filter @zill/api migration:run
 
 **Reads contracts:** `src/engine/jobs.ts`. To start background work, import a job name and payload type from it and add the job to the queue. Never invent a job name. If a job you need is missing, propose a task for the engine area.
 
-**Owns entities and migrations,** including the ones the engine reads and updates, such as Build status and Server facts. If the engine needs a new column, that is a change you make.
+**Owns entities and migrations,** including the ones the engine reads and updates, such as Update outcomes and Server facts. If the engine needs a new column, that is a change you make.
 
 **Rules:**
 
 - Every endpoint is authorized and scoped to the current user's team. A request for another team's resource gets 404, not 403.
 - Secrets are stored encrypted. The API never returns a secret after it is stored; only its public part or a placeholder.
 - Webhook endpoints verify the signature before anything else.
-- Route paths use the domain model's plural nouns: `/servers`, `/projects/:id/branches`.
+- Route paths use the domain model's plural nouns: `/servers`, `/instances/:id/repositories`.

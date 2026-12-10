@@ -9,9 +9,11 @@ const INTERRUPTED = 'Interrupted: Zillsh restarted during this run\n';
 
 /**
  * When the engine starts, runs a previous process left `running` can never
- * finish: mark them failed, with their servers, and drop the settings an
- * interrupted settings run was applying. Queued runs are left alone,
- * because their jobs survive in Redis and will run.
+ * finish: mark them failed, with their servers. An instance an interrupted
+ * update was creating is `failed`; one it was updating is `running` again.
+ * An instance whose removal was interrupted is `failed`, so it can be removed
+ * again. Queued runs are left alone, because their jobs survive in Redis and
+ * will run. Then no update whose run ended keeps a creation's admin password.
  */
 // ponytail: assumes one engine process. With several, a starting process
 // would fail runs another one is still executing; track the owner first.
@@ -33,17 +35,32 @@ export class StaleRuns implements OnApplicationBootstrap {
            WHERE status = 'running' RETURNING id, server_id`,
           [INTERRUPTED],
         );
-      if (!rows.length) return;
+      if (rows.length) {
+        await manager.query(
+          `UPDATE servers SET status = 'failed' WHERE id = ANY($1)`,
+          [rows.map((row) => row.server_id)],
+        );
+        await manager.query(
+          `UPDATE instances i
+           SET status = CASE WHEN i.current_update_id IS NULL THEN 'failed' ELSE 'running' END
+           FROM updates u
+           WHERE u.run_id = ANY($1) AND u.instance_id = i.id
+             AND i.status IN ('creating', 'updating')`,
+          [rows.map((row) => row.id)],
+        );
+        await manager.query(
+          `UPDATE instances SET status = 'failed'
+           WHERE status = 'removing' AND removal_run_id = ANY($1)`,
+          [rows.map((row) => row.id)],
+        );
+        this.logger.warn(`Marked ${rows.length} interrupted run(s) as failed`);
+      }
+      // Interrupted here, or ended by a process that died before clearing it.
       await manager.query(
-        `UPDATE servers SET status = 'failed' WHERE id = ANY($1)`,
-        [rows.map((row) => row.server_id)],
+        `UPDATE updates u SET admin_password = NULL FROM runs r
+         WHERE r.id = u.run_id AND u.admin_password IS NOT NULL
+           AND r.status IN ('success', 'failed')`,
       );
-      // A settings change that never finished: the applied settings stay.
-      await manager.query(
-        `UPDATE instances SET pending_settings = NULL WHERE settings_run_id = ANY($1)`,
-        [rows.map((row) => row.id)],
-      );
-      this.logger.warn(`Marked ${rows.length} interrupted run(s) as failed`);
     });
   }
 }

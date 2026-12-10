@@ -35,15 +35,17 @@ export class AlertsService {
     private readonly activity: ActivityService,
   ) {}
 
-  /** A run ended failed: a build, a bootstrap, a removal, a backup. */
-  async runFailed(runId: string): Promise<void> {
+  /**
+   * A run ended failed: an update, a bootstrap, a removal, a backup.
+   * `instanceName` names the instance of a removal, which no row links to its run.
+   */
+  async runFailed(runId: string, instanceName?: string): Promise<void> {
     const [row] = (await this.dataSource.query(
       `SELECT r.playbook, s.id AS server_id, s.name AS server, s.team_id,
-              b.id AS build_id, br.name AS branch, p.id AS project_id, p.name AS project
+              u.id AS update_id, i.id AS instance_id, i.name AS instance
        FROM runs r JOIN servers s ON s.id = r.server_id
-       LEFT JOIN builds b ON b.run_id = r.id
-       LEFT JOIN branches br ON br.id = b.branch_id
-       LEFT JOIN projects p ON p.id = br.project_id
+       LEFT JOIN updates u ON u.run_id = r.id
+       LEFT JOIN instances i ON i.id = u.instance_id
        WHERE r.id = $1`,
       [runId],
     )) as {
@@ -51,22 +53,21 @@ export class AlertsService {
       server_id: string;
       server: string;
       team_id: string;
-      build_id: string | null;
-      branch: string | null;
-      project_id: string | null;
-      project: string | null;
+      update_id: string | null;
+      instance_id: string | null;
+      instance: string | null;
     }[];
     if (!row) return;
     const what: Record<string, string> = {
       server_bootstrap: `Bootstrap of server ${row.server} failed`,
-      instance_deploy: `Build of ${row.branch} on ${row.project} failed`,
-      instance_remove: `Removing the instance of ${row.branch ?? 'a branch'} failed`,
+      instance_deploy: `Update of ${row.instance ?? 'an instance'} failed`,
+      instance_remove: `Removal of ${instanceName ?? 'an instance'} failed`,
       instance_backup: `Backup on server ${row.server} failed`,
       instance_restore: `Restore on server ${row.server} failed`,
     };
     const link =
-      row.build_id && row.project_id
-        ? `/teams/${row.team_id}/projects/${row.project_id}/builds/${row.build_id}`
+      row.update_id && row.instance_id
+        ? `/teams/${row.team_id}/instances/${row.instance_id}/updates/${row.update_id}`
         : `/teams/${row.team_id}/servers/${row.server_id}`;
     await this.notify(
       row.team_id,

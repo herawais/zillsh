@@ -1,4 +1,4 @@
-// Says "this build's current step changed" while a playbook runs, without an
+// Says "this update's current step changed" while a playbook runs, without an
 // event storm: a long log may print hundreds of task headers a minute.
 
 /**

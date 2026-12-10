@@ -1,6 +1,6 @@
 # Live events and activity
 
-What happens in a team (a build finishing, a server going quiet, a member leaving) reaches every open dashboard tab of that team without a reload. The API writes this contract; the dashboard reads it. The REST parts are in `openapi.json`; this page covers the event stream, which OpenAPI cannot describe.
+What happens in a team (an update finishing, a server going quiet, a member leaving) reaches every open dashboard tab of that team without a reload. The API writes this contract; the dashboard reads it. The REST parts are in `openapi.json`; this page covers the event stream, which OpenAPI cannot describe.
 
 - `GET /teams/:teamId/activity` lists the **Activity** log: one row per thing that happened, kept 90 days.
 - `GET /teams/:teamId/events` is a **server-sent event stream** (`text/event-stream`) of the team's new activity, plus lighter `changed` signals.
@@ -15,7 +15,7 @@ source.addEventListener("activity", (e) => {
   const activity = JSON.parse(e.data); // an ActivityDto, as GET activity returns it
 });
 source.addEventListener("changed", (e) => {
-  const { kind, id, projectId } = JSON.parse(e.data);
+  const { kind, id, instanceId } = JSON.parse(e.data);
 });
 source.addEventListener("reset", () => {/* reload the page's data */});
 source.onopen = () => {/* Live */};
@@ -31,7 +31,7 @@ To resume in a **new** `EventSource` (for example after the tab was hidden and i
 | Frame | `id:` | `data:` | When |
 |---|---|---|---|
 | `event: activity` | the activity's id | the activity, exactly as `GET activity` returns it | a row was recorded, and on replay |
-| `event: changed` | none | `{"kind": …, "id": …, "projectId"?: …}` | something a page shows changed, without being history |
+| `event: changed` | none | `{"kind": …, "id": …, "instanceId"?: …}` | something a page shows changed, without being history |
 | `event: ready` | the team's newest activity id, `0` before the first | `{}` | first, on a stream opened without a cursor |
 | `event: reset` | the team's newest activity id | `{}` | first, when more than 500 rows were missed |
 | `: ping` (a comment) | | | every 15 seconds, so proxies keep the stream open |
@@ -43,34 +43,34 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 ```json
 {
   "id": "42",
-  "kind": "build.succeeded",
-  "message": "Build of main on Shop succeeded",
-  "link": "/teams/…/projects/…/builds/…",
-  "projectId": "…", "branch": "main", "instanceId": "k3x9m2pa",
-  "relatedInstanceId": null, "serverId": "…",
+  "kind": "update.succeeded",
+  "message": "Update of shop succeeded",
+  "link": "/teams/…/instances/k3x9m2pa/updates/…",
+  "instanceId": "k3x9m2pa", "relatedInstanceId": null, "serverId": "…",
   "actor": { "id": "…", "name": "Mia" },
   "createdAt": "2026-12-08T12:14:22.363Z"
 }
 ```
 
 - `id` grows with every row (a string: it is a 64-bit number).
-- `message` is short, built from names every member can see: branch, project, server, commit subject, host name. Never a secret, a key or log text.
-- `link` is a dashboard path, or null. Today they point at the v1 pages: `/teams/:t/projects/:p/builds/:b`, `/teams/:t/projects/:p/instances/:i`, `/teams/:t/projects/:p`, `/teams/:t/servers/:s`, `/teams/:t/members`.
+- `message` is short, built from names every member can see: instance, repository, server, commit subject, host name. Never a secret, a key, a password or log text.
+- `link` is a dashboard path, or null: `/teams/:t/instances/:i/updates/:u` (an update), `/teams/:t/instances/:i` (the instance), `/teams/:t/instances/:i/backups`, `/teams/:t/servers/:s`, `/teams/:t/members`.
 - `actor` is who did it, or who queued the job whose outcome this is. Null for pushes, the backup schedule and alerts.
-- `relatedInstanceId` is another instance the event touched: production, for a staging build that copied its database, or for a restore of production's backup into staging.
+- `relatedInstanceId` is another instance the event touched: the source of a copy, or the instance whose backup was restored into another.
 
 | Kind | Recorded by | Carries |
 |---|---|---|
-| `build.queued` | api: a click (actor) or a push (no actor; the message names the commit) | project, branch, instance, server |
-| `build.started`, `build.succeeded`, `build.failed` | engine (T-041) | project, branch, instance, server; `build.succeeded` names production as related when it copied its database |
-| `instance.removal_queued` | api | project, branch, instance, server |
-| `instance.removed`, `instance.removal_failed` | engine | project, branch, instance, server |
-| `stage.changed` | api | project, branch; instance and server once the branch has an instance |
-| `settings.queued` | api: someone saved an instance's settings (actor) | project, branch, instance, server; the link is the instance's settings page |
-| `settings.applied`, `settings.failed` | engine: the settings run's outcome. On failure the instance kept its previous settings | the same |
-| `backup.queued` | api: a click (actor) or the schedule (no actor) | project, branch, instance, server |
+| `update.queued` | api: a click (actor), a push (no actor; the message names the repository and the commit), or a change that queues one (domain, Production, a repository detached, reordered or its branch changed) | instance, server; the copy's source as related |
+| `update.started`, `update.succeeded`, `update.failed` | engine: the update's run | instance, server; the copy's source as related. The update that creates the database records `instance.created` instead of `update.succeeded` |
+| `instance.created` | engine: the first database exists | instance, server |
+| `instance.production_changed` | api: an owner switched Production (actor) | instance, server |
+| `instance.removal_queued` | api | instance, server |
+| `instance.removed`, `instance.removal_failed` | engine | instance, server |
+| `repository.attached`, `repository.detached` | api (actor) | instance, server |
+| `settings.queued`, `settings.applied`, `settings.failed` | T-068: an instance's Odoo configuration or Python requirements | instance, server |
+| `backup.queued` | api: a click (actor) or the schedule (no actor) | instance, server |
 | `backup.succeeded`, `backup.failed` | engine | the same |
-| `restore.queued` | api | the target's project, branch, instance and server; the backup's instance as related |
+| `restore.queued` | api | the target instance and its server; the backup's instance as related, when it is another |
 | `restore.succeeded`, `restore.failed` | engine | the same |
 | `server.bootstrap_queued` | api | server |
 | `server.bootstrap_succeeded`, `server.bootstrap_failed` | engine | server |
@@ -79,7 +79,7 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 | `member.joined` | api: an invite accepted (the actor is the new member) | none |
 | `member.removed` | api: removed, or left (the actor is who removed them) | none |
 
-**Toast kinds** (`TOAST_KINDS` in `apps/api/src/modules/activity/kinds.ts`): `build.succeeded`, `build.failed`, `settings.applied`, `settings.failed`, `backup.succeeded`, `backup.failed`, `restore.succeeded`, `restore.failed`, `alert.raised`, `server.unreachable`. Queued kinds and `stage.changed` are the echo of a click: the page updates, nothing toasts.
+**Toast kinds** (`TOAST_KINDS` in `apps/api/src/modules/activity/kinds.ts`): `update.succeeded`, `update.failed`, `instance.created`, `settings.applied`, `settings.failed`, `backup.succeeded`, `backup.failed`, `restore.succeeded`, `restore.failed`, `alert.raised`, `server.unreachable`. Queued kinds, and the echoes of a click (`instance.production_changed`, `repository.attached`, `repository.detached`), update the page and toast nothing.
 
 ### Changed
 
@@ -87,8 +87,9 @@ A `changed` frame says "refetch what shows this". It carries no id and is never 
 
 | `kind` | `id` is | Sent when |
 |---|---|---|
-| `instance` | the instance's id | its status changes (engine); its settings are saved (api) or their run ends (engine) |
-| `build` | the build's id, with `projectId` | its current step changes, at most every 3 s (engine) |
+| `instance` | the instance's id | its status changes (engine), its domain or Production changes, or its removal is queued (api) |
+| `update` | the update's id, with `instanceId` | its current step changes, at most every 3 s (engine) |
+| `repository` | the repository's id, with `instanceId` | it is attached, changed, reordered or detached (api), or an update deployed it (engine) |
 | `server` | the server's id | its status changes during a bootstrap (engine) |
 | `backup` | the backup's id | its status changes (engine) |
 | `notification` | the notification's id | a notification is raised: refresh the bell |
@@ -126,11 +127,10 @@ The caps count per API process. Over plain HTTP/1.1 a browser holds at most 6 co
 
 ## The activity list
 
-`GET /teams/:teamId/activity?projectId=&instanceId=&q=&before=&limit=&offset=`, newest first, a paginated list (see [README.md](README.md#paginated-lists)):
+`GET /teams/:teamId/activity?instanceId=&kind=&q=&before=&limit=&offset=`, newest first, a paginated list (see [README.md](README.md#paginated-lists)):
 
 - no filter: the whole team
-- `projectId`: the project's rows, and its server's server-level rows (alerts, bootstrap: rows with a server and neither a project nor an instance)
-- `instanceId`: the instance's rows, rows naming it as related, and its server's server-level rows
+- `instanceId`: the instance's rows, rows naming it as related, and its server's server-level rows (alerts, bootstrap: rows with a server and no instance)
 - `q`: rows whose message contains it, ignoring case
 - `before=<id>`: only older rows, to load more at the bottom. `offset` is ignored with it, and `X-Total-Count` counts the rows older than it, so more remain while the total exceeds the rows loaded
 - `limit`: 1 to 100, 25 when left out
@@ -139,4 +139,4 @@ Every filter stays inside the team.
 
 ## Filtering the activity list
 
-`GET /teams/:teamId/activity` also takes `?kind=`: one kind (`build.failed`) or a group, the part before the dot (`build`, `backup`, `restore`, `server`, `alert`, `member`, `stage`, `instance`, `settings`). It combines with `projectId`, `instanceId`, `q` and the paging parameters, and applies before `X-Total-Count`.
+`GET /teams/:teamId/activity` also takes `?kind=`: one kind (`update.failed`) or a group, the part before the dot (`update`, `instance`, `repository`, `settings`, `backup`, `restore`, `server`, `alert`, `member`). It combines with `instanceId`, `q` and the paging parameters, and applies before `X-Total-Count`.

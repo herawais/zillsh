@@ -51,7 +51,7 @@ src/engine/
 │  ├─ server-bootstrap.ts       the server.bootstrap job
 │  ├─ run-log.ts                appends output to Run.log in ordered batches
 │  └─ stale-runs.ts             at startup, fails runs a restart interrupted
-├─ logs/                 later: storing and streaming build output
+├─ logs/                 later: storing and streaming run output
 └─ shell/                later: the web shell bridge (M5)
 ```
 

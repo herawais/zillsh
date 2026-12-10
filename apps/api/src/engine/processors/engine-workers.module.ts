@@ -6,11 +6,10 @@ import { Backup, BackupStorage } from '../../modules/backups/entities.js';
 import { MonitoringModule } from '../../modules/monitoring/monitoring.module.js';
 import { SecretsModule } from '../../modules/secrets/secrets.module.js';
 import {
-  Branch,
-  Build,
   Instance,
-  Project,
-} from '../../modules/projects/entities.js';
+  Repository,
+  Update,
+} from '../../modules/instances/entities.js';
 import { Run, Server } from '../../modules/servers/entities.js';
 import { EngineModule } from '../engine.module.js';
 import { MetricsCollector } from '../metrics/metrics-collector.js';
@@ -20,11 +19,7 @@ import {
   InstanceBackup,
   InstanceRestore,
 } from './backup-jobs.js';
-import {
-  InstanceConfigure,
-  InstanceDeploy,
-  InstanceRemove,
-} from './instance-jobs.js';
+import { InstanceRemove, InstanceUpdate } from './instance-jobs.js';
 import { PlaybookRuns } from './playbook-runs.js';
 import { ServerBootstrap } from './server-bootstrap.js';
 import { StaleRuns } from './stale-runs.js';
@@ -38,10 +33,9 @@ import { StaleRuns } from './stale-runs.js';
     TypeOrmModule.forFeature([
       Server,
       Run,
-      Project,
-      Branch,
       Instance,
-      Build,
+      Repository,
+      Update,
       Backup,
       BackupStorage,
     ]),
@@ -55,9 +49,8 @@ import { StaleRuns } from './stale-runs.js';
     EngineProcessor,
     PlaybookRuns,
     ServerBootstrap,
-    InstanceDeploy,
+    InstanceUpdate,
     InstanceRemove,
-    InstanceConfigure,
     InstanceBackup,
     InstanceRestore,
     BackupSchedule,
@@ -66,9 +59,8 @@ import { StaleRuns } from './stale-runs.js';
   ],
   exports: [
     ServerBootstrap,
-    InstanceDeploy,
+    InstanceUpdate,
     InstanceRemove,
-    InstanceConfigure,
     InstanceBackup,
     InstanceRestore,
     BackupSchedule,

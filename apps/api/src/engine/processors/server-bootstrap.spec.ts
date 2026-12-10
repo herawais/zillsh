@@ -63,7 +63,7 @@ describe('server bootstrap job', () => {
   /** The server's activity: bootstrap outcomes are server-level rows. */
   const activityOf = (serverId: string) =>
     db.query(
-      'SELECT kind, project_id, instance_id FROM activities WHERE server_id = $1 ORDER BY id',
+      'SELECT kind, instance_id FROM activities WHERE server_id = $1 ORDER BY id',
       [serverId],
     );
   const reload = async (serverId: string, runId: string) => ({
@@ -148,11 +148,7 @@ describe('server bootstrap job', () => {
       expect(current.run.log).not.toContain(devKey.split('\n')[1]);
       await vi.waitFor(async () =>
         expect(await activityOf(server.id)).toEqual([
-          {
-            kind: 'server.bootstrap_succeeded',
-            project_id: null,
-            instance_id: null,
-          },
+          { kind: 'server.bootstrap_succeeded', instance_id: null },
         ]),
       );
     },
@@ -204,7 +200,9 @@ describe('server bootstrap job', () => {
 
     const a = await reload(interrupted.id, running.id);
     expect(a.run.status).toBe('failed');
-    expect(a.run.log).toContain('Interrupted: Zillsh restarted during this run');
+    expect(a.run.log).toContain(
+      'Interrupted: Zillsh restarted during this run',
+    );
     expect(a.server.status).toBe('failed');
     const b = await reload(waiting.id, queued.id);
     expect(b.run.status).toBe('queued');

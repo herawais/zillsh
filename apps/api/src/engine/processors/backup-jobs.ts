@@ -14,7 +14,8 @@ import {
   type StorageAccess,
 } from '../../modules/backups/storage.js';
 import { AlertsService } from '../../modules/monitoring/alerts.service.js';
-import { Instance } from '../../modules/projects/entities.js';
+import { Instance } from '../../modules/instances/entities.js';
+import { instanceLink } from '../../modules/instances/views.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { Server } from '../../modules/servers/entities.js';
 import { ENGINE_QUEUE } from '../engine.module.js';
@@ -33,8 +34,6 @@ const bytes = (value: unknown) =>
     : null;
 
 type Outcome = 'succeeded' | 'failed';
-/** An instance with its branch and project: activity names them. */
-const withProject = { branch: { project: true } } as const;
 
 /** The storage variables both playbooks take (playbook-contract.md); the secret is decrypted here, in memory only. */
 function storageVars(storage: BackupStorage, secrets: SecretBox) {
@@ -66,10 +65,7 @@ export class InstanceBackup {
     const db = this.dataSource.manager;
     const backup = await db.findOneBy(Backup, { id: backupId });
     const instance = backup?.instanceId
-      ? await db.findOne(Instance, {
-          where: { id: backup.instanceId },
-          relations: withProject,
-        })
+      ? await db.findOneBy(Instance, { id: backup.instanceId })
       : null;
     const server =
       instance && (await db.findOneBy(Server, { id: instance.serverId }));
@@ -144,14 +140,11 @@ export class InstanceBackup {
     outcome: Outcome,
     actorId: string | null,
   ) {
-    const { branch } = instance;
     return this.activity.record({
       teamId: backup.teamId,
       kind: `backup.${outcome}`,
-      message: `${backup.kind === 'scheduled' ? 'Scheduled backup' : 'Backup'} of ${branch.name} on ${branch.project.name} ${outcome}`,
-      link: `/teams/${backup.teamId}/projects/${branch.projectId}/instances/${instance.id}`,
-      projectId: branch.projectId,
-      branch: branch.name,
+      message: `${backup.kind === 'scheduled' ? 'Scheduled backup' : 'Backup'} of ${instance.name} ${outcome}`,
+      link: `${instanceLink(backup.teamId, instance.id)}/backups`,
       instanceId: instance.id,
       serverId: instance.serverId,
       actorId,
@@ -208,10 +201,7 @@ export class InstanceRestore {
     if (!claimed) return;
     const db = this.dataSource.manager;
     const backup = await db.findOneBy(Backup, { id: backupId });
-    const instance = await db.findOne(Instance, {
-      where: { id: instanceId },
-      relations: withProject,
-    });
+    const instance = await db.findOneBy(Instance, { id: instanceId });
     const server =
       instance && (await db.findOneBy(Server, { id: instance.serverId }));
     const storage =
@@ -229,8 +219,7 @@ export class InstanceRestore {
       return;
     }
 
-    await db.update(Instance, instance.id, { status: 'deploying' });
-    await this.instanceChanged(instance);
+    await this.setStatus(instance, 'updating');
     const outcome = await this.runs.execute(
       runId,
       server,
@@ -242,10 +231,8 @@ export class InstanceRestore {
       }),
     );
     await this.runs.finish(runId, outcome);
-    await db.update(Instance, instance.id, {
-      status: outcome.ok ? 'running' : 'failed',
-    });
-    await this.instanceChanged(instance);
+    // A failed restore may leave the database half replaced.
+    await this.setStatus(instance, outcome.ok ? 'running' : 'failed');
     if (!outcome.ok) await this.alerts.runFailed(runId);
     await this.record(
       instance,
@@ -255,8 +242,13 @@ export class InstanceRestore {
     );
   }
 
-  private instanceChanged(instance: Instance) {
-    return this.activity.changed(instance.branch.project.teamId, {
+  /** Never over `removing`: the removal queued meanwhile runs next. */
+  private async setStatus(instance: Instance, status: Instance['status']) {
+    await this.dataSource.query(
+      `UPDATE instances SET status = $2 WHERE id = $1 AND status <> 'removing'`,
+      [instance.id, status],
+    );
+    await this.activity.changed(instance.teamId, {
       kind: 'instance',
       id: instance.id,
     });
@@ -268,17 +260,14 @@ export class InstanceRestore {
     outcome: Outcome,
     actorId: string | null,
   ) {
-    const { branch } = instance;
-    const { teamId } = branch.project;
+    const { teamId } = instance;
     return this.activity.record({
       teamId,
       kind: `restore.${outcome}`,
-      message: `Restore into ${branch.name} on ${branch.project.name} ${outcome}`,
-      link: `/teams/${teamId}/projects/${branch.projectId}/instances/${instance.id}`,
-      projectId: branch.projectId,
-      branch: branch.name,
+      message: `Restore into ${instance.name} ${outcome}`,
+      link: `${instanceLink(teamId, instance.id)}/backups`,
       instanceId: instance.id,
-      // The backup's instance, as on restore.queued: production's feed shows its copy going to staging.
+      // The backup's instance, as on restore.queued: its feed shows its copy going elsewhere.
       relatedInstanceId:
         backup && backup.sourceInstanceId !== instance.id
           ? backup.sourceInstanceId
@@ -310,31 +299,24 @@ export class BackupSchedule implements OnModuleInit {
 
   /** Queues the backups that are due; returns the instances it queued them for. */
   async queueDue(now = new Date()): Promise<string[]> {
-    const due: {
-      instance_id: string;
-      team_id: string;
-      project_id: string;
-      branch: string;
-    }[] = await this.dataSource.query(
-      `SELECT i.id AS instance_id, p.team_id, p.id AS project_id, br.name AS branch
+    const due: { instance_id: string; team_id: string }[] =
+      await this.dataSource.query(
+        `SELECT i.id AS instance_id, i.team_id
          FROM instances i
-         JOIN branches br ON br.id = i.branch_id
-         JOIN projects p ON p.id = br.project_id
-         JOIN backup_storages s ON s.team_id = p.team_id
-         WHERE br.stage = 'production' AND i.status = 'running'
+         JOIN backup_storages s ON s.team_id = i.team_id
+         WHERE i.production AND i.status = 'running'
            AND NOT EXISTS (
              SELECT 1 FROM backups b
              WHERE b.instance_id = i.id AND b.kind = 'scheduled'
                AND (b.status IN ('queued', 'running') OR (b.status = 'success' AND b.created_at > $1)))`,
-      [new Date(now.getTime() - DAY_MS)],
-    );
+        [new Date(now.getTime() - DAY_MS)],
+      );
     const queued: string[] = [];
     for (const row of due) {
       try {
         await this.backups.backUp(
           row.team_id,
-          row.project_id,
-          row.branch,
+          row.instance_id,
           null,
           'scheduled',
         );

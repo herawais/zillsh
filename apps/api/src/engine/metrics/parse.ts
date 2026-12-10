@@ -1,5 +1,5 @@
 // The one command metrics are read with, and its parser. The command only
-// reads: /proc, df, and systemd's accounting of the instances' units.
+// reads: /proc, df, systemd's accounting of the instances' units, and nproc.
 
 export const METRICS_COMMAND = [
   'sh',
@@ -14,6 +14,8 @@ export const METRICS_COMMAND = [
     // sudo: the management user always has it, and it does not depend on D-Bus.
     "units=$(sudo -n systemctl list-units 'zill-odoo@*' --plain --no-legend --all | awk '{print $1}')",
     'if [ -n "$units" ]; then sudo -n systemctl show $units --property=Id,MemoryCurrent,CPUUsageNSec --no-pager; fi',
+    "echo '--- cpus'",
+    'nproc',
   ].join('; '),
 ];
 
@@ -23,6 +25,8 @@ export interface ServerReading {
   memoryTotal: number;
   diskUsed: number;
   diskTotal: number;
+  /** The CPUs the server has, which an instance's CPU % divides by. Null when unread. */
+  cpuCount: number | null;
   instances: { id: string; memory: number | null; cpuSeconds: number | null }[];
 }
 
@@ -35,9 +39,8 @@ const number = (value: string | undefined) => {
 };
 
 export function parseMetrics(output: string): ServerReading {
-  const [loadPart, memPart = '', diskPart = '', unitsPart = ''] = output.split(
-    /^--- (?:meminfo|disk|units)$/m,
-  );
+  const [loadPart, memPart = '', diskPart = '', unitsPart = '', cpusPart = ''] =
+    output.split(/^--- (?:meminfo|disk|units|cpus)$/m);
   const load1 = Number(loadPart.trim().split(/\s+/)[0]);
 
   const kb = (field: string) =>
@@ -48,6 +51,9 @@ export function parseMetrics(output: string): ServerReading {
   const memoryUsed = memoryTotal - kb('MemAvailable');
 
   const [diskUsed, diskTotal] = diskPart.trim().split(/\s+/).map(Number);
+  const cpus = number(cpusPart.trim());
+  // A smallint column, and no server has more.
+  const cpuCount = cpus !== null && cpus >= 1 && cpus <= 4096 ? cpus : null;
 
   const instances: ServerReading['instances'] = [];
   for (const block of unitsPart.trim().split(/\n\s*\n/)) {
@@ -77,5 +83,13 @@ export function parseMetrics(output: string): ServerReading {
   }))
     if (!Number.isFinite(value))
       throw new Error(`Could not read ${name} from the server's metrics`);
-  return { load1, memoryUsed, memoryTotal, diskUsed, diskTotal, instances };
+  return {
+    load1,
+    memoryUsed,
+    memoryTotal,
+    diskUsed,
+    diskTotal,
+    cpuCount,
+    instances,
+  };
 }

@@ -1,0 +1,342 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { DataSource, type EntityManager } from 'typeorm';
+import { loadConfig } from '../../config/config.js';
+import { SshTools } from '../../engine/ssh/ssh-tools.js';
+import { ActivityService } from '../activity/activity.service.js';
+import { SecretBox } from '../secrets/secret-box.js';
+import type { Role } from '../teams/roles.js';
+import { MANAGERS } from '../teams/roles.js';
+import type {
+  AttachedRepositoryDto,
+  AttachRepositoryDto,
+  ChangeRepositoryDto,
+  DetachedDto,
+  RepositoryChangeDto,
+  RepositoryDto,
+  RepositoryOrderResultDto,
+  UpdateDto,
+} from './dto.js';
+import { type Instance, Repository } from './entities.js';
+import { isBranchName, repositoryName } from './git.js';
+import { inOrder } from './convergence.js';
+import { branchProblem, newId, orderProblem } from './rules.js';
+import { type Inserted, UpdatesService } from './updates.service.js';
+import { instanceLink, toRepositoryDto } from './views.js';
+
+const REPOSITORY_ID = /^[a-z0-9]{8}$/;
+
+/** Postgres's unique violation, for races the checks before it lost. */
+const isUniqueViolation = (error: unknown) =>
+  (error as { driverError?: { code?: string } }).driverError?.code === '23505';
+
+@Injectable()
+export class RepositoriesService {
+  private readonly publicUrl = loadConfig().publicUrl;
+
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly updates: UpdatesService,
+    private readonly secrets: SecretBox,
+    private readonly ssh: SshTools,
+    private readonly activity: ActivityService,
+  ) {}
+
+  /** In addons path order: Addons by position, the Enterprise one last. */
+  async list(
+    teamId: string,
+    instanceId: string,
+    role: Role,
+  ): Promise<RepositoryDto[]> {
+    const instance = await this.updates.find(teamId, instanceId);
+    const repositories = await this.dataSource.manager.findBy(Repository, {
+      instanceId: instance.id,
+    });
+    return inOrder(repositories).map((r) => this.toDto(r, role));
+  }
+
+  /** Stores it with a new deploy key and webhook secret. Queues nothing: "Deploy it" is an Update now. */
+  async attach(
+    teamId: string,
+    instanceId: string,
+    input: AttachRepositoryDto,
+    userId: string,
+  ): Promise<AttachedRepositoryDto> {
+    const kind = input.kind ?? 'addons';
+    // ssh-keygen before the transaction: it holds the instance's lock otherwise.
+    const deployKey = await this.ssh.generateKeyPair();
+    const webhookSecret = randomBytes(32).toString('hex');
+    let attached: { repository: Repository; instance: Instance };
+    try {
+      attached = await this.dataSource.transaction(async (manager) => {
+        const instance = await this.updates.lock(manager, teamId, instanceId);
+        this.updates.notRemoving(instance);
+        const branch =
+          input.branch ??
+          (kind === 'enterprise' ? instance.odooVersion : 'main');
+        this.checkBranch(kind, branch, instance);
+        if (
+          kind === 'enterprise' &&
+          (await manager.existsBy(Repository, {
+            instanceId: instance.id,
+            kind: 'enterprise',
+          }))
+        )
+          throw new ConflictException(
+            'This instance already has an Enterprise repository',
+          );
+        const [{ last }] = (await manager.query(
+          `SELECT coalesce(max(position), 0)::int AS last FROM repositories WHERE instance_id = $1`,
+          [instance.id],
+        )) as { last: number }[];
+        let id = newId();
+        while (await manager.existsBy(Repository, { id })) id = newId();
+        const repository = await manager.save(
+          manager.create(Repository, {
+            id,
+            instanceId: instance.id,
+            position: kind === 'addons' ? last + 1 : null,
+            kind,
+            url: input.url,
+            branch,
+            deployPublicKey: deployKey.publicKey,
+            deployPrivateKey: this.secrets.encrypt(deployKey.privateKey),
+            webhookSecret: this.secrets.encrypt(webhookSecret),
+            updateOnPush: input.updateOnPush ?? !instance.production,
+          }),
+        );
+        return { repository, instance };
+      });
+    } catch (error) {
+      if (isUniqueViolation(error))
+        throw new ConflictException(
+          'This instance already has an Enterprise repository',
+        );
+      throw error;
+    }
+    const { repository, instance } = attached;
+    await this.activity.record({
+      teamId,
+      kind: 'repository.attached',
+      message: `${repositoryName(repository.url)} attached to ${instance.name}`,
+      link: `${instanceLink(teamId, instance.id)}/repositories`,
+      instanceId: instance.id,
+      serverId: instance.serverId,
+      actorId: userId,
+    });
+    await this.changedRepository(instance, repository.id);
+    return {
+      ...toRepositoryDto(
+        repository,
+        this.webhookUrl(repository.id),
+        webhookSecret,
+      ),
+      webhookSecret,
+    };
+  }
+
+  /** The branch (not the Enterprise one's) and Update on push. A new branch queues an update. */
+  async change(
+    teamId: string,
+    instanceId: string,
+    repositoryId: string,
+    input: ChangeRepositoryDto,
+    actor: { userId: string; role: Role },
+  ): Promise<RepositoryChangeDto> {
+    const { repository, instance, inserted } =
+      await this.dataSource.transaction(async (manager) => {
+        const instance = await this.updates.lock(manager, teamId, instanceId);
+        this.updates.notRemoving(instance);
+        const repository = await this.find(manager, instance, repositoryId);
+        let inserted: Inserted | null = null;
+        if (input.branch !== undefined && input.branch !== repository.branch) {
+          this.checkBranch(repository.kind, input.branch, instance);
+          repository.branch = input.branch;
+          // The next update brings it to the new branch's head.
+          repository.target = null;
+          if (await this.updates.follows(manager, instance))
+            inserted = await this.updates.insert(manager, instance, {
+              trigger: 'repository',
+              upgrade: 'none',
+              database: 'keep',
+              userId: actor.userId,
+            });
+        }
+        if (input.updateOnPush !== undefined)
+          repository.updateOnPush = input.updateOnPush;
+        await manager.save(repository);
+        return { repository, instance, inserted };
+      });
+    const update =
+      inserted &&
+      (await this.updates.announce(
+        inserted,
+        `${repositoryName(repository.url)} now on ${repository.branch}`,
+      ));
+    await this.changedRepository(instance, repository.id);
+    return { repository: this.toDto(repository, actor.role), update };
+  }
+
+  /** Every Addons repository, in a new order. A changed order queues an update. */
+  async reorder(
+    teamId: string,
+    instanceId: string,
+    ids: string[],
+    actor: { userId: string; role: Role },
+  ): Promise<RepositoryOrderResultDto> {
+    const { repositories, instance, inserted } =
+      await this.dataSource.transaction(async (manager) => {
+        const instance = await this.updates.lock(manager, teamId, instanceId);
+        this.updates.notRemoving(instance);
+        const all = inOrder(
+          await manager.findBy(Repository, { instanceId: instance.id }),
+        );
+        const addons = all.filter((r) => r.kind === 'addons');
+        const problem = orderProblem(
+          addons.map((r) => r.id),
+          ids,
+        );
+        if (problem) throw new BadRequestException(problem);
+        if (ids.every((id, i) => addons[i].id === id))
+          return { repositories: all, instance, inserted: null };
+        // One statement; the unique position is checked at commit.
+        await manager.query(
+          `UPDATE repositories r SET position = o.position
+           FROM unnest($2::varchar[]) WITH ORDINALITY AS o (id, position)
+           WHERE r.id = o.id AND r.instance_id = $1`,
+          [instance.id, ids],
+        );
+        const inserted = (await this.updates.follows(manager, instance))
+          ? await this.updates.insert(manager, instance, {
+              trigger: 'repository',
+              upgrade: 'none',
+              database: 'keep',
+              userId: actor.userId,
+            })
+          : null;
+        return {
+          repositories: inOrder(
+            await manager.findBy(Repository, { instanceId: instance.id }),
+          ),
+          instance,
+          inserted,
+        };
+      });
+    const update =
+      inserted &&
+      (await this.updates.announce(inserted, 'repositories reordered'));
+    if (inserted)
+      for (const r of repositories)
+        await this.changedRepository(instance, r.id);
+    return {
+      repositories: repositories.map((r) => this.toDto(r, actor.role)),
+      update,
+    };
+  }
+
+  /**
+   * Detaches it. An update deletes it from the server, unless it was never
+   * deployed there. Its modules stay installed in the database.
+   */
+  async detach(
+    teamId: string,
+    instanceId: string,
+    repositoryId: string,
+    userId: string,
+  ): Promise<DetachedDto> {
+    const { repository, instance, inserted } =
+      await this.dataSource.transaction(async (manager) => {
+        const instance = await this.updates.lock(manager, teamId, instanceId);
+        this.updates.notRemoving(instance);
+        const repository = await this.find(manager, instance, repositoryId);
+        await manager.delete(Repository, repository.id);
+        // Close the gap, so the Addons repositories stay 1, 2, …
+        await manager.query(
+          `UPDATE repositories r SET position = o.n
+           FROM (SELECT id, row_number() OVER (ORDER BY position) AS n
+                 FROM repositories WHERE instance_id = $1 AND kind = 'addons') o
+           WHERE r.id = o.id`,
+          [instance.id],
+        );
+        const inserted =
+          repository.deployedCommit !== null &&
+          (await this.updates.follows(manager, instance))
+            ? await this.updates.insert(manager, instance, {
+                trigger: 'repository',
+                upgrade: 'none',
+                database: 'keep',
+                userId,
+              })
+            : null;
+        return { repository, instance, inserted };
+      });
+    let update: UpdateDto | null = null;
+    const name = repositoryName(repository.url);
+    if (inserted)
+      update = await this.updates.announce(inserted, `${name} detached`);
+    await this.activity.record({
+      teamId,
+      kind: 'repository.detached',
+      message: `${name} detached from ${instance.name}`,
+      link: `${instanceLink(teamId, instance.id)}/repositories`,
+      instanceId: instance.id,
+      serverId: instance.serverId,
+      actorId: userId,
+    });
+    await this.changedRepository(instance, repository.id);
+    return { update };
+  }
+
+  private async find(
+    manager: EntityManager,
+    instance: Instance,
+    repositoryId: string,
+  ): Promise<Repository> {
+    const repository = REPOSITORY_ID.test(repositoryId)
+      ? await manager.findOneBy(Repository, {
+          id: repositoryId,
+          instanceId: instance.id,
+        })
+      : null;
+    if (!repository) throw new NotFoundException('Repository not found');
+    return repository;
+  }
+
+  private checkBranch(
+    kind: Repository['kind'],
+    branch: string,
+    instance: Instance,
+  ) {
+    if (!isBranchName(branch))
+      throw new BadRequestException('branch must be a valid git branch name');
+    const problem = branchProblem(kind, branch, instance.odooVersion);
+    if (problem) throw new BadRequestException(problem);
+  }
+
+  private toDto(repository: Repository, role: Role): RepositoryDto {
+    return toRepositoryDto(
+      repository,
+      this.webhookUrl(repository.id),
+      MANAGERS.includes(role)
+        ? this.secrets.decrypt(repository.webhookSecret)
+        : null,
+    );
+  }
+
+  private webhookUrl(repositoryId: string) {
+    return `${this.publicUrl}/api/webhooks/repositories/${repositoryId}`;
+  }
+
+  private changedRepository(instance: Instance, id: string) {
+    return this.activity.changed(instance.teamId, {
+      kind: 'repository',
+      id,
+      instanceId: instance.id,
+    });
+  }
+}

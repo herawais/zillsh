@@ -133,36 +133,16 @@ describe('logs, caught mail and the web shell', () => {
         'ready',
       ],
     );
-    const instanceOf = async (name: string) => {
-      const projectId = (
+    const instanceOf = async (name: string, production: boolean) =>
+      (
         await request(ctx.http)
-          .post(team('/projects'))
+          .post(team('/instances'))
           .set('Cookie', owner)
-          .send({
-            name,
-            gitUrl: 'git@testserver:/srv/git/sample_addons.git',
-            odooVersion: '17.0',
-            serverId,
-          })
-      ).body.id;
-      await request(ctx.http)
-        .post(team(`/projects/${projectId}/branches/main/builds`))
-        .set('Cookie', owner)
-        .expect(202);
-      const [{ id }] = await ctx.dataSource.query(
-        'SELECT i.id FROM instances i JOIN branches b ON b.id = i.branch_id WHERE b.project_id = $1',
-        [projectId],
-      );
-      return { projectId, id: id as string };
-    };
-    dev = (await instanceOf('Addons')).id;
-    const production = await instanceOf('Shop');
-    prod = production.id;
-    await request(ctx.http)
-      .patch(team(`/projects/${production.projectId}/branches/main`))
-      .set('Cookie', owner)
-      .send({ stage: 'production' })
-      .expect(200);
+          .send({ name, odooVersion: '17.0', serverId, production })
+          .expect(201)
+      ).body.instance.id as string;
+    dev = await instanceOf('addons', false);
+    prod = await instanceOf('shop', true);
     await sh(`${standIn(dev)}\n${standIn(prod)}`);
   }, 120_000);
 

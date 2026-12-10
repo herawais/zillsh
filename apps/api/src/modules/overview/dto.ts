@@ -1,9 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { InstanceDto } from '../projects/dto.js';
+import { InstanceDto } from '../instances/dto.js';
 import type { ServerStatus } from '../servers/entities.js';
 
 export const ATTENTION_KINDS = [
-  'build.failed',
+  'update.failed',
+  'instance.failed',
+  'backup.overdue',
   'server.failed',
   'alert.unreachable',
   'alert.disk',
@@ -15,40 +17,23 @@ export class AttentionItemDto {
   @ApiProperty({ enum: ATTENTION_KINDS })
   kind: AttentionKind;
 
-  @ApiProperty({ example: 'Build of main on Shop failed' })
+  @ApiProperty({ example: 'Update of shop failed' })
   message: string;
 
   @ApiProperty({
     description:
-      'When it started: the failed build finished, the bootstrap failed or the alert opened',
+      'When it started: the failed update finished, the removal or restore failed, the backup fell due, the bootstrap failed or the alert opened',
   })
   since: Date;
 
-  @ApiProperty({ example: '/teams/…/projects/…/builds/…' })
+  @ApiProperty({ example: '/teams/…/instances/…/updates/…' })
   link: string;
-
-  @ApiProperty({ type: String, format: 'uuid', nullable: true })
-  projectId: string | null;
-
-  @ApiProperty({ type: String, nullable: true })
-  branch: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   instanceId: string | null;
 
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   serverId: string | null;
-}
-
-export class ProductionInstanceDto extends InstanceDto {
-  @ApiProperty({ format: 'uuid' })
-  projectId: string;
-
-  @ApiProperty()
-  projectName: string;
-
-  @ApiProperty({ example: 'main' })
-  branch: string;
 }
 
 export class ServerOverviewDto {
@@ -100,8 +85,16 @@ export class ServerStatusCountsDto {
 }
 
 export class OverviewCountsDto {
-  @ApiProperty() projects: number;
   @ApiProperty() instances: number;
+
+  @ApiProperty({ description: 'Production instances' })
+  production: number;
+
+  @ApiProperty({
+    description:
+      'Production instances with a successful backup in the last 26 hours',
+  })
+  productionBackedUp: number;
 }
 
 export class OverviewDto {
@@ -114,10 +107,10 @@ export class OverviewDto {
   @ApiProperty() attentionTotal: number;
 
   @ApiProperty({
-    type: [ProductionInstanceDto],
-    description: 'The instances of production branches, by project, at most 25',
+    type: [InstanceDto],
+    description: 'The production instances, by name, at most 25',
   })
-  production: ProductionInstanceDto[];
+  production: InstanceDto[];
 
   @ApiProperty() productionTotal: number;
 
