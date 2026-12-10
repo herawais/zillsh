@@ -43,7 +43,7 @@ Zillsh is an open-source, self-hosted alternative to odoo.sh. The existing alter
 | Frontend | Next.js with shadcn/ui | |
 | API style (*proposal*) | REST. NestJS generates `docs/api/openapi.json`, and the dashboard generates its client from that file | The committed file is the contract between the API and the dashboard |
 | Processes (*proposal*) | One NestJS process serves the API and runs the workers | Split into a separate worker process when load requires it |
-| Install | Docker Compose, for the control plane only | Odoo instances stay native on managed servers |
+| Install | Docker Compose, for the control plane only; a native install path was added by [decision 0005](0005-install-without-docker.md) | Odoo instances stay native on managed servers |
 
 ### Repository and process
 

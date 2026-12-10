@@ -2,6 +2,17 @@
 
 The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
+## M13: install without Docker
+
+From the roadmap's "Next: M13". Decision: [0005](../decisions/0005-install-without-docker.md). M13 is done when T-073's full installer test passes, Docker and native cases together.
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-072 The API runs outside Docker](T-072-api-outside-docker.md) | api | T-071 |
+| [T-073 The installer's native path](T-073-installer-native.md) | platform | T-072 |
+
+How M13 runs (lean mode): T-072, then T-073, each merged on its own. Each builds everything first and runs its slow checks once at the end. T-073's installer test is the milestone's full run.
+
 ## M12: instances first
 
 From the roadmap's "Next: M12". Decision: [0004](../decisions/0004-instances-first.md). Design: [the M12 spec](../superpowers/specs/2026-12-10-instances-first-design.md), the only design reference, since there are no mockups. M12 is done: all seven tasks are on `main`, and T-071's full API suite (288 of 288) and full browser suite (50 of 50) passed on 2026-12-10.
