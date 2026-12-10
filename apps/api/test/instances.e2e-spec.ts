@@ -37,9 +37,8 @@ describe('instances, repositories, updates and the push webhook', () => {
 
   const api = (path = '', team = teamId) => `/teams/${team}/instances${path}`;
   const count = async (table: string) =>
-    (
-      await ctx.dataSource.query(`SELECT count(*)::int AS n FROM ${table}`)
-    )[0].n as number;
+    (await ctx.dataSource.query(`SELECT count(*)::int AS n FROM ${table}`))[0]
+      .n as number;
   const create = (body: object, cookie = owner) =>
     request(ctx.http)
       .post(api())
@@ -214,7 +213,11 @@ describe('instances, repositories, updates and the push webhook', () => {
       status: 'queued',
       repositories: [],
     });
-    shop = { id: instance.id, firstPassword: adminPassword, updateId: update.id };
+    shop = {
+      id: instance.id,
+      firstPassword: adminPassword,
+      updateId: update.id,
+    };
 
     const job = await queue.getJob(update.runId);
     expect(job?.name).toBe('instance.update');
@@ -247,7 +250,11 @@ describe('instances, repositories, updates and the push webhook', () => {
     for (const name of ['a', 'Shop', '1shop', 'shop-', 'x'.repeat(33)])
       await create({ name }).expect(400);
     await create({ name: 'shop' }).expect(409);
-    for (const domain of ['localhost', 'Shop..example.com', 'shop.example.com/x'])
+    for (const domain of [
+      'localhost',
+      'Shop..example.com',
+      'shop.example.com/x',
+    ])
       await create({ name: 'web', domain }).expect(400);
     // Another instance's host name, custom or default, is taken.
     await create({ name: 'web', domain: 'shop.zill.test' }).expect(409);
@@ -330,7 +337,11 @@ describe('instances, repositories, updates and the push webhook', () => {
     expect(row.webhook_secret).toMatch(/^v1\./);
     expect(row.webhook_secret).not.toContain(addons.webhookSecret);
 
-    for (const url of ['file:///etc/passwd', 'http://example.test/x.git', '-oProxyCommand=x@h:p'])
+    for (const url of [
+      'file:///etc/passwd',
+      'http://example.test/x.git',
+      '-oProxyCommand=x@h:p',
+    ])
       await attach(shop.id, { url }).expect(400);
     await attach(shop.id, { url: 'git@h:x.git', branch: '-x' }).expect(400);
   });
@@ -384,9 +395,16 @@ describe('instances, repositories, updates and the push webhook', () => {
         .get(api(`/${shop.id}/repositories`))
         .set('Cookie', owner)
     ).body.map((r: { id: string }) => r.id);
-    expect(order).toEqual([addons.id, tools.id, later.body.id, enterprise.body.id]);
+    expect(order).toEqual([
+      addons.id,
+      tools.id,
+      later.body.id,
+      enterprise.body.id,
+    ]);
     const card = (
-      await request(ctx.http).get(api(`/${shop.id}`)).set('Cookie', owner)
+      await request(ctx.http)
+        .get(api(`/${shop.id}`))
+        .set('Cookie', owner)
     ).body;
     expect(card).toMatchObject({
       edition: 'enterprise',
@@ -418,9 +436,7 @@ describe('instances, repositories, updates and the push webhook', () => {
     await order([addons.id]).expect(400);
     await order([addons.id, addons.id]).expect(400);
     const foreign = (
-      await request(ctx.http)
-        .get(api('', otherTeamId))
-        .set('Cookie', outsider)
+      await request(ctx.http).get(api('', otherTeamId)).set('Cookie', outsider)
     ).body[0];
     const theirs = (
       await request(ctx.http)
@@ -434,9 +450,7 @@ describe('instances, repositories, updates and the push webhook', () => {
     await order(['nonsense', tools.id]).expect(400);
 
     const res = await order([tools.id, addons.id]).expect(200);
-    expect(
-      res.body.repositories.map((r: Repo) => [r.id, r.position]),
-    ).toEqual([
+    expect(res.body.repositories.map((r: Repo) => [r.id, r.position])).toEqual([
       [tools.id, 1],
       [addons.id, 2],
     ]);
@@ -447,8 +461,12 @@ describe('instances, repositories, updates and the push webhook', () => {
 
   it('gives 403 to developers on every change, and lets them see', async () => {
     const changes = [
-      request(ctx.http).post(api()).send({ name: 'dev', serverId, odooVersion: '17.0' }),
-      request(ctx.http).patch(api(`/${shop.id}`)).send({ domain: null }),
+      request(ctx.http)
+        .post(api())
+        .send({ name: 'dev', serverId, odooVersion: '17.0' }),
+      request(ctx.http)
+        .patch(api(`/${shop.id}`))
+        .send({ domain: null }),
       request(ctx.http).delete(api(`/${shop.id}`)),
       request(ctx.http)
         .post(api(`/${shop.id}/repositories`))
@@ -460,7 +478,9 @@ describe('instances, repositories, updates and the push webhook', () => {
         .put(api(`/${shop.id}/repositories/order`))
         .send({ ids: [addons.id, tools.id] }),
       request(ctx.http).delete(api(`/${shop.id}/repositories/${tools.id}`)),
-      request(ctx.http).post(api(`/${shop.id}/updates`)).send({}),
+      request(ctx.http)
+        .post(api(`/${shop.id}/updates`))
+        .send({}),
       request(ctx.http)
         .post(api(`/${shop.id}/copy`))
         .send({ fromInstanceId: shop.id }),
@@ -562,7 +582,9 @@ describe('instances, repositories, updates and the push webhook', () => {
 
     await deployed(shop.id);
     const shown = (
-      await request(ctx.http).get(api(`/${shop.id}`)).set('Cookie', owner)
+      await request(ctx.http)
+        .get(api(`/${shop.id}`))
+        .set('Cookie', owner)
     ).body;
     expect(shown).toMatchObject({
       status: 'running',
@@ -594,8 +616,9 @@ describe('instances, repositories, updates and the push webhook', () => {
     expect(row.to_heads).toBe(true);
 
     // Deploying a newly attached repository is an Update now, recorded as `repository`.
-    const extra = (await attach(shop.id, { url: 'git@h:extra.git' }).expect(201))
-      .body;
+    const extra = (
+      await attach(shop.id, { url: 'git@h:extra.git' }).expect(201)
+    ).body;
     const deploy = await request(ctx.http)
       .post(api(`/${shop.id}/updates`))
       .set('Cookie', owner)
@@ -616,7 +639,9 @@ describe('instances, repositories, updates and the push webhook', () => {
     const updates = await count('updates');
     const runs = await count('runs');
     const body = { ref: 'refs/heads/main', after: sha('d') };
-    await webhook(addons, body, () => ({ 'X-GitHub-Event': 'push' })).expect(401);
+    await webhook(addons, body, () => ({ 'X-GitHub-Event': 'push' })).expect(
+      401,
+    );
     await webhook(addons, body, () => ({
       'X-GitHub-Event': 'push',
       'X-Hub-Signature-256': `sha256=${'0'.repeat(64)}`,
@@ -641,12 +666,19 @@ describe('instances, repositories, updates and the push webhook', () => {
     );
     expect(repo.target).toBe(sha('1'));
     // The project webhook route is gone.
-    await request(ctx.http).post(`/webhooks/git/${addons.id}`).send(body).expect(404);
+    await request(ctx.http)
+      .post(`/webhooks/git/${addons.id}`)
+      .send(body)
+      .expect(404);
   });
 
   it('answers a ping, and ignores another branch, a deletion and Update on push off', async () => {
     const updates = await count('updates');
-    let res = await webhook(addons, { zen: 'Keep it simple' }, signed(addons, 'ping')).expect(200);
+    let res = await webhook(
+      addons,
+      { zen: 'Keep it simple' },
+      signed(addons, 'ping'),
+    ).expect(200);
     expect(res.body).toEqual({ updateId: null });
     res = await webhook(
       addons,
@@ -767,7 +799,9 @@ describe('instances, repositories, updates and the push webhook', () => {
       .expect(200);
     expect(same.body.update).toBeNull();
     // A repository attached to a production instance does not update on push.
-    const attached = await attach(shop.id, { url: 'git@h:prod.git' }).expect(201);
+    const attached = await attach(shop.id, { url: 'git@h:prod.git' }).expect(
+      201,
+    );
     expect(attached.body.updateOnPush).toBe(false);
     await request(ctx.http)
       .delete(api(`/${shop.id}/repositories/${attached.body.id}`))
@@ -790,8 +824,9 @@ describe('instances, repositories, updates and the push webhook', () => {
     await copy(staging.id, { fromInstanceId: staging.id }).expect(400);
     await copy(staging.id, { fromInstanceId: 'zzzzzzzz' }).expect(404);
     await copy(staging.id, { fromInstanceId: 'bad' }).expect(400);
-    const newer = (await create({ name: 'newer', odooVersion: '18.0' }).expect(201))
-      .body.instance;
+    const newer = (
+      await create({ name: 'newer', odooVersion: '18.0' }).expect(201)
+    ).body.instance;
     res = await copy(staging.id, { fromInstanceId: newer.id }).expect(409);
     expect(res.body.message).toMatch(/17\.0/);
     // p1 has no database yet.
@@ -801,7 +836,9 @@ describe('instances, repositories, updates and the push webhook', () => {
     res = await copy(staging.id, { fromInstanceId: p1.id }).expect(409);
     expect(res.body.message).toMatch(/no database/);
 
-    res = await copy(staging.id, { fromInstanceId: shop.id }, admin).expect(202);
+    res = await copy(staging.id, { fromInstanceId: shop.id }, admin).expect(
+      202,
+    );
     expect(res.body.adminPassword).toBeUndefined();
     expect(res.body.update).toMatchObject({
       trigger: 'copy',
@@ -815,7 +852,10 @@ describe('instances, repositories, updates and the push webhook', () => {
     const [update] = await updatesOf(staging.id);
     await ctx.dataSource.query(
       `UPDATE runs SET status = 'running', log = $2 WHERE id = $1`,
-      [update.runId, 'line one\nTASK [odoo_instance : Install the Python packages] ***\n'],
+      [
+        update.runId,
+        'line one\nTASK [odoo_instance : Install the Python packages] ***\n',
+      ],
     );
     const res = await request(ctx.http)
       .get(api(`/${staging.id}/updates/${update.id}?logOffset=9`))
@@ -827,9 +867,10 @@ describe('instances, repositories, updates and the push webhook', () => {
       currentStep: 'Install the Python packages',
       status: 'running',
     });
-    await ctx.dataSource.query(`UPDATE runs SET status = 'success' WHERE id = $1`, [
-      update.runId,
-    ]);
+    await ctx.dataSource.query(
+      `UPDATE runs SET status = 'success' WHERE id = $1`,
+      [update.runId],
+    );
     const filtered = await request(ctx.http)
       .get(api(`/${staging.id}/updates?trigger=copy&status=success`))
       .set('Cookie', owner)
@@ -849,10 +890,16 @@ describe('instances, repositories, updates and the push webhook', () => {
       .expect(202);
     const job = await queue.getJob(res.body.runId);
     expect(job?.name).toBe('instance.remove');
-    expect(job?.data).toEqual({ instanceId: staging.id, runId: res.body.runId });
+    expect(job?.data).toEqual({
+      instanceId: staging.id,
+      runId: res.body.runId,
+    });
     expect(
-      (await request(ctx.http).get(api(`/${staging.id}`)).set('Cookie', owner))
-        .body.status,
+      (
+        await request(ctx.http)
+          .get(api(`/${staging.id}`))
+          .set('Cookie', owner)
+      ).body.status,
     ).toBe('removing');
     await request(ctx.http)
       .delete(api(`/${staging.id}`))

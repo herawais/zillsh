@@ -27,7 +27,7 @@ export class WebhooksController {
   @ApiOkResponse({
     type: WebhookResultDto,
     description:
-      "Verified: a ping, a push that queued or joined an update, or an event ignored (another branch, a deleted branch, Update on push off)",
+      'Verified: a ping, a push that queued or joined an update, or an event ignored (another branch, a deleted branch, Update on push off)',
   })
   @ApiUnauthorizedResponse({
     description:

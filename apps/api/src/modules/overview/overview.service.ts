@@ -139,7 +139,10 @@ export class OverviewService {
               updateLink(teamId, instance, r.update_id as string),
             ]
           : r.kind === 'instance.failed'
-            ? [`Instance ${r.instance_name} failed`, instanceLink(teamId, instance)]
+            ? [
+                `Instance ${r.instance_name} failed`,
+                instanceLink(teamId, instance),
+              ]
             : r.kind === 'backup.overdue'
               ? [
                   `No backup of ${r.instance_name} in the last 26 hours`,

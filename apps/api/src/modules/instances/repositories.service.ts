@@ -77,7 +77,8 @@ export class RepositoriesService {
         const instance = await this.updates.lock(manager, teamId, instanceId);
         this.updates.notRemoving(instance);
         const branch =
-          input.branch ?? (kind === 'enterprise' ? instance.odooVersion : 'main');
+          input.branch ??
+          (kind === 'enterprise' ? instance.odooVersion : 'main');
         this.checkBranch(kind, branch, instance);
         if (
           kind === 'enterprise' &&
@@ -130,7 +131,11 @@ export class RepositoriesService {
     });
     await this.changedRepository(instance, repository.id);
     return {
-      ...toRepositoryDto(repository, this.webhookUrl(repository.id), webhookSecret),
+      ...toRepositoryDto(
+        repository,
+        this.webhookUrl(repository.id),
+        webhookSecret,
+      ),
       webhookSecret,
     };
   }
@@ -143,8 +148,8 @@ export class RepositoriesService {
     input: ChangeRepositoryDto,
     actor: { userId: string; role: Role },
   ): Promise<RepositoryChangeDto> {
-    const { repository, instance, inserted } = await this.dataSource.transaction(
-      async (manager) => {
+    const { repository, instance, inserted } =
+      await this.dataSource.transaction(async (manager) => {
         const instance = await this.updates.lock(manager, teamId, instanceId);
         this.updates.notRemoving(instance);
         const repository = await this.find(manager, instance, repositoryId);
@@ -166,8 +171,7 @@ export class RepositoriesService {
           repository.updateOnPush = input.updateOnPush;
         await manager.save(repository);
         return { repository, instance, inserted };
-      },
-    );
+      });
     const update =
       inserted &&
       (await this.updates.announce(
@@ -224,9 +228,11 @@ export class RepositoriesService {
         };
       });
     const update =
-      inserted && (await this.updates.announce(inserted, 'repositories reordered'));
+      inserted &&
+      (await this.updates.announce(inserted, 'repositories reordered'));
     if (inserted)
-      for (const r of repositories) await this.changedRepository(instance, r.id);
+      for (const r of repositories)
+        await this.changedRepository(instance, r.id);
     return {
       repositories: repositories.map((r) => this.toDto(r, actor.role)),
       update,
@@ -243,8 +249,8 @@ export class RepositoriesService {
     repositoryId: string,
     userId: string,
   ): Promise<DetachedDto> {
-    const { repository, instance, inserted } = await this.dataSource.transaction(
-      async (manager) => {
+    const { repository, instance, inserted } =
+      await this.dataSource.transaction(async (manager) => {
         const instance = await this.updates.lock(manager, teamId, instanceId);
         this.updates.notRemoving(instance);
         const repository = await this.find(manager, instance, repositoryId);
@@ -268,8 +274,7 @@ export class RepositoriesService {
               })
             : null;
         return { repository, instance, inserted };
-      },
-    );
+      });
     let update: UpdateDto | null = null;
     const name = repositoryName(repository.url);
     if (inserted)

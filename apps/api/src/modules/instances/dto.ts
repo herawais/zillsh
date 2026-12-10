@@ -332,7 +332,8 @@ export class UpdateDto {
     type: String,
     nullable: true,
     example: 'Install the Python packages',
-    description: "The playbook task it is at, from its log. Only while it's running",
+    description:
+      "The playbook task it is at, from its log. Only while it's running",
   })
   currentStep: string | null;
 }
@@ -398,7 +399,8 @@ export class InstanceDto {
   @ApiProperty({
     type: Number,
     nullable: true,
-    description: 'Memory in use, in bytes: the latest reading of the last 5 minutes',
+    description:
+      'Memory in use, in bytes: the latest reading of the last 5 minutes',
   })
   memoryUsed: number | null;
 
@@ -538,7 +540,8 @@ export class RepositoryDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: "The webhook's secret: for owners and admins, null for developers",
+    description:
+      "The webhook's secret: for owners and admins, null for developers",
   })
   webhookSecret: string | null;
 

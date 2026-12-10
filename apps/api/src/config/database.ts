@@ -22,11 +22,7 @@ import {
   NotificationRead,
 } from '../modules/monitoring/entities.js';
 import { Backup, BackupStorage } from '../modules/backups/entities.js';
-import {
-  Instance,
-  Repository,
-  Update,
-} from '../modules/instances/entities.js';
+import { Instance, Repository, Update } from '../modules/instances/entities.js';
 import { Run, Server, ThisServerKey } from '../modules/servers/entities.js';
 import { Invite, Membership, Team } from '../modules/teams/entities.js';
 import { User } from '../modules/users/user.entity.js';

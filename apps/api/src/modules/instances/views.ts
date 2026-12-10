@@ -10,12 +10,7 @@ import type {
   UpdateDto,
   UpdateRepositoryDto,
 } from './dto.js';
-import type {
-  Instance,
-  OdooVersion,
-  Repository,
-  Update,
-} from './entities.js';
+import type { Instance, OdooVersion, Repository, Update } from './entities.js';
 import { repositoryName } from './git.js';
 import { MEMORY_LIMIT, type Usage } from './usage.js';
 
@@ -76,7 +71,9 @@ export function toInstanceDto(
     memoryUsed: usage?.memoryUsed ?? null,
     memoryLimit: MEMORY_LIMIT,
     cpuPercent: usage?.cpuPercent ?? null,
-    lastBackup: usage?.lastBackupAt ? { at: usage.lastBackupAt, storage } : null,
+    lastBackup: usage?.lastBackupAt
+      ? { at: usage.lastBackupAt, storage }
+      : null,
     firstRepository: usage?.firstRepository ?? null,
     createdAt: instance.createdAt,
   };

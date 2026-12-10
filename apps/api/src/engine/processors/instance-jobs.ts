@@ -68,7 +68,8 @@ export class InstanceUpdate {
       update && (await db.findOneBy(Instance, { id: update.instanceId }));
     const server =
       instance && (await db.findOneBy(Server, { id: instance.serverId }));
-    const team = instance && (await db.findOneBy(Team, { id: instance.teamId }));
+    const team =
+      instance && (await db.findOneBy(Team, { id: instance.teamId }));
     if (!update || !instance || !server || !team) {
       await this.runs.finish(runId, { ok: false, unreachable: false });
       return;
@@ -78,7 +79,10 @@ export class InstanceUpdate {
     if (instance.status === 'removing') {
       await this.dataSource.query(
         'UPDATE runs SET log = log || $2 WHERE id = $1',
-        [runId, 'Zillsh: the instance is being removed, so this update did not run.\n'],
+        [
+          runId,
+          'Zillsh: the instance is being removed, so this update did not run.\n',
+        ],
       );
       await this.runs.finish(runId, { ok: false, unreachable: false });
       await changed();
@@ -113,13 +117,15 @@ export class InstanceUpdate {
       update,
       await db.findBy(Repository, { instanceId: instance.id }),
     );
-    const deploying: UpdateRepository[] = plan.map(({ repository, commit }) => ({
-      id: repository.id,
-      name: repositoryName(repository.url),
-      branch: repository.branch,
-      commit,
-      commitMessage: null,
-    }));
+    const deploying: UpdateRepository[] = plan.map(
+      ({ repository, commit }) => ({
+        id: repository.id,
+        name: repositoryName(repository.url),
+        branch: repository.branch,
+        commit,
+        commitMessage: null,
+      }),
+    );
     await db.update(Update, update.id, { repositories: deploying });
     await this.dataSource.query(
       `UPDATE instances SET status = $2 WHERE id = $1 AND status <> 'removing'`,
@@ -235,13 +241,15 @@ export class InstanceUpdate {
         );
       }
       await manager.update(Update, update.id, {
-        repositories: deployed.map(({ id, name, branch, commit, commitMessage }) => ({
-          id,
-          name,
-          branch,
-          commit,
-          commitMessage,
-        })),
+        repositories: deployed.map(
+          ({ id, name, branch, commit, commitMessage }) => ({
+            id,
+            name,
+            branch,
+            commit,
+            commitMessage,
+          }),
+        ),
         duplicates: duplicatesOf(result.duplicates),
         skippedUpgrades: texts(result.skipped_upgrades),
       });
@@ -315,7 +323,10 @@ export class InstanceRemove {
     if (!outcome.ok) {
       // Partly removed, maybe: removing it again finishes the job.
       await db.update(Instance, instance.id, { status: 'failed' });
-      await this.activity.changed(teamId, { kind: 'instance', id: instance.id });
+      await this.activity.changed(teamId, {
+        kind: 'instance',
+        id: instance.id,
+      });
       await this.alerts.runFailed(runId, instance.name);
       await record(
         'instance.removal_failed',

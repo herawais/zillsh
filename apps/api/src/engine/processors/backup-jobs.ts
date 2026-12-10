@@ -309,12 +309,17 @@ export class BackupSchedule implements OnModuleInit {
              SELECT 1 FROM backups b
              WHERE b.instance_id = i.id AND b.kind = 'scheduled'
                AND (b.status IN ('queued', 'running') OR (b.status = 'success' AND b.created_at > $1)))`,
-      [new Date(now.getTime() - DAY_MS)],
-    );
+        [new Date(now.getTime() - DAY_MS)],
+      );
     const queued: string[] = [];
     for (const row of due) {
       try {
-        await this.backups.backUp(row.team_id, row.instance_id, null, 'scheduled');
+        await this.backups.backUp(
+          row.team_id,
+          row.instance_id,
+          null,
+          'scheduled',
+        );
         queued.push(row.instance_id);
       } catch (error) {
         // One instance that cannot be backed up does not stop the others.

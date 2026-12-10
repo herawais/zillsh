@@ -25,8 +25,7 @@ export function cpuPercent(
 ): number | null {
   if (!cpuCount || cpuCount < 1 || readings.length < 2) return null;
   const sorted = [...readings].sort((a, b) => a.at.getTime() - b.at.getTime());
-  const seconds =
-    (sorted.at(-1)!.at.getTime() - sorted[0].at.getTime()) / 1000;
+  const seconds = (sorted.at(-1)!.at.getTime() - sorted[0].at.getTime()) / 1000;
   if (seconds <= 0) return null;
   let used = 0;
   for (let i = 1; i < sorted.length; i++)

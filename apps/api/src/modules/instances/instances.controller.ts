@@ -125,7 +125,7 @@ export class InstancesController {
   @ApiOkResponse({
     type: InstanceChangeDto,
     description:
-      "The instance, and the update a change queued. Before an update created the database, a change waits for the one that will",
+      'The instance, and the update a change queued. Before an update created the database, a change waits for the one that will',
   })
   @ApiForbiddenResponse({
     description: 'Developers; and admins, for Production',
@@ -164,7 +164,8 @@ export class InstancesController {
   @Get(':instanceId/repositories')
   @ApiOkResponse({
     type: [RepositoryDto],
-    description: 'In addons path order: Addons by position, the Enterprise one last',
+    description:
+      'In addons path order: Addons by position, the Enterprise one last',
   })
   repositoriesOf(
     @CurrentMembership() me: Membership,
@@ -181,10 +182,12 @@ export class InstancesController {
       'Attached, with its deploy key, webhook URL and secret. Nothing is queued: deploy it with an Update now',
   })
   @ApiBadRequestResponse({
-    description: "A bad URL or branch, or an Enterprise branch other than the instance's Odoo version",
+    description:
+      "A bad URL or branch, or an Enterprise branch other than the instance's Odoo version",
   })
   @ApiConflictResponse({
-    description: 'A second Enterprise repository, or the instance is being removed',
+    description:
+      'A second Enterprise repository, or the instance is being removed',
   })
   @ApiForbiddenResponse({ description: 'Developers' })
   attach(
@@ -208,14 +211,20 @@ export class InstancesController {
     @Param('instanceId') instanceId: string,
     @Body() body: RepositoryOrderDto,
   ): Promise<RepositoryOrderResultDto> {
-    return this.repositories.reorder(me.teamId, instanceId, body.ids, actor(me));
+    return this.repositories.reorder(
+      me.teamId,
+      instanceId,
+      body.ids,
+      actor(me),
+    );
   }
 
   @Patch(':instanceId/repositories/:repositoryId')
   @TeamRoles(...rolesFor('change'))
   @ApiOkResponse({ type: RepositoryChangeDto })
   @ApiBadRequestResponse({
-    description: 'A bad branch, or any branch change of the Enterprise repository',
+    description:
+      'A bad branch, or any branch change of the Enterprise repository',
   })
   @ApiForbiddenResponse({ description: 'Developers' })
   changeRepository(

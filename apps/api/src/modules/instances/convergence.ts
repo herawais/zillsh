@@ -43,9 +43,7 @@ export function converge<T extends RepositoryState>(
 ): { repository: T; commit: string }[] {
   const { trigger, toHeads: heads } = update;
   return inOrder(repositories)
-    .filter(
-      (r) => trigger !== 'push' || r.deployedCommit !== null || r.target,
-    )
+    .filter((r) => trigger !== 'push' || r.deployedCommit !== null || r.target)
     .map((repository) => ({
       repository,
       commit: heads ? '' : (repository.target ?? ''),

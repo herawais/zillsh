@@ -70,7 +70,8 @@ describe('team overview', { timeout: 60_000 }, () => {
        VALUES ($1, $2, $3, $4, '17.0', $3 || '.zill.test', $5, $6, $7, $7 + 1, now() - interval '3 days')`,
       [instanceId, team, name, serverId, production, status, port],
     );
-    if (database) await update(instanceId, serverId, 'success', 3 * 24 * 60, true);
+    if (database)
+      await update(instanceId, serverId, 'success', 3 * 24 * 60, true);
     return instanceId;
   };
   const alert = (

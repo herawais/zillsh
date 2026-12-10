@@ -1,4 +1,9 @@
-import { afterPush, converge, inOrder, type RepositoryState } from './convergence.js';
+import {
+  afterPush,
+  converge,
+  inOrder,
+  type RepositoryState,
+} from './convergence.js';
 
 const repo = (
   id: string,
@@ -61,7 +66,12 @@ describe('what an update brings each repository to', () => {
   });
 
   it('other updates keep every repository at its target', () => {
-    for (const trigger of ['repository', 'domain', 'production', 'copy'] as const)
+    for (const trigger of [
+      'repository',
+      'domain',
+      'production',
+      'copy',
+    ] as const)
       expect(commits(converge({ trigger, toHeads: false }, deployed))).toEqual([
         ['first111', A],
         ['second22', B],

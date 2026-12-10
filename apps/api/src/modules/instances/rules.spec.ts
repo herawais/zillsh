@@ -69,14 +69,19 @@ describe('domains', () => {
 
 describe('language and country', () => {
   it('takes Odoo language codes and two-letter countries, or none', () => {
-    for (const ok of ['en_US', 'fr_BE', 'es_419', 'sr@latin', 'sr_RS@latin', 'fil'])
+    for (const ok of [
+      'en_US',
+      'fr_BE',
+      'es_419',
+      'sr@latin',
+      'sr_RS@latin',
+      'fil',
+    ])
       expect(LANGUAGE.test(ok)).toBe(true);
     for (const bad of ['', 'EN_us', 'en-US', 'en_US;', 'english'])
       expect(LANGUAGE.test(bad)).toBe(false);
-    for (const ok of ['', 'BE', 'be'])
-      expect(COUNTRY.test(ok)).toBe(true);
-    for (const bad of ['B', 'BEL', 'B1'])
-      expect(COUNTRY.test(bad)).toBe(false);
+    for (const ok of ['', 'BE', 'be']) expect(COUNTRY.test(ok)).toBe(true);
+    for (const bad of ['B', 'BEL', 'B1']) expect(COUNTRY.test(bad)).toBe(false);
   });
 });
 
@@ -97,7 +102,9 @@ describe('the order of Addons repositories', () => {
   const addons = ['r1aaaaaa', 'r2bbbbbb', 'r3cccccc'];
 
   it('takes every Addons repository once, in any order', () => {
-    expect(orderProblem(addons, ['r3cccccc', 'r1aaaaaa', 'r2bbbbbb'])).toBeNull();
+    expect(
+      orderProblem(addons, ['r3cccccc', 'r1aaaaaa', 'r2bbbbbb']),
+    ).toBeNull();
     expect(orderProblem([], [])).toBeNull();
   });
 

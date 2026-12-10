@@ -27,8 +27,12 @@ export class InstancesFirst1796900656052 implements MigrationInterface {
     await queryRunner.query(
       `ALTER TABLE "activities" DROP CONSTRAINT "FK_7297db78eb572fa29db5aaf8158"`,
     );
-    await queryRunner.query(`DROP INDEX "public"."IDX_44480dbf9065eb8b027c241ed8"`);
-    await queryRunner.query(`ALTER TABLE "activities" DROP COLUMN "project_id"`);
+    await queryRunner.query(
+      `DROP INDEX "public"."IDX_44480dbf9065eb8b027c241ed8"`,
+    );
+    await queryRunner.query(
+      `ALTER TABLE "activities" DROP COLUMN "project_id"`,
+    );
     await queryRunner.query(`ALTER TABLE "activities" DROP COLUMN "branch"`);
     await queryRunner.query(
       `ALTER TABLE "backups" DROP CONSTRAINT "FK_7bad8685c919fbe9eabcca61f93"`,

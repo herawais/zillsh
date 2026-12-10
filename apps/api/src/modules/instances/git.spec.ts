@@ -2,7 +2,13 @@ import { GIT_URL, isBranchName, isHttpsUrl, repositoryName } from './git.js';
 
 describe('git rules', () => {
   it('accepts real branch names and refuses dangerous ones', () => {
-    for (const ok of ['main', 'feature/login', 'release-17.0', 'fix_42', '17.0'])
+    for (const ok of [
+      'main',
+      'feature/login',
+      'release-17.0',
+      'fix_42',
+      '17.0',
+    ])
       expect(isBranchName(ok)).toBe(true);
     for (const bad of [
       '-x',
@@ -41,8 +47,12 @@ describe('git rules', () => {
   });
 
   it("names a repository by its URL's path", () => {
-    expect(repositoryName('git@github.com:acme/addons.git')).toBe('acme/addons');
-    expect(repositoryName('https://github.com/acme/addons')).toBe('acme/addons');
+    expect(repositoryName('git@github.com:acme/addons.git')).toBe(
+      'acme/addons',
+    );
+    expect(repositoryName('https://github.com/acme/addons')).toBe(
+      'acme/addons',
+    );
     expect(repositoryName('https://github.com/acme/addons.git/')).toBe(
       'acme/addons',
     );

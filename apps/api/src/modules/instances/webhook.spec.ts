@@ -91,9 +91,9 @@ describe('readWebhook', () => {
     expect(
       readWebhook(push, { ref: 'refs/heads/x', after: 'not-a-sha' }),
     ).toEqual(ignored);
-    expect(readWebhook(push, { ref: 'refs/heads/x', after: sha.toUpperCase() })).toEqual(
-      ignored,
-    );
+    expect(
+      readWebhook(push, { ref: 'refs/heads/x', after: sha.toUpperCase() }),
+    ).toEqual(ignored);
     expect(readWebhook(push, null)).toEqual(ignored);
     expect(readWebhook({ 'x-github-event': 'issues' }, {})).toEqual(ignored);
     expect(readWebhook({}, { ref: 'refs/heads/main', after: sha })).toEqual(

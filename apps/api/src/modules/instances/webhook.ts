@@ -48,7 +48,11 @@ export function readWebhook(headers: Headers, body: unknown): WebhookEvent {
     return { kind: 'ignore' };
   const after = typeof payload.after === 'string' ? payload.after : '';
   // A deleted branch, or a commit id instance_deploy would not take.
-  if (payload.deleted === true || ZERO.test(after) || !/^[0-9a-f]{40}$/.test(after))
+  if (
+    payload.deleted === true ||
+    ZERO.test(after) ||
+    !/^[0-9a-f]{40}$/.test(after)
+  )
     return { kind: 'ignore' };
   const raw = payload.head_commit?.message;
   return {

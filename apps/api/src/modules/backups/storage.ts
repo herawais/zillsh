@@ -104,7 +104,5 @@ export function backupKey(
     .toISOString()
     .replace(/[-:]/g, '')
     .replace(/\.\d+Z$/, 'Z');
-  return [prefix, teamId, instanceId, stamp]
-    .filter(Boolean)
-    .join('/');
+  return [prefix, teamId, instanceId, stamp].filter(Boolean).join('/');
 }

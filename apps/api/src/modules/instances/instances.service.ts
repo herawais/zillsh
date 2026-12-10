@@ -27,7 +27,11 @@ import type {
 import { Instance } from './entities.js';
 import { allowed } from './permissions.js';
 import { defaultHostname, domainProblem, newId } from './rules.js';
-import { type Inserted, INSTANCE_ID, UpdatesService } from './updates.service.js';
+import {
+  type Inserted,
+  INSTANCE_ID,
+  UpdatesService,
+} from './updates.service.js';
 import { instanceUsage } from './usage.js';
 import {
   type Fields,
@@ -54,7 +58,10 @@ export class InstancesService {
   ) {}
 
   /** By name; `q` searches the name and host name. Filters apply before counting. */
-  async list(teamId: string, query: InstancesQuery): Promise<Page<InstanceDto>> {
+  async list(
+    teamId: string,
+    query: InstancesQuery,
+  ): Promise<Page<InstanceDto>> {
     const instances = this.dataSource.manager
       .createQueryBuilder(Instance, 'i')
       .innerJoinAndSelect('i.server', 'server')
@@ -113,7 +120,8 @@ export class InstancesService {
           id: input.serverId,
           teamId,
         });
-        if (!server) throw new NotFoundException('Server not found in this team');
+        if (!server)
+          throw new NotFoundException('Server not found in this team');
         if (server.status !== 'ready')
           throw new ConflictException(
             `Server ${server.name} is not ready: bootstrap it first`,

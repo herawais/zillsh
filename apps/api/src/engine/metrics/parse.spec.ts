@@ -50,8 +50,12 @@ describe('parseMetrics', () => {
     const noUnits = `${output.split('--- units')[0]}--- units\n--- cpus\n2\n`;
     expect(parseMetrics(noUnits).cpuCount).toBe(2);
     expect(parseMetrics(output.split('--- cpus')[0]).cpuCount).toBeNull();
-    expect(parseMetrics(output.replace('--- cpus\n4', '--- cpus\n0')).cpuCount).toBeNull();
-    expect(parseMetrics(output.replace('--- cpus\n4', '--- cpus\nmany')).cpuCount).toBeNull();
+    expect(
+      parseMetrics(output.replace('--- cpus\n4', '--- cpus\n0')).cpuCount,
+    ).toBeNull();
+    expect(
+      parseMetrics(output.replace('--- cpus\n4', '--- cpus\nmany')).cpuCount,
+    ).toBeNull();
   });
 
   it('refuses output it cannot read', () => {

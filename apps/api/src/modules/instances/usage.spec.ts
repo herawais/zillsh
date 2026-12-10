@@ -1,6 +1,7 @@
 import { cpuPercent } from './usage.js';
 
-const at = (seconds: number) => new Date(Date.UTC(2026, 11, 10, 12, 0, seconds));
+const at = (seconds: number) =>
+  new Date(Date.UTC(2026, 11, 10, 12, 0, seconds));
 
 describe('cpuPercent', () => {
   it("divides the CPU seconds used by the time and the server's CPUs", () => {

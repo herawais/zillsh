@@ -163,7 +163,11 @@ export class UpdatesService {
   ): Promise<UpdateDto> {
     const job: InstanceUpdateJob = { updateId: update.id, runId: run.id };
     await this.enqueue(INSTANCE_UPDATE, job, run.id);
-    const subject = updateSubject(update, instance.name, request.copyFrom?.name);
+    const subject = updateSubject(
+      update,
+      instance.name,
+      request.copyFrom?.name,
+    );
     await this.activity.record({
       teamId: instance.teamId,
       kind: 'update.queued',
@@ -248,7 +252,9 @@ export class UpdatesService {
           `The source instance must run Odoo ${instance.odooVersion}`,
         );
       if (!source.currentUpdateId || source.status === 'removing')
-        throw new ConflictException('The source instance has no database to copy');
+        throw new ConflictException(
+          'The source instance has no database to copy',
+        );
       if (!instance.currentUpdateId && (await this.busy(manager, instance.id)))
         throw new ConflictException(
           "This instance's database is being created: wait for that update to finish",

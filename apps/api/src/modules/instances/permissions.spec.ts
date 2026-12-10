@@ -4,14 +4,38 @@ import { allowed, INSTANCE_ACTIONS, rolesFor } from './permissions.js';
 // The spec's Roles table, row by row: [owner, admin, developer], each for an
 // instance that is not production, then one that is.
 const TABLE = {
-  see: [[true, true, true], [true, true, true]],
-  create: [[true, true, false], [true, true, false]],
-  change: [[true, true, false], [true, true, false]],
-  production: [[true, false, false], [true, false, false]],
-  remove: [[true, true, false], [true, false, false]],
-  restore: [[true, false, false], [true, false, false]],
-  shell: [[true, true, true], [true, true, false]],
-  mail: [[true, true, true], [true, true, true]],
+  see: [
+    [true, true, true],
+    [true, true, true],
+  ],
+  create: [
+    [true, true, false],
+    [true, true, false],
+  ],
+  change: [
+    [true, true, false],
+    [true, true, false],
+  ],
+  production: [
+    [true, false, false],
+    [true, false, false],
+  ],
+  remove: [
+    [true, true, false],
+    [true, false, false],
+  ],
+  restore: [
+    [true, false, false],
+    [true, false, false],
+  ],
+  shell: [
+    [true, true, true],
+    [true, true, false],
+  ],
+  mail: [
+    [true, true, true],
+    [true, true, true],
+  ],
 } as const;
 const ROLES: Role[] = ['owner', 'admin', 'developer'];
 

@@ -433,7 +433,13 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     const missed = [];
     for (const message of ['Missed 1', 'Missed 2', 'Missed 3'])
       missed.push(
-        (await activity.record({ teamId, kind: 'instance.production_changed', message })).id,
+        (
+          await activity.record({
+            teamId,
+            kind: 'instance.production_changed',
+            message,
+          })
+        ).id,
       );
 
     const again = await stream(teamId, owner, { 'Last-Event-ID': seen.id });
@@ -656,9 +662,7 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     expect((await feed(`?instanceId=${shop}`))[0].kind).toBe('restore.queued');
 
     // A scheduled backup (the engine's schedule) has no actor.
-    await ctx.app
-      .get(BackupsService)
-      .backUp(teamId, shop, null, 'scheduled');
+    await ctx.app.get(BackupsService).backUp(teamId, shop, null, 'scheduled');
     expect(await latest()).toMatchObject({
       kind: 'backup.queued',
       instanceId: shop,

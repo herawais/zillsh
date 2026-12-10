@@ -39,13 +39,8 @@ const number = (value: string | undefined) => {
 };
 
 export function parseMetrics(output: string): ServerReading {
-  const [
-    loadPart,
-    memPart = '',
-    diskPart = '',
-    unitsPart = '',
-    cpusPart = '',
-  ] = output.split(/^--- (?:meminfo|disk|units|cpus)$/m);
+  const [loadPart, memPart = '', diskPart = '', unitsPart = '', cpusPart = ''] =
+    output.split(/^--- (?:meminfo|disk|units|cpus)$/m);
   const load1 = Number(loadPart.trim().split(/\s+/)[0]);
 
   const kb = (field: string) =>
