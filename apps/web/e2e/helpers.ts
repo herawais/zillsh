@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { teamUrl } from "./test-user";
 
@@ -55,31 +57,92 @@ export async function trustAndBootstrap(page: Page, name: string) {
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
 
-/** One of a project's tabs: Pipeline, Builds, Backups, Activity or Settings. */
-export function projectTab(page: Page, name: string) {
+/** One of an instance's tabs: Overview, Repositories, Updates, Logs, Mail, Shell, Metrics, Backups or Settings. */
+export function instanceTab(page: Page, name: string) {
   return page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name, exact: true });
 }
 
-/** A branch's card on the project's pipeline, in the column of `stage` when it is given. */
-export function pipelineCard(page: Page, branch: string, stage?: "Development" | "Staging" | "Production") {
-  const scope = stage ? page.getByRole("region", { name: stage, exact: true }) : page;
-  return scope.getByRole("article", { name: branch, exact: true });
+/** An instance as the specs share it: e2e/instances.spec.ts creates it, the later projects use it. */
+export type SharedInstance = { name: string; id: string; path: string; hostname: string; adminPassword: string };
+
+/** Where e2e/instances.spec.ts leaves "shop", the instance the later projects use (git-ignored, as the login is). */
+const sharedFile = (name: string) => `e2e/.auth/instance-${name}.json`;
+
+export function saveInstance(instance: SharedInstance) {
+  mkdirSync(dirname(sharedFile(instance.name)), { recursive: true });
+  writeFileSync(sharedFile(instance.name), JSON.stringify(instance));
 }
 
-/** On a project's page: deploys `branch` by name with the header's "Deploy a branch", and waits for its build. */
-export async function deployBranch(page: Page, branch: string) {
-  await page.getByRole("button", { name: "Deploy a branch" }).click();
-  const dialog = page.getByRole("dialog", { name: "Deploy a branch" });
-  await dialog.getByRole("combobox", { name: "Branch" }).fill(branch);
-  await dialog.getByRole("button", { name: "Deploy", exact: true }).click();
-  await expect(page.getByRole("heading", { name: `Build of ${branch}` })).toBeVisible();
+export function sharedInstance(name: string): SharedInstance {
+  return JSON.parse(readFileSync(sharedFile(name), "utf8")) as SharedInstance;
 }
 
-/** On a project's pipeline: deploys `branch` from its card's "⋯", and waits for its build. */
-export async function deployFromCard(page: Page, branch: string) {
-  await pipelineCard(page, branch).getByRole("button", { name: `Actions for ${branch}` }).click();
-  await page.getByRole("menuitem", { name: "Deploy", exact: true }).click();
-  await expect(page.getByRole("heading", { name: `Build of ${branch}` })).toBeVisible();
+/**
+ * Creates an instance through New instance, from the team's Instances list: its
+ * name, server and Odoo version, and demo data when asked. Reads the admin login
+ * from the dialog that shows it once, then Continue opens the instance.
+ */
+export async function createInstance(
+  page: Page,
+  { name, server, version = "17.0", demo = false }: { name: string; server: string; version?: string; demo?: boolean },
+): Promise<SharedInstance> {
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Instances" }).click();
+  await page.getByRole("link", { name: "New instance" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
+  // Type once the form is hydrated: Create instance is enabled from then on.
+  await expect(page.getByRole("button", { name: "Create instance" })).toBeEnabled();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await expect(page.getByText(`Host name: ${name}.zill.test`)).toBeVisible();
+  await page.getByRole("combobox", { name: "Server" }).selectOption({ label: server });
+  await page.getByRole("combobox", { name: "Odoo version" }).selectOption(version);
+  if (demo) await page.getByRole("checkbox", { name: "Demo data" }).click();
+  await page.getByRole("button", { name: "Create instance" }).click();
+
+  const dialog = page.getByRole("alertdialog", { name: `Admin login for ${name}` });
+  await expect(dialog).toContainText("This is the only time it is shown");
+  await expect(dialog.getByRole("textbox", { name: "Login" })).toHaveValue("admin");
+  const adminPassword = await dialog.getByRole("textbox", { name: "Password" }).inputValue();
+  expect(adminPassword).toMatch(/\S{12,}/);
+  await dialog.getByRole("button", { name: "Continue" }).click();
+
+  await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
+  const path = new URL(page.url()).pathname;
+  return { name, id: path.split("/").pop()!, path, hostname: `${name}.zill.test`, adminPassword };
+}
+
+/** On an instance's record: waits for its status pill to read `status`. */
+export async function instanceStatus(page: Page, status: string, minutes: number) {
+  await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText(status, {
+    timeout: minutes * 60_000,
+  });
+}
+
+/** On an update's page: waits for it to succeed. */
+export async function updateSucceeds(page: Page, minutes: number) {
+  const summary = page.getByRole("region", { name: "Update", exact: true });
+  await expect(summary).toBeVisible();
+  await expect(summary.getByText("Succeeded", { exact: true })).toBeVisible({ timeout: minutes * 60_000 });
+}
+
+/**
+ * On an instance's Repositories tab: attaches `url` at `branch` through the
+ * dialog's first view, and returns its second view with the deploy key.
+ */
+export async function attachRepository(
+  page: Page,
+  { url, branch = "main", updateOnPush }: { url: string; branch?: string; updateOnPush?: boolean },
+) {
+  await page.getByRole("button", { name: "Attach repository" }).click();
+  const first = page.getByRole("dialog", { name: "Attach a repository" });
+  await first.getByRole("radio", { name: /^Addons/ }).click();
+  await first.getByRole("textbox", { name: "URL" }).fill(url);
+  await first.getByRole("textbox", { name: "Branch" }).fill(branch);
+  const push = first.getByRole("switch", { name: "Update on push" });
+  if (updateOnPush !== undefined && (await push.getAttribute("aria-checked")) !== String(updateOnPush)) await push.click();
+  await first.getByRole("button", { name: "Attach", exact: true }).click();
+  const second = page.getByRole("dialog", { name: /^Give Zillsh access to / });
+  await expect(second.getByRole("textbox", { name: "Deploy key" })).toHaveValue(/^ssh-ed25519 \S+/);
+  return second;
 }
 
 /**
@@ -151,15 +214,16 @@ function xmlRpc(hostname: string, service: "common" | "object", method: string, 
 }
 
 /**
- * Odoo's external API on instance `instanceId`, served under `hostname`, as the
- * admin a fresh database has (admin / admin). Its database is zill_<instance id>.
+ * Odoo's external API on instance `instanceId`, served under `hostname`, as its
+ * admin, with the password New instance showed once (a copied database keeps its
+ * source's). Its database is zill_<instance id>.
  */
-export function odoo(hostname: string, instanceId: string) {
+export function odoo(hostname: string, instanceId: string, password: string) {
   const db = `zill_${instanceId}`;
-  const uid = Number(xmlRpc(hostname, "common", "login", [db, "admin", "admin"]));
+  const uid = Number(xmlRpc(hostname, "common", "login", [db, "admin", password]));
   if (!uid) throw new Error(`Cannot log in to ${hostname} as admin`);
   const execute = (model: string, method: string, args: RpcValue[]) =>
-    xmlRpc(hostname, "object", "execute_kw", [db, uid, "admin", model, method, args]);
+    xmlRpc(hostname, "object", "execute_kw", [db, uid, password, model, method, args]);
   return {
     create: (model: string, values: Record<string, RpcValue>) => Number(execute(model, "create", [values])),
     count: (model: string, domain: RpcValue[]) => Number(execute(model, "search_count", [domain])),

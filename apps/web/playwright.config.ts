@@ -17,81 +17,65 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /(projects|monitoring|devtools|instance|stages|backups|pipeline|settings|layout)\.spec\.ts/,
+      testIgnore: /(instances|monitoring|devtools|instance|production|backups|layout)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
-    // After "deploy": it bootstraps the test server again, and reads the readings of
+    // After "chromium": it bootstraps the test server again, which must not run at the
+    // same time as e2e/servers.spec.ts's bootstrap. It leaves "shop", the instance the
+    // projects after it use, in e2e/.auth/instance-shop.json.
+    {
+      name: "instances",
+      testMatch: /instances\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["chromium"],
+    },
+    // After "instances": it bootstraps the test server again, and reads the readings of
     // the server that e2e/servers.spec.ts bootstrapped.
     {
       name: "monitor",
       testMatch: /monitoring\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["deploy"],
+      dependencies: ["instances"],
     },
-    // After "chromium": it bootstraps the test server again, which must not run at the
-    // same time as e2e/servers.spec.ts's bootstrap.
-    {
-      name: "deploy",
-      testMatch: /projects\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["chromium"],
-    },
-    // Uses the instance that e2e/projects.spec.ts deploys. After "monitor", whose
-    // bootstrap of the test server must not run while it reads the instance's mail.
+    // Uses shop. After "monitor", whose bootstrap of the test server must not run while
+    // it reads the instance's mail.
     {
       name: "devtools",
       testMatch: /devtools\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["monitor"],
     },
-    // The instance record's Overview and tabs, on the same instance. After "devtools",
-    // which makes it production for a while, so the tabs it expects stay put.
+    // shop's Overview and tabs, before "production" takes its Mail tab away.
     {
       name: "instance",
       testMatch: /instance\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["devtools"],
     },
-    // After "instance": it makes the main instance that "deploy" made
-    // production, whose mail is then sent and whose shell developers lose.
+    // After "instance": it makes shop production, copies it into a new instance and
+    // removes that one, while no other playbook runs on the test server.
     {
-      name: "stages",
-      testMatch: /stages\.spec\.ts/,
+      name: "production",
+      testMatch: /production\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["instance"],
     },
-    // Last, after "stages", which leaves main production: it backs main up and
-    // restores it, while no other playbook runs on the test server.
+    // After "production", which leaves shop production: it backs shop up and restores
+    // it, while no other playbook runs on the test server.
     {
       name: "backups",
       testMatch: /backups\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["stages"],
+      dependencies: ["production"],
     },
-    // Last, after "backups": it builds the branches that "deploy" and "stages" made,
-    // watching their cards change live, while no other playbook runs.
-    {
-      name: "pipeline",
-      testMatch: /pipeline\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["backups"],
-    },
-    // After "pipeline": it changes the staging instance's Odoo configuration and Python
-    // packages, whose runs restart it, while no other playbook runs.
-    {
-      name: "settings",
-      testMatch: /settings\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["pipeline"],
-    },
-    // Last of all: walks every page, on the servers, project, instance, builds,
-    // backups and activity the projects before it leave.
+    // Last of all: walks every page, on the servers, instance, updates, backups and
+    // activity the projects before it leave.
     {
       name: "layout",
       testMatch: /layout\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["settings"],
+      dependencies: ["backups"],
     },
   ],
 });

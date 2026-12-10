@@ -1,13 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { newMember, odoo } from "./helpers";
+import { newMember, odoo, sharedInstance } from "./helpers";
 import { teamUrl } from "./test-user";
 
-// Runs in the "backups" project, last: e2e/stages.spec.ts has made the fixture's main,
-// which e2e/projects.spec.ts deployed, the production instance this spec backs up and
-// restores, and no other playbook runs on the test server meanwhile.
+// Runs in the "backups" project, after "production": e2e/production.spec.ts has made
+// "shop", which e2e/instances.spec.ts created, the production instance this spec backs
+// up and restores, and no other playbook runs on the test server meanwhile.
 
-const project = "sample-addons";
-const instanceHost = `main-${project}.zill.test`;
+const instanceHost = "shop.zill.test";
 const s3 = {
   endpoint: process.env.ZILL_DEV_S3_ENDPOINT!, // http://s3:7070: the e2e service reaches it
   region: process.env.ZILL_DEV_S3_REGION!,
@@ -20,7 +19,7 @@ test.describe.configure({ mode: "serial" });
 
 let instancePath = "";
 
-/** Opens main's instance page on its Backups tab, a link in the record's tabs. */
+/** Opens shop's page on its Backups tab, a link in the record's tabs. */
 async function openBackups(page: Page) {
   await page.goto(instancePath);
   const backups = page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Backups" });
@@ -60,25 +59,21 @@ test("an owner backs up production, changes it, restores it and sees the earlier
     await expect(page.getByText(/wrote a test object to the bucket/).filter({ visible: true })).toBeVisible();
   });
 
-  await test.step("open the production instance's backups", async () => {
-    await page.getByRole("link", { name: "Projects" }).click();
-    // The Overview lists production instances under their project's name: wait for the list.
-    await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
-    await page.getByRole("link", { name: project, exact: true }).click();
-    await page.getByRole("link", { name: "main", exact: true }).click();
+  await test.step("open the production instance's backups, from the Instances list", async () => {
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Instances" }).click();
+    await page.getByRole("article", { name: "shop" }).getByRole("link", { name: "shop" }).click();
     await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText("Production");
     instancePath = new URL(page.url()).pathname;
     await openBackups(page);
   });
-  const instance = () => odoo(instanceHost, instancePath.split("/").pop()!);
+  const instance = () => odoo(instanceHost, instancePath.split("/").pop()!, sharedInstance("shop").adminPassword);
 
   await test.step("back up now", async () => {
     expect(instance().count("res.partner", [["name", "=", partner]])).toBe(0);
     // The record's actions are in its header; "Back up now" is in the "⋯".
     await page.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Back up now" }).click();
-    // Runs on a server go one at a time, and e2e/stages.spec.ts ends by starting the
-    // deploy of a new instance (4 to 6 minutes) on this one: the backup waits for it.
+    // Runs on a server go one at a time: the backup waits for any still running.
     await expect(manualBackup(page)).toContainText("Succeeded", { timeout: 10 * 60_000 });
   });
 
@@ -138,8 +133,7 @@ test("a developer sees the backups but no buttons to make, download or restore t
 
   await expect(manualBackup(devPage)).toContainText("Succeeded");
   await expect(devPage.getByRole("button", { name: /Back up|Download|Restore|^Actions for / })).toHaveCount(0);
-  // Nor in the record's "⋯", which keeps only what a developer may do.
-  await devPage.getByRole("button", { name: "More actions" }).click();
-  await expect(devPage.getByRole("menuitem")).toHaveText(["Copy instance URL"]);
+  // Nor in the record's header: a developer has no "⋯" at all.
+  await expect(devPage.getByRole("button", { name: "More actions" })).toHaveCount(0);
   await other.close();
 });

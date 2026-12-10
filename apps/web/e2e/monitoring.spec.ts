@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addServer, deployBranch, onTestServer, trustAndBootstrap } from "./helpers";
+import { addServer, attachRepository, createInstance, instanceStatus, instanceTab, onTestServer, trustAndBootstrap } from "./helpers";
 import { teamUrl, teamPathOf } from "./test-user";
 
-// Runs in the "monitor" project, after "deploy": it bootstraps the test server too,
+// Runs in the "monitor" project, after "instances": it bootstraps the test server too,
 // so it runs alone. The test server's "web-1", which e2e/servers.spec.ts bootstrapped,
 // has been collecting readings since.
 
@@ -39,10 +39,12 @@ test("after a minute of collection, the test server's page shows a memory chart 
   await expect(page.getByRole("cell", { name: /^\d+%, [\d.]+ GB of [\d.]+ GB$/ }).first()).toBeVisible();
 });
 
-test("a failed build shows a notification in the bell; marking it read clears the count", async ({
+test("a failed update shows a notification in the bell; marking it read clears the count", async ({
   page,
 }) => {
-  test.setTimeout(15 * 60_000); // a bootstrap (up to ten minutes) and a failed build
+  // A bootstrap (up to ten minutes), a new instance (4 to 6 minutes: the test server has
+  // Odoo 17.0 since e2e/instances.spec.ts) and a failed update.
+  test.setTimeout(30 * 60_000);
   await newTeam(page, "Watch");
   const teamPath = teamPathOf(page.url());
   const bell = (name: string | RegExp) => page.getByRole("button", { name });
@@ -64,24 +66,21 @@ test("a failed build shows a notification in the bell; marking it read clears th
     });
   });
 
-  await test.step("a build fails: its project's deploy key was never authorized", async () => {
-    await page.getByRole("link", { name: "Projects" }).click();
-    await page.getByRole("link", { name: "New project" }).click();
-    await page.getByRole("textbox", { name: "Name", exact: true }).fill("unauthorized-addons");
-    await page.getByRole("textbox", { name: "Git URL" }).fill("git@testserver:/srv/git/sample_addons.git");
-    await page.getByRole("combobox", { name: "Odoo version" }).selectOption("17.0");
-    await page.getByRole("button", { name: "Create project" }).click();
-    await page.getByRole("link", { name: "Open the project" }).click();
-    await deployBranch(page, "main");
-    await expect(page.getByText("Failed", { exact: true }).filter({ visible: true })).toBeVisible({
-      timeout: 3 * 60_000,
-    });
+  await test.step("an update fails: its repository's deploy key was never authorized", async () => {
+    await createInstance(page, { name: "watch", server: "watch-server" });
+    await instanceStatus(page, "Running", 20);
+    await instanceTab(page, "Repositories").click();
+    const access = await attachRepository(page, { url: "git@testserver:/srv/git/sample_addons.git" });
+    await access.getByRole("button", { name: "Deploy it" }).click();
+    await expect(
+      page.getByRole("region", { name: "Update", exact: true }).getByText("Failed", { exact: true }),
+    ).toBeVisible({ timeout: 3 * 60_000 });
   });
 
   await expect(bell("Notifications, 1 unread")).toBeVisible({ timeout: 60_000 }); // asks every 30 s
   await bell("Notifications, 1 unread").click();
   const dialog = page.getByRole("dialog", { name: "Notifications" });
-  await expect(dialog.getByText("Build of main on unauthorized-addons failed")).toBeVisible();
+  await expect(dialog.getByText("Update of watch failed")).toBeVisible();
   await dialog.getByRole("button", { name: "Mark read" }).click();
   await expect(bell("Notifications")).toBeVisible();
   await expect(bell(/unread/)).toHaveCount(0);

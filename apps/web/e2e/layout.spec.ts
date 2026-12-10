@@ -3,9 +3,9 @@ import { admin, teamPathOf, teamUrl } from "./test-user";
 
 // The layout system's fixed positions (the design's "Layout system (hard rule)"),
 // and the full-width rule (decision 0004, point 13), checked on every page an owner
-// reaches. Runs last, on what the projects before it leave: web-1 and its runs, the
-// deployed project with its main instance, its builds, backups and activity. A fresh
-// team of its own gives the empty lists.
+// reaches. Runs last, on what the projects before it leave: web-1 and its runs, shop,
+// production, with its repository, updates, backups and activity. A fresh team of its
+// own gives the empty lists.
 
 /** A page to check; `paginated` when its primary list must show a pager. */
 type Entry = { name: string; path: string; paginated?: boolean };
@@ -24,25 +24,30 @@ test("every page keeps the layout's positions", async ({ page }) => {
   const entries: Entry[] = [
     { name: "Overview", path: team },
     { name: "Teams", path: "/teams", paginated: true },
-    { name: "Projects", path: `${team}/projects`, paginated: true },
+    { name: "Instances, as cards", path: `${team}/instances`, paginated: true },
+    { name: "Instances, as a list", path: `${team}/instances?view=list`, paginated: true },
     { name: "Servers", path: `${team}/servers`, paginated: true },
     { name: "Activity", path: `${team}/activity`, paginated: true },
   ];
 
-  // Records and their tabs, found as a user finds them.
-  const project = await firstRowLink(page, `${team}/projects`);
-  entries.push(...(await recordTabs(page, project, "Project", ["Builds", "Backups"])));
-  await page.goto(project);
-  const instance = await page.locator('a[href*="/instances/"]').first().getAttribute("href");
-  expect(instance, "the pipeline links to the deployed instance").toBeTruthy();
-  entries.push(...(await recordTabs(page, instance!, "Instance", ["Builds", "Backups"])));
+  // Records and their tabs, found as a user finds them: the instance from its card.
+  const instance = await firstCardLink(page, `${team}/instances`);
+  entries.push(...(await recordTabs(page, instance, "Instance", ["Updates", "Backups"])));
+  const update = await firstRowLink(page, `${instance}/updates`);
+  entries.push({ name: "Instance: an update", path: update });
+  // shop is production, which has no Mail tab: "watch", in team Watch (e2e/monitoring.spec.ts), has.
+  await page.goto("/teams");
+  await page.getByRole("link", { name: "Watch", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Team Watch" })).toBeVisible();
+  const watch = await firstCardLink(page, `${teamPathOf(page.url())}/instances`);
+  entries.push({ name: "Instance off production: Mail", path: `${watch}/mail` });
   entries.push({ name: "A server", path: await firstRowLink(page, `${team}/servers`), paginated: true });
   entries.push(...(await recordTabs(page, `${team}/settings/general`, "Team settings", ["Members"])));
   // Form pages, in two-column sections like every Settings tab above.
   entries.push(
     { name: "New team", path: "/teams/new" },
     { name: "Add server", path: `${team}/servers/new` },
-    { name: "New project", path: `${team}/projects/new` },
+    { name: "New instance", path: `${team}/instances/new` },
   );
 
   // Empty lists, in a team with nothing in it yet.
@@ -55,7 +60,7 @@ test("every page keeps the layout's positions", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Team Untouched" })).toBeVisible();
   const empty = teamPathOf(page.url());
   const emptyEntries: Entry[] = [
-    { name: "Projects, none yet", path: `${empty}/projects`, paginated: true },
+    { name: "Instances, none yet", path: `${empty}/instances`, paginated: true },
     { name: "Servers, none yet", path: `${empty}/servers`, paginated: true },
     { name: "Activity, none yet", path: `${empty}/activity`, paginated: true },
   ];
@@ -72,7 +77,7 @@ test("every page keeps the layout's positions", async ({ page }) => {
       expect.soft(lists.map((list) => list.rows), `${entry.name}: no rows`).toEqual(lists.map(() => 0));
     });
   }
-  await check(page, { name: "New project, no server yet", path: `${empty}/projects/new` });
+  await check(page, { name: "New instance, no server yet", path: `${empty}/instances/new` });
 
   // The Overview, with data and empty, at each width, for the owner (T-053).
   for (const [name, path] of [
@@ -90,11 +95,26 @@ test("every page keeps the layout's positions", async ({ page }) => {
   }
 });
 
+/** The href of the first card of the Instances list at `path`, in its card view: the instance it opens. */
+async function firstCardLink(page: Page, path: string) {
+  await page.goto(path);
+  const href = await page.locator("[data-card-grid] [data-card]").first().locator("a[href]").first().getAttribute("href");
+  expect(href, `${path} shows an instance to open`).toBeTruthy();
+  return href!;
+}
+
 /** The href of the first row of the list at `path`: the record it opens. */
 async function firstRowLink(page: Page, path: string) {
   await page.goto(path);
   const rows = page.locator('[data-list="primary"] tbody tr');
-  const href = await rows.first().locator("a[href]").first().getAttribute("href");
+  await expect(rows.first()).toBeVisible();
+  // A row opens its record from its first link, or, without one, by a click.
+  const link = await rows.first().locator("a[href]").first().getAttribute("href", { timeout: 2_000 }).catch(() => null);
+  if (link) return link;
+  const before = page.url();
+  await rows.first().click();
+  await expect(page).not.toHaveURL(before);
+  const href = new URL(page.url()).pathname;
   expect(href, `${path} lists something to open`).toBeTruthy();
   return href!;
 }
@@ -118,7 +138,8 @@ async function recordTabs(page: Page, path: string, record: string, paginated: s
 /**
  * Every visible list card in page order: its kind (data-list="primary" or
  * "secondary"), its rows, its text, and the toolbar right before it, if any, with
- * the right edges of the toolbar and of its pager.
+ * the right edges of the toolbar and of its pager. A list of cards (CardGrid) has
+ * its cards for rows, and is a card when each of its cards is.
  */
 function listsOf(page: Page) {
   return page.evaluate(() => {
@@ -133,11 +154,15 @@ function listsOf(page: Page) {
         toolbar = { right: element.getBoundingClientRect().right, pager: pager?.getBoundingClientRect().right };
         continue;
       }
+      const bordered = (box: Element) => parseFloat(getComputedStyle(box).borderTopWidth) >= 1;
+      const cards = element.matches("[data-card-grid]") ? [...element.querySelectorAll(":scope > [data-card]")] : [];
       lists.push({
         kind: element.getAttribute("data-list"),
-        rows: element.querySelectorAll("tbody tr").length,
+        rows: cards.length || element.querySelectorAll("tbody tr").length,
         text: element.textContent?.trim() ?? "",
-        bordered: parseFloat(getComputedStyle(element).borderTopWidth) >= 1,
+        bordered: cards.length
+          ? cards.every((card) => card.firstElementChild !== null && bordered(card.firstElementChild))
+          : bordered(element),
         toolbar,
       });
       toolbar = undefined;
