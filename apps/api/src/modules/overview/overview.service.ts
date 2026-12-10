@@ -47,15 +47,21 @@ export class OverviewService {
   ) {}
 
   async get(teamId: string): Promise<OverviewDto> {
-    const [tiles, serverSeries, updatesPerDay, attention, activity, production] =
-      await Promise.all([
-        this.tiles(teamId),
-        this.serverSeries(teamId),
-        this.updatesPerDay(teamId),
-        this.attention(teamId),
-        this.activity.recent(teamId, ACTIVITY),
-        this.production(teamId),
-      ]);
+    const [
+      tiles,
+      serverSeries,
+      updatesPerDay,
+      attention,
+      activity,
+      production,
+    ] = await Promise.all([
+      this.tiles(teamId),
+      this.serverSeries(teamId),
+      this.updatesPerDay(teamId),
+      this.attention(teamId),
+      this.activity.recent(teamId, ACTIVITY),
+      this.production(teamId),
+    ]);
     return {
       tiles,
       serverSeries,
