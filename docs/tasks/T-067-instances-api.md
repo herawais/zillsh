@@ -208,3 +208,44 @@ The owner allows this task to edit the engine area (`apps/api/src/engine/`): job
 1. Is the derived admin password (HMAC of the update id with a key from `ZILL_SECRET_KEY`) acceptable, or should it be random and held encrypted until the run?
 2. Should `DELETE` of a production instance require the typed name (for example `?confirm=<name>`) in the API too, as restore requires the host name?
 3. The playbook contract says the API retries a `keep` update on a missing database with `create`. I don't: an instance that once had a database stays on `keep`. Should a missing database re-create it, with a new password?
+
+### After review
+
+The coordinator answered the questions and asked for four changes. Each is on this branch. Where they conflict with what is written above, they replace it.
+
+1. **The admin password is random** (1b67426).
+   - `newAdminPassword()` in `rules.ts` gives 24 URL-safe characters (144 random bits).
+   - It is stored encrypted with `SecretBox` in `updates.admin_password` (migration `UpdateAdminPassword1796900656053`). The column is `select: false`, so it is read only when asked for.
+   - It is returned once, in the creation's 201, or in the 202 of an Update now that re-creates the database.
+   - The column is cleared as soon as the run ends, whatever the outcome:
+     - by `instance.update` in a `finally`, including its early exits (instance removing, records missing);
+     - when queueing the job fails;
+     - by the startup sweep, for every update whose run is `success` or `failed`.
+   - The engine decrypts it only into vars.json. A creation whose password is gone (for example after a restart) fails with a log line, and Update now creates the database with a new one.
+   - `SecretBox.adminPassword` and its HKDF key are removed.
+2. **Removing a production instance takes its typed name** (79c0e94, 966d469).
+   - `DELETE /instances/:id` takes the body `{confirmName}`. On a production instance, a missing or different name answers 400 with "confirmName must be the instance's name…". Other instances need nothing.
+   - The check runs after the role check, as restore checks the host name.
+   - The deploy specs send it for 'sample-addons' and 'shop'.
+   - 966d469 types the body as the DTO: as `RemoveInstanceDto | undefined` it skipped validation, so unknown fields got through.
+   - openapi.json and `docs/api/README.md` describe it. T-069's dialog sends the name it already asks for.
+3. **A missing database stays a failure** (5ff4619).
+   - Behaviour unchanged.
+   - Only the one sentence in `playbook-contract.md` changed: the api passes `create` only for an instance that never had a successful `create`, and `keep` on a missing database fails the update.
+4. **A removal cut off by a restart no longer leaves the instance stuck** (730cfb5).
+   - `instances.removal_run_id` (migration `InstanceRemovalRun1796900656054`) links an instance to its latest `instance_remove` run.
+   - The startup sweep sets an instance that is still `removing` under an interrupted run back to `failed`, so it can be removed again.
+   - A queued removal is left alone: its job survives in Redis.
+   - `src/engine/processors/stale-runs.spec.ts` checks this and the admin password clearing against the test database. With the removal recovery disabled, it fails ("expected 'removing' to be 'failed'").
+5. **Paging and a push joining a queued push:** kept as they were.
+
+**Checks, run once at the end:**
+
+| Check | Result |
+|---|---|
+| tsc, oxlint (`--type-aware --deny-warnings`), prettier, `nest build` | Pass |
+| Unit specs: `rules.spec` 11, `secret-box.spec` 4, `stale-runs.spec` 2 | Pass |
+| `migration:generate` | No drift |
+| `test/instances.e2e-spec.ts` (21) and `test/activity.e2e-spec.ts` (10) | 31/31 pass. The first run caught the unvalidated body, fixed in 966d469. |
+
+The deploy specs (`instance-jobs.spec`, `backup-jobs.spec`) were edited but not run: as decided, they run at the end of M12.
