@@ -43,7 +43,7 @@ export async function InstanceSettings({
   if (!settings) throw new Error(`GET instance settings answered ${response.status}`);
 
   return (
-    <div className="flex max-w-[720px] flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <FormSection
         title="Stage"
         description="Decides how a build sets up the database and whether mail is real. A change applies from the next build."

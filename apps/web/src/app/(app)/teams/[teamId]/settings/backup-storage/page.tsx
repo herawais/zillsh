@@ -26,19 +26,17 @@ async function BackupStorage({ params }: Pick<PageProps<"/teams/[teamId]/setting
   );
   if (team.role === "owner") return <StorageSettings teamId={team.id} storage={storage} />;
   return (
-    <div className="w-full max-w-[720px]">
-      <FormSection title="S3-compatible storage" description="Only owners can change where backups go.">
-        <p>
-          {storage ? (
-            <>
-              Backups go to <span className="font-mono">{storage.bucket}</span> at{" "}
-              <span className="font-mono">{storage.endpoint}</span>.
-            </>
-          ) : (
-            "No storage is set, so there are no backups yet."
-          )}
-        </p>
-      </FormSection>
-    </div>
+    <FormSection title="S3-compatible storage" description="Only owners can change where backups go.">
+      <p>
+        {storage ? (
+          <>
+            Backups go to <span className="font-mono">{storage.bucket}</span> at{" "}
+            <span className="font-mono">{storage.endpoint}</span>.
+          </>
+        ) : (
+          "No storage is set, so there are no backups yet."
+        )}
+      </p>
+    </FormSection>
   );
 }
