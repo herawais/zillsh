@@ -24,6 +24,20 @@ export interface InstanceUpdateJob {
   runId: string;
 }
 
+/**
+ * Apply a pending version of an instance's odoo.conf or requirements.txt with
+ * the instance_configure playbook, which restarts Odoo (T-068). The version
+ * becomes applied or failed with its run.
+ */
+export const INSTANCE_CONFIGURE = 'instance.configure';
+
+export interface InstanceConfigureJob {
+  /** The pending settings version. Its text stays in the database. */
+  versionId: string;
+  /** The queued Run that records it. */
+  runId: string;
+}
+
 /** Remove an instance with the instance_remove playbook, then delete it with its repositories and updates. */
 export const INSTANCE_REMOVE = 'instance.remove';
 

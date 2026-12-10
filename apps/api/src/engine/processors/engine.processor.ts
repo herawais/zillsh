@@ -6,10 +6,12 @@ import { ENGINE_QUEUE } from '../engine.module.js';
 import {
   BACKUP_SCHEDULE,
   INSTANCE_BACKUP,
+  INSTANCE_CONFIGURE,
   INSTANCE_REMOVE,
   INSTANCE_RESTORE,
   INSTANCE_UPDATE,
   type InstanceBackupJob,
+  type InstanceConfigureJob,
   type InstanceRemoveJob,
   type InstanceRestoreJob,
   type InstanceUpdateJob,
@@ -28,6 +30,7 @@ import {
   InstanceBackup,
   InstanceRestore,
 } from './backup-jobs.js';
+import { InstanceConfigure } from './instance-configure.js';
 import { InstanceRemove, InstanceUpdate } from './instance-jobs.js';
 import { ServerBootstrap } from './server-bootstrap.js';
 
@@ -47,6 +50,7 @@ export class EngineProcessor extends WorkerHost {
     private readonly serverBootstrap: ServerBootstrap,
     private readonly instanceUpdate: InstanceUpdate,
     private readonly instanceRemove: InstanceRemove,
+    private readonly instanceConfigure: InstanceConfigure,
     private readonly metrics: MetricsCollector,
     private readonly delivery: NotificationDelivery,
     private readonly instanceBackup: InstanceBackup,
@@ -93,6 +97,8 @@ export class EngineProcessor extends WorkerHost {
         return this.instanceUpdate.run(job.data as InstanceUpdateJob);
       case INSTANCE_REMOVE:
         return this.instanceRemove.run(job.data as InstanceRemoveJob);
+      case INSTANCE_CONFIGURE:
+        return this.instanceConfigure.run(job.data as InstanceConfigureJob);
       case INSTANCE_BACKUP:
         return this.instanceBackup.run(job.data as InstanceBackupJob);
       case INSTANCE_RESTORE:
