@@ -118,6 +118,14 @@ export class Instance {
   @Column({ name: 'managed_conf', type: 'text', nullable: true })
   managedConf: string | null;
 
+  /**
+   * The latest instance_remove run, so a restart that interrupts it can set
+   * the instance back to `failed` (stale-runs). No foreign key, like runs'
+   * other readers.
+   */
+  @Column({ name: 'removal_run_id', type: 'uuid', nullable: true })
+  removalRunId: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 }

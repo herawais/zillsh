@@ -283,7 +283,6 @@ export class InstancesService {
           );
         if (instance.status === 'removing')
           throw new ConflictException('This instance is already being removed');
-        await manager.update(Instance, instance.id, { status: 'removing' });
         const run = await manager.save(
           manager.create(Run, {
             serverId: instance.serverId,
@@ -292,6 +291,10 @@ export class InstancesService {
             createdBy: actor.userId,
           }),
         );
+        await manager.update(Instance, instance.id, {
+          status: 'removing',
+          removalRunId: run.id,
+        });
         return { instance, run };
       },
     );
