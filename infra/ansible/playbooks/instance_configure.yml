@@ -1,5 +1,5 @@
-# Applies a deployed instance's settings without a deploy: extra odoo.conf options and
-# extra Python packages. Contract: docs/architecture/playbook-contract.md, section
+# Applies a deployed instance's settings without a deploy: its own odoo.conf lines and
+# its Python requirements. Contract: docs/architecture/playbook-contract.md, section
 # instance_configure.
 - name: Configure an Odoo instance
   hosts: target
@@ -24,7 +24,7 @@
       vars:
         instance_configure_checks:
           zill_instance_id must be 8 lowercase letters and digits: >-
-            {{ zill_instance_id | default('') is match('^[a-z0-9]{8}$') }}
+            {{ zill_instance_id | default('') is match('^[a-z0-9]{8}\Z') }}
           zill_odoo_version must be a supported Odoo version: >-
             {{ zill_odoo_version | default('') in odoo_deps_python_versions }}
           zill_http_port and zill_gevent_port must be two different ports from 1024 to 65535: >-
@@ -32,15 +32,14 @@
                and zill_http_port != zill_gevent_port
                and [zill_http_port, zill_gevent_port] | min >= 1024 and [zill_http_port, zill_gevent_port] | max <= 65535 }}
           zill_hostname must be a lowercase host name: >-
-            {{ zill_hostname | default('') is match('^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$') }}
+            {{ zill_hostname | default('') is match('^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\Z') }}
           zill_tls must be none or letsencrypt: >-
             {{ zill_tls | default('') in ['none', 'letsencrypt'] }}
           zill_mail_catcher must be true or false: >-
             {{ zill_mail_catcher | default(none) is boolean }}
-          zill_odoo_options and zill_python_packages are required: >-
-            {{ zill_odoo_options is defined and zill_python_packages is defined }}
         instance_configure_problems: "{{ instance_configure_checks | dict2items | rejectattr('value') | map(attribute='key') }}"
 
+    # zill_odoo_conf and zill_requirements, both required.
     - name: Check the instance's settings
       ansible.builtin.import_role:
         name: odoo_instance
@@ -57,7 +56,7 @@
       ansible.builtin.copy:
         dest: "{{ zill_result_file }}"
         mode: "0600"
-        content: "{}\n"
+        content: "{{ {'odoo_conf_managed': odoo_instance_conf_managed_report} | to_nice_json }}\n"
       delegate_to: localhost
       become: false
       changed_when: false # reports to the engine; changes nothing on the server

@@ -1,0 +1,197 @@
+# Brings the instance's attached repositories (zill_repositories) to their commits,
+# for instance_deploy (server-layout.md: repos/<id>/ and .ssh/repo_<id>), then finds
+# their modules and the addons path.
+#
+# Every repository is fetched first, while nothing the instance runs changes. A
+# repository that cannot be read fails the run there and leaves the server as it was:
+# the stored keys and checkouts stay, and checkouts this run started are removed.
+# Then each repository is checked out, with its submodules; if that fails, the
+# checkouts go back to their previous commits. Git always runs as the instance user,
+# with the repository's own key.
+
+- name: Look for the repositories' checkouts
+  ansible.builtin.stat:
+    path: "{{ odoo_instance_home }}/repos/{{ item.id }}/.git"
+  loop: "{{ odoo_instance_repositories }}"
+  loop_control:
+    label: "{{ item.id }}"
+  register: odoo_instance_checkouts
+
+- name: Fetch every repository before anything changes
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  block:
+    # Beside the stored keys, which a failed fetch leaves as they were.
+    - name: Prepare the repositories' deploy keys
+      ansible.builtin.copy:
+        content: "{{ item.deploy_key | trim }}\n"
+        dest: "{{ odoo_instance_home }}/.ssh/repo_{{ item.id }}.new"
+        mode: "0600"
+      loop: "{{ zill_repositories | rejectattr('deploy_key', 'eq', '') | rejectattr('url', 'match', 'https://') }}"
+      no_log: true
+
+    # Prints the commit to check out, the checkout's current commit (empty for a new
+    # checkout) and the commit's first line. Exits 3 when the commit is not there.
+    - name: Fetch each repository
+      ansible.builtin.command:
+        argv: [sh, -c, "{{ odoo_instance_fetch }}", sh, "{{ item.url }}", "{{ item.branch }}", "{{ item.commit }}", "{{ item.id }}"]
+        chdir: "{{ odoo_instance_home }}/repos"
+      environment:
+        GIT_TERMINAL_PROMPT: "0"
+        GIT_SSH_COMMAND: >-
+          {{ odoo_instance_git_ssh }}{{ (' -o IdentitiesOnly=yes -i ' ~ odoo_instance_home ~ '/.ssh/repo_' ~ item.id ~ '.new')
+                                        if item.keyed else '' }}
+      vars:
+        odoo_instance_fetch: |
+          url=$1 branch=$2 commit=$3 dir=$4
+          if [ -d "$dir/.git" ]; then
+            current=$(git -C "$dir" rev-parse --quiet --verify 'HEAD^{commit}') || current=
+            git -C "$dir" fetch --quiet --no-tags --force "$url" "+refs/heads/$branch:refs/remotes/origin/$branch" || exit 1
+          else
+            current=
+            git clone --quiet --no-checkout --single-branch --branch "$branch" "$url" "$dir" || exit 1
+          fi
+          target=${commit:-refs/remotes/origin/$branch}
+          git -C "$dir" rev-parse --quiet --verify "$target^{commit}" || exit 3
+          printf '%s\n' "$current"
+          git -C "$dir" log -1 --format=%s "$target^{commit}" --
+      loop: "{{ odoo_instance_repositories }}"
+      loop_control:
+        label: "{{ item.id }}: {{ item.url }}, {{ item.commit or item.branch }}"
+      register: odoo_instance_fetched
+      changed_when: false # a fetch changes nothing the instance runs
+      failed_when: false
+
+    - name: Check every repository could be read
+      ansible.builtin.assert:
+        that: odoo_instance_unread | length == 0
+        fail_msg: >-
+          {{ odoo_instance_unread | selectattr('rc', 'ne', 3) | map(attribute='item.url')
+               | zip(odoo_instance_unread | selectattr('rc', 'ne', 3) | map(attribute='stderr') | map('regex_replace', '\s*\n\s*', ' '))
+               | map('join', ': ') | map('regex_replace', '^', 'Could not read repository ') | list
+             + odoo_instance_unread | selectattr('rc', 'eq', 3) | map(attribute='item.url')
+               | zip(odoo_instance_unread | selectattr('rc', 'eq', 3) | map(attribute='item.commit'))
+               | map('join', ' has no commit ') | map('regex_replace', '^', 'Repository ') | list }}
+        quiet: true
+      vars:
+        odoo_instance_unread: "{{ odoo_instance_fetched.results | rejectattr('rc', 'eq', 0) | list }}"
+  rescue:
+    - name: Remove the checkouts this run started
+      ansible.builtin.file:
+        path: "{{ odoo_instance_home }}/repos/{{ item.item.id }}"
+        state: absent
+      loop: "{{ odoo_instance_checkouts.results | rejectattr('stat.exists') | list }}"
+      loop_control:
+        label: "{{ item.item.id }}"
+
+    - name: Remove the deploy keys this run prepared
+      ansible.builtin.file:
+        path: "{{ odoo_instance_home }}/.ssh/repo_{{ item.id }}.new"
+        state: absent
+      loop: "{{ odoo_instance_repositories }}"
+      loop_control:
+        label: "{{ item.id }}"
+
+    - name: Report the repositories that could not be read
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_result.msg }}"
+
+- name: Note the commit each repository goes to
+  ansible.builtin.set_fact:
+    odoo_instance_targets: >-
+      {{ odoo_instance_targets | default({}) | combine({item.item.id: {'commit': item.stdout_lines[0],
+                                                                         'current': item.stdout_lines[1] | default(''),
+                                                                         'message': item.stdout_lines[2] | default('')}}) }}
+  loop: "{{ odoo_instance_fetched.results }}"
+  loop_control:
+    label: "{{ item.item.id }}"
+
+- name: Check out every repository
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  block:
+    - name: Store the repositories' deploy keys
+      ansible.builtin.command:
+        argv: [mv, --force, "repo_{{ item.id }}.new", "repo_{{ item.id }}"]
+        chdir: "{{ odoo_instance_home }}/.ssh"
+      loop: "{{ odoo_instance_repositories | selectattr('keyed') | list }}"
+      loop_control:
+        label: "{{ item.id }}"
+      changed_when: true
+
+    # Local changes to tracked files are discarded; files git does not track stay.
+    - name: Check out each repository at its commit, with submodules
+      ansible.builtin.command:
+        argv: [sh, -ec, "{{ odoo_instance_checkout }}", sh, "{{ item.url }}", "{{ odoo_instance_targets[item.id].commit }}"]
+        chdir: "{{ odoo_instance_home }}/repos/{{ item.id }}"
+      environment:
+        GIT_TERMINAL_PROMPT: "0"
+        GIT_SSH_COMMAND: >-
+          {{ odoo_instance_git_ssh }}{{ (' -o IdentitiesOnly=yes -i ' ~ odoo_instance_home ~ '/.ssh/repo_' ~ item.id)
+                                        if item.keyed else '' }}
+      vars:
+        odoo_instance_checkout: |
+          git config remote.origin.url "$1"
+          git checkout --quiet --force --detach "$2"
+          git submodule sync --quiet --recursive
+          git submodule update --quiet --init --recursive --force
+      loop: "{{ odoo_instance_repositories }}"
+      loop_control:
+        label: "{{ item.id }}: {{ odoo_instance_targets[item.id].commit }}"
+      changed_when: true
+  rescue:
+    - name: Put the repositories back at their previous commits
+      ansible.builtin.command:
+        argv:
+          - sh
+          - -c
+          - git checkout --quiet --force --detach "$1" && git submodule update --quiet --init --recursive --force
+          - sh
+          - "{{ odoo_instance_targets[item.id].current }}"
+        chdir: "{{ odoo_instance_home }}/repos/{{ item.id }}"
+      when: odoo_instance_targets[item.id].current | length > 0
+      loop: "{{ odoo_instance_repositories }}"
+      loop_control:
+        label: "{{ item.id }}: {{ odoo_instance_targets[item.id].current }}"
+      changed_when: true
+      failed_when: false
+
+    - name: Remove the checkouts this run started
+      ansible.builtin.file:
+        path: "{{ odoo_instance_home }}/repos/{{ item.item.id }}"
+        state: absent
+      loop: "{{ odoo_instance_checkouts.results | rejectattr('stat.exists') | list }}"
+      loop_control:
+        label: "{{ item.item.id }}"
+
+    - name: Report the repositories that could not be checked out
+      ansible.builtin.fail:
+        msg: >-
+          {{ odoo_instance_failed | map(attribute='item.url')
+             | zip(odoo_instance_failed | map(attribute='stderr') | map('regex_replace', '\s*\n\s*', ' '))
+             | map('join', ': ') | map('regex_replace', '^', 'Could not check out repository ') | list
+             or [ansible_failed_result.msg] }}
+      vars:
+        odoo_instance_failed: "{{ ansible_failed_result.results | default([]) | selectattr('failed', 'defined') | selectattr('failed') | list }}"
+
+- name: Find the repositories' modules
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.script:
+    cmd: >-
+      find_modules.py {{ odoo_instance_repositories_in_path | map(attribute='id')
+                         | map('regex_replace', '^', odoo_instance_home ~ '/repos/') | join(' ') }}
+    executable: python3
+  register: odoo_instance_found
+  changed_when: false
+
+# Addons repositories in order, then Enterprise, then Odoo's own addons. A module in
+# more than one repository loads from the first.
+- name: Note the modules and the addons path
+  ansible.builtin.set_fact:
+    odoo_instance_modules: "{{ (odoo_instance_found.stdout | from_json).repositories }}"
+    odoo_instance_duplicates: "{{ (odoo_instance_found.stdout | from_json).duplicates }}"
+    odoo_instance_addons_paths: >-
+      {{ odoo_instance_repositories_in_path | map(attribute='id') | map('extract', (odoo_instance_found.stdout | from_json).repositories)
+         | map(attribute='addons_paths') | flatten
+         + [odoo_instance_source ~ '/odoo/addons', odoo_instance_source ~ '/addons'] }}
