@@ -95,3 +95,59 @@ test("FormFooter spans the form's width, with its buttons at the right edge", ()
   expect(status.classList.contains("grow")).toBe(true);
   expect(buttons.map((button) => button.textContent)).toEqual(["Cancel", "Save"]);
 });
+
+test("FormFooter names its Cancel and submit as asked; without the shortcut, ⌘S submits nothing", async () => {
+  const onSubmit = vi.fn();
+  const onCancel = vi.fn();
+  render(
+    <form
+      method="post"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      <FormFooter dirty saving={false} onCancel={onCancel} cancelLabel="Back" submitLabel="Apply and restart" shortcut={false} />
+    </form>,
+  );
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Back", "Apply and restart"]);
+  await ctrlS();
+  await ctrlS({ metaKey: true });
+  expect(onSubmit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(onCancel).toHaveBeenCalledOnce();
+});
+
+test("FormFooter with onlyWhenDirty shows once the form has changes or while it saves", async () => {
+  const onSubmit = vi.fn();
+  const footer = (dirty: boolean, saving = false) => (
+    <form
+      method="post"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      <input aria-label="Name" />
+      <FormFooter dirty={dirty} saving={saving} onCancel={vi.fn()} onlyWhenDirty />
+    </form>
+  );
+  const { container, rerender } = render(footer(false));
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(container.querySelector("[data-form-footer]")).toBeNull();
+  // Hidden, ⌘S in its form neither submits nor opens the browser's "Save page as".
+  screen.getByRole("textbox", { name: "Name" }).focus();
+  const keystroke = new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true });
+  await act(async () => document.activeElement!.dispatchEvent(keystroke));
+  expect(keystroke.defaultPrevented).toBe(true);
+  expect(onSubmit).not.toHaveBeenCalled();
+
+  rerender(footer(true));
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Cancel", "Save"]);
+  expect(screen.getByText("Unsaved changes")).toBeDefined();
+  await ctrlS();
+  expect(onSubmit).toHaveBeenCalledOnce();
+
+  rerender(footer(false, true));
+  expect(screen.getByRole("button", { name: "Saving…" })).toHaveProperty("disabled", true);
+});

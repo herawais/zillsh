@@ -81,3 +81,43 @@ test("FormSection: a section that follows another starts with a rule", () => {
   expect(ruled(first)).toBe(true); // first in its form, after the General section
   expect(ruled(second)).toBe(true); // after First, beyond the alert
 });
+
+test("FormSection: a section after a form that holds one starts with a rule, as on the instance's Settings tab", () => {
+  render(
+    <div>
+      <form>
+        <FormSection title="General">
+          <input aria-label="Domain" />
+        </FormSection>
+      </form>
+      <form>
+        <FormSection title="Odoo configuration">
+          <p>odoo.conf</p>
+        </FormSection>
+      </form>
+    </div>,
+  );
+  const general = screen.getByRole("region", { name: "General" });
+  const odoo = screen.getByRole("region", { name: "Odoo configuration" });
+  expect(classes(odoo)).toContain("[form:has([data-form-section])~form>&]:border-t");
+  const rule = "form:has([data-form-section]) ~ form > *";
+  expect(general.matches(rule)).toBe(false);
+  expect(odoo.matches(rule)).toBe(true);
+});
+
+test("FormSection wide: the title above, and the panel across the full width, for a side-by-side diff", () => {
+  render(
+    <FormSection title="Odoo configuration" description="Review your change." wide>
+      <p>The diff</p>
+    </FormSection>,
+  );
+  const section = screen.getByRole("region", { name: "Odoo configuration" });
+  expect(section.hasAttribute("data-form-section-wide")).toBe(true);
+  const grid = section.firstElementChild!;
+  const [heading, panel] = [...grid.children];
+  expect(classes(grid).filter((name) => name.includes("grid-cols"))).toEqual([]);
+  expect(heading.matches("[data-form-section-heading]")).toBe(true);
+  expect(panel.matches("[data-form-panel]")).toBe(true);
+  expect(classes(panel).filter((name) => name.includes("col-span"))).toEqual([]);
+  expect(panel.textContent).toBe("The diff");
+});

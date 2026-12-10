@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { StatusPill } from "./status-pill";
+import { StatusPill, statusWords } from "./status-pill";
 
 afterEach(cleanup);
 
@@ -33,4 +33,14 @@ test("an instance being created or updated is busy: a spinner and a warning", ()
     expect(pill.querySelector(".animate-spin")).not.toBeNull();
     cleanup();
   }
+});
+
+test("a settings file's versions: applying is busy, applied good, failed critical", () => {
+  render(<StatusPill status={statusWords.settings.pending} />);
+  const applying = screen.getByText("Applying");
+  expect(applying.className).toContain("text-status-warning-text");
+  expect(applying.querySelector(".animate-spin")).not.toBeNull();
+  cleanup();
+  expect(toneOf(statusWords.settings.applied)).toBe("good");
+  expect(toneOf(statusWords.settings.failed)).toBe("critical");
 });

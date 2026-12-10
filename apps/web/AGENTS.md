@@ -55,7 +55,7 @@ apps/web/
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
    │  ├─ app-header.tsx  the header: Zillsh mark and the team's sections; live slot, team-switcher.tsx, bell, user menu
-   │  ├─ kit/            the layout kit: templates, page header, lists, forms, menus, dialogs, pills
+   │  ├─ kit/            the layout kit: templates, page header, lists, forms, menus, dialogs, pills; CodeEditor and DiffView, on CodeMirror 6
    │  ├─ notification-bell.tsx  the header's bell: the current team's notifications
    │  ├─ instances-list.tsx  the Instances list, as instance-card.tsx cards or as rows (`?view=list`)
    │  ├─ new-instance.tsx  New instance; admin-password-dialog.tsx shows the admin login once
@@ -65,8 +65,9 @@ apps/web/
    │  ├─ updates-list.tsx  the Updates tab's list; update-view.tsx one update, its commits and log
    │  ├─ metrics.tsx     server and instance charts, and the Overview's CPU line
    │  ├─ backups-list.tsx  an instance's backups, with backup-controls.tsx
+   │  ├─ instance-settings.tsx  the Settings tab: instance-general.tsx, then a settings-file.tsx each for odoo.conf and requirements.txt, with settings-history.tsx
    │  └─ ui/             shadcn/ui components
-   ├─ hooks/             use-api-call.ts, use-hydrated.ts, use-dirty-form.ts
+   ├─ hooks/             use-api-call.ts, use-hydrated.ts, use-dirty-form.ts, use-run-log.ts (a run's log, followed to its end)
    └─ lib/
       ├─ current-user.ts getCurrentUser() and getTeam() for server components
       ├─ roles.ts        the role table: what each role may do
@@ -83,8 +84,9 @@ The owner's hard rule: the same thing is always in the same place, so every page
   - from `lg`, the section's title and a one- or two-line description take the left third, and its fields a panel across the right two thirds; below `lg` they stack
   - sections follow each other separated by a rule, not as separate cards
   - fields take the panel's width; short related fields (soft and hard memory) may sit two to a row
-  - the `FormFooter` spans the content width, its buttons at the right edge
+  - the `FormFooter` spans the content width, its buttons at the right edge; on an instance's Settings tab it shows only once its form has changes (`onlyWhenDirty`)
   - the `DangerZone` is the last section: "Danger zone" on the left, a red-bordered panel on the right
+  - only a side-by-side diff (`DiffView`) may span the content width: its section is `wide`, the title above the panel
 - **Page header,** exactly one per page: the breadcrumb at top left, the title and its pills below it, one line of meta. Actions on the right: secondary ones, then the one primary action, then "⋯". Its left edge and its last action's right edge line up with the app header's content edges (the Zillsh mark and the user menu).
 - **Delete and remove** appear only as the last, red item of a "⋯" menu (`destructive: true`), in a `DangerZone`, or in a `ConfirmDialog`, never as a button beside other actions.
 - **Lists:**
@@ -158,7 +160,7 @@ Every spec follows this state convention:
 - **A second browser** is `browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })`. Without the empty state it inherits the project's and is logged in as the owner.
 - **The test server** is reachable from the `e2e` service as `ubuntu@testserver` with the dev key. `e2e/helpers.ts` runs commands there (`onTestServer`), adds and bootstraps it through the UI (`addServer`, `trustAndBootstrap`), and adds a developer or an admin to a team (`newDeveloper`, `newMember`). Servers that specs bootstrap there stay for the rest of the run.
 - **The fixture repository and Odoo:** `sampleAddons(...)` runs T-018's `sample-addons.sh` (`publish`, `authorize`, `commit`, `branch <name>`). `odoo(hostname, instanceId, password)` calls an instance's XML-RPC as `admin`, with the password New instance showed once, through the test server's Nginx, to create and count records and read system parameters.
-- **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `instances` Playwright project, which starts after `chromium` (see `playwright.config.ts`). The `monitor` project starts after `instances`, for the same reason; it also reads the readings of `web-1` from `e2e/servers.spec.ts`. Then `devtools` and `instance` read shop, `production` makes it production and copies it into a new instance (`e2e/production.spec.ts`), `backups` backs it up and restores it, and the `layout` project, last, walks every page on what they all leave (`e2e/layout.spec.ts`).
+- **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `instances` Playwright project, which starts after `chromium` (see `playwright.config.ts`). The `monitor` project starts after `instances`, for the same reason; it also reads the readings of `web-1` from `e2e/servers.spec.ts`. Then `devtools` and `instance` read shop, `production` makes it production and copies it into a new instance (`e2e/production.spec.ts`), `backups` backs it up and restores it, `settings` edits its odoo.conf and requirements.txt (`e2e/settings.spec.ts`), and the `layout` project, last, walks every page on what they all leave (`e2e/layout.spec.ts`).
 - **A spec that needs its own notifications or settings** creates a team of its own, named after "Ops" alphabetically, as `e2e/monitoring.spec.ts` does.
 - **A deployed instance** comes from `e2e/instances.spec.ts`, which creates "shop" (17.0, demo data) in the `instances` project, deploys the fixture's `main` into it, and saves its id, path, host name and admin password to `e2e/.auth/instance-shop.json` (git-ignored): `sharedInstance("shop")` reads it. Specs that need it run in a project after `instances` and open it from its card on the Instances list, as `e2e/instance.spec.ts` does.
 

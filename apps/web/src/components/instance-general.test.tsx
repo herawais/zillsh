@@ -19,11 +19,17 @@ function renderGeneral(rights: { canEdit: boolean; canSwitchProduction: boolean 
 
 const box = (name: string) => screen.getByRole("textbox", { name }) as HTMLInputElement;
 
-test("name, server and version read-only; the domain editable, empty for <name>.<base domain>", () => {
+test("name, server and version as text, not fields; the domain editable, empty for <name>.<base domain>", () => {
   renderGeneral({ canEdit: true, canSwitchProduction: true });
-  expect(box("Name").readOnly).toBe(true);
-  expect(box("Server").readOnly).toBe(true);
-  expect(box("Odoo version")).toHaveProperty("value", "17.0");
+  const facts = screen.getAllByRole("term").map((term) => [term.textContent, term.nextElementSibling?.textContent]);
+  expect(facts).toEqual([
+    ["Name", "shop"],
+    ["Server", "web-1"],
+    ["Odoo version", "17.0"],
+  ]);
+  expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Server" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Odoo version" })).toBeNull();
   expect(box("Domain").readOnly).toBe(false);
   expect(box("Domain").placeholder).toBe("shop.zill.test");
   expect(screen.getByText(/Leave empty for shop.zill.test/)).toBeDefined();
@@ -33,7 +39,10 @@ test("name, server and version read-only; the domain editable, empty for <name>.
 test("Save sends the domain and links to the update it queued", async () => {
   patch.mockResolvedValue({ data: { instance: shop, update: { id: "u4" } }, response: { ok: true, status: 200 } });
   renderGeneral({ canEdit: true, canSwitchProduction: false });
+  // The footer shows once the form has changes.
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   fireEvent.change(box("Domain"), { target: { value: "Shop.Example.com" } });
+  expect(screen.getByRole("button", { name: "Save" })).toBeDefined();
   await act(async () => fireEvent.submit(box("Domain").form!));
   expect(patch).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}", {
     params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },

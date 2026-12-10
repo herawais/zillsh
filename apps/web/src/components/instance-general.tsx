@@ -15,6 +15,7 @@ import { api } from "@/lib/api/client";
 import { orThrow } from "@/lib/api/error-message";
 import type { components } from "@/lib/api/schema";
 import { fieldErrors } from "@/lib/field-errors";
+import { cn } from "@/lib/utils";
 
 type Instance = Pick<
   components["schemas"]["InstanceDetailDto"],
@@ -120,20 +121,21 @@ export function InstanceGeneral({
           title="General"
           description="Its name, server and Odoo version never change. Changing its domain or switching production queues an update."
         >
-          <Field>
-            <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
-            <Input id={`${id}-name`} value={instance.name} readOnly className="font-mono" />
-          </Field>
-          <div className="grid gap-[18px] sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor={`${id}-server`}>Server</FieldLabel>
-              <Input id={`${id}-server`} value={instance.serverName} readOnly />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${id}-version`}>Odoo version</FieldLabel>
-              <Input id={`${id}-version`} value={instance.odooVersion} readOnly />
-            </Field>
-          </div>
+          {/* Fixed at creation: shown as text, not as fields. */}
+          <dl className="grid gap-[18px] sm:grid-cols-3">
+            {(
+              [
+                ["Name", instance.name, "font-mono"],
+                ["Server", instance.serverName, ""],
+                ["Odoo version", instance.odooVersion, ""],
+              ] as const
+            ).map(([label, value, font]) => (
+              <div key={label} className="flex min-w-0 flex-col gap-1.5">
+                <dt className="text-sm leading-snug font-medium">{label}</dt>
+                <dd className={cn("text-sm [overflow-wrap:anywhere] text-muted-foreground", font)}>{value}</dd>
+              </div>
+            ))}
+          </dl>
           <Field data-invalid={domainError ? true : undefined}>
             <FieldLabel htmlFor={`${id}-domain`}>Domain</FieldLabel>
             <Input
@@ -176,6 +178,8 @@ export function InstanceGeneral({
           <FormFooter
             dirty={dirty}
             saving={saving}
+            // The Settings tab shows a section's footer once its form has changes.
+            onlyWhenDirty
             onCancel={() => {
               reset();
               setErrors(undefined);
