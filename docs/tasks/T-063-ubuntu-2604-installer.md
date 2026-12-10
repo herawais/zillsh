@@ -2,7 +2,7 @@
 id: T-063
 title: Ubuntu 26.04 for the installer and the test images
 area: platform
-status: todo
+status: done
 depends_on: [T-062]
 ---
 
