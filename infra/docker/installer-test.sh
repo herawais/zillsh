@@ -549,8 +549,8 @@ case16() { # this server: a team adds it, and its bootstrap reaches Ready here (
 cases=("$@")
 ((${#cases[@]})) || cases=(9 3 8 1 2 4 5 6 7 10 11 12 13 14 15 16)
 dc build installer-test
-printf 'install.sh from %s, on %s; logs in %s\n' "$ref" \
-  "$(dc run --rm -T installer-test sh -c '. /etc/os-release && printf %s "$PRETTY_NAME"' 2>/dev/null)" "$results"
+release=$(docker run --rm "$(dc config --images installer-test)" sh -c '. /etc/os-release && printf %s "$PRETTY_NAME"')
+printf 'install.sh from %s, on %s; logs in %s\n' "$ref" "$release" "$results"
 # Leftovers of an interrupted run would restart with the next case's Docker.
 tidy
 trap tidy EXIT
