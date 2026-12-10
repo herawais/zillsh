@@ -267,7 +267,11 @@ test("refused: the API's problems show on their lines, back in the editor", asyn
 test("conflict: a 409 says someone else changed the file and Reload loads it in place of the edit", async () => {
   const api = serve({ file: fileOf() });
   put.mockResolvedValue({
-    error: { statusCode: 409, message: "odoo.conf changed since you opened it: reload it, then make your change again" },
+    error: {
+      statusCode: 409,
+      code: "conflict",
+      message: "odoo.conf changed since you opened it: reload it, then make your change again",
+    },
     response: { ok: false, status: 409 },
   });
   renderFile();
@@ -288,7 +292,8 @@ test("conflict: a 409 says someone else changed the file and Reload loads it in 
 test("something running: the 409's message shows in the review, which stays open", async () => {
   serve({ file: fileOf() });
   put.mockResolvedValue({
-    error: { statusCode: 409, message: "Something is running on this instance: save once it finishes" },
+    // The code decides, not the words: these once read as a conflict.
+    error: { statusCode: 409, code: "busy", message: "Something is running: the file changed since you opened it" },
     response: { ok: false, status: 409 },
   });
   renderFile();
@@ -296,7 +301,7 @@ test("something running: the 409's message shows in the review, which stays open
   typeAtEnd("\nworkers = 3");
   await click("Review changes");
   await click("Apply and restart");
-  expect(screen.getByRole("alert").textContent).toBe("Something is running on this instance: save once it finishes");
+  expect(screen.getByRole("alert").textContent).toBe("Something is running: the file changed since you opened it");
   expect(section().hasAttribute("data-form-section-wide")).toBe(true);
 });
 
@@ -342,7 +347,7 @@ test("no database yet: read-only, and says when it becomes available, also when 
 
   serve({ file: fileOf() });
   put.mockResolvedValue({
-    error: { statusCode: 409, message: "This instance has no database yet: change its settings once an update created it" },
+    error: { statusCode: 409, code: "no_database", message: "Change its settings once an update created it" },
     response: { ok: false, status: 409 },
   });
   renderFile();

@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { ActivityDto } from '../activity/dto.js';
 import { InstanceDto } from '../instances/dto.js';
-import type { ServerStatus } from '../servers/entities.js';
 
 export const ATTENTION_KINDS = [
   'update.failed',
@@ -18,7 +18,7 @@ export class AttentionItemDto {
   kind: AttentionKind;
 
   @ApiProperty({ example: 'Update of shop failed' })
-  message: string;
+  details: string;
 
   @ApiProperty({
     description:
@@ -36,68 +36,132 @@ export class AttentionItemDto {
   serverId: string | null;
 }
 
-export class ServerOverviewDto {
-  @ApiProperty({ format: 'uuid' })
-  id: string;
+export class InstancesTileDto {
+  @ApiProperty({ description: 'Instances whose status is running' })
+  running: number;
 
-  @ApiProperty()
-  name: string;
+  @ApiProperty({ description: "All the team's instances" })
+  total: number;
 
-  @ApiProperty({
-    enum: ['new', 'bootstrapping', 'ready', 'unreachable', 'failed'],
-  })
-  status: ServerStatus;
-
-  @ApiProperty({
-    type: Date,
-    nullable: true,
-    description:
-      'When the readings below were taken: the latest of the last 5 minutes, null without one',
-  })
-  readingAt: Date | null;
-
-  @ApiProperty({
-    type: Number,
-    nullable: true,
-    description: 'CPU: the load average over 1 minute',
-  })
-  load1: number | null;
-
-  @ApiProperty({ type: Number, nullable: true, description: 'In bytes' })
-  memoryUsed: number | null;
-
-  @ApiProperty({ type: Number, nullable: true, description: 'In bytes' })
-  memoryTotal: number | null;
-
-  @ApiProperty({ type: Number, nullable: true, description: 'In bytes' })
-  diskUsed: number | null;
-
-  @ApiProperty({ type: Number, nullable: true, description: 'In bytes' })
-  diskTotal: number | null;
+  @ApiProperty({ description: 'Instances whose status is failed' })
+  failed: number;
 }
 
-export class ServerStatusCountsDto {
-  @ApiProperty() new: number;
-  @ApiProperty() bootstrapping: number;
-  @ApiProperty() ready: number;
-  @ApiProperty() unreachable: number;
-  @ApiProperty() failed: number;
+export class ServersTileDto {
+  @ApiProperty({ description: 'Servers whose status is ready' })
+  ready: number;
+
+  @ApiProperty({ description: "All the team's servers" })
+  total: number;
+
+  @ApiProperty({ description: 'Servers whose status is unreachable' })
+  unreachable: number;
 }
 
-export class OverviewCountsDto {
-  @ApiProperty() instances: number;
-
-  @ApiProperty({ description: 'Production instances' })
-  production: number;
-
+export class BackupsTileDto {
   @ApiProperty({
     description:
       'Production instances with a successful backup in the last 26 hours',
   })
-  productionBackedUp: number;
+  backedUp: number;
+
+  @ApiProperty({ description: 'Production instances' })
+  total: number;
+
+  @ApiProperty({
+    description:
+      'Production instances with a database and no successful backup in the last 26 hours (counted from their creation before the first): the overdue backups that need attention',
+  })
+  overdue: number;
+}
+
+export class AlertsTileDto {
+  @ApiProperty({ description: 'Alerts not resolved yet' })
+  open: number;
+
+  @ApiProperty({
+    description: 'Alerts raised in the last 24 hours, resolved since or not',
+  })
+  raised: number;
+}
+
+export class UpdatesTileDto {
+  @ApiProperty({ description: 'Updates queued in the last 7 days' })
+  total: number;
+
+  @ApiProperty({ description: 'Of those, the ones that failed' })
+  failed: number;
+}
+
+export class OverviewTilesDto {
+  @ApiProperty({ type: InstancesTileDto }) instances: InstancesTileDto;
+  @ApiProperty({ type: ServersTileDto }) servers: ServersTileDto;
+  @ApiProperty({ type: BackupsTileDto }) backups: BackupsTileDto;
+  @ApiProperty({ type: AlertsTileDto }) alerts: AlertsTileDto;
+  @ApiProperty({ type: UpdatesTileDto }) updates: UpdatesTileDto;
+}
+
+export class ServerPointDto {
+  @ApiProperty({ description: 'The start of the 15-minute bucket' })
+  t: Date;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      "CPU in %: each reading's 1-minute load average divided by the server's CPU count, at most 100, averaged over the bucket. Null without a reading",
+  })
+  cpu: number | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'Memory in use, in % of the total, averaged over the bucket. Null without a reading',
+  })
+  memory: number | null;
+}
+
+export class ServerSeriesDto {
+  @ApiProperty({ format: 'uuid' }) id: string;
+  @ApiProperty() name: string;
+
+  @ApiProperty({
+    type: [ServerPointDto],
+    description:
+      'The 96 buckets of the last 24 hours, oldest first; the last is the current one',
+  })
+  points: ServerPointDto[];
+}
+
+export class UpdatesDayDto {
+  @ApiProperty({ example: '2026-12-10', description: 'A day, in UTC' })
+  day: string;
+
+  @ApiProperty({ description: 'Updates queued that day that succeeded' })
+  succeeded: number;
+
+  @ApiProperty({ description: 'Updates queued that day that failed' })
+  failed: number;
 }
 
 export class OverviewDto {
+  @ApiProperty({ type: OverviewTilesDto })
+  tiles: OverviewTilesDto;
+
+  @ApiProperty({
+    type: [ServerSeriesDto],
+    description:
+      'Each server with a reading in the last 24 hours, in the order they were added',
+  })
+  serverSeries: ServerSeriesDto[];
+
+  @ApiProperty({
+    type: [UpdatesDayDto],
+    description: 'The last 14 days in UTC, oldest first, today last',
+  })
+  updatesPerDay: UpdatesDayDto[];
+
   @ApiProperty({
     type: [AttentionItemDto],
     description: 'What needs a person, newest first, at most 25',
@@ -107,24 +171,16 @@ export class OverviewDto {
   @ApiProperty() attentionTotal: number;
 
   @ApiProperty({
+    type: [ActivityDto],
+    description: "The team's last 10 activities, newest first",
+  })
+  activity: ActivityDto[];
+
+  @ApiProperty({
     type: [InstanceDto],
     description: 'The production instances, by name, at most 25',
   })
   production: InstanceDto[];
 
   @ApiProperty() productionTotal: number;
-
-  @ApiProperty({
-    type: [ServerOverviewDto],
-    description: 'By name, at most 25',
-  })
-  servers: ServerOverviewDto[];
-
-  @ApiProperty() serversTotal: number;
-
-  @ApiProperty({ type: ServerStatusCountsDto })
-  serversByStatus: ServerStatusCountsDto;
-
-  @ApiProperty({ type: OverviewCountsDto })
-  counts: OverviewCountsDto;
 }

@@ -115,6 +115,26 @@ export class UpdatesService {
   }
 
   /**
+   * Whether anything runs on the instance: an update, a settings change, a
+   * restart or a backup queued or running, or a restore or removal running
+   * (its status). Settings changes and restarts wait for none of them.
+   */
+  async active(manager: EntityManager, instance: Instance): Promise<boolean> {
+    if (['creating', 'updating', 'removing'].includes(instance.status))
+      return true;
+    const [row] = (await manager.query(
+      `SELECT 1 FROM runs r WHERE r.status IN ('queued', 'running') AND r.id IN (
+         SELECT run_id FROM updates WHERE instance_id = $1
+         UNION ALL SELECT run_id FROM settings_versions WHERE instance_id = $1
+         UNION ALL SELECT run_id FROM backups WHERE instance_id = $1
+         UNION ALL SELECT restart_run_id FROM instances WHERE id = $1)
+       LIMIT 1`,
+      [instance.id],
+    )) as unknown[];
+    return row !== undefined;
+  }
+
+  /**
    * Whether a change to the instance (domain, Production, repositories, a
    * push) gets an update: once an update created its database, or while the
    * one creating it runs. While that one is only queued, it reads the change

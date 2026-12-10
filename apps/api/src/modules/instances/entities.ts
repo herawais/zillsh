@@ -126,6 +126,13 @@ export class Instance {
   @Column({ name: 'removal_run_id', type: 'uuid', nullable: true })
   removalRunId: string | null;
 
+  /**
+   * The latest restart's instance_configure run (T-071), so a restart counts
+   * as something running on the instance. No foreign key, as above.
+   */
+  @Column({ name: 'restart_run_id', type: 'uuid', nullable: true })
+  restartRunId: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 }

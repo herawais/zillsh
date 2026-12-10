@@ -54,6 +54,7 @@ Every path below is under `/teams/:teamId`, and another team's instance or repos
 | `GET /instances/:id/updates`, `GET /instances/:id/updates/:updateId?logOffset=` | Updates, newest first; one with its log from `logOffset` and `logLength`, to follow it as [logs.md](logs.md) says for runs |
 | `POST /instances/:id/updates` | Update now, `{upgrade?}` (`none` by default, `all`, or a list of module names): 202 `{update}`. 409 while the instance is being removed |
 | `POST /instances/:id/copy` | `{fromInstanceId, upgrade?}` (`all` by default): 202 `{update}`. 409 into a production instance, from another server or version, or from an instance without a database |
+| `POST /instances/:id/restart` | Restart, for the roles of Update now: 202 `{runId}`, the `instance_configure` run that writes both settings files as applied and restarts Odoo; nothing else changes, the instance's status included. 409 with `code` `busy` while anything runs on the instance (as for a settings save, a restart included), `no_database` before it has a database, `removing` while it is being removed. The run records `instance.restarted` or `instance.restart_failed`, with the person as actor, and sends `changed` `instance` when queued and when it ends |
 | `POST /webhooks/repositories/:repositoryId` | GitHub's push webhook, outside the team path; see below |
 
 **The admin password** is random, and is in the creation's 201 only. It is kept encrypted on its update until the run ends, then cleared, and is never shown again. When a creation fails, the instance is `failed` and has no database: the next `POST /instances/:id/updates` creates it again, and its 202 carries a new `adminPassword`. Only then; every other 202 has none. While that creation is queued or running, `POST …/updates` and `…/copy` answer 409.
@@ -74,7 +75,7 @@ Each instance has two text files, each with its versions (T-068): `odoo-conf`, t
 
 - **Rollback** is a `PUT` of an older version's `text`, with the current `versionId` as `basedOn`. There is no other endpoint.
 - **400** when the text breaks a rule. The body holds `message`, each problem as a sentence ("Line 3: workers must be a whole number of 0 or more"), and `errors`, each `{line, key?, message}`: `line` counts the text's own lines from 1 (Zillsh's managed lines not counted), null for the whole file (64 KB, 100 requirement lines). The first 100 problems, then one saying how many more. No problem ever repeats a value or a requirement line.
-- **409** when `basedOn` is not the current `versionId` (someone else saved: reload), while anything runs on the instance (an update, a settings run or a backup queued or running, a restore or removal running), when the instance has no database yet, or while it is being removed. A restore also answers 409 while a settings run is queued or running.
+- **409**, with a `code` beside `message`: `conflict` when `basedOn` is not the current `versionId` (someone else saved: reload); `busy` while anything runs on the instance (an update, a settings run, a restart or a backup queued or running, a restore or removal running); `no_database` when the instance has no database yet; `removing` while it is being removed. A restore also answers 409 while a settings run or a restart is queued or running.
 - **The rules** are the playbook's ("The instance's settings" in [playbook-contract.md](../architecture/playbook-contract.md)), checked before anything is stored, plus type checks of known keys: `workers`, `max_cron_threads`, `limit_time_cpu`, `limit_time_real` and `limit_request` are whole numbers, `limit_memory_soft` and `limit_memory_hard` bytes, `log_level` one of Odoo's levels, and `server_wide_modules` includes `base` and `web`. A requirement line is at most 200 characters, and `requirements.txt` at most 64 KB.
 - **`smtp_*` lines** may be saved on an instance that isn't production. They stay stored, but every run leaves them out of `odoo.conf` while mail is caught; the update that switches Production on applies them.
 - **The mask:** developers read every `odoo-conf` value whose key contains `pass`, `secret`, `token` or `key` (any case) as `********`, in `text`, `managed` and every version. Commented-out options are masked too. Owners and admins read the file in clear.
@@ -83,16 +84,18 @@ Each instance has two text files, each with its versions (T-068): `odoo-conf`, t
 
 ## The team overview
 
-`GET /teams/:teamId/overview` answers the team's home page in one request. Every member may read it; another team's id is 404. Each list holds at most 25 rows, and its total counts them all.
+`GET /teams/:teamId/overview` answers the team's dashboard in one request, in a fixed number of queries; counting and bucketing happen in Postgres. Every member may read it; another team's id is 404. Each list holds at most 25 rows, and its total counts them all.
 
 | Field | What | Order |
 |---|---|---|
+| `tiles` | `instances` (`running`, `total`, `failed`); `servers` (`ready`, `total`, `unreachable`); `backups`: production instances `backedUp` (a successful backup in the last 26 hours), their `total`, and `overdue` (as the attention item below); `alerts` (`open`, and `raised` in the last 24 hours); `updates` queued in the last 7 days (`total`, `failed`) | |
+| `serverSeries` | Each server with a reading in the last 24 hours: `id`, `name` and 96 `points` of 15 minutes, `t` the bucket's start and the last one the current bucket. `cpu` is the 1-minute load over the server's CPU count, at most 100, and `memory` the memory used, both in % and averaged over the bucket's readings, rounded to a tenth; null where the bucket has no reading | when the server was added |
+| `updatesPerDay` | 14 days in UTC, today last: `day` (`YYYY-MM-DD`), and the updates queued that day that `succeeded` and `failed` | oldest first |
 | `attention`, `attentionTotal` | What needs a person, below | newest `since` first |
+| `activity` | The last 10 activity events, as `GET /teams/:teamId/activity` gives them | newest first |
 | `production`, `productionTotal` | Each production instance's card, as `GET /instances` gives it | name |
-| `servers`, `serversTotal`, `serversByStatus` | Each server's name, status and latest server reading of the last 5 minutes (`readingAt`, `load1`, memory and disk, used and total, in bytes), all null without one; and the team's servers counted per status | name |
-| `counts` | The team's `instances`, its `production` instances, and `productionBackedUp`: those with a successful backup in the last 26 hours | |
 
-Each attention item has a `kind`, a `message`, `since`, a dashboard `link`, and the ids it concerns (`instanceId`, `serverId`, null when they don't apply):
+Each attention item has a `kind`, `details`, `since`, a dashboard `link`, and the ids it concerns (`instanceId`, `serverId`, null when they don't apply):
 
 | `kind` | When | `since` | `link` |
 |---|---|---|---|
@@ -101,5 +104,3 @@ Each attention item has a `kind`, a `message`, `since`, a dashboard `link`, and 
 | `backup.overdue` | A production instance with a database has no successful backup in the last 26 hours | 26 hours after its last backup, or its creation | its backups |
 | `server.failed` | A server's bootstrap failed (status `failed`) | when its last bootstrap finished | the server |
 | `alert.unreachable`, `alert.disk`, `alert.memory` | An alert is open on a server | when it opened | the server |
-
-Recent activity is not repeated here: the page reads it from `GET /teams/:teamId/activity`.

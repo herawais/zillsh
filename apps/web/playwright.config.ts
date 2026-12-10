@@ -17,7 +17,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /(instances|monitoring|devtools|instance|production|backups|settings|layout)\.spec\.ts/,
+      testIgnore: /(instances|monitoring|devtools|instance|production|backups|settings|overview|layout)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -78,10 +78,11 @@ export default defineConfig({
       dependencies: ["backups"],
     },
     // Last of all: walks every page, on the servers, instance, updates, backups,
-    // settings versions and activity the projects before it leave.
+    // settings versions and activity the projects before it leave; and reads the
+    // team's Overview, its dashboard, on the same (e2e/overview.spec.ts).
     {
       name: "layout",
-      testMatch: /layout\.spec\.ts/,
+      testMatch: /(layout|overview)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["settings"],
     },

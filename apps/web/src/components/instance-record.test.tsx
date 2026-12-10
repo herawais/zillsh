@@ -114,19 +114,19 @@ test("the header: breadcrumb, name, pills, URL, server and version; Update now, 
   expect(screen.getByText("The tab")).toBeDefined();
 
   // On production: no copy into it; an owner may remove it.
-  expect(await openMenu()).toEqual(["Back up now", "---", "Remove instance…"]);
+  expect(await openMenu()).toEqual(["Restart", "Back up now", "---", "Remove instance…"]);
   expect(screen.getByRole("menuitem", { name: "Remove instance…" }).hasAttribute("data-destructive")).toBe(true);
 });
 
-test("off production the menu offers Copy database from… first, and Remove last", async () => {
+test("off production the menu offers Restart, then Copy database from…, and Remove last", async () => {
   renderRecord("admin");
   expect(within(document.querySelector("[data-page-header]") as HTMLElement).getByText("Community")).toBeDefined();
-  expect(await openMenu()).toEqual(["Copy database from…", "Back up now", "---", "Remove instance…"]);
+  expect(await openMenu()).toEqual(["Restart", "Copy database from…", "Back up now", "---", "Remove instance…"]);
 });
 
 test("an admin on production can't remove it; a developer gets Open Odoo only", async () => {
   renderRecord("admin", { production: true });
-  expect(await openMenu()).toEqual(["Back up now"]);
+  expect(await openMenu()).toEqual(["Restart", "Back up now"]);
   cleanup();
 
   renderRecord("developer");
@@ -144,6 +144,48 @@ test("Back up now queues a backup and says so", async () => {
     params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },
   });
   expect((await screen.findByRole("status")).textContent).toBe("A backup of shop is queued.");
+});
+
+const restartCall = [
+  "/teams/{teamId}/instances/{instanceId}/restart",
+  { params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } } },
+] as const;
+
+test("Restart off production queues it at once and says so; a 409 shows its message", async () => {
+  post.mockResolvedValue({ data: { runId: "r9" }, response: { ok: true, status: 202 } });
+  renderRecord("admin");
+  await openMenu();
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Restart" })));
+  expect(post).toHaveBeenCalledWith(...restartCall);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect((await screen.findByRole("status")).textContent).toBe("A restart of shop is queued.");
+  expect(refresh).toHaveBeenCalled();
+  cleanup();
+
+  post.mockResolvedValue({
+    error: { statusCode: 409, code: "busy", message: "Something is running on this instance: restart it once that finishes" },
+    response: { ok: false, status: 409 },
+  });
+  renderRecord("admin");
+  await openMenu();
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Restart" })));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Something is running on this instance: restart it once that finishes",
+  );
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+test("Restart on production asks first", async () => {
+  post.mockResolvedValue({ data: { runId: "r9" }, response: { ok: true, status: 202 } });
+  renderRecord("owner", { production: true });
+  await openMenu();
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Restart" })));
+  expect(post).not.toHaveBeenCalled();
+  const confirm = await screen.findByRole("alertdialog", { name: "Restart shop?" });
+  expect(confirm.textContent).toContain("shop is production");
+  await act(async () => fireEvent.click(within(confirm).getByRole("button", { name: "Restart" })));
+  expect(post).toHaveBeenCalledWith(...restartCall);
+  expect((await screen.findByRole("status")).textContent).toBe("A restart of shop is queued.");
 });
 
 test("Update now opens its dialog; it queues the update and opens its page", async () => {

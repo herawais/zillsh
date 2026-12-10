@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { openAlertMessage } from '../monitoring/alerts.service.js';
-import type { AlertKind } from '../monitoring/entities.js';
+import { ActivityService } from '../activity/activity.service.js';
 import type { InstanceStatus, OdooVersion } from '../instances/entities.js';
 import { instanceUsage } from '../instances/usage.js';
 import {
@@ -10,57 +9,183 @@ import {
   toInstanceDto,
   updateLink,
 } from '../instances/views.js';
-import type { ServerStatus } from '../servers/entities.js';
+import { openAlertMessage } from '../monitoring/alerts.service.js';
+import type { AlertKind } from '../monitoring/entities.js';
 import type { Team } from '../teams/entities.js';
 import type {
   AttentionItemDto,
   AttentionKind,
   OverviewDto,
-  ServerStatusCountsDto,
+  OverviewTilesDto,
+  ServerSeriesDto,
+  UpdatesDayDto,
 } from './dto.js';
 
 /** Rows in each list; the totals count them all. */
 const LIMIT = 25;
 /** A production instance whose last successful backup is older is overdue: a day, and the hourly schedule's slack. */
-const BACKUP_DUE = "interval '26 hours'";
-
-const num = (v: string | number | null) => (v === null ? null : Number(v));
+export const BACKUP_DUE = "interval '26 hours'";
+/** The server charts: 96 buckets of 15 minutes, the last one the current bucket. */
+export const BUCKET = "interval '15 minutes'";
+export const BUCKETS = 96;
+/** The updates chart: this many days in UTC, today the last. */
+export const DAYS = 14;
+/** The recent activity beside what needs attention. */
+const ACTIVITY = 10;
 
 /**
- * What the team's home page shows, in a handful of queries whatever the
- * team's size: attention, production and its usage, servers, counts.
+ * Everything the team's Overview dashboard shows, in one call: the tiles, the
+ * two charts, what needs attention, recent activity and the production
+ * instances. A fixed number of queries whatever the team's size; counting and
+ * bucketing happen in Postgres.
  */
 @Injectable()
 export class OverviewService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly activity: ActivityService,
+  ) {}
 
   async get(teamId: string): Promise<OverviewDto> {
-    const [attention, production, servers, counts] = await Promise.all([
+    const [
+      tiles,
+      serverSeries,
+      updatesPerDay,
+      attention,
+      activity,
+      production,
+    ] = await Promise.all([
+      this.tiles(teamId),
+      this.serverSeries(teamId),
+      this.updatesPerDay(teamId),
       this.attention(teamId),
+      this.activity.recent(teamId, ACTIVITY),
       this.production(teamId),
-      this.servers(teamId),
-      this.counts(teamId),
     ]);
-    const byStatus: ServerStatusCountsDto = {
-      new: 0,
-      bootstrapping: 0,
-      ready: 0,
-      unreachable: 0,
-      failed: 0,
-      ...counts.servers,
-    };
     return {
+      tiles,
+      serverSeries,
+      updatesPerDay,
       ...attention,
+      activity,
       ...production,
-      servers,
-      serversTotal: Object.values(byStatus).reduce((a, b) => a + b, 0),
-      serversByStatus: byStatus,
-      counts: {
-        instances: counts.instances,
-        production: counts.production,
-        productionBackedUp: counts.production_backed_up,
-      },
     };
+  }
+
+  /** The five stat tiles' numbers, in one query. */
+  async tiles(teamId: string): Promise<OverviewTilesDto> {
+    const [row]: OverviewTilesDto[] = await this.dataSource.query(
+      `SELECT
+         (SELECT json_build_object(
+                   'running', count(*) FILTER (WHERE status = 'running'),
+                   'total', count(*),
+                   'failed', count(*) FILTER (WHERE status = 'failed'))
+          FROM instances WHERE team_id = $1) AS instances,
+         (SELECT json_build_object(
+                   'ready', count(*) FILTER (WHERE status = 'ready'),
+                   'total', count(*),
+                   'unreachable', count(*) FILTER (WHERE status = 'unreachable'))
+          FROM servers WHERE team_id = $1) AS servers,
+         (SELECT json_build_object(
+                   'backedUp', count(*) FILTER (WHERE p.last > now() - ${BACKUP_DUE}),
+                   'total', count(*),
+                   'overdue', count(*) FILTER (WHERE p.current_update_id IS NOT NULL
+                                                 AND coalesce(p.last, p.created_at) < now() - ${BACKUP_DUE}))
+          FROM (SELECT i.created_at, i.current_update_id,
+                       (SELECT max(b.created_at) FROM backups b
+                        WHERE b.instance_id = i.id AND b.status = 'success') AS last
+                FROM instances i WHERE i.team_id = $1 AND i.production) p) AS backups,
+         (SELECT json_build_object(
+                   'open', count(*) FILTER (WHERE a.resolved_at IS NULL),
+                   'raised', count(*) FILTER (WHERE a.opened_at > now() - interval '24 hours'))
+          FROM alerts a JOIN servers s ON s.id = a.server_id
+          WHERE s.team_id = $1
+            AND (a.resolved_at IS NULL OR a.opened_at > now() - interval '24 hours')) AS alerts,
+         (SELECT json_build_object(
+                   'total', count(*),
+                   'failed', count(*) FILTER (WHERE r.status = 'failed'))
+          FROM updates u
+          JOIN runs r ON r.id = u.run_id
+          JOIN instances i ON i.id = u.instance_id
+          WHERE i.team_id = $1 AND u.created_at > now() - interval '7 days') AS updates`,
+      [teamId],
+    );
+    return row;
+  }
+
+  /**
+   * Each server with a reading in the last 24 hours, in the order they were
+   * added: CPU % and memory % averaged into 15-minute buckets, every bucket
+   * listed, null where it has no reading.
+   */
+  async serverSeries(teamId: string): Promise<ServerSeriesDto[]> {
+    const rows: {
+      id: string;
+      name: string;
+      points: { t: string; cpu: number | null; memory: number | null }[];
+    }[] = await this.dataSource.query(
+      `WITH span AS (
+         SELECT date_bin(${BUCKET}, now(), timestamptz 'epoch') - ${BUCKET} * ${BUCKETS - 1} AS first,
+                date_bin(${BUCKET}, now(), timestamptz 'epoch') AS last
+       ), readings AS (
+         SELECT m.server_id,
+                date_bin(${BUCKET}, m.at, timestamptz 'epoch') AS t,
+                -- least() skips nulls: a missing load or CPU count must stay null.
+                avg(CASE WHEN m.load1 IS NOT NULL AND m.cpu_count > 0
+                         THEN least(m.load1::float8 / m.cpu_count, 1) END) * 100 AS cpu,
+                avg(m.memory_used::float8 / nullif(m.memory_total, 0)) * 100 AS memory
+         FROM metrics m
+         JOIN servers s ON s.id = m.server_id
+         WHERE s.team_id = $1 AND m.instance_id IS NULL AND m.at >= (SELECT first FROM span)
+         GROUP BY 1, 2
+       )
+       SELECT s.id, s.name,
+              json_agg(json_build_object(
+                't', b.t,
+                'cpu', round(r.cpu::numeric, 1),
+                'memory', round(r.memory::numeric, 1)) ORDER BY b.t) AS points
+       FROM servers s
+       CROSS JOIN span
+       CROSS JOIN LATERAL generate_series(span.first, span.last, ${BUCKET}) AS b (t)
+       LEFT JOIN readings r ON r.server_id = s.id AND r.t = b.t
+       WHERE s.team_id = $1 AND EXISTS (SELECT 1 FROM readings WHERE server_id = s.id)
+       GROUP BY s.id, s.name, s.created_at
+       ORDER BY s.created_at, s.id`,
+      [teamId],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      points: r.points.map((p) => ({
+        t: new Date(p.t),
+        cpu: p.cpu === null ? null : Number(p.cpu),
+        memory: p.memory === null ? null : Number(p.memory),
+      })),
+    }));
+  }
+
+  /** The last 14 days in UTC, today last: updates queued each day that succeeded or failed. */
+  async updatesPerDay(teamId: string): Promise<UpdatesDayDto[]> {
+    return this.dataSource.query(
+      `WITH today AS (SELECT (now() AT TIME ZONE 'UTC')::date AS d),
+       done AS (
+         SELECT (u.created_at AT TIME ZONE 'UTC')::date AS day, r.status
+         FROM updates u
+         JOIN runs r ON r.id = u.run_id
+         JOIN instances i ON i.id = u.instance_id
+         WHERE i.team_id = $1 AND r.status IN ('success', 'failed')
+           AND u.created_at >= ((SELECT d FROM today) - ${DAYS - 1})::timestamp AT TIME ZONE 'UTC'
+       )
+       SELECT to_char(g.day, 'YYYY-MM-DD') AS day,
+              count(done.status) FILTER (WHERE done.status = 'success')::int AS succeeded,
+              count(done.status) FILTER (WHERE done.status = 'failed')::int AS failed
+       FROM today
+       CROSS JOIN LATERAL generate_series(today.d - ${DAYS - 1}, today.d, interval '1 day') AS g (day)
+       LEFT JOIN done ON done.day = g.day::date
+       GROUP BY g.day
+       ORDER BY g.day`,
+      [teamId],
+    );
   }
 
   /**
@@ -68,7 +193,7 @@ export class OverviewService {
    * failed removal or restore), production instances whose backup is overdue,
    * servers whose bootstrap failed, and open alerts: newest first.
    */
-  private async attention(teamId: string) {
+  async attention(teamId: string) {
     const rows: {
       kind: AttentionKind;
       since: Date;
@@ -132,7 +257,7 @@ export class OverviewService {
     const items = rows.map((r): AttentionItemDto => {
       const server = `/teams/${teamId}/servers/${r.server_id}`;
       const instance = r.instance_id as string;
-      const [message, link] =
+      const [details, link] =
         r.kind === 'update.failed'
           ? [
               `Update of ${r.instance_name} failed`,
@@ -159,7 +284,7 @@ export class OverviewService {
                   ];
       return {
         kind: r.kind,
-        message,
+        details,
         since: r.since,
         link,
         instanceId: r.instance_id,
@@ -222,65 +347,5 @@ export class OverviewService {
       ),
       productionTotal: Number(rows[0]?.total ?? 0),
     };
-  }
-
-  /** Servers by name, each with its latest server reading of the last 5 minutes. */
-  private async servers(teamId: string) {
-    const rows: {
-      id: string;
-      name: string;
-      status: ServerStatus;
-      at: Date | null;
-      load1: number | null;
-      memory_used: string | null;
-      memory_total: string | null;
-      disk_used: string | null;
-      disk_total: string | null;
-    }[] = await this.dataSource.query(
-      `SELECT s.id, s.name, s.status, m.at, m.load1, m.memory_used, m.memory_total,
-              m.disk_used, m.disk_total
-       FROM servers s
-       LEFT JOIN LATERAL (
-         SELECT at, load1, memory_used, memory_total, disk_used, disk_total FROM metrics
-         WHERE server_id = s.id AND instance_id IS NULL AND at > now() - interval '5 minutes'
-         ORDER BY at DESC LIMIT 1
-       ) m ON true
-       WHERE s.team_id = $1
-       ORDER BY s.name, s.id
-       LIMIT ${LIMIT}`,
-      [teamId],
-    );
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      status: r.status,
-      readingAt: r.at,
-      load1: num(r.load1),
-      memoryUsed: num(r.memory_used),
-      memoryTotal: num(r.memory_total),
-      diskUsed: num(r.disk_used),
-      diskTotal: num(r.disk_total),
-    }));
-  }
-
-  private async counts(teamId: string) {
-    const [row]: {
-      instances: number;
-      production: number;
-      production_backed_up: number;
-      servers: Partial<Record<ServerStatus, number>>;
-    }[] = await this.dataSource.query(
-      `SELECT
-         (SELECT count(*)::int FROM instances WHERE team_id = $1) AS instances,
-         (SELECT count(*)::int FROM instances WHERE team_id = $1 AND production) AS production,
-         (SELECT count(*)::int FROM instances i WHERE i.team_id = $1 AND i.production
-            AND EXISTS (SELECT 1 FROM backups b WHERE b.instance_id = i.id AND b.status = 'success'
-                          AND b.created_at > now() - ${BACKUP_DUE})) AS production_backed_up,
-         (SELECT coalesce(json_object_agg(status, n), '{}'::json)
-          FROM (SELECT status, count(*)::int AS n FROM servers WHERE team_id = $1 GROUP BY status) s
-         ) AS servers`,
-      [teamId],
-    );
-    return row;
   }
 }

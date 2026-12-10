@@ -91,7 +91,7 @@ test("production has no Copy database from…; an admin can neither switch nor r
   const shop = sharedInstance("shop");
   await page.goto(shop.path);
   await page.getByRole("button", { name: "More actions" }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["Back up now", "Remove instance…"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Restart", "Back up now", "Remove instance…"]);
   await page.keyboard.press("Escape");
 
   const teamId = shop.path.split("/")[2];
@@ -99,7 +99,7 @@ test("production has no Copy database from…; an admin can neither switch nor r
   const adminPage = await other.newPage();
   await adminPage.goto(shop.path);
   await adminPage.getByRole("button", { name: "More actions" }).click();
-  await expect(adminPage.getByRole("menuitem")).toHaveText(["Back up now"]);
+  await expect(adminPage.getByRole("menuitem")).toHaveText(["Restart", "Back up now"]);
   await adminPage.keyboard.press("Escape");
 
   await instanceTab(adminPage, "Settings").click();

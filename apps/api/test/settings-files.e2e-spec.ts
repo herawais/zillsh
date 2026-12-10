@@ -268,6 +268,7 @@ describe('settings files: odoo.conf and requirements.txt with versions', () => {
       text: 'tabulate==0.9.0\n',
       basedOn: null,
     }).expect(409);
+    expect(res.body.code).toBe('busy');
     expect(res.body.message).toMatch(/running on this instance/);
     await end(firstVersion, true);
 
@@ -281,6 +282,7 @@ describe('settings files: odoo.conf and requirements.txt with versions', () => {
       text: 'workers = 2\n',
       basedOn: null,
     }).expect(409);
+    expect(res.body.code).toBe('busy');
     expect(res.body.message).toMatch(/running on this instance/);
     await sql(
       `UPDATE runs SET status = 'success' WHERE id IN (SELECT run_id FROM updates WHERE instance_id = $1)`,
@@ -328,6 +330,7 @@ describe('settings files: odoo.conf and requirements.txt with versions', () => {
         text: 'workers = 3\n',
         basedOn,
       }).expect(409);
+      expect(res.body.code).toBe('conflict');
       expect(res.body.message).toMatch(/changed since you opened it/);
     }
     await save(shop, 'odoo-conf', { text: 'workers = 3\n' }).expect(400);
@@ -495,6 +498,7 @@ describe('settings files: odoo.conf and requirements.txt with versions', () => {
       text: 'workers = 2\n',
       basedOn: null,
     }).expect(409);
+    expect(res.body.code).toBe('no_database');
     expect(res.body.message).toMatch(/no database yet/);
   });
 

@@ -140,6 +140,15 @@ export class ActivityService {
     return { rows: rows.map(toActivity), total };
   }
 
+  /** The team's latest `limit` rows, newest first, in one query: for the Overview. */
+  async recent(teamId: string, limit: number): Promise<ActivityDto[]> {
+    const rows = (await this.dataSource.query(
+      `${SELECT} WHERE a.team_id = $1 ORDER BY a.id DESC LIMIT $2`,
+      [teamId, limit],
+    )) as ActivityRow[];
+    return rows.map(toActivity);
+  }
+
   /** The team's rows after `afterId`, oldest first, or 'reset' when more than 500 were missed. */
   async replay(
     teamId: string,

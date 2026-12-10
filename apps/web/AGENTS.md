@@ -33,7 +33,7 @@ Everything in `apps/web/`.
 - **Versions:** Next.js 16, React 19, Tailwind 4, shadcn/ui 4 with the `base-nova` style. **These components are built on Base UI, not Radix.** Compose with the `render` prop, not `asChild`. Read a component's file before using it.
 - **Themes:** light, dark and system, through `next-themes`. Style with Tailwind's `dark:` variant and the CSS variables in `globals.css`; never hard-code colors.
 - **Statuses** are words with an icon, colored only as a supplement: `status.tsx` for servers, instances and runs; the `status-good`, `status-warning` and `status-critical` tokens for anything else.
-- **Charts** use shadcn/ui's `chart` (Recharts), as `metrics.tsx` does: one series per chart in `--chart-1` (a blue validated against both card surfaces with the dataviz palette check), no second axis, a tooltip, and the same values in a table view.
+- **Charts** use shadcn/ui's `chart` (Recharts), as `metrics.tsx` does: one series per chart in `--chart-1` (a blue validated against both card surfaces with the dataviz palette check), no second axis, a tooltip, and the same values in a table view. A chart with a series per entity (the Overview's servers) takes `--chart-1` to `--chart-8` in that fixed order, at most eight, with a legend; status series (failed updates) take the status tokens.
 - **Imports** use the `@/` alias for `src/`.
 
 ## Layout
@@ -55,7 +55,7 @@ apps/web/
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
    │  ├─ app-header.tsx  the header: Zillsh mark and the team's sections; live slot, team-switcher.tsx, bell, user menu
-   │  ├─ kit/            the layout kit: templates, page header, lists, forms, menus, dialogs, pills; CodeEditor and DiffView, on CodeMirror 6
+   │  ├─ kit/            the layout kit: templates, page header, lists, forms, menus, dialogs, pills, stat tiles and panels; CodeEditor and DiffView, on CodeMirror 6
    │  ├─ notification-bell.tsx  the header's bell: the current team's notifications
    │  ├─ instances-list.tsx  the Instances list, as instance-card.tsx cards or as rows (`?view=list`)
    │  ├─ new-instance.tsx  New instance; admin-password-dialog.tsx shows the admin login once
@@ -63,7 +63,8 @@ apps/web/
    │  ├─ update-now.tsx  Update now and its upgrade-choice.tsx; copy-database-dialog.tsx and remove-instance-dialog.tsx are the "⋯" menu's
    │  ├─ instance-repositories.tsx  the Repositories tab, ordered, with attach-repository-dialog.tsx
    │  ├─ updates-list.tsx  the Updates tab's list; update-view.tsx one update, its commits and log
-   │  ├─ metrics.tsx     server and instance charts, and the Overview's CPU line
+   │  ├─ metrics.tsx     server and instance charts, and an instance Overview's CPU line
+   │  ├─ team-overview.tsx  the team's Overview, a dashboard: stat tiles, overview-charts.tsx, attention, activity, production cards
    │  ├─ backups-list.tsx  an instance's backups, with backup-controls.tsx
    │  ├─ instance-settings.tsx  the Settings tab: instance-general.tsx, then a settings-file.tsx each for odoo.conf and requirements.txt, with settings-history.tsx
    │  └─ ui/             shadcn/ui components

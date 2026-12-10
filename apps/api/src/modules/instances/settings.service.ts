@@ -1,7 +1,6 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -12,14 +11,18 @@ import { type Page, paging } from '../../common/pagination.js';
 import { ENGINE_QUEUE } from '../../engine/engine.module.js';
 import {
   INSTANCE_CONFIGURE,
+  INSTANCE_RESTART,
   type InstanceConfigureJob,
+  type InstanceRestartJob,
 } from '../../engine/jobs.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Run } from '../servers/entities.js';
 import type { Role } from '../teams/roles.js';
+import { conflict } from './conflict.js';
 import { inOrder } from './convergence.js';
 import type {
+  RestartDto,
   SavedSettingsDto,
   SaveSettingsDto,
   SettingsFileDto,
@@ -27,7 +30,7 @@ import type {
   SettingsVersionsQuery,
 } from './dto.js';
 import {
-  type Instance,
+  Instance,
   Repository,
   type SettingsKind,
   SettingsVersion,
@@ -181,23 +184,27 @@ export class SettingsService {
 
     const saved = await this.dataSource.transaction(async (manager) => {
       const instance = await this.updates.lock(manager, teamId, instanceId);
-      this.updates.notRemoving(instance);
+      if (instance.status === 'removing')
+        throw conflict('removing', 'This instance is being removed');
       if (!instance.currentUpdateId)
-        throw new ConflictException(
+        throw conflict(
+          'no_database',
           'This instance has no database yet: change its settings once an update created it',
         );
       const current = await appliedVersion(manager, instance.id, kind);
       const outcome = planSave(
         input,
         current && { id: current.id, text: textOf(current, this.secrets) },
-        await this.busy(manager, instance),
+        await this.updates.active(manager, instance),
       );
       if (outcome === 'stale')
-        throw new ConflictException(
+        throw conflict(
+          'conflict',
           `${FILE_NAMES[kind]} changed since you opened it: reload it, then make your change again`,
         );
       if (outcome === 'busy')
-        throw new ConflictException(
+        throw conflict(
+          'busy',
           'Something is running on this instance: save once it finishes',
         );
       if (outcome === 'unchanged') return null;
@@ -255,21 +262,63 @@ export class SettingsService {
   }
 
   /**
-   * Whether anything runs on the instance: an update, a settings change or a
-   * backup queued or running, or a restore or removal running (its status).
+   * Restart (T-071): Odoo restarts with its current settings, through
+   * instance_configure with both files as applied. Refused (409) while it is
+   * being removed, before an update created its database, and while anything
+   * runs on it.
    */
-  private async busy(manager: EntityManager, instance: Instance) {
-    if (['creating', 'updating', 'removing'].includes(instance.status))
-      return true;
-    const [row] = (await manager.query(
-      `SELECT 1 FROM runs r WHERE r.status IN ('queued', 'running') AND r.id IN (
-         SELECT run_id FROM updates WHERE instance_id = $1
-         UNION ALL SELECT run_id FROM settings_versions WHERE instance_id = $1
-         UNION ALL SELECT run_id FROM backups WHERE instance_id = $1)
-       LIMIT 1`,
-      [instance.id],
-    )) as unknown[];
-    return row !== undefined;
+  async restart(
+    teamId: string,
+    instanceId: string,
+    userId: string,
+  ): Promise<RestartDto> {
+    const { instance, run } = await this.dataSource.transaction(
+      async (manager) => {
+        const instance = await this.updates.lock(manager, teamId, instanceId);
+        if (instance.status === 'removing')
+          throw conflict('removing', 'This instance is being removed');
+        if (!instance.currentUpdateId)
+          throw conflict(
+            'no_database',
+            'This instance has no database yet: restart it once an update created it',
+          );
+        if (await this.updates.active(manager, instance))
+          throw conflict(
+            'busy',
+            'Something is running on this instance: restart it once that finishes',
+          );
+        const run = await manager.save(
+          manager.create(Run, {
+            serverId: instance.serverId,
+            playbook: 'instance_configure',
+            status: 'queued',
+            createdBy: userId,
+          }),
+        );
+        await manager.update(Instance, instance.id, { restartRunId: run.id });
+        return { instance, run };
+      },
+    );
+    const job: InstanceRestartJob = { instanceId: instance.id, runId: run.id };
+    try {
+      await this.queue.add(INSTANCE_RESTART, job, {
+        jobId: run.id,
+        attempts: 1,
+        removeOnComplete: 1000,
+        removeOnFail: 5000,
+      });
+    } catch {
+      // Without a job the run would wait forever, and keep the instance busy.
+      await this.dataSource.manager.update(Run, run.id, {
+        status: 'failed',
+        log: 'Could not queue the job. Is Redis running?',
+      });
+      throw new ServiceUnavailableException(
+        'Could not queue the job. Try again.',
+      );
+    }
+    await this.activity.changed(teamId, { kind: 'instance', id: instance.id });
+    return { runId: run.id };
   }
 
   /** At most 50 versions of the file: the newest, and always the applied one. */

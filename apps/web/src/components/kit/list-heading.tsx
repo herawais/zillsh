@@ -17,7 +17,8 @@ export function ListHeading({
   action,
 }: {
   title: string;
-  count: number;
+  /** Left out while the list loads. */
+  count?: number;
   description?: ReactNode;
   /** `name` is the link's accessible name, when "View all" alone is not enough. */
   more?: { href: string; name?: string };
@@ -27,7 +28,7 @@ export function ListHeading({
     <div className="flex flex-col gap-1">
       <div className={cn("flex gap-2", action ? "min-h-9 items-center" : "items-baseline")}>
         <h2 className="text-[15px] font-semibold">{title}</h2>
-        <span className="text-[13px] text-muted-foreground tabular-nums">{count}</span>
+        {count !== undefined && <span className="text-[13px] text-muted-foreground tabular-nums">{count}</span>}
         {more && (
           <Link
             href={more.href}

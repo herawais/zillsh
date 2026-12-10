@@ -628,6 +628,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/instances/{instanceId}/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InstancesController_restart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/instances/{instanceId}/copy": {
         parameters: {
             query?: never;
@@ -1007,7 +1023,7 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             /** @description Short, built from names every member sees */
             message: string;
             /** @description A dashboard path */
@@ -1652,6 +1668,26 @@ export interface components {
             /** @description Only when this update creates the instance's database (no update created it yet): the new admin user's password. Shown only here, never stored */
             adminPassword?: string;
         };
+        RestartDto: {
+            /**
+             * Format: uuid
+             * @description The instance_configure run that restarts Odoo with its applied settings
+             */
+            runId: string;
+        };
+        InstanceConflictDto: {
+            /** @example 409 */
+            statusCode: number;
+            /** @example Conflict */
+            error: string;
+            /** @example Something is running on this instance: save once it finishes */
+            message: string;
+            /**
+             * @description conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed
+             * @enum {string}
+             */
+            code: "conflict" | "no_database" | "busy" | "removing";
+        };
         CopyDto: {
             /**
              * @description Another instance of the team, on the same server, at the same Odoo version
@@ -1838,11 +1874,83 @@ export interface components {
             /** @description Keystrokes, base64 encoded, at most 64 KB before encoding */
             data: string;
         };
+        InstancesTileDto: {
+            /** @description Instances whose status is running */
+            running: number;
+            /** @description All the team's instances */
+            total: number;
+            /** @description Instances whose status is failed */
+            failed: number;
+        };
+        ServersTileDto: {
+            /** @description Servers whose status is ready */
+            ready: number;
+            /** @description All the team's servers */
+            total: number;
+            /** @description Servers whose status is unreachable */
+            unreachable: number;
+        };
+        BackupsTileDto: {
+            /** @description Production instances with a successful backup in the last 26 hours */
+            backedUp: number;
+            /** @description Production instances */
+            total: number;
+            /** @description Production instances with a database and no successful backup in the last 26 hours (counted from their creation before the first): the overdue backups that need attention */
+            overdue: number;
+        };
+        AlertsTileDto: {
+            /** @description Alerts not resolved yet */
+            open: number;
+            /** @description Alerts raised in the last 24 hours, resolved since or not */
+            raised: number;
+        };
+        UpdatesTileDto: {
+            /** @description Updates queued in the last 7 days */
+            total: number;
+            /** @description Of those, the ones that failed */
+            failed: number;
+        };
+        OverviewTilesDto: {
+            instances: components["schemas"]["InstancesTileDto"];
+            servers: components["schemas"]["ServersTileDto"];
+            backups: components["schemas"]["BackupsTileDto"];
+            alerts: components["schemas"]["AlertsTileDto"];
+            updates: components["schemas"]["UpdatesTileDto"];
+        };
+        ServerPointDto: {
+            /**
+             * Format: date-time
+             * @description The start of the 15-minute bucket
+             */
+            t: string;
+            /** @description CPU in %: each reading's 1-minute load average divided by the server's CPU count, at most 100, averaged over the bucket. Null without a reading */
+            cpu: number | null;
+            /** @description Memory in use, in % of the total, averaged over the bucket. Null without a reading */
+            memory: number | null;
+        };
+        ServerSeriesDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The 96 buckets of the last 24 hours, oldest first; the last is the current one */
+            points: components["schemas"]["ServerPointDto"][];
+        };
+        UpdatesDayDto: {
+            /**
+             * @description A day, in UTC
+             * @example 2026-12-10
+             */
+            day: string;
+            /** @description Updates queued that day that succeeded */
+            succeeded: number;
+            /** @description Updates queued that day that failed */
+            failed: number;
+        };
         AttentionItemDto: {
             /** @enum {string} */
             kind: "update.failed" | "instance.failed" | "backup.overdue" | "server.failed" | "alert.unreachable" | "alert.disk" | "alert.memory";
             /** @example Update of shop failed */
-            message: string;
+            details: string;
             /**
              * Format: date-time
              * @description When it started: the failed update finished, the removal or restore failed, the backup fell due, the bootstrap failed or the alert opened
@@ -1854,54 +1962,20 @@ export interface components {
             /** Format: uuid */
             serverId: string | null;
         };
-        ServerOverviewDto: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            /** @enum {string} */
-            status: "new" | "bootstrapping" | "ready" | "unreachable" | "failed";
-            /**
-             * Format: date-time
-             * @description When the readings below were taken: the latest of the last 5 minutes, null without one
-             */
-            readingAt: string | null;
-            /** @description CPU: the load average over 1 minute */
-            load1: number | null;
-            /** @description In bytes */
-            memoryUsed: number | null;
-            /** @description In bytes */
-            memoryTotal: number | null;
-            /** @description In bytes */
-            diskUsed: number | null;
-            /** @description In bytes */
-            diskTotal: number | null;
-        };
-        ServerStatusCountsDto: {
-            new: number;
-            bootstrapping: number;
-            ready: number;
-            unreachable: number;
-            failed: number;
-        };
-        OverviewCountsDto: {
-            instances: number;
-            /** @description Production instances */
-            production: number;
-            /** @description Production instances with a successful backup in the last 26 hours */
-            productionBackedUp: number;
-        };
         OverviewDto: {
+            tiles: components["schemas"]["OverviewTilesDto"];
+            /** @description Each server with a reading in the last 24 hours, in the order they were added */
+            serverSeries: components["schemas"]["ServerSeriesDto"][];
+            /** @description The last 14 days in UTC, oldest first, today last */
+            updatesPerDay: components["schemas"]["UpdatesDayDto"][];
             /** @description What needs a person, newest first, at most 25 */
             attention: components["schemas"]["AttentionItemDto"][];
             attentionTotal: number;
+            /** @description The team's last 10 activities, newest first */
+            activity: components["schemas"]["ActivityDto"][];
             /** @description The production instances, by name, at most 25 */
             production: components["schemas"]["InstanceDto"][];
             productionTotal: number;
-            /** @description By name, at most 25 */
-            servers: components["schemas"]["ServerOverviewDto"][];
-            serversTotal: number;
-            serversByStatus: components["schemas"]["ServerStatusCountsDto"];
-            counts: components["schemas"]["OverviewCountsDto"];
         };
         HealthStatus: {
             /** @enum {string} */
@@ -2646,7 +2720,7 @@ export interface operations {
                 /** @description Only rows older than this id, to load more. offset is ignored with it */
                 before?: string;
                 /** @description One kind (`update.failed`) or a group, the part before the dot (`update`) */
-                kind?: "update" | "instance" | "repository" | "settings" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+                kind?: "update" | "instance" | "repository" | "settings" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             };
             header?: never;
             path: {
@@ -3947,6 +4021,52 @@ export interface operations {
             };
         };
     };
+    InstancesController_restart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restarts Odoo with its current settings: instance_configure with both files as applied. Its outcome is recorded as instance.restarted or instance.restart_failed */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestartDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code busy: something runs on the instance (an update, a settings change, a restart, a backup, a restore). no_database: no update has created its database yet. removing: it is being removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceConflictDto"];
+                };
+            };
+        };
+    };
     InstancesController_copy: {
         parameters: {
             query?: never;
@@ -4084,12 +4204,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description basedOn is not the applied version, something runs on the instance, it has no database yet, or it is being removed */
+            /** @description code conflict: basedOn is not the applied version. busy: something runs on the instance. no_database: no update has created its database yet. removing: it is being removed */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["InstanceConflictDto"];
+                };
             };
         };
     };
@@ -4428,7 +4550,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The team's home page: what needs attention, production and the servers */
+            /** @description The team's Overview dashboard, in one call: the stat tiles, the server and update charts, what needs attention, recent activity and the production instances */
             200: {
                 headers: {
                     [name: string]: unknown;

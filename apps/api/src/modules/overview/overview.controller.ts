@@ -24,7 +24,7 @@ export class OverviewController {
   @ApiOkResponse({
     type: OverviewDto,
     description:
-      "The team's home page: what needs attention, production and the servers",
+      "The team's Overview dashboard, in one call: the stat tiles, the server and update charts, what needs attention, recent activity and the production instances",
   })
   get(@CurrentMembership() me: Membership): Promise<OverviewDto> {
     return this.overview.get(me.teamId);

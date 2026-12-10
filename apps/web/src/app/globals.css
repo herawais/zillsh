@@ -11,6 +11,9 @@
   --font-sans: var(--font-inter);
   --font-mono: var(--font-jetbrains-mono);
   --font-heading: var(--font-inter);
+  --color-chart-8: var(--chart-8);
+  --color-chart-7: var(--chart-7);
+  --color-chart-6: var(--chart-6);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -126,10 +129,18 @@
   --tag-production-text: #3730a3;
   --tag-enterprise-surface: #ecfdff;
   --tag-enterprise-text: #0e7490;
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  /*
+   * The categorical series after --chart-1, in this fixed order (dataviz palette,
+   * validated on the light card: adjacent pairs pass; 2 to 5 are below 3:1, so a
+   * chart using them has a table view). One per entity, such as a server.
+   */
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --chart-6: #008a17;
+  --chart-7: #6a4ce2;
+  --chart-8: #ec4647;
   --radius: 0.5rem;
 }
 
@@ -166,10 +177,14 @@
   --tag-production-text: #c7d2fe;
   --tag-enterprise-surface: #082f3a;
   --tag-enterprise-text: #67e8f9;
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  /* The same hues stepped for the dark card (dataviz palette, validated on #161922). */
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #0aac23;
+  --chart-7: #9887ef;
+  --chart-8: #eb6263;
 }
 
 @layer base {
