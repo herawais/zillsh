@@ -315,3 +315,61 @@ export class Update {
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 }
+
+/** An instance's two settings files: its own lines of odoo.conf, and its requirements.txt. */
+export const SETTINGS_KINDS = ['odoo_conf', 'requirements'] as const;
+export type SettingsKind = (typeof SETTINGS_KINDS)[number];
+
+export const SETTINGS_STATUSES = ['pending', 'applied', 'failed'] as const;
+export type SettingsStatus = (typeof SETTINGS_STATUSES)[number];
+
+/**
+ * One version of a settings file. Saving stores a `pending` version and the
+ * instance_configure run that applies it; the run makes it `applied` or
+ * `failed`. The current file is the latest `applied` version of its kind.
+ */
+@Entity('settings_versions')
+@Index(['instanceId', 'kind', 'createdAt'])
+export class SettingsVersion {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ name: 'instance_id', type: 'varchar', length: 8 })
+  instanceId: string;
+
+  @ManyToOne(() => Instance, { onDelete: 'CASCADE', nullable: false })
+  @JoinColumn({ name: 'instance_id' })
+  instance: Relation<Instance>;
+
+  @Column({ type: 'varchar', length: 16 })
+  kind: SettingsKind;
+
+  /** The whole file. `odoo_conf`: encrypted with SecretBox. `requirements`: plain. */
+  @Column({ type: 'text' })
+  text: string;
+
+  @Column({ type: 'varchar', length: 16 })
+  status: SettingsStatus;
+
+  /** The instance_configure run that applies it. */
+  @Column({ name: 'run_id', type: 'uuid', nullable: true })
+  runId: string | null;
+
+  @ManyToOne(() => Run, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'run_id' })
+  run: Relation<Run> | null;
+
+  /** Why its run failed: the playbook's message. */
+  @Column({ type: 'text', nullable: true })
+  error: string | null;
+
+  @Column({ name: 'created_by', type: 'uuid', nullable: true })
+  createdBy: string | null;
+
+  @ManyToOne(() => User, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'created_by' })
+  creator: Relation<User> | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+}
