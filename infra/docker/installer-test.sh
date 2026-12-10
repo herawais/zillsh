@@ -630,8 +630,13 @@ units_ok() { # both units active, enabled, and running as zillsh
     done'
 }
 
+# PostgreSQL's clusters here, as sorted "VERSION NAME PORT STATUS" lines. (In a
+# function: macOS's bash 3.2 splits this script inside "$(…)".)
+clusters() { inside 'pg_lsclusters --no-header | awk "{ print \$1, \$2, \$3, \$4 }" | sort'; }
+
 # What every fresh install without Docker is checked for. LOG is the run's
 # output; the install log, the journal and the process list are saved beside it.
+# When the install failed, it stops there and returns 1: the case ends.
 check_native_install() {
   local log=$1
   inside 'cat /var/log/zillsh-install.log' >"$log.install" 2>&1 || true
@@ -640,6 +645,10 @@ check_native_install() {
   inside 'tools=/usr/local/lib/zillsh; $tools/node/bin/node --version; PATH=$tools/node/bin:$PATH pnpm --version
     $tools/ansible/bin/ansible-playbook --version 2>/dev/null | grep -E "core|python version"; redis-server --version
     pg_lsclusters --no-header 2>/dev/null || true' >"$log.versions" 2>&1 || true
+  if [[ $status != 0 ]]; then
+    fail "the install failed, so the rest of the case is skipped: see $log.install"
+    return 1
+  fi
   check 'the env file is root:zillsh, mode 0640, in /etc/zillsh (0750), with the API'"'"'s settings' native_env_ok
   check 'no secret in the output, the install log, the journal or a command line' \
     native_secrets_absent "$log" "$log.install" "$log.journal" "$log.ps"
@@ -681,11 +690,10 @@ case17() { # without Docker: a fresh install, the test server bootstrapped from 
   link=$(link_in "$log")
   check 'exits 0' test "$status" = 0
   check "prints http://$addr:3000/setup?token=…" test "${link%%\?*}" = "http://$addr:3000/setup"
-  check_native_install "$log"
+  check_native_install "$log" || return 0
   check "DATABASE_URL is the installer's: zill, a generated password, 127.0.0.1:5433" \
     inside "grep -qE '^DATABASE_URL=postgres://zill:[0-9a-f]{64}@127\.0\.0\.1:5433/zill$' $native_env"
-  expect "Zillsh's PostgreSQL 18 is the cluster zillsh, alone, on 5433" '18 zillsh 5433 online' \
-    "$(inside 'pg_lsclusters --no-header | awk "{ print \$1, \$2, \$3, \$4 }"')"
+  expect "Zillsh's PostgreSQL 18 is the cluster zillsh, alone, on 5433" '18 zillsh 5433 online' "$(clusters)"
   check '…listening on 127.0.0.1 only' listens_only_local 5433
   check 'the dashboard listens on every address, as with Docker without a domain' \
     inside 'ss -Hltn "sport = :3000" | awk "{ print \$4 }" | grep -qx "0\.0\.0\.0:3000"'
@@ -755,7 +763,7 @@ case18() { # without Docker, with your own PostgreSQL, by URL
   check 'it logged in to the database before changing anything' \
     grep -q 'Database: logging in to postgres:5432/zillsh_own' "$log.right"
   check 'DATABASE_URL is that URL, in the env file' native_env_has "DATABASE_URL=$url" ZILL_DATABASE=own
-  check_native_install "$log.right"
+  check_native_install "$log.right" || return 0
   check 'no PostgreSQL here: no package, no cluster, no PGDG' \
     inside '! dpkg -s postgresql-18 >/dev/null 2>&1 && [ ! -e /etc/postgresql ] && ! grep -rqs apt.postgresql.org /etc/apt/sources.list.d'
   expect 'the link creates the first account' 201 \
@@ -768,7 +776,7 @@ case19() { # without Docker, a domain with Nginx
   fresh warm
   run_installer "$log" --mode native --domain zill.test --yes
   check 'exits 0' test "$status" = 0
-  check_native_install "$log"
+  check_native_install "$log" || return 0
   check 'Nginx runs with the zillsh site' \
     inside 'systemctl is-active --quiet nginx && [ -L /etc/nginx/sites-enabled/zillsh ] && grep -q "server_name zill.test" /etc/nginx/sites-available/zillsh'
   check "curl -H 'Host: zill.test' http://127.0.0.1/ reaches the dashboard" \
@@ -791,6 +799,7 @@ case20() { # without Docker, this server: a team adds it, and its bootstrap reac
   real_ssh
   run_installer "$log" --mode native --this-server --yes
   check 'exits 0' test "$status" = 0
+  check_native_install "$log" || return 0
   check 'it says root accepts the key from this server itself only' \
     grep -q "accepts Zillsh's key from this server itself (127.0.0.1 and ::1) only" "$log"
   expect "root's authorized_keys holds exactly one Zillsh line" 1 "$(zillsh_lines)"
@@ -807,11 +816,10 @@ case20() { # without Docker, this server: a team adds it, and its bootstrap reac
   state=$(bootstrap_state "$server" "$log")
   if $supported; then
     expect 'its bootstrap reaches Ready, on this container itself' ready "$state"
-    expect "Odoo's PostgreSQL, main, on 5432 and Zillsh's, zillsh, on 5433, both online" \
-      $'main 5432 online\nzillsh 5433 online' \
-      "$(inside 'pg_lsclusters --no-header | awk "{ print \$2, \$3, \$4 }" | sort')"
     want=18
     if [[ $version == 24.04 ]]; then want=16; fi
+    expect "Odoo's PostgreSQL, main, on 5432 and Zillsh's, zillsh, on 5433, both online" \
+      "$want main 5432 online"$'\n''18 zillsh 5433 online' "$(clusters)"
     expect "the bootstrap's PostgreSQL is the one Ubuntu's postgresql names, as on any server" "$want" \
       "$(api GET "/teams/\$TEAM/servers/$server" | json postgresVersion)"
     check 'Nginx runs' inside 'systemctl is-active --quiet nginx'
