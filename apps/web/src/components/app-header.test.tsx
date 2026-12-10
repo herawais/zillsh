@@ -31,7 +31,7 @@ test("inside a team: the sections link within it, and the current one is marked"
   const links = Array.from(nav.querySelectorAll("a")).map((link) => [link.textContent, link.getAttribute("href")]);
   expect(links).toEqual([
     ["Overview", "/teams/t1"],
-    ["Projects", "/teams/t1/projects"],
+    ["Instances", "/teams/t1/instances"],
     ["Servers", "/teams/t1/servers"],
     ["Activity", "/teams/t1/activity"],
     ["Settings", "/teams/t1/settings/general"],
@@ -52,7 +52,15 @@ test("Overview is current on the team's own page only", () => {
   route.pathname = "/teams/t1";
   renderHeader();
   expect(screen.getByRole("link", { name: "Overview" }).getAttribute("aria-current")).toBe("page");
-  expect(screen.getByRole("link", { name: "Projects" }).getAttribute("aria-current")).toBeNull();
+  expect(screen.getByRole("link", { name: "Instances" }).getAttribute("aria-current")).toBeNull();
+});
+
+test("Instances is current on the list and on every instance's pages", () => {
+  route.params = { teamId: "t1" };
+  route.pathname = "/teams/t1/instances/k3x9m2pa/repositories";
+  renderHeader();
+  expect(screen.getByRole("link", { name: "Instances" }).getAttribute("aria-current")).toBe("page");
+  expect(screen.getByRole("link", { name: "Overview" }).getAttribute("aria-current")).toBeNull();
 });
 
 test("outside a team: the sections are shown, disabled", () => {

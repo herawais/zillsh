@@ -10,8 +10,8 @@ export function formatPercent(percent: number): string {
  * How much of something is used, as a bar and its share in words: CPU or RAM on
  * an instance card. Without a reading (`percent` null) the bar is empty and the
  * share reads "–". `detail` ("191 MB of 2 GB") shows on hover and is read with
- * the share. `compact` drops the visible label and narrows the bar, for a table
- * cell; the label still names the meter.
+ * the share. `label` names the meter; the caller shows it, beside the bar or as
+ * a column header. `compact` narrows the bar, for a table cell.
  */
 export function UsageBar({
   label,
@@ -30,7 +30,6 @@ export function UsageBar({
 
   return (
     <div data-usage-bar className={cn("flex items-center gap-3", compact && "justify-end gap-2")} title={detail}>
-      {!compact && <span className="w-12 shrink-0 text-[13px] text-muted-foreground">{label}</span>}
       <div
         role="meter"
         aria-label={label}

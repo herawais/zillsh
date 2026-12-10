@@ -67,7 +67,7 @@ function Sections({ teamId, pathname = "" }: { teamId?: string; pathname?: strin
   const sections = [
     // The team's own page: current there only, not under its other sections.
     { label: "Overview", href: base, exact: true },
-    { label: "Projects", href: base && `${base}/projects` },
+    { label: "Instances", href: base && `${base}/instances` },
     { label: "Servers", href: base && `${base}/servers` },
     { label: "Activity", href: base && `${base}/activity` },
     // The team record: its first tab, and every tab under /settings.

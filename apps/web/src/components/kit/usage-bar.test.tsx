@@ -12,7 +12,6 @@ test("a reading: the bar is filled to its share, which it says in words, with th
   expect((meter.firstElementChild as HTMLElement).style.width).toBe("9.33%");
   expect(document.querySelector("[data-usage-bar]")!.getAttribute("title")).toBe("191 MB of 2 GB");
   expect(screen.getByText("9.3 %")).toBeDefined();
-  expect(screen.getByText("RAM")).toBeDefined();
 });
 
 test("no reading yet: an empty bar and a dash", () => {
@@ -23,7 +22,7 @@ test("no reading yet: an empty bar and a dash", () => {
   expect(screen.getByText("–")).toBeDefined();
 });
 
-test("a share over 100 % fills the bar and no more; compact hides the label but keeps the name", () => {
+test("a share over 100 % fills the bar and no more; compact keeps the name, which the caller shows", () => {
   render(<UsageBar label="CPU" percent={140} compact />);
   const meter = screen.getByRole("meter", { name: "CPU" });
   expect((meter.firstElementChild as HTMLElement).style.width).toBe("100%");
