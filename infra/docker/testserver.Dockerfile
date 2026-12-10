@@ -2,7 +2,8 @@
 # Development and tests only. Real managed servers are never containers.
 # The release is a dated tag of the official image, set in compose.dev.yml:
 # noble (24.04) by default, or resolute (26.04) with ZILL_TESTSERVER_UBUNTU.
-ARG UBUNTU_TAG
+# The default here is compose.dev.yml's, so the base image is never empty.
+ARG UBUNTU_TAG=noble-20261120.1
 FROM ubuntu:${UBUNTU_TAG}
 
 # sudo as a real server of the release has it: from 26.04 on, sudo-rs is the
