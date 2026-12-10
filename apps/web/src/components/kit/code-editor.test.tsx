@@ -88,6 +88,14 @@ test("a change reaching from the locked lines into the own ones changes only the
   expect(view.state.doc.toString()).toBe(`${managed}\nworkers = 4`);
 });
 
+test("select all, then type, also works while the own lines are empty", () => {
+  const { view, changes } = renderEditor({ locked: managed, value: "" });
+  type(view, 0, "w", view.state.doc.length);
+  type(view, view.state.selection.main.head, "orkers = 2");
+  expect(changes).toHaveBeenLastCalledWith("workers = 2");
+  expect(view.state.doc.toString()).toBe(`${managed}\nworkers = 2`);
+});
+
 test("without locked lines, everything is editable", () => {
   const { view, changes } = renderEditor({ language: "requirements", value: "tabulate==0.9.0" });
   type(view, 0, "requests==2.32.3\n");

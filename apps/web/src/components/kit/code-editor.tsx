@@ -251,7 +251,9 @@ const protectLocked = EditorState.transactionFilter.of((tr) => {
       return;
     }
     touched = true;
-    if (toA > end) kept.push({ from: end, to: toA, insert: inserted });
+    // What reaches into the own lines, or ends where they start and inserts (select
+    // all, then type, while the own lines are empty), applies from their start.
+    if (toA > end || (toA === end && inserted.length > 0)) kept.push({ from: end, to: toA, insert: inserted });
   });
   if (!touched) return tr;
   const userEvent = tr.annotation(Transaction.userEvent);
