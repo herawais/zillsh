@@ -89,9 +89,9 @@ depends_on: [T-072]
 
 ## Notes
 
-### Status: left at `todo`, blocked on two fixes outside platform
+### Case 20's two bugs, found by the test and fixed after review
 
-Everything this task asks of the platform area is built, and every installer test case passes except case 20 ("This server" without Docker). Case 20's bootstrap fails because of two problems that only native mode exposes: one in the engine, one in the ansible area. Neither can be fixed from `install.sh` without changing what the task settles (`ZILL_THIS_SERVER_HOST=127.0.0.1`, and the installer's cluster as a `postgresql-common` cluster). So criterion 2 isn't met, and per the task protocol the status stays `todo`. Once both fixes are on `main`, rerun case 20 (`caffeinate -i infra/docker/installer-test.sh 20`, about 10 minutes). It's the only case left.
+Before review, every installer test case passed except case 20 ("This server" without Docker). Its bootstrap failed because of two problems that only native mode exposes: one in the engine, one in the ansible area. Neither could be fixed from `install.sh` without changing what the task settles (`ZILL_THIS_SERVER_HOST=127.0.0.1`, and the installer's cluster as a `postgresql-common` cluster), so I left the status at `todo` and reported them. The coordinator then let me fix both in this branch. Case 20 passed after that: see "After review" at the end.
 
 1. **Engine (`apps/api/src/engine/ansible/ansible-runner.ts`): the inventory host must not be named `127.0.0.1`.**
    - The runner names the inventory host after `target.host`, and Ansible treats a host named `127.0.0.1`, `localhost` or `::1` as its localhost. So every `delegate_to: localhost` task (six in the playbooks, including "Write the result for the engine") reuses that host's SSH settings. Those tasks run over SSH as root at 127.0.0.1, not locally as `zillsh`.
@@ -172,10 +172,9 @@ Both apt repositories publish for `noble` and `resolute`, on amd64 and arm64. Th
 
 ### Follow-ups
 
-- **engine and ansible: the two fixes in the status section** are what case 20 needs. The ansible fix also covers 26.04 once the roles take it (T-064). There, Ubuntu's `postgresql` is 18, which Zillsh has already installed with its `main` dropped.
-- **platform:** a server that already has Ubuntu's own `redis-server` (7.x) keeps it, because `apt_install` installs only missing packages. Zillsh's settings still apply, but it isn't Redis 8. Upgrading it in place is a choice the owner should make.
+- **Done after review:** the two fixes in the section on case 20's bugs. The postgres role's fix also covers 26.04 once the roles take it (T-064). There, Ubuntu's `postgresql` is 18, which Zillsh has already installed with its `main` dropped.
+- **Settled after review:** a server that already has Ubuntu's own `redis-server` (7.x) keeps it, because `apt_install` installs only missing packages. The coordinator accepted that. The README says so, and Zillsh's settings apply to it (see "After review").
 - **platform:** a native rerun as root reads `/opt/zillsh`'s git state through `zgit` (git as zillsh). An operator running `git -C /opt/zillsh status` as root gets git's "dubious ownership" message. The README could name `sudo -u zillsh git -C /opt/zillsh …`.
-- **docs:** the README's "This server" bullets describe native mode as it will work once the two fixes land. Until then, a native "This server" bootstrap fails at its last task.
 
 ### Acceptance criteria
 
@@ -190,6 +189,7 @@ Both apt repositories publish for `noble` and `resolute`, on amd64 and arm64. Th
      - "Odoo's PostgreSQL, main, on 5432 and Zillsh's, zillsh, on 5433, both online" (got: `18 zillsh 5433 online`)
      - "the bootstrap's PostgreSQL is the one Ubuntu's postgresql names" (got: nothing, since no result was written)
    - **26.04** (`ubuntu:resolute-20261123`, 26.04.1 LTS): `ZILL_TESTSERVER_UBUNTU=resolute-20261123 caffeinate -i infra/docker/installer-test.sh 17`, 380 s: "All checks passed", 32 of 32. The test server's bootstrap failed at the roles' release check, as expected on 26.04, and the case checks that it did.
+   - **Case 20 after review,** with the engine and postgres role fixes: `caffeinate -i infra/docker/installer-test.sh 20`, 321 s: "All checks passed", 31 of 31. Every case of the installer test has now passed on 24.04, the Docker and native ones together, and the native fresh install on 26.04.
 3. **Docker mode is unchanged:**
    - Every Docker case passed in the full run: 1, 2, 4 to 16, plus 8 and 9.
    - The only existing case edited is case 3, which was the mode question's "comes in a later release" case. It now checks that flags not fitting the mode are refused. Case 21 is new.
@@ -220,7 +220,39 @@ Both apt repositories publish for `noble` and `resolute`, on amd64 and arm64. Th
 | 17 | native: fresh install, test server bootstrapped to Ready (265 s), rerun byte for byte, Docker refused | 24.04 | 512 s | pass, 32 of 32 (after `436c997`; failed in the full run) |
 | 18 | native with your own PostgreSQL: a wrong password refused before changes, then installed | 24.04 | 131 s | pass, 17 of 17 |
 | 19 | native with a domain and Nginx | 24.04 | 325 s | pass, 16 of 16 |
-| 20 | native "This server" | 24.04 | 611 s | **fail**, 28 of 31: the bootstrap, see the status section above |
+| 20 | native "This server" | 24.04 | 611 s | **fail**, 28 of 31, before review: the bootstrap, see the section on case 20's bugs |
+| 20 | native "This server", after the two fixes: Ready in 150 s, `16 main 5432` and `18 zillsh 5433` online | 24.04 | 317 s | pass, 31 of 31 |
 | 17 | native fresh install | 26.04 | 343 s | pass, 32 of 32 |
 
 A native first install took about 5 to 6 minutes in the test container, most of it installing ansible-core (2 to 4 minutes of pip downloads). The build itself took about 35 s. A native rerun took about 10 s.
+
+### After review
+
+The coordinator reviewed the work, let me fix both of case 20's bugs in this branch as part of T-073, and accepted my small decisions: the Redis password, the PGDG metapackage pin, the 1800 MiB warning, `runuser`, the units' hardening, and the API on 127.0.0.1:3001.
+
+- **Engine** (`9c822a9`):
+  - `ansible-runner.ts` builds the inventory in an exported `inventory()`. Its one host is always named `server` (`INVENTORY_HOST`), with the address in `ansible_host`.
+  - A unit test checks that a server at 127.0.0.1 gets the name `server` and `ansible_host: 127.0.0.1`, with the key and `known_hosts` paths in the run folder.
+  - Nothing else reads the inventory name:
+    - No playbook or role uses `inventory_hostname`, `hostvars`, `groups[…]` or `run_once`.
+    - Every `delegate_to` is `localhost`, one per playbook.
+    - The log parsers (`run-error.ts`'s `fatal: \[[^\]]*\]`, `current-step.ts`'s `TASK [`) match any host name. Only sample lines in three specs say `[testserver]`.
+  - Run logs now say `ok: [server]` where they showed the address.
+  - `docs/architecture/playbook-contract.md` names the host and says why.
+- **Ansible** (`b661817`):
+  - The postgres role reads the Ubuntu `postgresql` package's version with `dpkg-query`.
+  - It then runs `pg_createcluster <version> main --port 5432 --start`, with `creates: /etc/postgresql/<version>/main`, so it is skipped wherever `main` exists. The port is explicit because instances reach `main` over the unix socket of port 5432: a taken port fails the bootstrap instead of moving `main`.
+  - `docs/architecture/server-layout.md`'s Postgres row says so.
+- **Installer** (`2982de0`):
+  - The coordinator asked for the README to say an existing Ubuntu Redis 7 stays. Before writing that, I checked it would work, and it didn't: Ubuntu's `redis-server` unit is `Type=notify` and passes `--supervised systemd --daemonize no`, because its `redis.conf` says `daemonize yes`. The drop-in replaced `ExecStart` without those flags.
+  - It now passes them. packages.redis.io's unit needs none, since its config has `daemonize no` and `supervised auto`.
+  - Dry run in a 24.04 container with Ubuntu's `redis-server` 5:7.0.15: `setup_redis` left it active, with `NOAUTH`, `appendonly yes`, `maxmemory-policy noeviction`, `daemonize no` and `supervised systemd`, and it came back after a restart.
+  - The README's native section says the installer keeps an existing Ubuntu Redis as it is, with Zillsh's settings added.
+- **Verification, once each:**
+  - **API checks:** `docker compose -f compose.dev.yml run --rm -T dev sh -c 'cd apps/api && pnpm lint && pnpm exec tsc --noEmit -p tsconfig.json && pnpm exec vitest run src/engine/ansible/ansible-runner.spec.ts -t inventory'`. oxlint found 0 warnings and 0 errors, tsc passed, and the unit test passed (1 passed, 7 skipped).
+  - **ansible-lint:** `cd infra/ansible && ansible-lint --profile production` gave "Passed: 0 failure(s), 0 warning(s) in 54 files". The first try failed on YAML: `--showformat=${Version}` in a flow sequence needed quotes.
+  - **shellcheck** on `install.sh` and the installer test passed.
+  - **Deploy specs**, on a fresh t-073 stack (`down -v`, then `up -d --wait postgres redis testserver`): `docker compose -f compose.dev.yml run --rm -T dev sh -c 'cd apps/api && pnpm exec vitest run src/engine/ansible/ansible-runner.spec.ts src/engine/processors/server-bootstrap.spec.ts'`, 256 s. 2 files, 13 of 13 tests passed, including the test server's real bootstrap with its result read back.
+  - **Installer case 20:** `caffeinate -i infra/docker/installer-test.sh 20`, 321 s, 31 of 31: the native install, the key `from="127.0.0.1,::1"`, the bootstrap Ready in 150 s, Odoo's `16 main` on 5432 and Zillsh's `18 zillsh` on 5433 both online, `postgresVersion` 16, Nginx running, Zillsh's units still up, the key replaced on a rerun and removed by `--no-this-server`.
+
+  Nothing else failed, so nothing else was rerun. As asked, no other deploy spec ran, and there was no second full installer run.
