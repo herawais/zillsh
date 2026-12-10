@@ -17,6 +17,7 @@ describe('loadConfig', () => {
       secureCookies: true,
       secretKey: Buffer.alloc(32, 7),
       publicUrl: 'https://zill.example.test',
+      thisServerHost: 'host.docker.internal',
       activityRecheckMs: 60_000,
     });
     expect(loadConfig({ ...base, NODE_ENV: 'production' }).production).toBe(
@@ -65,6 +66,40 @@ describe('loadConfig', () => {
 
   it('defaults the port to 3000', () => {
     expect(loadConfig(base).port).toBe(3000);
+  });
+
+  it('reads HOST, an IP address; unset or empty, every interface as before', () => {
+    expect(loadConfig(base).host).toBeUndefined();
+    expect(loadConfig({ ...base, HOST: '' }).host).toBeUndefined();
+    expect(loadConfig({ ...base, HOST: '127.0.0.1' }).host).toBe('127.0.0.1');
+    expect(loadConfig({ ...base, HOST: '0.0.0.0' }).host).toBe('0.0.0.0');
+    expect(loadConfig({ ...base, HOST: '::1' }).host).toBe('::1');
+    for (const bad of ['localhost', '127.0.0', '127.0.0.1:3000', ' 127.0.0.1'])
+      expect(() => loadConfig({ ...base, HOST: bad })).toThrow(
+        'Invalid configuration: HOST must be an IP address, such as 127.0.0.1',
+      );
+  });
+
+  it("reads ZILL_THIS_SERVER_HOST, host.docker.internal when unset, and refuses what isn't a host", () => {
+    expect(loadConfig(base).thisServerHost).toBe('host.docker.internal');
+    for (const host of ['127.0.0.1', '::1', 'zill-host.example.test'])
+      expect(
+        loadConfig({ ...base, ZILL_THIS_SERVER_HOST: host }).thisServerHost,
+      ).toBe(host);
+    const refused =
+      'Invalid configuration: ZILL_THIS_SERVER_HOST must be a host name or IP address';
+    for (const bad of [
+      '',
+      ' ',
+      '-oProxyCommand=x',
+      'host name',
+      '{{ lookup("pipe", "id") }}',
+      'root@127.0.0.1',
+      `${'a'.repeat(250)}.test`,
+    ])
+      expect(() => loadConfig({ ...base, ZILL_THIS_SERVER_HOST: bad })).toThrow(
+        refused,
+      );
   });
 
   it('names a missing DATABASE_URL', () => {
