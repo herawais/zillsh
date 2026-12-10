@@ -14,14 +14,21 @@ import { cn } from "@/lib/utils";
 export function FormSection({
   title,
   description,
+  wide = false,
   children,
 }: {
   title: string;
   description?: ReactNode;
+  /**
+   * The panel goes under the title, across the page's full width, for what two
+   * thirds would squeeze: a side-by-side diff (DiffView). Use it for that only;
+   * fields stay in two columns.
+   */
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
-    <SectionColumns title={title} description={description} className={ruleAfterSection}>
+    <SectionColumns title={title} description={description} wide={wide} className={ruleAfterSection}>
       {children}
     </SectionColumns>
   );
@@ -29,11 +36,13 @@ export function FormSection({
 
 /**
  * A rule above a section that follows another: in the same parent, or as the first
- * section of a form that follows one (the instance's Settings tab, Add server).
+ * section of a form that follows one (Add server), or that follows a form holding
+ * one (the instance's Settings tab, whose sections are forms of their own).
  */
 const ruleAfterSection = [
   "[[data-form-section]~&]:border-t [[data-form-section]~&]:pt-6",
   "[[data-form-section]~form>&]:border-t [[data-form-section]~form>&]:pt-6",
+  "[form:has([data-form-section])~form>&]:border-t [form:has([data-form-section])~form>&]:pt-6",
 ].join(" ");
 
 /**
@@ -48,6 +57,7 @@ export function SectionColumns({
   title,
   description,
   danger = false,
+  wide = false,
   className,
   children,
 }: {
@@ -55,6 +65,8 @@ export function SectionColumns({
   description?: ReactNode;
   /** The danger zone's red title and red-bordered panel. */
   danger?: boolean;
+  /** The title above the panel, and the panel across the full width (FormSection's `wide`). */
+  wide?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -62,10 +74,11 @@ export function SectionColumns({
     <section
       aria-label={title}
       data-form-section
+      data-form-section-wide={wide || undefined}
       data-danger-zone={danger || undefined}
       className={cn("@container", className)}
     >
-      <div className="grid gap-x-8 gap-y-3 lg:@3xl:grid-cols-3">
+      <div className={cn("grid gap-x-8 gap-y-3", !wide && "lg:@3xl:grid-cols-3")}>
         <div data-form-section-heading className="flex flex-col gap-1">
           <h2 className={cn("text-[15px] font-semibold", danger && "text-destructive")}>{title}</h2>
           {description && <p className="text-[13px] text-muted-foreground">{description}</p>}
@@ -73,7 +86,8 @@ export function SectionColumns({
         <div
           data-form-panel
           className={cn(
-            "flex min-w-0 flex-col gap-[18px] rounded-xl border bg-card p-5 lg:@3xl:col-span-2",
+            "flex min-w-0 flex-col gap-[18px] rounded-xl border bg-card p-5",
+            !wide && "lg:@3xl:col-span-2",
             danger && "border-destructive/40",
           )}
         >

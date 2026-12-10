@@ -13,6 +13,10 @@ import { useHydrated } from "@/hooks/use-hydrated";
  * A form that creates something names its submit after it ("Create instance").
  * A form with nothing to change, such as joining a team as yourself, passes
  * `requireChanges={false}`: its submit is enabled from the start.
+ * A step that goes back rather than discarding, such as a review before applying,
+ * names its Cancel (`cancelLabel="Back"`); one whose submit must never be a
+ * keystroke away, such as "Apply and restart", passes `shortcut={false}`, and
+ * ⌘S then does nothing in it.
  */
 export function FormFooter({
   dirty,
@@ -20,22 +24,26 @@ export function FormFooter({
   onCancel,
   submitLabel = "Save",
   savingLabel = "Saving…",
+  cancelLabel = "Cancel",
   requireChanges = true,
+  shortcut = true,
 }: {
   dirty: boolean;
   saving: boolean;
   onCancel(): void;
   submitLabel?: string;
   savingLabel?: string;
+  cancelLabel?: string;
   requireChanges?: boolean;
+  shortcut?: boolean;
 }) {
   const hydrated = useHydrated();
   const footer = useRef<HTMLDivElement>(null);
   const ready = dirty || !requireChanges;
-  const latest = useRef({ ready, saving });
+  const latest = useRef({ ready, saving, shortcut });
 
   useEffect(() => {
-    latest.current = { ready, saving };
+    latest.current = { ready, saving, shortcut };
   });
 
   useEffect(() => {
@@ -48,7 +56,7 @@ export function FormFooter({
       const focused = document.activeElement?.closest("form");
       if (focused && focused !== form) return; // the form being edited saves, not this one
       event.preventDefault(); // never the browser's "Save page as"
-      if (latest.current.ready && !latest.current.saving) form.requestSubmit();
+      if (latest.current.shortcut && latest.current.ready && !latest.current.saving) form.requestSubmit();
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -76,7 +84,7 @@ export function FormFooter({
         )}
       </span>
       <Button type="button" variant="outline" className="h-9 px-3.5 font-semibold" disabled={saving} onClick={onCancel}>
-        Cancel
+        {cancelLabel}
       </Button>
       <Button type="submit" className="h-9 px-4 font-semibold" disabled={!hydrated || !ready || saving}>
         {saving ? savingLabel : submitLabel}

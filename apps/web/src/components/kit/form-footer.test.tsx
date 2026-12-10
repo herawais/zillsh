@@ -95,3 +95,25 @@ test("FormFooter spans the form's width, with its buttons at the right edge", ()
   expect(status.classList.contains("grow")).toBe(true);
   expect(buttons.map((button) => button.textContent)).toEqual(["Cancel", "Save"]);
 });
+
+test("FormFooter names its Cancel and submit as asked; without the shortcut, ⌘S submits nothing", async () => {
+  const onSubmit = vi.fn();
+  const onCancel = vi.fn();
+  render(
+    <form
+      method="post"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      <FormFooter dirty saving={false} onCancel={onCancel} cancelLabel="Back" submitLabel="Apply and restart" shortcut={false} />
+    </form>,
+  );
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Back", "Apply and restart"]);
+  await ctrlS();
+  await ctrlS({ metaKey: true });
+  expect(onSubmit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(onCancel).toHaveBeenCalledOnce();
+});

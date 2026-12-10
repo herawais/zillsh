@@ -17,6 +17,7 @@ const toneOf: Record<string, Tone> = {
   running: "good",
   succeeded: "good",
   ready: "good",
+  applied: "good",
   creating: "warning",
   updating: "warning",
   bootstrapping: "warning",
@@ -25,6 +26,7 @@ const toneOf: Record<string, Tone> = {
   restoring: "warning",
   "backing up": "warning",
   "in progress": "warning",
+  applying: "warning",
   failed: "critical",
   unreachable: "critical",
   // What needs attention, on the team's Overview.
@@ -35,7 +37,7 @@ const toneOf: Record<string, Tone> = {
   "disk over 90 %": "warning",
   "memory over 90 %": "warning",
 };
-const busy = new Set(["creating", "updating", "bootstrapping", "removing", "restoring", "backing up", "in progress"]);
+const busy = new Set(["creating", "updating", "bootstrapping", "removing", "restoring", "backing up", "in progress", "applying"]);
 
 /**
  * A status in words, with a dot or spinner and a color as a supplement, never
@@ -94,6 +96,12 @@ export const statusWords = {
     success: "Succeeded",
     failed: "Failed",
   } satisfies Record<Schemas["BackupDto"]["status"], string>,
+  /** A version of an instance's odoo.conf or requirements.txt: applying while its run applies it. */
+  settings: {
+    pending: "Applying",
+    applied: "Applied",
+    failed: "Failed",
+  } satisfies Record<Schemas["SettingsVersionDto"]["status"], string>,
   /** A playbook run on a server, whichever playbook it is. */
   run: {
     queued: "Queued",
