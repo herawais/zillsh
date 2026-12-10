@@ -211,7 +211,12 @@ test("failed: a failed version says why and that the previous file is still in p
   expect(alert.textContent).toContain("The previous file is still in place.");
   expect(within(alert).getByLabelText("Why it failed").textContent).toBe("Odoo did not answer on port 8100.");
   expect(editor().state.doc.toString()).toBe(`${managed}\nworkers = 2`);
-  await act(async () => fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" })));
+  // The diff stays in view: the notice is above the editor only.
+  typeAtEnd("\n; Fixed");
+  await click("Review changes");
+  expect(screen.queryByRole("alert")).toBeNull();
+  await click("Back");
+  await act(async () => fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Dismiss" })));
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -402,6 +407,9 @@ test("History: a version opens read-only, with why it failed, and compares with 
   expect(screen.getByLabelText("Why it failed").textContent).toBe("Odoo did not start.");
   await click("Compare with the current file");
   expect(screen.getByRole("group", { name: "Comparison" })).toBeDefined();
+  expect(section().textContent).toContain(
+    "The current odoo.conf on the left, the version of Dec 10, 2026, 12:00 PM UTC on the right.",
+  );
   expect(screen.getAllByRole("button").map((one) => one.textContent)).toEqual(["Back", "Restore this version"]);
   await click("Restore this version");
   expect(screen.getByRole("group", { name: "Review" })).toBeDefined();

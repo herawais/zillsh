@@ -10,7 +10,7 @@ import { FormSection } from "@/components/kit/form-section";
 import { RepositoryKindPill } from "@/components/kit/instance-pills";
 import { useLiveEvents } from "@/components/live/use-live-events";
 import { LogPanel } from "@/components/log-panel";
-import { SettingsHistory, VersionView, versionName } from "@/components/settings-history";
+import { SettingsHistory, theVersion, VersionView, versionName } from "@/components/settings-history";
 import { Button } from "@/components/ui/button";
 import { useRunLog } from "@/hooks/use-run-log";
 import { api } from "@/lib/api/client";
@@ -328,6 +328,28 @@ export function SettingsFile({
   const wide = view.name === "review" || view.name === "compare";
   const helpId = `${id}-help`;
 
+  // The answer to the last save shows wherever it was made, the diff included.
+  const answers = (
+    <>
+      {notice?.kind === "conflict" && (
+        <Notice
+          tone="critical"
+          title="Someone else changed this file"
+          action={
+            <Button type="button" variant="outline" className="h-8 px-3 font-semibold" onClick={() => void reload()}>
+              Reload
+            </Button>
+          }
+        >
+          {notice.message}
+        </Notice>
+      )}
+      {notice?.kind === "error" && <Notice tone="critical">{notice.message}</Notice>}
+      {notice?.kind === "unchanged" && <Notice tone="neutral">Nothing changed, so nothing was applied.</Notice>}
+    </>
+  );
+
+  // The file's state, above the editor only, so a diff stays in view.
   const notices = (
     <>
       {applying && (
@@ -367,21 +389,7 @@ export function SettingsFile({
       {noDatabase && (
         <Notice tone="neutral">Available once the instance&apos;s first update has created its database</Notice>
       )}
-      {notice?.kind === "conflict" && (
-        <Notice
-          tone="critical"
-          title="Someone else changed this file"
-          action={
-            <Button type="button" variant="outline" className="h-8 px-3 font-semibold" onClick={() => void reload()}>
-              Reload
-            </Button>
-          }
-        >
-          {notice.message}
-        </Notice>
-      )}
-      {notice?.kind === "error" && <Notice tone="critical">{notice.message}</Notice>}
-      {notice?.kind === "unchanged" && <Notice tone="neutral">Nothing changed, so nothing was applied.</Notice>}
+      {answers}
       {logOpen && runId && (
         <LogPanel log={log?.log ?? ""} label={`Log of the ${meta.name} run`} empty={log ? "Waiting for output…" : "Loading the log…"} />
       )}
@@ -493,13 +501,13 @@ export function SettingsFile({
     const other = view.name === "compare" ? view.version : view.restoring;
     sectionDescription =
       view.name === "compare"
-        ? `The current ${meta.name} on the left, the ${versionName(view.version).toLowerCase()} on the right.`
+        ? `The current ${meta.name} on the left, ${theVersion(view.version)} on the right.`
         : other
-          ? `Restoring the ${versionName(other).toLowerCase()}: the live file on the left, that version on the right. Apply and restart saves it as a new version and restarts Odoo.`
+          ? `Restoring ${theVersion(other)}: the live file on the left, that version on the right. Apply and restart saves it as a new version and restarts Odoo.`
           : `Your change to ${meta.name}: the live file on the left, your edit on the right. Apply and restart saves it as a new version and restarts Odoo.`;
     panel = (
       <>
-        {notices}
+        {answers}
         <DiffView
           before={file.text}
           after={view.name === "compare" ? view.version.text : view.text}

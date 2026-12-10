@@ -14,6 +14,9 @@ type Version = components["schemas"]["SettingsVersionDto"];
 /** "Version of Dec 10, 2026, 2:02 PM UTC": how the page names a version. */
 export const versionName = (version: Version) => `Version of ${formatMoment(version.createdAt)}`;
 
+/** The same, inside a sentence: "the version of Dec 10, 2026, 2:35 PM UTC". */
+export const theVersion = (version: Version) => `the version of ${formatMoment(version.createdAt)}`;
+
 const author = (version: Version) => version.createdBy?.name ?? "A removed user";
 
 /** Beside the file's current version, in its history. */
@@ -104,7 +107,7 @@ export function SettingsHistory({
                 </span>
                 {current && <CurrentTag />}
                 <span className="ml-auto">
-                  <ActionsMenu appearance="ghost" label={`Actions for the ${versionName(version).toLowerCase()}`} items={menu} />
+                  <ActionsMenu appearance="ghost" label={`Actions for ${theVersion(version)}`} items={menu} />
                 </span>
               </li>
             );
