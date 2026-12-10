@@ -1,6 +1,7 @@
-# Applies a deployed instance's settings without a deploy: its Python packages, odoo.conf
-# and Nginx site, then restarts it. If Odoo does not start with them, the previous odoo.conf
-# and Nginx site come back. The repository, database and certificate stay as they are.
+# Applies a deployed instance's settings without a deploy: its Python requirements,
+# odoo.conf and Nginx site, then restarts it. If Odoo does not start with them, the
+# previous odoo.conf and Nginx site come back. The repositories, database and
+# certificate stay as they are.
 
 - name: Look for instance {{ zill_instance_id }}
   ansible.builtin.slurp:
@@ -19,6 +20,43 @@
     that: (odoo_instance_env.content | b64decode | trim) == 'ZILL_ODOO_SOURCE=' ~ odoo_instance_source
     fail_msg: Instance {{ zill_instance_id }} does not run Odoo {{ zill_odoo_version }}.
     quiet: true
+
+# Read as the instance user, so a link in its place reaches nothing the instance
+# cannot read anyway. Put back if Odoo does not start with the new one.
+- name: Read the instance's current Odoo configuration
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.slurp:
+    src: "{{ odoo_instance_home }}/odoo.conf"
+  register: odoo_instance_last_conf
+  failed_when: false
+  no_log: true
+
+# The repositories are the deploy's: their order is in the addons path it wrote.
+- name: Keep the addons path of the last deploy
+  ansible.builtin.set_fact:
+    odoo_instance_addons_paths: >-
+      {{ (odoo_instance_last_conf.content | default('') | b64decode | regex_findall('(?m)^addons_path = (\S+)$') | first | default(''))
+         .split(',') | select | list }}
+
+- name: Check the instance's Odoo configuration has an addons path
+  ansible.builtin.assert:
+    that: odoo_instance_addons_paths | length > 0
+    fail_msg: Instance {{ zill_instance_id }}'s odoo.conf has no addons path; deploy it again.
+    quiet: true
+
+- name: Find the instance's repositories
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.find:
+    paths: "{{ odoo_instance_home }}/repos"
+    file_type: directory
+  register: odoo_instance_found_checkouts
+
+- name: Note the repositories whose requirements count
+  ansible.builtin.set_fact:
+    odoo_instance_repo_ids: >-
+      {{ odoo_instance_found_checkouts.files | map(attribute='path') | map('basename') | select('match', '^[a-z0-9]{8}$') | sort }}
 
 - name: Apply the instance's settings
   ansible.builtin.import_tasks: settings.yml
@@ -75,8 +113,13 @@
             mode: "0644"
           when: odoo_instance_last_site.content is defined
 
+        # Waiting for the websocket server only if the previous settings run prefork.
         - name: Start the instance with the previous settings
           ansible.builtin.import_tasks: start.yml
+          vars:
+            odoo_instance_prefork: >-
+              {{ (odoo_instance_last_conf.content | default('') | b64decode | regex_findall('(?m)^workers = (\S+)$')
+                  | first | default('0') | int) > 0 }}
       rescue:
         - name: Report that Odoo starts with neither the new nor the previous settings
           ansible.builtin.fail:
