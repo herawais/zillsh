@@ -78,7 +78,7 @@ const OPTION_NAME = /^[a-z][a-z0-9_]*$/;
 // which no file can hold. A line may hold tabs, a value may not, nor { and }.
 // Python reads a lone carriage return as a line break, so a comment holding
 // one could hide an option.
-const REFUSED_IN_LINE = /[\p{Cs}\u0000-\u0008\u000a-\u001f\u007f-\u009f]/u;
+const REFUSED_IN_LINE = /(?!\t)[\p{Cc}\p{Cs}]/u;
 const REFUSED_IN_VALUE = /[\p{Cc}\p{Cs}{}]/u;
 const WHOLE_NUMBER = /^[0-9]+$/;
 const MODULE_NAME = /^[A-Za-z0-9_]+$/;
@@ -213,7 +213,8 @@ export function odooConfProblems(
       return problem(`${key} is already set on line ${first}`, key);
     seen.set(key, number);
     if (
-      [...value].length > MAX_VALUE_CHARACTERS ||
+      // Characters as Python counts them: code points.
+      Array.from(value).length > MAX_VALUE_CHARACTERS ||
       REFUSED_IN_VALUE.test(value)
     )
       return problem(
