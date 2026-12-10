@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { CopyDatabaseDialog } from "@/components/copy-database-dialog";
 import type { MenuItem } from "@/components/kit/actions-menu";
+import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { EditionPill, ProductionPill } from "@/components/kit/instance-pills";
 import { RecordPage } from "@/components/kit/record-page";
 import type { RecordTab } from "@/components/kit/record-tabs";
@@ -14,6 +15,7 @@ import { UpdateNowDialog } from "@/components/update-now";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useApiCall } from "@/hooks/use-api-call";
 import { api } from "@/lib/api/client";
+import { orThrow } from "@/lib/api/error-message";
 import type { components } from "@/lib/api/schema";
 import { canBackUp, canManageInstances, canOpenShell, canRemoveInstance, type Role } from "@/lib/roles";
 
@@ -60,9 +62,10 @@ export function InstanceRecord({
   const router = useRouter();
   const pathname = usePathname();
   const backUp = useApiCall();
+  const restart = useApiCall();
   // Shown on the tab it was raised on only, so it does not follow the user around.
   const [notice, setNoticeOn] = useState<{ text: string; on: string }>();
-  const [open, setOpen] = useState<"update" | "copy" | "remove" | null>(null);
+  const [open, setOpen] = useState<"update" | "restart" | "copy" | "remove" | null>(null);
   const dialog = (name: NonNullable<typeof open>) => ({
     open: open === name,
     onOpenChange: (next: boolean) => setOpen(next ? name : null),
@@ -86,7 +89,23 @@ export function InstanceRecord({
     );
   }
 
+  const restartPath = { params: { path: { teamId, instanceId: instance.id } } };
+  function restarted() {
+    setNoticeOn({ text: `A restart of ${instance.name} is queued.`, on: pathname });
+    router.refresh();
+  }
+  /** Off production at once; production asks first, as its users notice. */
+  function startRestart() {
+    setNoticeOn(undefined);
+    if (instance.production) {
+      setOpen("restart");
+      return;
+    }
+    restart.run(() => api.POST("/teams/{teamId}/instances/{instanceId}/restart", restartPath), restarted);
+  }
+
   const menu: MenuItem[] = [
+    ...(manage ? [{ label: "Restart", onClick: startRestart, disabled: restart.pending || removing }] : []),
     ...(manage && !instance.production
       ? [{ label: "Copy database from…", onClick: () => setOpen("copy"), disabled: removing }]
       : []),
@@ -133,9 +152,9 @@ export function InstanceRecord({
       }}
       tabs={instanceTabs(base, instance.production, role)}
     >
-      {backUp.error && (
+      {(backUp.error ?? restart.error) && (
         <Alert variant="destructive">
-          <AlertDescription>{backUp.error}</AlertDescription>
+          <AlertDescription>{backUp.error ?? restart.error}</AlertDescription>
         </Alert>
       )}
       {notice?.on === pathname && (
@@ -145,6 +164,18 @@ export function InstanceRecord({
       )}
       {children}
       {manage && <UpdateNowDialog teamId={teamId} instance={instance} {...dialog("update")} />}
+      {manage && instance.production && (
+        <ConfirmDialog
+          title={`Restart ${instance.name}?`}
+          description={`${instance.name} is production: Odoo stops for a few seconds and starts again with its current settings. Requests made meanwhile fail.`}
+          confirmLabel="Restart"
+          onConfirm={async () => {
+            await orThrow(api.POST("/teams/{teamId}/instances/{instanceId}/restart", restartPath));
+            restarted();
+          }}
+          {...dialog("restart")}
+        />
+      )}
       {manage && !instance.production && <CopyDatabaseDialog teamId={teamId} instance={instance} {...dialog("copy")} />}
       {canRemoveInstance(role, instance.production) && (
         <RemoveInstanceDialog teamId={teamId} instance={instance} {...dialog("remove")} />

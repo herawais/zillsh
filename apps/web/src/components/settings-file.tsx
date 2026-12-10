@@ -24,6 +24,7 @@ type Version = components["schemas"]["SettingsVersionDto"];
 type Problem = components["schemas"]["SettingsProblemDto"];
 type Refused = components["schemas"]["SettingsRefusedDto"];
 type RepositoryRequirements = components["schemas"]["RepositoryRequirementsDto"];
+type InstanceConflict = components["schemas"]["InstanceConflictDto"];
 export type SettingsKind = SettingsFileDto["kind"];
 
 /** What each file is called, and how it is edited. */
@@ -267,10 +268,12 @@ export function SettingsFile({
         return;
       }
       const message = apiErrorMessage(error);
-      if (response.status === 409 && /no database/i.test(message)) {
+      // A 409 says why in its code (docs/api/README.md, Settings files).
+      const code = response.status === 409 ? (error as Partial<InstanceConflict> | undefined)?.code : undefined;
+      if (code === "no_database") {
         setRefusedNoDatabase(true);
         setView({ name: "edit" });
-      } else if (response.status === 409 && /changed since you opened it/i.test(message)) {
+      } else if (code === "conflict") {
         setNotice({ kind: "conflict", message });
         setView({ name: "edit" });
       } else {
