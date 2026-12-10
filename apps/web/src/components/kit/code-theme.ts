@@ -99,7 +99,8 @@ const kitHighlight = HighlightStyle.define([
 export const kitEditorTheme = EditorView.theme({
   "&": {
     color: "var(--foreground)",
-    backgroundColor: "var(--card)",
+    // The editor's frame paints it: a card, or muted while read-only.
+    backgroundColor: "transparent",
     fontSize: "13px",
   },
   "&.cm-focused": { outline: "none" },
