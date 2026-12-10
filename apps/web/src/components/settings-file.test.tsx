@@ -292,13 +292,17 @@ test("production: Apply and restart asks first", async () => {
   expect(put).toHaveBeenCalledOnce();
 });
 
-test("read-only for developers: the file as the API masks it, and no buttons", async () => {
-  const initial = fileOf({ text: "smtp_password = ********" });
+test("read-only for developers: the file as the API masks it, the notices, and no buttons", async () => {
+  const initial = fileOf({
+    text: "smtp_password = ********",
+    lastFailed: { versionId: "v2", runId: "r2", error: "Odoo did not start." },
+  });
   serve({ file: initial });
   renderFile({ initial, canEdit: false });
   await settle();
   expect(editor().state.readOnly).toBe(true);
   expect(editor().state.doc.toString()).toContain("smtp_password = ********");
+  expect(screen.getByRole("alert").textContent).toContain("The previous file is still in place.");
   expect(within(section().closest("form")!).queryAllByRole("button")).toEqual([]);
   expect(section().textContent).toContain("Read-only: only owners and admins change it.");
 });

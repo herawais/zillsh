@@ -84,7 +84,8 @@ const SMTP_LINE = /^[ \t]*smtp_[a-z0-9_]*[ \t]*=/m;
  * **History** lists the versions; one can be viewed, compared with the current
  * file, or restored through the same review.
  *
- * Developers read the file, with secrets masked by the API, and get no buttons.
+ * Developers read the file, with secrets masked by the API, and the notices,
+ * and get no buttons, not even a notice's Dismiss.
  * Before the instance's first update created its database, the file can't be
  * changed yet.
  */
@@ -339,10 +340,14 @@ export function SettingsFile({
         <Notice
           tone="critical"
           title="The last change failed"
-          onDismiss={() => {
-            setDismissed(failed.versionId);
-            setLogOpen(false);
-          }}
+          onDismiss={
+            canEdit
+              ? () => {
+                  setDismissed(failed.versionId);
+                  setLogOpen(false);
+                }
+              : undefined
+          }
         >
           The previous file is still in place.{" "}
           {canEdit && failed.runId && <LogLink open={logOpen} onToggle={() => setLogOpen((open) => !open)} />}
@@ -355,7 +360,7 @@ export function SettingsFile({
         </Notice>
       )}
       {applied && (
-        <Notice tone="good" title="Applied" onDismiss={() => setWatched(null)}>
+        <Notice tone="good" title="Applied" onDismiss={canEdit ? () => setWatched(null) : undefined}>
           Odoo restarted with this {meta.name}.
         </Notice>
       )}
