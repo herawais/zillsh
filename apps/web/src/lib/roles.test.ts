@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   canBackUp,
+  canChangeSettings,
   canManageInstances,
   canOpenShell,
   canRemoveInstance,
@@ -31,4 +32,8 @@ test("restoring is for owners, backing up for owners and admins", () => {
 test("a shell: everyone off production, developers not on it", () => {
   expect(who((role) => canOpenShell(role, false))).toEqual(["owner", "admin", "developer"]);
   expect(who((role) => canOpenShell(role, true))).toEqual(["owner", "admin"]);
+});
+
+test("odoo.conf and requirements.txt: owners and admins change them, production included; developers read them", () => {
+  expect(who(canChangeSettings)).toEqual(["owner", "admin"]);
 });

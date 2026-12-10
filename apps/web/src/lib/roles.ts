@@ -41,6 +41,14 @@ export function canRemoveInstance(me: Role, production: boolean): boolean {
   return me === "owner" || (me === "admin" && !production);
 }
 
+/**
+ * Whether `me` may change an instance's odoo.conf and requirements.txt, on
+ * production too. Developers read them, with secret-looking values masked.
+ */
+export function canChangeSettings(me: Role): boolean {
+  return me !== "developer";
+}
+
 /** Whether `me` may back an instance up, and download its backups (T-030). */
 export function canBackUp(me: Role): boolean {
   return me !== "developer";
