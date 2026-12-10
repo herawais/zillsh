@@ -17,7 +17,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /(projects|monitoring|devtools|instance|stages|backups|pipeline|layout)\.spec\.ts/,
+      testIgnore: /(projects|monitoring|devtools|instance|stages|backups|pipeline|settings|layout)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -77,13 +77,21 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["backups"],
     },
+    // After "pipeline": it changes the staging instance's Odoo configuration and Python
+    // packages, whose runs restart it, while no other playbook runs.
+    {
+      name: "settings",
+      testMatch: /settings\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["pipeline"],
+    },
     // Last of all: walks every page, on the servers, project, instance, builds,
     // backups and activity the projects before it leave.
     {
       name: "layout",
       testMatch: /layout\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
-      dependencies: ["pipeline"],
+      dependencies: ["settings"],
     },
   ],
 });

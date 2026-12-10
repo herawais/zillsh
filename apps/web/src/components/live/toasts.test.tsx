@@ -79,3 +79,24 @@ test("keeps at most three toasts", async () => {
   expect(shown.join(" ")).toContain("Restore into staging on Shop succeeded");
   expect(shown.join(" ")).toContain("Disk of box-1 above 90 %");
 });
+
+test("toasts a settings run's outcome, but not its queueing", async () => {
+  render(<LiveToasts />);
+  const link = "/teams/t1/projects/p1/instances/k3x9m2pa/settings";
+  arrive({ id: "1", kind: "settings.queued", message: "Settings change for main on Shop queued", link });
+  arrive({ id: "2", kind: "settings.applied", message: "Settings applied to main on Shop", link });
+  arrive({ id: "3", kind: "settings.failed", message: "Settings change for main on Shop failed", link });
+
+  expect(await screen.findByText("Settings applied to main on Shop")).toBeDefined();
+  expect(await screen.findByText("Settings change for main on Shop failed")).toBeDefined();
+  expect(screen.queryByText("Settings change for main on Shop queued")).toBeNull();
+  const view = screen.getByRole("link", { name: "View Settings change for main on Shop failed" });
+  expect(view.getAttribute("href")).toBe(link);
+  // A success and an error, as for builds (earlier tests' toasts may still be there).
+  const typeOf = (message: string) =>
+    [...document.querySelectorAll("[data-sonner-toast]")]
+      .find((toast) => toast.textContent?.includes(message))
+      ?.getAttribute("data-type");
+  expect(typeOf("Settings applied to main on Shop")).toBe("success");
+  expect(typeOf("Settings change for main on Shop failed")).toBe("error");
+});

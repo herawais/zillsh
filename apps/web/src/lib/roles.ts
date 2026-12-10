@@ -61,6 +61,14 @@ export function canRemoveBranch(me: Role, stage: Stage): boolean {
   return me === "owner" || (me === "admin" && stage !== "production");
 }
 
+/**
+ * Whether `me` may change the Odoo options and Python packages of an instance in
+ * `stage` (T-061): owners any; admins all but production. Everyone sees them.
+ */
+export function canEditInstanceSettings(me: Role, stage: Stage): boolean {
+  return me === "owner" || (me === "admin" && stage !== "production");
+}
+
 /** "an admin", "a developer": for sentences like "You are invited as an admin". */
 export function withArticle(role: Role): string {
   return `${role === "owner" || role === "admin" ? "an" : "a"} ${role}`;

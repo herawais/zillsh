@@ -13,7 +13,8 @@ type Activity = components["schemas"]["ActivityDto"];
 /** A dot beside each row, a supplement to the message's own words. */
 function dotOf(kind: Activity["kind"]) {
   if (kind.endsWith("failed") || kind === "server.unreachable") return "bg-status-critical";
-  if (kind.endsWith("succeeded") || kind === "server.recovered" || kind === "alert.resolved") return "bg-status-good";
+  if (kind.endsWith("succeeded") || kind === "settings.applied" || kind === "server.recovered" || kind === "alert.resolved")
+    return "bg-status-good";
   if (kind === "alert.raised") return "bg-status-warning";
   return "bg-status-neutral";
 }

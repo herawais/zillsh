@@ -17,6 +17,8 @@ test.beforeAll(async ({ browser }) => {
   await page.goto("/");
   await expect(page).toHaveURL(teamUrl);
   await page.getByRole("link", { name: "Projects" }).click();
+  // The Overview lists production instances under their project's name: wait for the list.
+  await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
   await page.getByRole("link", { name: project, exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: project })).toBeVisible();
   projectPath = new URL(page.url()).pathname;
