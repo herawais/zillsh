@@ -3,6 +3,23 @@
   ansible.builtin.apt:
     name: postgresql
 
+- name: Read the version of the Postgres Ubuntu ships
+  ansible.builtin.command:
+    argv: [dpkg-query, --show, "--showformat=${Version}", postgresql]
+  register: postgres_package
+  changed_when: false
+
+# The package creates the cluster "main", except beside another cluster when
+# postgresql-common comes from apt.postgresql.org: the Zillsh installer's own
+# cluster on 5433, on "This server" without Docker. Instances reach main over
+# the unix socket of port 5432.
+- name: Create the cluster main on port 5432
+  ansible.builtin.command:
+    argv: [pg_createcluster, "{{ postgres_version }}", main, --port, "5432", --start]
+    creates: /etc/postgresql/{{ postgres_version }}/main
+  vars:
+    postgres_version: "{{ postgres_package.stdout | regex_replace('\\+.*$', '') }}"
+
 - name: Keep Postgres running
   ansible.builtin.systemd_service:
     name: postgresql

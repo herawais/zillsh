@@ -18,7 +18,7 @@ No user on the server may be named `zill`: that user's private group would be th
 | The Zillsh host itself | Can also be a managed server ("This server"): Zillsh's own install stays in `/opt/zillsh/`, beside `/opt/zill/` |
 | Shared Odoo source | `/opt/zill/src/<version>/odoo/`, for example `/opt/zill/src/17.0/odoo/`: a shallow clone of that branch of `github.com/odoo/odoo`, made by the first deploy of the version on the server |
 | Shared group | `zill`. Every instance user is a member |
-| Postgres | One native cluster from the Ubuntu package |
+| Postgres | One native cluster from the Ubuntu package: `main`, on port 5432. The postgres role creates `main` when the package didn't, beside the Zillsh installer's own cluster on 5433 ("This server" without Docker) |
 | Nginx | From the Ubuntu package. Zillsh's vhosts are named `zill-*` and Zillsh touches no others |
 | uv | `/opt/zill/uv/<version>/`, linked from `/usr/local/bin/uv` and `/usr/local/bin/uvx` |
 | Python for Odoo | `/opt/zill/python/`, installed by `uv` as root: one interpreter per Python version the supported Odoo versions need (3.10 for 16.0 and 17.0, 3.12 for 18.0 and 19.0). Readable by everyone, writable by root only. No system Python is used for Odoo |
