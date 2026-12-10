@@ -108,7 +108,7 @@ test("an update's page, under the Updates tab, shows its commits, upgrade and lo
   await expect(page.getByLabel("Update log").filter({ visible: true })).not.toBeEmpty();
 });
 
-test('the "⋯" menu lists Copy database from… and Back up now, then Remove instance last, in red', async ({
+test('the "⋯" menu lists Restart, Copy database from… and Back up now, then Remove instance last, in red', async ({
   page,
 }) => {
   await page.goto(instancePath);
@@ -119,7 +119,7 @@ test('the "⋯" menu lists Copy database from… and Back up now, then Remove in
 
   await page.getByRole("button", { name: "More actions" }).click();
   const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveText(["Copy database from…", "Back up now", "Remove instance…"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Restart", "Copy database from…", "Back up now", "Remove instance…"]);
   const remove = menu.getByRole("menuitem", { name: "Remove instance…" });
   await expect(remove).toHaveAttribute("data-destructive", "");
   // A separator sets it apart, and it is red: its text has more red than green or blue.
