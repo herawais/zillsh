@@ -25,6 +25,7 @@ These lists take `?limit=` (1 to 100, 25 when left out), `&offset=` (0 or more) 
 | `GET /teams/:teamId/servers` | `status` | name, host | name |
 | `GET /teams/:teamId/servers/:serverId/runs` | | playbook | newest first |
 | `GET /teams/:teamId/instances/:instanceId/updates` | `status` (the run's), `trigger` | the deployed repositories: name, branch, commit, commit message | newest first |
+| `GET /teams/:teamId/instances/:instanceId/settings/:kind/versions` | | no `q` | newest first |
 | `GET /teams/:teamId/backups` | `instanceId`, `status` | the instance's name and host name, as they were | newest first |
 | `GET /teams/:teamId/instances/:instanceId/backups` | `status` | as above | newest first |
 | `GET /teams/:teamId/activity` ([events.md](events.md#the-activity-list)) | `instanceId`, `kind`, `before` | message | newest first |
@@ -59,7 +60,26 @@ Every path below is under `/teams/:teamId`, and another team's instance or repos
 
 **The webhook** answers 401 for a missing or wrong `X-Hub-Signature-256`, or a repository id it doesn't know, and creates nothing. It answers 200 `{updateId}`: null for `ping`, a push to another branch, a branch deletion, or Update on push off; otherwise the update the push queued, or the queued one it joined. Only GitHub's format is read.
 
-**Re-rooted endpoints:** an instance's log, mail, shell and metrics sit under `/teams/:teamId/instances/:instanceId/…` as before, and its backups at `…/instances/:instanceId/backups` (`GET` lists, `POST` backs up). The settings endpoints are gone until T-068.
+**Re-rooted endpoints:** an instance's log, mail, shell and metrics sit under `/teams/:teamId/instances/:instanceId/…` as before, and its backups at `…/instances/:instanceId/backups` (`GET` lists, `POST` backs up).
+
+## Settings files
+
+Each instance has two text files, each with its versions (T-068): `odoo-conf`, the instance's own lines of `odoo.conf`, and `requirements`, its `requirements.txt`. Every path is under `/teams/:teamId/instances/:instanceId/settings/:kind`; any other `kind` is 404, and so is another team's instance.
+
+| Path | What |
+|---|---|
+| `GET …/settings/:kind` | The current file: `text` (the latest applied version's, `''` before the first) and its `versionId` (null before the first); `pending` (`{versionId, runId}` while a version is being applied, else null); `lastFailed` (`{versionId, runId, error}` for the latest failed version newer than the applied one, else null). For `odoo-conf`, `managed` holds Zillsh's lines as the last run reported them, to show locked above the text (null before the first update), and `repositories` is null. For `requirements`, `managed` is null and `repositories` lists each attached repository's own `requirements.txt` from the last update (`{id, name, kind, requirements}`, in addons path order; `requirements` is null before an update included it): show it as text, read-only |
+| `PUT …/settings/:kind` | Owners and admins, production included (403 for developers). Body `{text, basedOn}`: the whole file, and the `versionId` the edit started from (null when there was none). 202 `{version, runId}`: a `pending` version and the `instance_configure` run that applies it and restarts Odoo. 200 `{version: null, runId: null}` when the text is the current file's: nothing runs |
+| `GET …/settings/:kind/versions` | Every version kept, newest first, paginated without `q`: `{id, status, text, runId, error, createdBy, createdAt}`. `status` is `pending`, `applied` or `failed` |
+
+- **Rollback** is a `PUT` of an older version's `text`, with the current `versionId` as `basedOn`. There is no other endpoint.
+- **400** when the text breaks a rule. The body holds `message`, each problem as a sentence ("Line 3: workers must be a whole number of 0 or more"), and `errors`, each `{line, key?, message}`: `line` counts the text's own lines from 1 (Zillsh's managed lines not counted), null for the whole file (64 KB, 100 requirement lines). The first 100 problems, then one saying how many more. No problem ever repeats a value or a requirement line.
+- **409** when `basedOn` is not the current `versionId` (someone else saved: reload), while anything runs on the instance (an update, a settings run or a backup queued or running, a restore or removal running), when the instance has no database yet, or while it is being removed. A restore also answers 409 while a settings run is queued or running.
+- **The rules** are the playbook's ("The instance's settings" in [playbook-contract.md](../architecture/playbook-contract.md)), checked before anything is stored, plus type checks of known keys: `workers`, `max_cron_threads`, `limit_time_cpu`, `limit_time_real` and `limit_request` are whole numbers, `limit_memory_soft` and `limit_memory_hard` bytes, `log_level` one of Odoo's levels, and `server_wide_modules` includes `base` and `web`. A requirement line is at most 200 characters, and `requirements.txt` at most 64 KB.
+- **`smtp_*` lines** may be saved on an instance that isn't production. They stay stored, but every run leaves them out of `odoo.conf` while mail is caught; the update that switches Production on applies them.
+- **The mask:** developers read every `odoo-conf` value whose key contains `pass`, `secret`, `token` or `key` (any case) as `********`, in `text`, `managed` and every version. Commented-out options are masked too. Owners and admins read the file in clear.
+- **At most 50 versions** are kept per file: the newest, and always the applied one.
+- **Live changes:** `changed` `settings` (the version's id, with `instanceId`) when a version is saved or its run ends; see [events.md](events.md#changed).
 
 ## The team overview
 
