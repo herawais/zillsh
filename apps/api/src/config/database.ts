@@ -11,6 +11,7 @@ import { Activity1796731601659 } from '../migrations/1796731601659-Activity.js';
 import { SetupTokens1796810200774 } from '../migrations/1796810200774-SetupTokens.js';
 import { ThisServer1796824484572 } from '../migrations/1796824484572-ThisServer.js';
 import { InstanceSettings1796848946543 } from '../migrations/1796848946543-InstanceSettings.js';
+import { InstancesFirst1796900656052 } from '../migrations/1796900656052-InstancesFirst.js';
 import { Metric } from '../engine/metrics/metric.entity.js';
 import { Activity } from '../modules/activity/activity.entity.js';
 import { Session } from '../modules/auth/session.entity.js';
@@ -22,11 +23,10 @@ import {
 } from '../modules/monitoring/entities.js';
 import { Backup, BackupStorage } from '../modules/backups/entities.js';
 import {
-  Branch,
-  Build,
   Instance,
-  Project,
-} from '../modules/projects/entities.js';
+  Repository,
+  Update,
+} from '../modules/instances/entities.js';
 import { Run, Server, ThisServerKey } from '../modules/servers/entities.js';
 import { Invite, Membership, Team } from '../modules/teams/entities.js';
 import { User } from '../modules/users/user.entity.js';
@@ -42,10 +42,9 @@ const entities = [
   Invite,
   Server,
   Run,
-  Project,
-  Branch,
   Instance,
-  Build,
+  Repository,
+  Update,
   BackupStorage,
   Backup,
   Metric,
@@ -69,6 +68,7 @@ const migrations = [
   SetupTokens1796810200774,
   ThisServer1796824484572,
   InstanceSettings1796848946543,
+  InstancesFirst1796900656052,
 ];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).
