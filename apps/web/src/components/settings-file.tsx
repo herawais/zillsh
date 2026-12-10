@@ -84,8 +84,10 @@ const SMTP_LINE = /^[ \t]*smtp_[a-z0-9_]*[ \t]*=/m;
  * **History** lists the versions; one can be viewed, compared with the current
  * file, or restored through the same review.
  *
- * Developers read the file, with secrets masked by the API, and the notices,
- * and get no buttons, not even a notice's Dismiss.
+ * Developers read the file, with secrets masked by the API, and the notices, with
+ * their View log and Dismiss; no button that changes anything (Review, Apply,
+ * History's Restore). Each section's footer shows only once its form has changes,
+ * while it applies, after a failure, or in a review.
  * Before the instance's first update created its database, the file can't be
  * changed yet.
  */
@@ -355,24 +357,20 @@ export function SettingsFile({
       {applying && (
         <Notice tone="busy" title="Applying…">
           Odoo restarts with this {meta.name}; the outcome shows here.{" "}
-          {canEdit && <LogLink open={logOpen} onToggle={() => setLogOpen((open) => !open)} />}
+          <LogLink open={logOpen} onToggle={() => setLogOpen((open) => !open)} />
         </Notice>
       )}
       {failed && (
         <Notice
           tone="critical"
           title="The last change failed"
-          onDismiss={
-            canEdit
-              ? () => {
-                  setDismissed(failed.versionId);
-                  setLogOpen(false);
-                }
-              : undefined
-          }
+          onDismiss={() => {
+            setDismissed(failed.versionId);
+            setLogOpen(false);
+          }}
         >
           The previous file is still in place.{" "}
-          {canEdit && failed.runId && <LogLink open={logOpen} onToggle={() => setLogOpen((open) => !open)} />}
+          {failed.runId && <LogLink open={logOpen} onToggle={() => setLogOpen((open) => !open)} />}
           <pre
             aria-label="Why it failed"
             className="mt-2 max-h-60 overflow-auto rounded-lg bg-status-critical-surface p-3 font-mono text-xs whitespace-pre-wrap text-status-critical-text"
@@ -382,7 +380,7 @@ export function SettingsFile({
         </Notice>
       )}
       {applied && (
-        <Notice tone="good" title="Applied" onDismiss={canEdit ? () => setWatched(null) : undefined}>
+        <Notice tone="good" title="Applied" onDismiss={() => setWatched(null)}>
           Odoo restarted with this {meta.name}.
         </Notice>
       )}
@@ -526,6 +524,7 @@ export function SettingsFile({
       <FormFooter
         dirty={dirty}
         saving={applying}
+        onlyWhenDirty={!failed}
         savingLabel="Applying…"
         submitLabel="Review changes"
         onCancel={() => {

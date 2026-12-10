@@ -21,6 +21,8 @@ const narrow = 768;
 
 test("every page keeps the layout's positions", async ({ page }) => {
   test.setTimeout(30 * 60_000); // about 30 pages, each compiled on its first visit by next dev
+  // Leaving a form with unsaved changes (the Settings entry types in one) asks first: leave.
+  page.on("dialog", (dialog) => void dialog.accept());
 
   await page.goto("/"); // opens the last team used, Ops here, on its Overview
   await expect(page).toHaveURL(teamUrl);
@@ -43,6 +45,18 @@ test("every page keeps the layout's positions", async ({ page }) => {
   // its History in the panel, and a version beside the current file, at full width.
   const settings = `${sharedInstance("shop").path}/settings`;
   entries.push(
+    {
+      // Its sections' footers show once their form has changes.
+      name: "Instance: Settings, odoo.conf with unsaved changes",
+      path: settings,
+      prepare: async (page) => {
+        const form = page.locator('form[data-settings-file="odoo-conf"]');
+        await form.getByRole("textbox", { name: "odoo.conf", exact: true }).click();
+        await page.keyboard.press("ControlOrMeta+End");
+        await page.keyboard.type("\n; layout check");
+        await expect(form.locator("[data-form-footer]")).toBeVisible();
+      },
+    },
     { name: "Instance: Settings, odoo.conf's History", path: settings, prepare: openHistory },
     {
       name: "Instance: Settings, a version compared with the current file",

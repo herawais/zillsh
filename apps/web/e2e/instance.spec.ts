@@ -152,5 +152,6 @@ test("Settings shows the name, server and version read-only, the domain and Prod
   await expect(general.getByRole("textbox", { name: "Name", exact: true })).toHaveCount(0);
   await expect(general.getByRole("textbox", { name: "Domain" })).toHaveAttribute("placeholder", "shop.zill.test");
   await expect(general.getByRole("switch", { name: "Production" })).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  // Its footer shows once the form has changes.
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
 });

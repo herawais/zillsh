@@ -39,7 +39,10 @@ test("name, server and version as text, not fields; the domain editable, empty f
 test("Save sends the domain and links to the update it queued", async () => {
   patch.mockResolvedValue({ data: { instance: shop, update: { id: "u4" } }, response: { ok: true, status: 200 } });
   renderGeneral({ canEdit: true, canSwitchProduction: false });
+  // The footer shows once the form has changes.
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   fireEvent.change(box("Domain"), { target: { value: "Shop.Example.com" } });
+  expect(screen.getByRole("button", { name: "Save" })).toBeDefined();
   await act(async () => fireEvent.submit(box("Domain").form!));
   expect(patch).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}", {
     params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },

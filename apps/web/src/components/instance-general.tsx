@@ -178,6 +178,8 @@ export function InstanceGeneral({
           <FormFooter
             dirty={dirty}
             saving={saving}
+            // The Settings tab shows a section's footer once its form has changes.
+            onlyWhenDirty
             onCancel={() => {
               reset();
               setErrors(undefined);

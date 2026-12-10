@@ -58,7 +58,8 @@ test("an owner adds workers = 2 and a comment, reviews the diff, applies it, and
   // Zillsh's lines first, locked.
   await expect(editor).toContainText(`db_name = zill_${shop.id}`);
   await expect(section.locator(".cm-lockedLine").first()).toBeVisible();
-  await expect(form.getByRole("button", { name: "Review changes" })).toBeDisabled();
+  // Its footer shows once the form has changes.
+  await expect(form.locator("[data-form-footer]")).toHaveCount(0);
 
   await typeOwnLines(page, editor, ownLines);
   await expect(form.getByText("Unsaved changes")).toBeVisible();
@@ -154,7 +155,10 @@ test("an owner adds tabulate==0.9.0 to the Python requirements and applies it", 
   await expect(editor).toContainText("tabulate==0.9.0");
 });
 
-test("a developer reads odoo.conf with smtp_password masked, and gets no buttons", async ({ page, browser }) => {
+test("a developer reads odoo.conf with smtp_password masked, and gets no button that changes it", async ({
+  page,
+  browser,
+}) => {
   const shop = sharedInstance("shop");
   await page.goto(shop.path);
   const teamId = shop.path.split("/")[2];
@@ -166,8 +170,11 @@ test("a developer reads odoo.conf with smtp_password masked, and gets no buttons
   await expect(conf.editor).toContainText("smtp_password = ********");
   await expect(conf.editor).not.toContainText("e2e-not-a-secret");
   await expect(conf.editor).toHaveAttribute("aria-readonly", "true");
+  // At most a notice's View log and Dismiss, which only read or hide.
+  const changing = /^(Review changes|Apply and restart|Restore this version|History|Cancel|Back)$/;
   for (const kind of ["odoo-conf", "requirements"] as const) {
-    await expect(file(devPage, kind).form.getByRole("button")).toHaveCount(0);
+    await expect(file(devPage, kind).form.getByRole("button", { name: changing })).toHaveCount(0);
+    await expect(file(devPage, kind).form.locator("[data-form-footer]")).toHaveCount(0);
   }
   await developer.close();
 });
@@ -186,5 +193,5 @@ test("typing over, deleting or splitting a locked line is impossible, and says w
   await page.keyboard.press("Enter");
   await expect(line).toHaveText(`db_name = zill_${shop.id}`);
   await expect(form.getByText("Unsaved changes")).toHaveCount(0);
-  await expect(form.getByRole("button", { name: "Review changes" })).toBeDisabled();
+  await expect(form.getByRole("button", { name: "Review changes" })).toHaveCount(0);
 });

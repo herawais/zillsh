@@ -103,19 +103,20 @@ async function settle() {
   });
 }
 
-test("clean: Zillsh's lines locked above the file, Review changes disabled until something changes", async () => {
+test("clean: Zillsh's lines locked above the file, and no footer until something changes", async () => {
   serve({ file: fileOf() });
   renderFile();
   await settle();
   expect(editor().state.doc.toString()).toBe(`${managed}\nworkers = 2`);
   expect(editor().contentDOM.querySelectorAll(".cm-lockedLine")).toHaveLength(4);
-  expect(button("Review changes").disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Review changes" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
   expect(screen.queryByText("Unsaved changes")).toBeNull();
   expect(button("History")).toBeDefined();
   expect(section().hasAttribute("data-form-section-wide")).toBe(false);
 });
 
-test("dirty: an edit shows Unsaved changes and enables Review changes; Cancel puts the file back", async () => {
+test("dirty: an edit shows the footer, with Unsaved changes and Review changes; Cancel puts the file back", async () => {
   serve({ file: fileOf() });
   renderFile();
   await settle();
@@ -125,6 +126,7 @@ test("dirty: an edit shows Unsaved changes and enables Review changes; Cancel pu
   await click("Cancel");
   expect(editor().state.doc.toString()).toBe(`${managed}\nworkers = 2`);
   expect(screen.queryByText("Unsaved changes")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Review changes" })).toBeNull();
 });
 
 test("reviewing: the live file against the edit, side by side at full width; Back keeps the edit", async () => {
@@ -209,6 +211,8 @@ test("failed: a failed version says why and that the previous file is still in p
   const alert = screen.getByRole("alert");
   expect(alert.textContent).toContain("The last change failed");
   expect(alert.textContent).toContain("The previous file is still in place.");
+  // After a failure the footer shows, with nothing to review yet.
+  expect(button("Review changes").disabled).toBe(true);
   expect(within(alert).getByLabelText("Why it failed").textContent).toBe("Odoo did not answer on port 8100.");
   expect(editor().state.doc.toString()).toBe(`${managed}\nworkers = 2`);
   // The diff stays in view: the notice is above the editor only.
@@ -311,7 +315,7 @@ test("production: Apply and restart asks first", async () => {
   expect(put).toHaveBeenCalledOnce();
 });
 
-test("read-only for developers: the file as the API masks it, the notices, and no buttons", async () => {
+test("read-only for developers: the file as the API masks it, the notices with View log and Dismiss, nothing that changes it", async () => {
   const initial = fileOf({
     text: "smtp_password = ********",
     lastFailed: { versionId: "v2", runId: "r2", error: "Odoo did not start." },
@@ -322,7 +326,8 @@ test("read-only for developers: the file as the API masks it, the notices, and n
   expect(editor().state.readOnly).toBe(true);
   expect(editor().state.doc.toString()).toContain("smtp_password = ********");
   expect(screen.getByRole("alert").textContent).toContain("The previous file is still in place.");
-  expect(within(section().closest("form")!).queryAllByRole("button")).toEqual([]);
+  const buttons = within(section().closest("form")!).queryAllByRole("button");
+  expect(buttons.map((one) => one.textContent || one.getAttribute("aria-label"))).toEqual(["View log", "Dismiss"]);
   expect(section().textContent).toContain("Read-only: only owners and admins change it.");
 });
 
