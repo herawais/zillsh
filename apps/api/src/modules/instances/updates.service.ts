@@ -113,15 +113,19 @@ export class UpdatesService {
 
   /**
    * Whether a change to the instance (domain, Production, repositories, a
-   * push) gets an update now: once an update created its database, or while
-   * one is on its way. A change to an instance whose creation failed is only
-   * stored: the next Update now, which creates the database, applies it.
+   * push) gets an update: once an update created its database, or while the
+   * one creating it runs. While that one is only queued, it reads the change
+   * when it starts; after a failed creation the change is only stored, and
+   * the Update now that creates the database applies it.
    */
   async follows(manager: EntityManager, instance: Instance) {
-    return (
-      instance.currentUpdateId !== null ||
-      (await this.busy(manager, instance.id))
-    );
+    if (instance.currentUpdateId !== null) return true;
+    const [row] = (await manager.query(
+      `SELECT 1 FROM updates u JOIN runs r ON r.id = u.run_id
+       WHERE u.instance_id = $1 AND r.status = 'running' LIMIT 1`,
+      [instance.id],
+    )) as unknown[];
+    return row !== undefined;
   }
 
   async insert(
