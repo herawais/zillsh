@@ -15,7 +15,10 @@ The owner's answers are marked (owner); the rest are the coordinator's calls, wh
    - Node 26.14.0 from nodejs.org, checked against its published SHA-256
    - PostgreSQL 18 from PostgreSQL's apt repository
    - Redis 8 from Redis' apt repository
-   - ansible-core 2.22.1 in a venv
+   - ansible-core 2.22.1 in a venv, on CPython 3.13 (Docker mode's Python)
+     - ansible-core 2.22.1 needs Python 3.13 or later, and Ubuntu 24.04 has 3.12 (found in T-072).
+     - So the venv's Python is a CPython 3.13 that uv installs, with both uv and Python pinned to exact versions and checked against their published checksums.
+     - It is the same on 24.04 and 26.04, and the system's `python3` isn't used for it.
    - pnpm at the version `package.json` names
 
    A version changes in its own task, together with the Docker images, as the Platform section of `AGENTS.md` says.

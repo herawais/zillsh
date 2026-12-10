@@ -18,7 +18,7 @@ depends_on: [T-072]
 - Amended [decision 0002](../decisions/0002-installer-and-setup-token.md): the questions, flags, setup token, public address and later-run changes.
 - `install.sh` (`ask_mode` says "coming in a later release" today) and `compose.prod.yml`: what Docker mode sets up, which native mode must match.
 - `infra/docker/installer-test.sh`, `installer-test.Dockerfile` and their Notes in T-051, T-055, T-056 and T-063: the cases and the traps they hit.
-- T-072's Notes: the API's `HOST`, `ZILL_THIS_SERVER_HOST`, `migrate` and the paths it checked.
+- T-072's Notes and `docs/api/README.md`'s "Running the API": the API's `HOST`, `ZILL_THIS_SERVER_HOST` and `migrate`, the engine paths it checked, and what the native unit must set: the `zillsh` home under `/var/lib/zillsh`, `PATH`, `TMPDIR`, a `/opt/zillsh` that isn't world-writable, and the env file loaded without secrets on a command line.
 
 ## Deliverables
 
@@ -28,6 +28,8 @@ depends_on: [T-072]
    - PostgreSQL 18 from apt.postgresql.org
    - Redis 8 from packages.redis.io
    - ansible-core 2.22.1 in a venv, with the SSH client
+     - The venv runs on a CPython 3.13 that uv installs, both pinned to exact versions with their checksums checked, on 24.04 and 26.04 alike.
+     - ansible-core 2.22.1 needs Python 3.13 or later, and 24.04's `python3` is 3.12: T-072 found this, and decision 0005 records it.
 
    Check that both apt repositories publish packages for `noble` and `resolute`, on amd64 and arm64. If either doesn't, stop and report to the coordinator with what you found, before working around it.
 2. **The database question** (native mode only): "the installer's PostgreSQL" (default) or "your own" (`--database-url`).
@@ -35,7 +37,7 @@ depends_on: [T-072]
    - **The installer's:** a cluster `zillsh` on 127.0.0.1:5433, with a generated password and a database and role `zill`.
 3. **The `zillsh` user and the layout:**
    - the code in `/opt/zillsh`, built as `zillsh` with the lockfile frozen
-   - `/etc/zillsh/zillsh.env` with mode 0640 and owner `root:zillsh`, holding `DATABASE_URL`, `REDIS_URL`, `ZILL_SECRET_KEY`, `ZILL_PUBLIC_URL`, `HOST`, `PORT` and `ZILL_ANSIBLE_DIR`
+   - `/etc/zillsh/zillsh.env` with mode 0640 and owner `root:zillsh`, holding `NODE_ENV=production`, `DATABASE_URL`, `REDIS_URL`, `ZILL_SECRET_KEY`, `ZILL_PUBLIC_URL`, `HOST=127.0.0.1`, `PORT`, `ZILL_ANSIBLE_DIR` and `ZILL_THIS_SERVER_HOST`
    - no secret printed, logged, or put on a command line
 4. **systemd units:**
    - **`zillsh-api`** runs `migrate` first, then the API on 127.0.0.1 at its own port.
