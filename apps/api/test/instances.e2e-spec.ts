@@ -932,7 +932,7 @@ describe('instances, repositories, updates and the push webhook', () => {
 
   it('lists instances by name, filtered and paginated', async () => {
     const all = await request(ctx.http)
-      .get(api('?page=1'))
+      .get(api('?limit=100'))
       .set('Cookie', owner)
       .expect(200);
     expect(all.body.map((i: { name: string }) => i.name)).toEqual([

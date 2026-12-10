@@ -67,8 +67,17 @@ describe('team overview', { timeout: 60_000 }, () => {
     await sql(
       `INSERT INTO instances (id, team_id, name, server_id, odoo_version, hostname, production,
                               status, http_port, gevent_port, created_at)
-       VALUES ($1, $2, $3, $4, '17.0', $3 || '.zill.test', $5, $6, $7, $7 + 1, now() - interval '3 days')`,
-      [instanceId, team, name, serverId, production, status, port],
+       VALUES ($1, $2, $3, $4, '17.0', $8, $5, $6, $7, $7 + 1, now() - interval '3 days')`,
+      [
+        instanceId,
+        team,
+        name,
+        serverId,
+        production,
+        status,
+        port,
+        `${name}.zill.test`,
+      ],
     );
     if (database)
       await update(instanceId, serverId, 'success', 3 * 24 * 60, true);
