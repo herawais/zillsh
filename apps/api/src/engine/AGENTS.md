@@ -81,6 +81,8 @@ The engine reads its environment only in `engine.config.ts`:
 | `ZILL_PLAYBOOK_TIMEOUT` | Seconds before a playbook run is killed. Default 3600: a first deploy on a busy server can build packages for 30 minutes |
 | `ZILL_ENGINE_WORKERS`   | `false` turns off job processing and the startup sweep in this process. Default `true`. The API's tests set it to `false` |
 
+The engine runs `ansible-playbook`, `ssh`, `ssh-keygen` and `ssh-keyscan` from `PATH`, and gives them only `PATH` and `HOME` from its own environment. Its private folders (`zill-run-*`, `zill-ssh-*`) go in the system's temporary folder. What a host must provide for that, in Docker or in a native install, is in "Running the API" in [docs/api/README.md](../../../../docs/api/README.md#running-the-api).
+
 ## Rules
 
 - **Spawn without a shell.** Use an argument array, never a command string.

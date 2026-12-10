@@ -5,16 +5,19 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { loadConfig } from '../../config/config.js';
 import type { ServerDto, ThisServerDto } from './dto.js';
 import { Server, ThisServerKey } from './entities.js';
 import { ServersService } from './servers.service.js';
-import { THIS_SERVER_HOST } from './this-server-key.js';
 
 const TAKEN = 'Another team already manages this server';
 
 /** Adding the machine Zillsh runs on, once the installer prepared it. */
 @Injectable()
 export class ThisServerService {
+  /** How the API reaches the machine it runs on: ZILL_THIS_SERVER_HOST. */
+  private readonly host = loadConfig().thisServerHost;
+
   constructor(
     @InjectRepository(ThisServerKey)
     private readonly keys: Repository<ThisServerKey>,
@@ -53,7 +56,7 @@ export class ThisServerService {
           this.servers.create({
             teamId,
             name: name.trim(),
-            host: THIS_SERVER_HOST,
+            host: this.host,
             port: key.port,
             sshUser: key.sshUser,
             privateKey: key.privateKey,

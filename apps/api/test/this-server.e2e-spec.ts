@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import request from 'supertest';
 import { loadConfig } from '../src/config/config.js';
 import { ENGINE_QUEUE } from '../src/engine/engine.module.js';
-import { fingerprint } from '../src/engine/ssh/ssh-tools.js';
+import { SshTools, fingerprint } from '../src/engine/ssh/ssh-tools.js';
 import { SecretBox } from '../src/modules/secrets/secret-box.js';
+import { prepareThisServer } from '../src/modules/servers/this-server-key.js';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
 import { SETUP_TOKEN } from './test-env.js';
 
@@ -289,5 +290,53 @@ describe('this server', () => {
         expect(responses).not.toContain(line);
     }
     expect(responses).not.toContain('PRIVATE KEY');
+  });
+});
+
+describe('this server in a native install', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('is added with the host ZILL_THIS_SERVER_HOST names', async () => {
+    vi.stubEnv('ZILL_THIS_SERVER_HOST', '127.0.0.1');
+    const ctx = await createTestApp();
+    try {
+      await resetDatabase(ctx.dataSource);
+      await prepareThisServer(
+        ctx.dataSource,
+        new SecretBox(loadConfig().secretKey),
+        new SshTools(),
+        { user: 'root', port: 22, hostKey: hostKeyLine },
+      );
+      const owner = sessionCookie(
+        await request(ctx.http).post('/setup').send({
+          name: 'Owner',
+          email: 'owner@example.test',
+          password,
+          token: SETUP_TOKEN,
+        }),
+      );
+      const team = (
+        await request(ctx.http)
+          .post('/teams')
+          .set('Cookie', owner)
+          .send({ name: 'Ops' })
+      ).body.id as string;
+      const res = await request(ctx.http)
+        .post(`/teams/${team}/this-server`)
+        .set('Cookie', owner)
+        .send({ name: 'Zillsh host' })
+        .expect(201);
+      expect(res.body).toMatchObject({
+        host: '127.0.0.1',
+        port: 22,
+        user: 'root',
+        thisServer: true,
+        status: 'bootstrapping',
+      });
+    } finally {
+      await ctx.app.close();
+    }
   });
 });
