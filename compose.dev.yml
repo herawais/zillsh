@@ -117,6 +117,10 @@ services:
     build:
       context: infra/docker
       dockerfile: testserver.Dockerfile
+      args:
+        # The release, a dated tag of the ubuntu image: 24.04 by default. For
+        # 26.04, set ZILL_TESTSERVER_UBUNTU (see .env.example) and rebuild.
+        UBUNTU_TAG: ${ZILL_TESTSERVER_UBUNTU:-noble-20261120.1}
     hostname: testserver
     # systemd as PID 1 needs a writable cgroup tree, and the units Zillsh installs need
     # namespaces for sandboxing and cgroups for limits. Dev-only, no published ports,
@@ -152,8 +156,9 @@ services:
       timeout: 5s
       retries: 30
 
-  # The installer test (T-051): install.sh runs in a fresh Ubuntu 24.04 with systemd
-  # and installs Docker and Zillsh inside it. Driven by infra/docker/installer-test.sh,
+  # The installer test (T-051): install.sh runs in a fresh Ubuntu with systemd, the
+  # test server's image and so its release, and installs Docker and Zillsh inside
+  # it. Driven by infra/docker/installer-test.sh,
   # never started by a plain `up`. Privileged for systemd and the Docker inside:
   # dev only, never in production.
   installer-test:

@@ -5,6 +5,8 @@
 #
 #   infra/docker/installer-test.sh [case …]    # 1 to 16; all of them when none given
 #
+# The container is the test server's image: Ubuntu 24.04, or 26.04 when
+# ZILL_TESTSERVER_UBUNTU names the resolute tag (in the environment or .env).
 # install.sh and the code it installs come from the last commit of the current
 # branch (or ZILL_INSTALLER_REF): commit before testing. Cases 1, 3 and 8 start
 # from an empty Docker data directory. The others reuse its images and build
@@ -306,7 +308,7 @@ case8() { # another host
   set -e
   printf '%s\n' "$out" >"$log"
   check 'stops with an error' grep -q '^exit=1$' "$log"
-  check 'says it installs on Ubuntu 24.04 only' grep -q 'Ubuntu 24.04 only, and this is Ubuntu 22' "$log"
+  check 'says it installs on Ubuntu 24.04 and 26.04 only' grep -q 'Ubuntu 24.04 and 26.04 only, and this is Ubuntu 22' "$log"
   check 'changes nothing' bash -c "! grep -q '^changed:' '$log'"
 }
 
@@ -463,10 +465,18 @@ json() { grep -o "\"$1\":\"\{0,1\}[^\",}]*" | head -n 1 | sed 's/^"[^"]*":"\{0,1
 zillsh_lines() { inside "grep -c ' zillsh-this-server\$' /root/.ssh/authorized_keys || true"; }
 zillsh_key() { inside "sed -n 's/^from=\"[^\"]*\" \(ssh-ed25519 [^ ]*\) zillsh-this-server\$/\1/p' /root/.ssh/authorized_keys"; }
 ssh_settings_hash() { inside 'find /etc/ssh -type f -exec sha256sum {} + | sort | sha256sum'; }
+# roles_take VERSION: the Ansible roles at $ref list that Ubuntu release in
+# common_ubuntu_releases. Until they do, server_bootstrap refuses the server.
+roles_take() {
+  git show "$ref:infra/ansible/roles/common/defaults/main.yml" | grep '^common_ubuntu_releases:' | grep -qF "\"$1\""
+}
 
-case16() { # this server: a team adds it, and its bootstrap reaches Ready here (T-056)
-  local log=$results/case16.log server state='' i key settings run
+case16() { # this server: a team adds it, and its bootstrap reaches Ready here (T-056),
+  # or, on a release the roles do not take yet, gets their refusal
+  local log=$results/case16.log server state='' i key settings run version supported=false
   fresh warm
+  version=$(inside '. /etc/os-release && printf %s "$VERSION_ID"')
+  if roles_take "$version"; then supported=true; fi
   real_ssh
   run_installer "$log" --this-server --yes
   check 'exits 0' test "$status" = 0
@@ -493,12 +503,19 @@ case16() { # this server: a team adds it, and its bootstrap reaches Ready here (
     api GET "/teams/\$TEAM/servers/$server/runs/$run" >"$log.bootstrap" || true
     inside 'getent hosts deb.debian.org archive.ubuntu.com github.com' >>"$log.bootstrap" 2>&1 || true
   fi
-  expect 'its bootstrap reaches Ready, on this container itself' ready "$state"
+  if $supported; then
+    expect 'its bootstrap reaches Ready, on this container itself' ready "$state"
+  else # it reached the server over SSH, and the roles turned the release down
+    expect "its bootstrap fails: the roles don't take Ubuntu $version yet" failed "$state"
+    check 'the run says why' grep -q "this server runs Ubuntu $version" "$log.bootstrap"
+  fi
   check "Zillsh's containers are all still healthy" inside 'cd /opt/zillsh &&
     [ "$(docker compose -f compose.prod.yml ps --format "{{.Service}} {{.Health}}" | sort | paste -sd " " -)" = "api healthy postgres healthy redis healthy web healthy" ]'
   expect 'the dashboard still answers on its port' 200 \
     "$(inside_env "ADDR=$(address)" -- 'curl -s -o /dev/null -w "%{http_code}" "http://$ADDR:3000/login"')"
-  check 'Nginx and native Postgres run' inside 'systemctl is-active --quiet nginx && pg_lsclusters --no-header | grep -q " online "'
+  if $supported; then
+    check 'Nginx and native Postgres run' inside 'systemctl is-active --quiet nginx && pg_lsclusters --no-header | grep -q " online "'
+  fi
   expect "root's authorized_keys still holds exactly one Zillsh line" 1 "$(zillsh_lines)"
 
   key=$(zillsh_key)
@@ -531,8 +548,9 @@ case16() { # this server: a team adds it, and its bootstrap reaches Ready here (
 # Cold cases first, so the warm ones reuse case 1's images.
 cases=("$@")
 ((${#cases[@]})) || cases=(9 3 8 1 2 4 5 6 7 10 11 12 13 14 15 16)
-printf 'install.sh from %s; logs in %s\n' "$ref" "$results"
 dc build installer-test
+release=$(docker run --rm "$(dc config --images installer-test)" sh -c '. /etc/os-release && printf %s "$PRETTY_NAME"')
+printf 'install.sh from %s, on %s; logs in %s\n' "$ref" "$release" "$results"
 # Leftovers of an interrupted run would restart with the next case's Docker.
 tidy
 trap tidy EXIT

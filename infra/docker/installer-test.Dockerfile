@@ -1,6 +1,7 @@
-# The installer test (T-051): the test server's Ubuntu 24.04 with systemd, where
-# install.sh installs Docker, Nginx and Zillsh as on a new server. Development
-# only, run privileged by infra/docker/installer-test.sh: never in production.
+# The installer test (T-051): the test server's Ubuntu with systemd, 24.04 or
+# 26.04 as ZILL_TESTSERVER_UBUNTU chooses, where install.sh installs Docker, Nginx
+# and Zillsh as on a new server. Development only, run privileged by
+# infra/docker/installer-test.sh: never in production.
 FROM testserver
 
 # What a real Ubuntu server has and the minimal image lacks: ip and ss.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Zillsh installer: takes a fresh Ubuntu 24.04 server to a running Zillsh.
+# The Zillsh installer: takes a fresh Ubuntu 24.04 or 26.04 server to a running Zillsh.
 #
 #   curl -fsSL https://raw.githubusercontent.com/herawais/zillsh/main/install.sh | sudo bash
 #
@@ -134,8 +134,8 @@ check_host() {
     . /etc/os-release
     id=${ID:-} version=${VERSION_ID:-} name=${PRETTY_NAME:-$name}
   fi
-  [[ $id == ubuntu && $version == 24.04 ]] ||
-    die "Zillsh installs on Ubuntu 24.04 only, and this is $name. Nothing was changed."
+  [[ $id == ubuntu && ($version == 24.04 || $version == 26.04) ]] ||
+    die "Zillsh installs on Ubuntu 24.04 and 26.04 only, and this is $name. Nothing was changed."
   ((EUID == 0)) || die 'Run the installer as root, with sudo. Nothing was changed.'
 }
 

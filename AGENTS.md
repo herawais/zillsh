@@ -109,6 +109,12 @@ dc run --rm dev ansible all -i testserver, -u ubuntu --private-key /keys/id_ed25
   --ssh-common-args='-o UserKnownHostsFile=/keys/known_hosts -o StrictHostKeyChecking=yes' -m ping
 ```
 
+**The test server's release** is Ubuntu 24.04 by default. To make it 26.04, set `ZILL_TESTSERVER_UBUNTU=resolute-20261123` in `.env` (see `.env.example`) and rebuild; remove the line and rebuild to go back. Each release is a dated tag of the `ubuntu` image. The installer test, `infra/docker/installer-test.sh`, follows the same choice.
+
+```sh
+dc up -d --build --wait testserver          # after changing ZILL_TESTSERVER_UBUNTU; resets the test server
+```
+
 **On the host:** the dashboard is at `http://localhost:3000` and the API at `http://localhost:3001` (in production only the dashboard is published; it forwards `/api`). Set `ZILL_WEB_PORT` and `ZILL_API_PORT` in `.env` (see `.env.example`) to change them, for example to run two checkouts at once. Postgres, Redis and the test server publish no ports.
 
 ## Working rules
