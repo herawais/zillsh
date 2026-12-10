@@ -654,6 +654,87 @@ describe('instances, repositories, updates and the push webhook', () => {
     await deployed(shop.id);
   });
 
+  it('restarts Odoo with its settings: 202, ids only in the job, and 409 with a code while anything runs', async () => {
+    const restart = (cookie = admin, team = teamId) =>
+      request(ctx.http)
+        .post(api(`/${shop.id}/restart`, team))
+        .set('Cookie', cookie);
+    await restart(developer).expect(403);
+    await restart(outsider).expect(404); // not a member of the team
+    await restart(outsider, otherTeamId).expect(404); // another team's instance
+    const activities = await count('activities');
+
+    const res = await restart().expect(202);
+    expect(Object.keys(res.body)).toEqual(['runId']);
+    const job = await queue.getJob(res.body.runId);
+    expect(job?.name).toBe('instance.restart');
+    expect(job?.data).toEqual({ instanceId: shop.id, runId: res.body.runId });
+    const [run] = await ctx.dataSource.query(
+      `SELECT r.playbook, r.status, u.email, i.restart_run_id, i.status AS instance_status
+       FROM runs r JOIN users u ON u.id = r.created_by JOIN instances i ON i.id = $2
+       WHERE r.id = $1`,
+      [res.body.runId, shop.id],
+    );
+    expect(run).toEqual({
+      playbook: 'instance_configure',
+      status: 'queued',
+      email: 'admin@example.test',
+      restart_run_id: res.body.runId,
+      instance_status: 'running', // a restart leaves the status as it is
+    });
+    // The engine records the outcome; queueing records nothing.
+    expect(await count('activities')).toBe(activities);
+
+    // While it is queued: another restart, and a settings save, are busy.
+    const busy = await restart().expect(409);
+    expect(busy.body).toMatchObject({ statusCode: 409, code: 'busy' });
+    const conf = (
+      await request(ctx.http)
+        .get(api(`/${shop.id}/settings/odoo-conf`))
+        .set('Cookie', owner)
+        .expect(200)
+    ).body as { versionId: string | null };
+    const save = await request(ctx.http)
+      .put(api(`/${shop.id}/settings/odoo-conf`))
+      .set('Cookie', owner)
+      .send({ text: 'workers = 2\n', basedOn: conf.versionId })
+      .expect(409);
+    expect(save.body.code).toBe('busy');
+
+    // Once it ran, a queued update keeps it busy too.
+    await ctx.dataSource.query(
+      `UPDATE runs SET status = 'success' WHERE id = $1`,
+      [res.body.runId],
+    );
+    await request(ctx.http)
+      .post(api(`/${shop.id}/updates`))
+      .set('Cookie', owner)
+      .send({})
+      .expect(202);
+    expect((await restart().expect(409)).body.code).toBe('busy');
+    await deployed(shop.id);
+
+    // No database yet: nothing to restart.
+    const [{ current_update_id: current }] = await ctx.dataSource.query(
+      'SELECT current_update_id FROM instances WHERE id = $1',
+      [shop.id],
+    );
+    await ctx.dataSource.query(
+      'UPDATE instances SET current_update_id = NULL WHERE id = $1',
+      [shop.id],
+    );
+    expect((await restart(owner).expect(409)).body.code).toBe('no_database');
+    await ctx.dataSource.query(
+      'UPDATE instances SET current_update_id = $2 WHERE id = $1',
+      [shop.id, current],
+    );
+    const again = await restart(owner).expect(202);
+    await ctx.dataSource.query(
+      `UPDATE runs SET status = 'success' WHERE id = $1`,
+      [again.body.runId],
+    );
+  });
+
   it('refuses a bad webhook signature with 401 and creates nothing', async () => {
     const updates = await count('updates');
     const runs = await count('runs');
