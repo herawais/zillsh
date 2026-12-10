@@ -1092,6 +1092,8 @@ install_node() {
   rm -rf "$TOOLS/node"
   mv "$tmp/node" "$TOOLS/node"
   rm -rf "$tmp"
+  [[ $("$TOOLS/node/bin/node" --version 2>>"$LOG") == "v$NODE_VERSION" ]] ||
+    die "Node $NODE_VERSION was installed in $TOOLS/node, but does not run here. The details are in $LOG."
 }
 
 # ansible-core in a venv on a CPython 3.13 that uv installs: Ubuntu 24.04's
@@ -1157,7 +1159,7 @@ EOF
 
 # The packages and pinned tools, kept or brought to their versions.
 install_native() {
-  apt_install openssh-client
+  apt_install openssh-client libatomic1 # ssh for the engine; libatomic.so.1 for Node's binary
   install -d -m 0755 "$TOOLS"
   install_node
   install_ansible
@@ -1257,11 +1259,11 @@ setup_redis() {
 ExecStart=
 ExecStart=/usr/bin/redis-server /etc/redis/redis.conf --include /etc/redis/zillsh.conf
 EOF
-  systemctl enable --quiet redis-server.service
   if $changed; then
     systemctl daemon-reload
     systemctl restart redis-server.service
   fi
+  systemctl enable --now --quiet redis-server.service # Redis' package leaves it stopped
 }
 
 build_native() {
