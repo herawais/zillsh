@@ -356,14 +356,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/teams/{teamId}/projects/{projectId}/branches/{branch}/backups": {
+    "/teams/{teamId}/instances/{instanceId}/backups": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["BackupsController_listOfInstance"];
         put?: never;
         post: operations["BackupsController_backUp"];
         delete?: never;
@@ -516,96 +516,16 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/teams/{teamId}/projects": {
+    "/teams/{teamId}/instances": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["ProjectsController_list"];
+        get: operations["InstancesController_list"];
         put?: never;
-        post: operations["ProjectsController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/teams/{teamId}/projects/{projectId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProjectsController_get"];
-        put?: never;
-        post?: never;
-        delete: operations["ProjectsController_remove"];
-        options?: never;
-        head?: never;
-        patch: operations["ProjectsController_update"];
-        trace?: never;
-    };
-    "/teams/{teamId}/projects/{projectId}/branches/{branch}/builds": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ProjectsController_build"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/teams/{teamId}/projects/{projectId}/branches/{branch}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete: operations["ProjectsController_removeBranch"];
-        options?: never;
-        head?: never;
-        patch: operations["ProjectsController_setStage"];
-        trace?: never;
-    };
-    "/teams/{teamId}/projects/{projectId}/builds": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProjectsController_builds"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/teams/{teamId}/projects/{projectId}/builds/{buildId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProjectsController_getBuild"];
-        put?: never;
-        post?: never;
+        post: operations["InstancesController_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -622,21 +542,37 @@ export interface paths {
         get: operations["InstancesController_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["InstancesController_remove"];
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["InstancesController_change"];
         trace?: never;
     };
-    "/teams/{teamId}/instances/{instanceId}/settings": {
+    "/teams/{teamId}/instances/{instanceId}/repositories": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["InstancesController_getSettings"];
-        put: operations["InstancesController_putSettings"];
+        get: operations["InstancesController_repositoriesOf"];
+        put?: never;
+        post: operations["InstancesController_attach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/repositories/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["InstancesController_reorder"];
         post?: never;
         delete?: never;
         options?: never;
@@ -644,7 +580,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/webhooks/git/{projectId}": {
+    "/teams/{teamId}/instances/{instanceId}/repositories/{repositoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["InstancesController_detach"];
+        options?: never;
+        head?: never;
+        patch: operations["InstancesController_changeRepository"];
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InstancesController_updatesOf"];
+        put?: never;
+        post: operations["InstancesController_updateNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/updates/{updateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InstancesController_update"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InstancesController_copy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/settings/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SettingsController_get"];
+        put: operations["SettingsController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/instances/{instanceId}/settings/{kind}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SettingsController_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/repositories/{repositoryId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -866,7 +898,7 @@ export interface components {
         UpdateTeamDto: {
             name?: string;
             /**
-             * @description Instances get <branch>-<project>.<baseDomain>
+             * @description Instances without a domain of their own get <name>.<baseDomain>. Existing instances keep their host name
              * @example zill.example.com
              */
             baseDomain?: string;
@@ -975,16 +1007,13 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            kind: "build.queued" | "build.started" | "build.succeeded" | "build.failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "stage.changed" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             /** @description Short, built from names every member sees */
             message: string;
             /** @description A dashboard path */
             link: string | null;
-            /** Format: uuid */
-            projectId: string | null;
-            branch: string | null;
             instanceId: string | null;
-            /** @description Another instance the event touched, for example production for a staging build that copied its database */
+            /** @description Another instance the event touched: the source of a copy, or of a restored backup */
             relatedInstanceId: string | null;
             /** Format: uuid */
             serverId: string | null;
@@ -1030,6 +1059,11 @@ export interface components {
             id: string;
             /** @description Null once the instance is removed */
             instanceId: string | null;
+            /**
+             * @description The instance's name, kept after it is removed
+             * @example shop
+             */
+            name: string;
             /** @description The instance's host name when it was backed up */
             hostname: string;
             /** @enum {string} */
@@ -1173,47 +1207,48 @@ export interface components {
         NewThisServerDto: {
             name: string;
         };
-        ProjectSummaryDto: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            slug: string;
-            gitUrl: string;
-            /** @enum {string} */
-            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
-            /** Format: uuid */
-            serverId: string;
-            /** @description How many branches have been built here */
-            branchCount: number;
+        LastBackupDto: {
             /** Format: date-time */
-            createdAt: string;
+            at: string;
+            /**
+             * @description The host of the team's backup storage
+             * @example s3.eu-central-1.amazonaws.com
+             */
+            storage: string | null;
         };
-        NewProjectDto: {
-            name: string;
+        FirstRepositoryDto: {
+            /** @example main */
+            branch: string;
             /**
-             * @description SSH (uses the deploy key) or HTTPS (public repositories)
-             * @example git@github.com:acme/addons.git
+             * Format: date-time
+             * @description When an update last deployed it
              */
-            gitUrl: string;
-            /** @enum {string} */
-            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
-            /**
-             * Format: uuid
-             * @description The server new instances run on
-             */
-            serverId: string;
+            deployedAt: string | null;
         };
         InstanceDto: {
             /** @example k3x9m2pa */
             id: string;
-            /** @example main-acme-addons.zill.test */
-            hostname: string;
-            /** @example https://main-acme-addons.zill.test */
-            url: string;
+            /** @example shop */
+            name: string;
             /** @enum {string} */
-            status: "deploying" | "running" | "failed" | "removing";
+            status: "creating" | "updating" | "running" | "failed" | "removing";
+            production: boolean;
+            /**
+             * @description enterprise when an Enterprise repository is attached
+             * @enum {string}
+             */
+            edition: "community" | "enterprise";
             /** Format: uuid */
             serverId: string;
+            serverName: string;
+            /** @enum {string} */
+            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
+            /** @description Its own host name, null for the default */
+            domain: string | null;
+            /** @example shop.zill.test */
+            hostname: string;
+            /** @example https://shop.zill.test */
+            url: string;
             /** @description Memory in use, in bytes: the latest reading of the last 5 minutes */
             memoryUsed: number | null;
             /**
@@ -1222,21 +1257,106 @@ export interface components {
              */
             memoryLimit: number;
             /**
-             * Format: date-time
-             * @description When its latest successful backup was made
+             * @description CPU used over the last 5 minutes, in % of the server's CPUs; null without two readings
+             * @example 12.5
              */
-            lastBackupAt: string | null;
+            cpuPercent: number | null;
+            /** @description Its latest successful backup */
+            lastBackup: components["schemas"]["LastBackupDto"] | null;
+            /** @description Its first repository in addons path order, null when none */
+            firstRepository: components["schemas"]["FirstRepositoryDto"] | null;
+            /** Format: date-time */
+            createdAt: string;
         };
-        BuildDto: {
+        NewInstanceDto: {
+            /**
+             * @description 2 to 32 characters: lowercase letters, digits and -, a letter first, not - last. Unique in the team; never changes
+             * @example shop
+             */
+            name: string;
+            /**
+             * Format: uuid
+             * @description One of the team’s ready servers; never changes
+             */
+            serverId: string;
+            /**
+             * @description Never changes
+             * @enum {string}
+             */
+            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
+            /**
+             * @description Its own host name, unique across Zillsh. Left out: <name>.<the team's base domain>, which the team must have
+             * @example shop.example.com
+             */
+            domain?: string | null;
+            /**
+             * @description On: mail is sent, a backup runs daily, stricter rules apply. Off: mail is caught
+             * @default false
+             */
+            production: boolean;
+            /**
+             * @description An Odoo language code: the database's language
+             * @default en_US
+             * @example fr_BE
+             */
+            language: string;
+            /**
+             * @description An ISO 3166 alpha-2 code: the main company's country and currency. Empty for none
+             * @default
+             * @example BE
+             */
+            country: string;
+            /**
+             * @description Load Odoo's demo data
+             * @default false
+             */
+            demo: boolean;
+        };
+        UpdateRepositoryDto: {
+            /** @example r4n8q2xd */
+            id: string;
+            /** @example acme/addons */
+            name: string;
+            /** @example main */
+            branch: string;
+            /** @description The full commit id it deployed; '' for the branch's head until the run reports it */
+            commit: string;
+            commitMessage: string | null;
+        };
+        DuplicateDto: {
+            /** @example sale_custom */
+            module: string;
+            /** @description The repositories that hold it, in addons path order: the first one’s copy is the one Odoo loads */
+            repositories: string[];
+        };
+        UpdateDto: {
             /** Format: uuid */
             id: string;
-            branch: string;
-            commit: string | null;
-            commitMessage: string | null;
+            /** @example k3x9m2pa */
+            instanceId: string;
             /** @enum {string} */
-            trigger: "push" | "manual";
+            trigger: "create" | "manual" | "push" | "repository" | "copy" | "domain" | "production";
             /**
-             * @description The build's run status
+             * @example [
+             *       "sale_custom"
+             *     ]
+             */
+            upgrade: ("none" | "all") | string[];
+            /**
+             * @description What it does to the database: create it (only base), keep it, or copy another instance's
+             * @enum {string}
+             */
+            database: "create" | "keep" | "copy";
+            /** @description For a copy: the source instance */
+            copyFromId: string | null;
+            /** @description What it deploys, in addons path order: set when it starts, with the commits once it succeeds */
+            repositories: components["schemas"]["UpdateRepositoryDto"][];
+            /** @description Modules found in more than one repository */
+            duplicates: components["schemas"]["DuplicateDto"][];
+            /** @description Modules of the upgrade list that are not installed */
+            skippedUpgrades: string[];
+            /**
+             * @description Its run's status
              * @enum {string}
              */
             status: "queued" | "running" | "success" | "failed";
@@ -1249,97 +1369,253 @@ export interface components {
             /** Format: date-time */
             finishedAt: string | null;
             /**
-             * @description What the deploy did to the database: created it fresh, kept it, or copied production's (staging). Null until the build succeeds
-             * @enum {string|null}
-             */
-            database: "fresh" | "kept" | "copied" | null;
-            /**
-             * @description The playbook task the build is at, from its log. Only while it's running
-             * @example Install the Python packages of Odoo and the repository
+             * @description The playbook task it is at, from its log. Only while it's running
+             * @example Install the Python packages
              */
             currentStep: string | null;
         };
-        BranchDto: {
-            name: string;
-            /** @enum {string} */
-            stage: "development" | "staging" | "production";
-            instance: components["schemas"]["InstanceDto"] | null;
-            latestBuild: components["schemas"]["BuildDto"] | null;
-        };
-        CreatedProjectDto: {
-            /** Format: uuid */
+        InstanceDetailDto: {
+            /** @example k3x9m2pa */
             id: string;
+            /** @example shop */
             name: string;
-            slug: string;
-            gitUrl: string;
             /** @enum {string} */
-            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
-            /** Format: uuid */
-            serverId: string;
-            /** @description How many branches have been built here */
-            branchCount: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** @description Add it to the repository as a read-only deploy key */
-            deployKey: string;
-            /** @description Add it to the repository's push webhooks (content type JSON) */
-            webhookUrl: string;
-            branches: components["schemas"]["BranchDto"][];
-            /** @description The webhook's secret. Shown only once. */
-            webhookSecret: string;
-        };
-        ProjectDto: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            slug: string;
-            gitUrl: string;
-            /** @enum {string} */
-            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
-            /** Format: uuid */
-            serverId: string;
-            /** @description How many branches have been built here */
-            branchCount: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** @description Add it to the repository as a read-only deploy key */
-            deployKey: string;
-            /** @description Add it to the repository's push webhooks (content type JSON) */
-            webhookUrl: string;
-            branches: components["schemas"]["BranchDto"][];
-        };
-        UpdateProjectDto: {
-            name?: string;
+            status: "creating" | "updating" | "running" | "failed" | "removing";
+            production: boolean;
             /**
-             * @description SSH (uses the deploy key) or HTTPS (public repositories)
-             * @example git@github.com:acme/addons.git
-             */
-            gitUrl?: string;
-        };
-        StageDto: {
-            /**
-             * @description Takes effect at the branch's next build
+             * @description enterprise when an Enterprise repository is attached
              * @enum {string}
              */
-            stage: "development" | "staging" | "production";
+            edition: "community" | "enterprise";
+            /** Format: uuid */
+            serverId: string;
+            serverName: string;
+            /** @enum {string} */
+            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
+            /** @description Its own host name, null for the default */
+            domain: string | null;
+            /** @example shop.zill.test */
+            hostname: string;
+            /** @example https://shop.zill.test */
+            url: string;
+            /** @description Memory in use, in bytes: the latest reading of the last 5 minutes */
+            memoryUsed: number | null;
+            /**
+             * @description The instance's memory limit, in bytes
+             * @example 2147483648
+             */
+            memoryLimit: number;
+            /**
+             * @description CPU used over the last 5 minutes, in % of the server's CPUs; null without two readings
+             * @example 12.5
+             */
+            cpuPercent: number | null;
+            /** @description Its latest successful backup */
+            lastBackup: components["schemas"]["LastBackupDto"] | null;
+            /** @description Its first repository in addons path order, null when none */
+            firstRepository: components["schemas"]["FirstRepositoryDto"] | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @example en_US */
+            language: string;
+            /**
+             * @description '' for none
+             * @example BE
+             */
+            country: string;
+            demo: boolean;
+            /** @enum {string} */
+            pythonVersion: "3.10" | "3.12";
+            /** @example zill_k3x9m2pa */
+            database: string;
+            /** @description Zillsh's lines of odoo.conf, the database manager password masked, as the last successful run reported them */
+            managedConf: string | null;
+            /** @description The latest successful update */
+            currentUpdate: components["schemas"]["UpdateDto"] | null;
+            /** @description The latest update, whatever its status: a failed one leaves a running instance running */
+            latestUpdate: components["schemas"]["UpdateDto"] | null;
+        };
+        CreatedInstanceDto: {
+            instance: components["schemas"]["InstanceDetailDto"];
+            /** @description The queued update that creates its database */
+            update: components["schemas"]["UpdateDto"];
+            /** @description The password of the database's admin user. Shown only here, never stored */
+            adminPassword: string;
+        };
+        UpdateInstanceDto: {
+            /** @description Owners and admins. Its own host name, or null for <name>.<the team's base domain>. Queues an update */
+            domain?: string | null;
+            /** @description Owners only. Queues an update */
+            production?: boolean;
+        };
+        InstanceChangeDto: {
+            instance: components["schemas"]["InstanceDetailDto"];
+            /** @description The update the change queued, if any */
+            update: components["schemas"]["UpdateDto"] | null;
+        };
+        RemoveInstanceDto: {
+            /**
+             * @description Required to remove a production instance: its name, typed to confirm. Other instances need nothing
+             * @example shop
+             */
+            confirmName?: string;
         };
         RemovalDto: {
             /**
              * Format: uuid
-             * @description The run removing the instance, if it had one
+             * @description The run removing it
              */
-            runId?: string;
+            runId: string;
         };
-        BuildLogDto: {
+        RepositoryDto: {
+            /** @example r4n8q2xd */
+            id: string;
+            /** @example k3x9m2pa */
+            instanceId: string;
+            /** @description 1, 2, … among Addons repositories; null for Enterprise */
+            position: number | null;
+            /** @enum {string} */
+            kind: "addons" | "enterprise";
+            url: string;
+            /** @example acme/addons */
+            name: string;
+            /** @example main */
+            branch: string;
+            /** @description Add it to the repository as a read-only deploy key. Not used for HTTPS URLs */
+            deployKey: string;
+            /** @description The push webhook's URL (content type application/json, push events only) */
+            webhookUrl: string;
+            /** @description The webhook's secret: for owners and admins, null for developers */
+            webhookSecret: string | null;
+            updateOnPush: boolean;
+            /** @description What the last update that included it deployed; null before */
+            deployedCommit: string | null;
+            deployedMessage: string | null;
+            /** Format: date-time */
+            deployedAt: string | null;
+            /** @description The commit the next update brings it to; null for its branch's head. The deployed commit when nothing waits */
+            target: string | null;
+            /**
+             * @description Its requirements.txt at the last update that included it, as text (show it as text, never markup): "" when it has none, null before
+             * @example tabulate==0.9.0
+             */
+            requirements: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AttachRepositoryDto: {
+            /**
+             * @description SSH (read with the repository's own deploy key) or HTTPS (public repositories)
+             * @example git@github.com:acme/addons.git
+             */
+            url: string;
+            /**
+             * @description At most one enterprise repository per instance
+             * @default addons
+             * @enum {string}
+             */
+            kind: "addons" | "enterprise";
+            /**
+             * @description Default main. For enterprise, always the instance's Odoo version, its default
+             * @example main
+             */
+            branch?: string;
+            /** @description Default on, or off when the instance is production */
+            updateOnPush?: boolean;
+        };
+        AttachedRepositoryDto: {
+            /** @example r4n8q2xd */
+            id: string;
+            /** @example k3x9m2pa */
+            instanceId: string;
+            /** @description 1, 2, … among Addons repositories; null for Enterprise */
+            position: number | null;
+            /** @enum {string} */
+            kind: "addons" | "enterprise";
+            url: string;
+            /** @example acme/addons */
+            name: string;
+            /** @example main */
+            branch: string;
+            /** @description Add it to the repository as a read-only deploy key. Not used for HTTPS URLs */
+            deployKey: string;
+            /** @description The push webhook's URL (content type application/json, push events only) */
+            webhookUrl: string;
+            /** @description The webhook's secret */
+            webhookSecret: string | null;
+            updateOnPush: boolean;
+            /** @description What the last update that included it deployed; null before */
+            deployedCommit: string | null;
+            deployedMessage: string | null;
+            /** Format: date-time */
+            deployedAt: string | null;
+            /** @description The commit the next update brings it to; null for its branch's head. The deployed commit when nothing waits */
+            target: string | null;
+            /**
+             * @description Its requirements.txt at the last update that included it, as text (show it as text, never markup): "" when it has none, null before
+             * @example tabulate==0.9.0
+             */
+            requirements: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RepositoryOrderDto: {
+            /**
+             * @description Every Addons repository's id, in the new order
+             * @example [
+             *       "r4n8q2xd",
+             *       "m2k7c9wa"
+             *     ]
+             */
+            ids: string[];
+        };
+        RepositoryOrderResultDto: {
+            repositories: components["schemas"]["RepositoryDto"][];
+            /** @description The update the new order queued; null when it did not change */
+            update: components["schemas"]["UpdateDto"] | null;
+        };
+        ChangeRepositoryDto: {
+            /** @description Not for enterprise. Queues an update that brings the repository to the new branch's head */
+            branch?: string;
+            updateOnPush?: boolean;
+        };
+        RepositoryChangeDto: {
+            repository: components["schemas"]["RepositoryDto"];
+            /** @description The update a branch change queued, if any */
+            update: components["schemas"]["UpdateDto"] | null;
+        };
+        DetachedDto: {
+            /** @description The update that deletes it from the server, if any */
+            update: components["schemas"]["UpdateDto"] | null;
+        };
+        UpdateLogDto: {
             /** Format: uuid */
             id: string;
-            branch: string;
-            commit: string | null;
-            commitMessage: string | null;
+            /** @example k3x9m2pa */
+            instanceId: string;
             /** @enum {string} */
-            trigger: "push" | "manual";
+            trigger: "create" | "manual" | "push" | "repository" | "copy" | "domain" | "production";
             /**
-             * @description The build's run status
+             * @example [
+             *       "sale_custom"
+             *     ]
+             */
+            upgrade: ("none" | "all") | string[];
+            /**
+             * @description What it does to the database: create it (only base), keep it, or copy another instance's
+             * @enum {string}
+             */
+            database: "create" | "keep" | "copy";
+            /** @description For a copy: the source instance */
+            copyFromId: string | null;
+            /** @description What it deploys, in addons path order: set when it starts, with the commits once it succeeds */
+            repositories: components["schemas"]["UpdateRepositoryDto"][];
+            /** @description Modules found in more than one repository */
+            duplicates: components["schemas"]["DuplicateDto"][];
+            /** @description Modules of the upgrade list that are not installed */
+            skippedUpgrades: string[];
+            /**
+             * @description Its run's status
              * @enum {string}
              */
             status: "queued" | "running" | "success" | "failed";
@@ -1352,13 +1628,8 @@ export interface components {
             /** Format: date-time */
             finishedAt: string | null;
             /**
-             * @description What the deploy did to the database: created it fresh, kept it, or copied production's (staging). Null until the build succeeds
-             * @enum {string|null}
-             */
-            database: "fresh" | "kept" | "copied" | null;
-            /**
-             * @description The playbook task the build is at, from its log. Only while it's running
-             * @example Install the Python packages of Odoo and the repository
+             * @description The playbook task it is at, from its log. Only while it's running
+             * @example Install the Python packages
              */
             currentStep: string | null;
             /** @description The log from logOffset on */
@@ -1366,149 +1637,169 @@ export interface components {
             /** @description The whole log's length, the next logOffset */
             logLength: number;
         };
-        InstanceDetailDto: {
-            /** @example k3x9m2pa */
-            id: string;
-            /** @example main-acme-addons.zill.test */
-            hostname: string;
-            /** @example https://main-acme-addons.zill.test */
-            url: string;
-            /** @enum {string} */
-            status: "deploying" | "running" | "failed" | "removing";
-            /** Format: uuid */
-            serverId: string;
-            /** @description Memory in use, in bytes: the latest reading of the last 5 minutes */
-            memoryUsed: number | null;
+        UpdateNowDto: {
             /**
-             * @description The instance's memory limit, in bytes
-             * @example 2147483648
-             */
-            memoryLimit: number;
-            /**
-             * Format: date-time
-             * @description When its latest successful backup was made
-             */
-            lastBackupAt: string | null;
-            /** @enum {string} */
-            stage: "development" | "staging" | "production";
-            /** @description The branch's name */
-            branch: string;
-            /** Format: uuid */
-            projectId: string;
-            projectName: string;
-            serverName: string;
-            /** @enum {string} */
-            odooVersion: "16.0" | "17.0" | "18.0" | "19.0";
-            /** @enum {string} */
-            pythonVersion: "3.10" | "3.12";
-            /** @example zill_k3x9m2pa */
-            database: string;
-            /** @description The branch's latest build */
-            currentBuild: components["schemas"]["BuildDto"] | null;
-        };
-        PendingSettingsDto: {
-            /**
-             * @description Extra odoo.conf options, name to value. Names: lowercase letters, digits and _, starting with a letter; not one Zillsh sets, nor smtp_* while the stage catches mail, unless already applied with that value. Values: one line of at most 1024 characters, without control characters, { or }. workers, max_cron_threads, limit_time_cpu, limit_time_real, limit_request, limit_memory_soft and limit_memory_hard are whole numbers (memory in bytes), log_level one of Odoo's levels, server_wide_modules module names separated by commas, base and web included
-             * @example {
-             *       "workers": "2",
-             *       "limit_time_real": "240"
-             *     }
-             */
-            odooOptions: {
-                [key: string]: string;
-            };
-            /**
-             * @description Extra Python packages, one requirement line each (at most 200 characters): a name, optional extras, versions and an environment marker. Removing one uninstalls it, unless Odoo or the repository needs it
+             * @description none restarts only, all upgrades every module, a list upgrades those modules that are installed
+             * @default none
              * @example [
-             *       "phonenumbers==8.13.40"
+             *       "sale_custom"
              *     ]
              */
-            pythonPackages: string[];
+            upgrade: ("none" | "all") | string[];
+        };
+        QueuedUpdateDto: {
+            update: components["schemas"]["UpdateDto"];
+            /** @description Only when this update creates the instance's database (no update created it yet): the new admin user's password. Shown only here, never stored */
+            adminPassword?: string;
+        };
+        CopyDto: {
+            /**
+             * @description Another instance of the team, on the same server, at the same Odoo version
+             * @example k3x9m2pa
+             */
+            fromInstanceId: string;
+            /**
+             * @default all
+             * @example [
+             *       "sale_custom"
+             *     ]
+             */
+            upgrade: ("none" | "all") | string[];
+        };
+        PendingVersionDto: {
+            /** Format: uuid */
+            versionId: string;
             /**
              * Format: uuid
-             * @description The run applying them
+             * @description The instance_configure run applying it: its log is the server's run
              */
-            runId: string;
+            runId: string | null;
         };
-        SettingsRunDto: {
+        FailedVersionDto: {
             /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            status: "queued" | "running" | "success" | "failed";
-            /** Format: date-time */
-            finishedAt: string | null;
+            versionId: string;
+            /**
+             * Format: uuid
+             * @description The instance_configure run applying it: its log is the server's run
+             */
+            runId: string | null;
+            /**
+             * @description The run's failure, as the playbook reported it
+             * @example Odoo did not answer on port 8100 with the new settings. The previous settings were restored and Odoo answers again. …
+             */
+            error: string;
         };
-        InstanceSettingsDto: {
+        RepositoryRequirementsDto: {
+            /** @example r4n8q2xd */
+            id: string;
+            /** @example acme/addons */
+            name: string;
+            /** @enum {string} */
+            kind: "addons" | "enterprise";
             /**
-             * @description Extra odoo.conf options, name to value. Names: lowercase letters, digits and _, starting with a letter; not one Zillsh sets, nor smtp_* while the stage catches mail, unless already applied with that value. Values: one line of at most 1024 characters, without control characters, { or }. workers, max_cron_threads, limit_time_cpu, limit_time_real, limit_request, limit_memory_soft and limit_memory_hard are whole numbers (memory in bytes), log_level one of Odoo's levels, server_wide_modules module names separated by commas, base and web included
-             * @example {
-             *       "workers": "2",
-             *       "limit_time_real": "240"
-             *     }
-             */
-            odooOptions: {
-                [key: string]: string;
-            };
-            /**
-             * @description Extra Python packages, one requirement line each (at most 200 characters): a name, optional extras, versions and an environment marker. Removing one uninstalls it, unless Odoo or the repository needs it
-             * @example [
-             *       "phonenumbers==8.13.40"
-             *     ]
-             */
-            pythonPackages: string[];
-            /**
-             * @description The repository's requirements.txt at the last successful deploy, as text (show it as text, never markup): "" when it has none, null before the first deploy
+             * @description Its requirements.txt at the last update that included it, as text (never markup): "" when it has none, null before
              * @example tabulate==0.9.0
              */
             requirements: string | null;
-            /** @description Settings being applied, null when none are. odooOptions and pythonPackages are the applied ones until the run succeeds */
-            pending: components["schemas"]["PendingSettingsDto"] | null;
-            /** @description The latest settings run: the one applying `pending`, or the last one that ran. A failed one means the instance kept its previous settings. Its log: GET /teams/{teamId}/servers/{serverId}/runs/{id}, with the instance's serverId */
-            lastRun: components["schemas"]["SettingsRunDto"] | null;
         };
-        InstanceSettingsInput: {
-            /**
-             * @description Extra odoo.conf options, name to value. Names: lowercase letters, digits and _, starting with a letter; not one Zillsh sets, nor smtp_* while the stage catches mail, unless already applied with that value. Values: one line of at most 1024 characters, without control characters, { or }. workers, max_cron_threads, limit_time_cpu, limit_time_real, limit_request, limit_memory_soft and limit_memory_hard are whole numbers (memory in bytes), log_level one of Odoo's levels, server_wide_modules module names separated by commas, base and web included
-             * @example {
-             *       "workers": "2",
-             *       "limit_time_real": "240"
-             *     }
-             */
-            odooOptions: {
-                [key: string]: string;
-            };
-            /**
-             * @description Extra Python packages, one requirement line each (at most 200 characters): a name, optional extras, versions and an environment marker. Removing one uninstalls it, unless Odoo or the repository needs it
-             * @example [
-             *       "phonenumbers==8.13.40"
-             *     ]
-             */
-            pythonPackages: string[];
-        };
-        SettingsErrorDto: {
+        SettingsFileDto: {
             /** @enum {string} */
-            field: "odooOptions" | "pythonPackages";
-            /** @description The option the error is about */
-            option?: string;
-            /** @description The package's position in pythonPackages, from 0 */
-            index?: number;
-            /** @example must be a whole number of 0 or more */
+            kind: "odoo-conf" | "requirements";
+            /** @description odoo-conf: Zillsh's lines of odoo.conf as the last run reported them, secrets masked; shown locked above the text. Without the workers line when the text sets workers. Null for requirements, and before the first update */
+            managed: string | null;
+            /**
+             * @description The current file: the latest applied version's text, '' before the first. For developers, odoo-conf values whose key contains pass, secret, token or key read ********
+             * @example workers = 2
+             */
+            text: string;
+            /**
+             * Format: uuid
+             * @description The applied version: send it back as basedOn. Null before the first
+             */
+            versionId: string | null;
+            /** @description A version being applied: the instance restarts with it */
+            pending: components["schemas"]["PendingVersionDto"] | null;
+            /** @description The latest failed version, if newer than the applied one: the applied file is still in place */
+            lastFailed: components["schemas"]["FailedVersionDto"] | null;
+            /** @description requirements: each attached repository's own requirements.txt, in addons path order, read-only. Null for odoo-conf */
+            repositories: components["schemas"]["RepositoryRequirementsDto"][] | null;
+        };
+        SaveSettingsDto: {
+            /**
+             * @description The whole file: odoo.conf's own lines (key = value, comments and blank lines), or requirements.txt. At most 64 KB
+             * @example ; Two workers
+             *     workers = 2
+             */
+            text: string;
+            /**
+             * Format: uuid
+             * @description The applied version the edit started from: the file's versionId, null while it has none. Any other answers 409, so two editors never overwrite each other
+             */
+            basedOn: string | null;
+        };
+        SettingsVersionDto: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description pending while its run applies it
+             * @enum {string}
+             */
+            status: "pending" | "applied" | "failed";
+            /** @description The whole file. For developers, odoo-conf values whose key contains pass, secret, token or key read ******** */
+            text: string;
+            /** Format: uuid */
+            runId: string | null;
+            /** @description Why its run failed, for a failed version; otherwise null */
+            error: string | null;
+            /** @description Null once that user is deleted */
+            createdBy: components["schemas"]["ActorDto"] | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SavedSettingsDto: {
+            /** @description The new pending version (202); null when the text is unchanged (200) */
+            version: components["schemas"]["SettingsVersionDto"] | null;
+            /**
+             * Format: uuid
+             * @description The instance_configure run that applies it; null when unchanged
+             */
+            runId: string | null;
+        };
+        SettingsProblemDto: {
+            /**
+             * @description The line of the text, from 1 (Zillsh's managed lines not counted); null for the whole file
+             * @example 3
+             */
+            line: number | null;
+            /** @example workers */
+            key?: string;
+            /**
+             * @description Never repeats a value
+             * @example workers must be a whole number of 0 or more
+             */
             message: string;
         };
-        SettingsErrorsDto: {
+        SettingsRefusedDto: {
             /** @example 400 */
             statusCode: number;
             /** @example Bad Request */
             error: string;
             /**
-             * @description Each error as one sentence, naming its field and line
+             * @description Each problem as a sentence, its line first
              * @example [
-             *       "odooOptions.workers must be a whole number of 0 or more"
+             *       "Line 3: workers must be a whole number of 0 or more"
              *     ]
              */
             message: string[];
-            /** @description The same errors, to show on their fields */
-            errors: components["schemas"]["SettingsErrorDto"][];
+            /** @description The first 100 problems, then one telling how many more */
+            errors: components["schemas"]["SettingsProblemDto"][];
+        };
+        WebhookResultDto: {
+            /**
+             * Format: uuid
+             * @description The update the push queued or joined; null when ignored
+             */
+            updateId: string | null;
         };
         LogDto: {
             /** @description Oldest first, as journalctl prints them */
@@ -1549,51 +1840,19 @@ export interface components {
         };
         AttentionItemDto: {
             /** @enum {string} */
-            kind: "build.failed" | "server.failed" | "alert.unreachable" | "alert.disk" | "alert.memory";
-            /** @example Build of main on Shop failed */
+            kind: "update.failed" | "instance.failed" | "backup.overdue" | "server.failed" | "alert.unreachable" | "alert.disk" | "alert.memory";
+            /** @example Update of shop failed */
             message: string;
             /**
              * Format: date-time
-             * @description When it started: the failed build finished, the bootstrap failed or the alert opened
+             * @description When it started: the failed update finished, the removal or restore failed, the backup fell due, the bootstrap failed or the alert opened
              */
             since: string;
-            /** @example /teams/…/projects/…/builds/… */
+            /** @example /teams/…/instances/…/updates/… */
             link: string;
-            /** Format: uuid */
-            projectId: string | null;
-            branch: string | null;
             instanceId: string | null;
             /** Format: uuid */
             serverId: string | null;
-        };
-        ProductionInstanceDto: {
-            /** @example k3x9m2pa */
-            id: string;
-            /** @example main-acme-addons.zill.test */
-            hostname: string;
-            /** @example https://main-acme-addons.zill.test */
-            url: string;
-            /** @enum {string} */
-            status: "deploying" | "running" | "failed" | "removing";
-            /** Format: uuid */
-            serverId: string;
-            /** @description Memory in use, in bytes: the latest reading of the last 5 minutes */
-            memoryUsed: number | null;
-            /**
-             * @description The instance's memory limit, in bytes
-             * @example 2147483648
-             */
-            memoryLimit: number;
-            /**
-             * Format: date-time
-             * @description When its latest successful backup was made
-             */
-            lastBackupAt: string | null;
-            /** Format: uuid */
-            projectId: string;
-            projectName: string;
-            /** @example main */
-            branch: string;
         };
         ServerOverviewDto: {
             /** Format: uuid */
@@ -1625,15 +1884,18 @@ export interface components {
             failed: number;
         };
         OverviewCountsDto: {
-            projects: number;
             instances: number;
+            /** @description Production instances */
+            production: number;
+            /** @description Production instances with a successful backup in the last 26 hours */
+            productionBackedUp: number;
         };
         OverviewDto: {
             /** @description What needs a person, newest first, at most 25 */
             attention: components["schemas"]["AttentionItemDto"][];
             attentionTotal: number;
-            /** @description The instances of production branches, by project, at most 25 */
-            production: components["schemas"]["ProductionInstanceDto"][];
+            /** @description The production instances, by name, at most 25 */
+            production: components["schemas"]["InstanceDto"][];
             productionTotal: number;
             /** @description By name, at most 25 */
             servers: components["schemas"]["ServerOverviewDto"][];
@@ -2379,14 +2641,12 @@ export interface operations {
                 offset?: number;
                 /** @description Case-insensitive search for this text; what it searches is in the response description */
                 q?: string;
-                /** @description The project's rows and its server's rows */
-                projectId?: string;
                 /** @description The instance's rows, rows naming it as related, and its server's rows */
                 instanceId?: string;
                 /** @description Only rows older than this id, to load more. offset is ignored with it */
                 before?: string;
-                /** @description One kind (`build.failed`) or a group, the part before the dot (`build`) */
-                kind?: "build" | "instance" | "stage" | "settings" | "backup" | "restore" | "server" | "alert" | "member" | "build.queued" | "build.started" | "build.succeeded" | "build.failed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "stage.changed" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+                /** @description One kind (`update.failed`) or a group, the part before the dot (`update`) */
+                kind?: "update" | "instance" | "repository" | "settings" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "instance.created" | "instance.production_changed" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             };
             header?: never;
             path: {
@@ -2553,8 +2813,6 @@ export interface operations {
                 q?: string;
                 /** @description The instance's backups */
                 instanceId?: string;
-                /** @description The project's backups */
-                projectId?: string;
                 status?: "queued" | "running" | "success" | "failed";
             };
             header?: never;
@@ -2585,13 +2843,52 @@ export interface operations {
             };
         };
     };
+    BackupsController_listOfInstance: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Case-insensitive search for this text; what it searches is in the response description */
+                q?: string;
+                /** @description The instance's backups */
+                instanceId?: string;
+                status?: "queued" | "running" | "success" | "failed";
+            };
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The instance's backups, newest first */
+            200: {
+                headers: {
+                    /** @description How many rows match the query, ignoring limit and offset */
+                    "X-Total-Count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupDto"][];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     BackupsController_backUp: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                projectId: string;
-                branch: string;
+                instanceId: string;
                 teamId: string;
             };
             cookie?: never;
@@ -2666,7 +2963,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not finished, or another project's backup into production */
+            /** @description Not finished, another instance's backup into a production instance, an instance without a database, or an update or settings change on its way */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3089,16 +3386,14 @@ export interface operations {
             };
         };
     };
-    ProjectsController_list: {
+    InstancesController_list: {
         parameters: {
             query?: {
                 limit?: number;
                 offset?: number;
                 /** @description Case-insensitive search for this text; what it searches is in the response description */
                 q?: string;
-                odooVersion?: "16.0" | "17.0" | "18.0" | "19.0";
-                /** @description Projects deployed to this server */
-                serverId?: string;
+                status?: "creating" | "updating" | "running" | "failed" | "removing";
             };
             header?: never;
             path: {
@@ -3108,7 +3403,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description By name. `q` searches the name and the repository */
+            /** @description By name. `q` searches the name and the host name */
             200: {
                 headers: {
                     /** @description How many rows match the query, ignoring limit and offset */
@@ -3116,7 +3411,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProjectSummaryDto"][];
+                    "application/json": components["schemas"]["InstanceDto"][];
                 };
             };
             /** @description Not in your team */
@@ -3128,7 +3423,7 @@ export interface operations {
             };
         };
     };
-    ProjectsController_create: {
+    InstancesController_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -3139,19 +3434,27 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NewProjectDto"];
+                "application/json": components["schemas"]["NewInstanceDto"];
             };
         };
         responses: {
-            /** @description Includes the webhook secret, shown only here */
+            /** @description Stored as creating, with the queued update that creates its database. adminPassword is shown only here */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CreatedProjectDto"];
+                    "application/json": components["schemas"]["CreatedInstanceDto"];
                 };
             };
+            /** @description A field breaks a rule */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3165,328 +3468,8 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A project with that name exists */
+            /** @description The name or host name is taken, the server is not ready, or the team has no base domain for an instance without a domain */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ProjectsController_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectDto"];
-                };
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ProjectsController_remove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The project still has instances */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ProjectsController_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateProjectDto"];
-            };
-        };
-        responses: {
-            /** @description The project; its slug and host names never change */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description A project with that name exists */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ProjectsController_build: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                branch: string;
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The queued build of the branch's head */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BuildDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No base domain yet, or the instance is being removed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ProjectsController_removeBranch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                branch: string;
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Removed, or its instance is being removed */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RemovalDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ProjectsController_setStage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                projectId: string;
-                branch: string;
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StageDto"];
-            };
-        };
-        responses: {
-            /** @description The branch; its new stage applies from its next build */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BranchDto"];
-                };
-            };
-            /** @description Only owners choose the production branch */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The project already has a production branch */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ProjectsController_builds: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-                /** @description Case-insensitive search for this text; what it searches is in the response description */
-                q?: string;
-                /** @description Only this branch's builds */
-                branch?: string;
-                /** @description The build's run status */
-                status?: "queued" | "running" | "success" | "failed";
-            };
-            header?: never;
-            path: {
-                projectId: string;
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Newest first. `q` searches the branch, the commit and its message */
-            200: {
-                headers: {
-                    /** @description How many rows match the query, ignoring limit and offset */
-                    "X-Total-Count"?: number;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BuildDto"][];
-                };
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ProjectsController_getBuild: {
-        parameters: {
-            query?: {
-                /** @description Return the log from this character on */
-                logOffset?: number;
-            };
-            header?: never;
-            path: {
-                projectId: string;
-                buildId: string;
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BuildLogDto"];
-                };
-            };
-            /** @description Not in your team */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3523,7 +3506,7 @@ export interface operations {
             };
         };
     };
-    InstancesController_getSettings: {
+    InstancesController_remove: {
         parameters: {
             query?: never;
             header?: never;
@@ -3533,69 +3516,29 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InstanceSettingsDto"];
-                };
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    InstancesController_putSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                instanceId: string;
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["InstanceSettingsInput"];
+                "application/json": components["schemas"]["RemoveInstanceDto"];
             };
         };
         responses: {
-            /** @description Nothing changed, so no run */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InstanceSettingsDto"];
-                };
-            };
-            /** @description Stored as pending; `pending.runId` is the run applying them, which restarts the instance */
+            /** @description Being removed from its server; then it is deleted with its repositories and updates */
             202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InstanceSettingsDto"];
+                    "application/json": components["schemas"]["RemovalDto"];
                 };
             };
-            /** @description Settings that break a rule, each named by field and line */
+            /** @description A production instance without confirmName equal to the instance's name */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["SettingsErrorsDto"];
-                };
+                content?: never;
             };
-            /** @description Developers; and admins, on a production instance */
+            /** @description Developers; and admins, for a production instance */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3609,8 +3552,576 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A change is being applied, the instance is being removed, or it was never deployed */
+            /** @description Already being removed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInstanceDto"];
+            };
+        };
+        responses: {
+            /** @description The instance, and the update a change queued. Before an update created the database, a change waits for the one that will */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceChangeDto"];
+                };
+            };
+            /** @description Developers; and admins, for Production */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The host name is taken, there is no base domain for the default one, or the instance is being removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_repositoriesOf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description In addons path order: Addons by position, the Enterprise one last */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryDto"][];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_attach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachRepositoryDto"];
+            };
+        };
+        responses: {
+            /** @description Attached, with its deploy key, webhook URL and secret. Nothing is queued: deploy it with an Update now */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachedRepositoryDto"];
+                };
+            };
+            /** @description A bad URL or branch, or an Enterprise branch other than the instance's Odoo version */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A second Enterprise repository, or the instance is being removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_reorder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepositoryOrderDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryOrderResultDto"];
+                };
+            };
+            /** @description ids does not name every Addons repository of the instance exactly once */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_detach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                repositoryId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetachedDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_changeRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                repositoryId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRepositoryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryChangeDto"];
+                };
+            };
+            /** @description A bad branch, or any branch change of the Enterprise repository */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_updatesOf: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Case-insensitive search for this text; what it searches is in the response description */
+                q?: string;
+                /** @description The update's run status */
+                status?: "queued" | "running" | "success" | "failed";
+                trigger?: "create" | "manual" | "push" | "repository" | "copy" | "domain" | "production";
+            };
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest first. `q` searches the repositories, their commits and messages */
+            200: {
+                headers: {
+                    /** @description How many rows match the query, ignoring limit and offset */
+                    "X-Total-Count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateDto"][];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_updateNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNowDto"];
+            };
+        };
+        responses: {
+            /** @description Update now: every repository to its branch's head. Deploying a newly attached repository is one, with trigger repository. adminPassword only when this update creates the database */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuedUpdateDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Being removed, or its database is being created by an update not finished yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_update: {
+        parameters: {
+            query?: {
+                /** @description Return the log from this character on */
+                logOffset?: number;
+            };
+            header?: never;
+            path: {
+                instanceId: string;
+                updateId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateLogDto"];
+                };
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InstancesController_copy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyDto"];
+            };
+        };
+        responses: {
+            /** @description The update that makes this instance's database a neutralized copy of the source's */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueuedUpdateDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This instance is production, or the source is on another server, runs another version or has no database */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SettingsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                kind: "odoo-conf" | "requirements";
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current file, with Zillsh's managed lines (odoo-conf), a version being applied, the latest failure and the repositories' requirements (requirements). Developers read secret-looking odoo-conf values as ******** */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsFileDto"];
+                };
+            };
+            /** @description Not in your team, or a kind other than odoo-conf and requirements */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SettingsController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: string;
+                kind: "odoo-conf" | "requirements";
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSettingsDto"];
+            };
+        };
+        responses: {
+            /** @description The text is the current file: nothing stored, nothing runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedSettingsDto"];
+                };
+            };
+            /** @description Stored as a pending version; instance_configure applies it and restarts Odoo. Restoring an older version is saving its text */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedSettingsDto"];
+                };
+            };
+            /** @description The text breaks a rule: each problem with its line */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRefusedDto"];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team, or a kind other than odoo-conf and requirements */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description basedOn is not the applied version, something runs on the instance, it has no database yet, or it is being removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SettingsController_versions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                instanceId: string;
+                kind: "odoo-conf" | "requirements";
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every version kept (at most 50), newest first. Developers read secret-looking odoo-conf values as ******** */
+            200: {
+                headers: {
+                    /** @description How many rows match the query, ignoring limit and offset */
+                    "X-Total-Count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsVersionDto"][];
+                };
+            };
+            /** @description Not in your team, or a kind other than odoo-conf and requirements */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3623,20 +4134,22 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                projectId: string;
+                repositoryId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Verified; a build was queued or the event ignored */
-            204: {
+            /** @description Verified: a ping, a push that queued or joined an update, or an event ignored (another branch, a deleted branch, Update on push off) */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["WebhookResultDto"];
+                };
             };
-            /** @description The signature is missing or not valid */
+            /** @description X-Hub-Signature-256 is missing or is not the body's HMAC with the repository's secret */
             401: {
                 headers: {
                     [name: string]: unknown;
