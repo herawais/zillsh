@@ -21,20 +21,45 @@ These lists take `?limit=` (1 to 100, 25 when left out), `&offset=` (0 or more) 
 | Endpoint | Filters | `q` searches | Order |
 |---|---|---|---|
 | `GET /teams` (your teams) | | name | name |
-| `GET /teams/:teamId/projects` | `odooVersion`, `serverId` | name, repository | name |
+| `GET /teams/:teamId/instances` | `status` | name, host name | name |
 | `GET /teams/:teamId/servers` | `status` | name, host | name |
 | `GET /teams/:teamId/servers/:serverId/runs` | | playbook | newest first |
-| `GET /teams/:teamId/projects/:projectId/builds` | `branch`, `status` (the run's) | branch, commit, commit message | newest first |
-| `GET /teams/:teamId/backups` | `instanceId`, `projectId`, `status` | source host name | newest first |
-| `GET /teams/:teamId/activity` ([events.md](events.md#the-activity-list)) | `projectId`, `instanceId`, `before` | message | newest first |
+| `GET /teams/:teamId/instances/:instanceId/updates` | `status` (the run's), `trigger` | the deployed repositories: name, branch, commit, commit message | newest first |
+| `GET /teams/:teamId/backups` | `instanceId`, `status` | the instance's name and host name, as they were | newest first |
+| `GET /teams/:teamId/instances/:instanceId/backups` | `status` | as above | newest first |
+| `GET /teams/:teamId/activity` ([events.md](events.md#the-activity-list)) | `instanceId`, `kind`, `before` | message | newest first |
 | `GET /teams/:teamId/members` | | name, email | name |
 | `GET /teams/:teamId/invites` (pending) | | role | newest first |
 
 - `q` matches anywhere in those fields, ignoring case. `%` and `_` match only themselves.
-- Filters take exact values: `odooVersion` one of `16.0`, `17.0`, `18.0`, `19.0`; `serverId` and `projectId` UUIDs; `instanceId` an instance id; `status` one of `queued`, `running`, `success`, `failed` for builds and backups, and one of `new`, `bootstrapping`, `ready`, `unreachable`, `failed` for servers.
+- Filters take exact values: `instanceId` an instance id; `status` one of `creating`, `updating`, `running`, `failed`, `removing` for instances, one of `queued`, `running`, `success`, `failed` for updates and backups, and one of `new`, `bootstrapping`, `ready`, `unreachable`, `failed` for servers; `trigger` one of `create`, `manual`, `push`, `repository`, `copy`, `domain`, `production`.
 - `X-Total-Count` counts the rows matching every filter and `q`, ignoring `limit` and `offset`, inside the team.
 - A `limit` over 100 or under 1, a negative or fractional `offset`, a longer `q`, a filter value outside those above, or an unknown query parameter is 400.
 - There is no "all": a caller that needs every row, such as a picker, pages through, or passes `limit=100`.
+
+## Instances
+
+Every path below is under `/teams/:teamId`, and another team's instance or repository id is 404. The [domain model](../architecture/domain-model.md) has the rules and the roles; `openapi.json` has every field. Changes are for owners and admins (403 for developers); switching Production is for owners only, and so is removing a production instance.
+
+| Path | What |
+|---|---|
+| `GET /instances`, `GET /instances/:id` | Cards: status, production, edition, server, version, domain, host name, URL, `memoryUsed` and `memoryLimit` (bytes), `cpuPercent` (over the last 5 minutes, of all the server's CPUs; null without two readings), `lastBackup` (`at` and the storage's host), `firstRepository` (`branch`, `deployedAt`). One instance adds language, country, demo, Python version, database name, `managedConf`, and its `currentUpdate` and `latestUpdate` |
+| `POST /instances` | 201 `{instance, update, adminPassword}`. 409 when the server isn't `ready`, the team has no base domain and no `domain` is given, or the name or host name is taken |
+| `PATCH /instances/:id` | `{domain?, production?}`: 200 `{instance, update}`, `update` null when nothing queued |
+| `DELETE /instances/:id` | 202 `{runId}`: the run of `instance_remove` |
+| `GET`, `POST /instances/:id/repositories` | In order, the Enterprise repository last. Attaching answers 201 with the public `deployKey`, `webhookUrl` and `webhookSecret`. The secret is shown to owners and admins only, null for developers |
+| `PATCH`, `DELETE /instances/:id/repositories/:repositoryId` | `{branch?, updateOnPush?}`; detach. Each answers with the update it queued, or null |
+| `PUT /instances/:id/repositories/order` | `{ids}`: every Addons repository's id, each once; anything else is 400 |
+| `GET /instances/:id/updates`, `GET /instances/:id/updates/:updateId?logOffset=` | Updates, newest first; one with its log from `logOffset` and `logLength`, to follow it as [logs.md](logs.md) says for runs |
+| `POST /instances/:id/updates` | Update now, `{upgrade?}` (`none` by default, `all`, or a list of module names): 202 `{update}`. 409 while the instance is being removed |
+| `POST /instances/:id/copy` | `{fromInstanceId, upgrade?}` (`all` by default): 202 `{update}`. 409 into a production instance, from another server or version, or from an instance without a database |
+| `POST /webhooks/repositories/:repositoryId` | GitHub's push webhook, outside the team path; see below |
+
+**The admin password** is in the creation's 201 only, and is never stored or shown again. When a creation fails, the instance is `failed` and has no database: the next `POST /instances/:id/updates` creates it again, and its 202 carries a new `adminPassword`. Only then; every other 202 has none. While that creation is queued or running, `POST …/updates` and `…/copy` answer 409.
+
+**The webhook** answers 401 for a missing or wrong `X-Hub-Signature-256`, or a repository id it doesn't know, and creates nothing. It answers 200 `{updateId}`: null for `ping`, a push to another branch, a branch deletion, or Update on push off; otherwise the update the push queued, or the queued one it joined. Only GitHub's format is read.
+
+**Re-rooted endpoints:** an instance's log, mail, shell and metrics sit under `/teams/:teamId/instances/:instanceId/…` as before, and its backups at `…/instances/:instanceId/backups` (`GET` lists, `POST` backs up). The settings endpoints are gone until T-068.
 
 ## The team overview
 
@@ -43,54 +68,18 @@ These lists take `?limit=` (1 to 100, 25 when left out), `&offset=` (0 or more) 
 | Field | What | Order |
 |---|---|---|
 | `attention`, `attentionTotal` | What needs a person, below | newest `since` first |
-| `production`, `productionTotal` | Each instance of a production branch: `InstanceDto`'s fields (URL, status, `memoryUsed`, `memoryLimit`, `lastBackupAt`), plus `projectId`, `projectName` and `branch` | project name |
+| `production`, `productionTotal` | Each production instance's card, as `GET /instances` gives it | name |
 | `servers`, `serversTotal`, `serversByStatus` | Each server's name, status and latest server reading of the last 5 minutes (`readingAt`, `load1`, memory and disk, used and total, in bytes), all null without one; and the team's servers counted per status | name |
-| `counts` | The team's `projects` and `instances` | |
+| `counts` | The team's `instances`, its `production` instances, and `productionBackedUp`: those with a successful backup in the last 26 hours | |
 
-Each attention item has a `kind`, a `message`, `since`, a dashboard `link`, and the ids it concerns (`projectId`, `branch`, `instanceId`, `serverId`, null when they don't apply):
+Each attention item has a `kind`, a `message`, `since`, a dashboard `link`, and the ids it concerns (`instanceId`, `serverId`, null when they don't apply):
 
 | `kind` | When | `since` | `link` |
 |---|---|---|---|
-| `build.failed` | A branch's latest finished build failed. A later successful build clears it; a queued or running one doesn't. | when the failed build finished | the build |
+| `update.failed` | An instance's latest finished update failed. A later successful update clears it; a queued or running one doesn't. | when the failed update finished | the update |
+| `instance.failed` | An instance is `failed` for another reason: a removal or a restore failed | when that failed | the instance |
+| `backup.overdue` | A production instance with a database has no successful backup in the last 26 hours | 26 hours after its last backup, or its creation | its backups |
 | `server.failed` | A server's bootstrap failed (status `failed`) | when its last bootstrap finished | the server |
 | `alert.unreachable`, `alert.disk`, `alert.memory` | An alert is open on a server | when it opened | the server |
 
 Recent activity is not repeated here: the page reads it from `GET /teams/:teamId/activity`.
-
-## Instance settings
-
-`GET /teams/:teamId/instances/:instanceId/settings` answers every member: the applied `odooOptions` and `pythonPackages`, the repository's `requirements` (text from the last successful deploy, `""` when it has none, null before one; show it as text, never markup), `pending` and `lastRun`.
-
-`PUT` the same path with `{ odooOptions, pythonPackages }`, the full settings, to change them. Owners and admins may, and on a production instance only owners; anyone else gets 403.
-
-| Status | When |
-|---|---|
-| 202 | Stored as `pending`, and a run of `instance_configure` queued: `pending.runId`. It installs the packages and restarts the instance |
-| 200 | Nothing changed (options in any order, packages in theirs): no run |
-| 400 | A rule is broken, below |
-| 409 | A change is still pending, the instance is being removed, or it was never deployed |
-
-While `pending` is set, `odooOptions` and `pythonPackages` stay the applied ones. When the run ends, the team's stream sends `changed` `instance` and a `settings.applied` or `settings.failed` activity ([events.md](events.md)). On success `pending` becomes the applied settings; on failure it is dropped and the applied ones stay, as the playbook restores them on the server. `lastRun` is the latest settings run, `{ id, status, finishedAt }`: the one applying `pending`, or the last that ran. Its log is `GET /teams/:teamId/servers/:serverId/runs/:id` ([logs.md](logs.md)), with the instance's `serverId`.
-
-A 400 for a broken rule names each problem's field and line, as `message` (sentences, for display as a whole) and `errors` (to show on the fields):
-
-```json
-{
-  "statusCode": 400,
-  "error": "Bad Request",
-  "message": ["odooOptions.workers must be a whole number of 0 or more", "pythonPackages[1] must be a package name with …"],
-  "errors": [
-    { "field": "odooOptions", "option": "workers", "message": "must be a whole number of 0 or more" },
-    { "field": "pythonPackages", "index": 1, "message": "must be a package name with …" }
-  ]
-}
-```
-
-`option` is the option's name; `index` the package's position in `pythonPackages`, from 0; neither, for the field as a whole (`pythonPackages` with more than 50 lines). A body of the wrong shape (no `pythonPackages`, an unknown field) gets the usual 400 without `errors`.
-
-The rules, from [playbook-contract.md](../architecture/playbook-contract.md#the-instances-settings):
-
-- **Option names:** lowercase letters, digits and `_`, starting with a letter. Not one Zillsh sets (`db_name`, `addons_path`, `http_port`, `admin_passwd` and the rest of that list). Not `smtp_*` while the stage catches mail (development and staging), except one already applied with the same value: settings kept from production stay, and apply again there.
-- **Option values:** text, one line of at most 1024 characters, without control characters, `{` or `}`.
-- **Known options:** `workers`, `max_cron_threads`, `limit_time_cpu`, `limit_time_real` and `limit_request` are whole numbers of 0 or more; `limit_memory_soft` and `limit_memory_hard` whole numbers of bytes; `log_level` one of `info`, `debug_rpc`, `warn`, `test`, `critical`, `runbot`, `debug_sql`, `error`, `debug`, `debug_rpc_answer`, `notset`; `server_wide_modules` module names separated by commas, `base` and `web` included.
-- **Packages:** at most 50 requirement lines of at most 200 characters: a name, optional extras, version specifiers and an environment marker, as in a requirements file. No pip options, `name @ url`, URLs, paths, archive file names or comments. Removing a line uninstalls that package, unless Odoo's or the repository's `requirements.txt` names it.
