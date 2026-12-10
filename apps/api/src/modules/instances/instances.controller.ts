@@ -164,12 +164,12 @@ export class InstancesController {
   remove(
     @CurrentMembership() me: Membership,
     @Param('instanceId') instanceId: string,
-    @Body() body: RemoveInstanceDto | undefined,
+    @Body() body: RemoveInstanceDto,
   ): Promise<RemovalDto> {
     return this.instances.remove(
       me.teamId,
       instanceId,
-      body?.confirmName,
+      body.confirmName,
       actor(me),
     );
   }
