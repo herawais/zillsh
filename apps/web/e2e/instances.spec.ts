@@ -24,6 +24,9 @@ import { teamUrl } from "./test-user";
 // T-018's fixture repository on the test server (see infra/ansible/AGENTS.md).
 const fixtureUrl = "git@testserver:/srv/git/sample_addons.git";
 
+// shop's host name resolves nowhere; the browser reaches it through the test server's
+// Nginx, like `curl -H 'Host: …' http://testserver` does.
+test.use({ launchOptions: { args: ["--host-resolver-rules=MAP shop.zill.test testserver"] } });
 test.describe.configure({ mode: "serial" });
 
 test("an owner bootstraps the test server and creates an instance, seeing its admin login once", async ({ page }) => {
@@ -137,6 +140,22 @@ test("Update now asks which modules to upgrade, and the update reports the ones 
   await expect(rows.first()).toContainText(head.slice(0, 7));
   await expect(rows.first()).toContainText("A second commit");
   await expect(rows.first()).toContainText("zill_sample");
+});
+
+test("Open Odoo opens shop's login page, where its admin login works", async ({ page }) => {
+  const shop = sharedInstance("shop");
+  await page.goto(shop.path);
+  const opened = page.waitForEvent("popup");
+  await page.locator("[data-page-actions]").getByRole("link", { name: "Open Odoo" }).click();
+  const odooPage = await opened;
+  // Without a session, Odoo sends / on to its login page.
+  await expect(odooPage).toHaveURL(/^http:\/\/shop\.zill\.test\/web\/login/);
+  await odooPage.locator('input[name="login"]').fill("admin");
+  await odooPage.locator('input[name="password"]').fill(shop.adminPassword);
+  await odooPage.locator('button[type="submit"]').first().click();
+  await expect(odooPage).toHaveURL(/\/(web|odoo)(\b|\/|#|\?)/);
+  await expect(odooPage.locator('input[name="password"]')).toHaveCount(0);
+  await odooPage.close();
 });
 
 test("the Instances list shows shop as a card and as a row", async ({ page }) => {
