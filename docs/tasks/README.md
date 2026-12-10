@@ -4,7 +4,7 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 
 ## M12: instances first
 
-From the roadmap's "Next: M12". Decision: [0004](../decisions/0004-instances-first.md). Design: [the M12 spec](../superpowers/specs/2026-12-10-instances-first-design.md), the only design reference, since there are no mockups. M12 is done when T-071's full API suite and full browser suite pass.
+From the roadmap's "Next: M12". Decision: [0004](../decisions/0004-instances-first.md). Design: [the M12 spec](../superpowers/specs/2026-12-10-instances-first-design.md), the only design reference, since there are no mockups. M12 is done: all seven tasks are on `main`, and T-071's full API suite (288 of 288) and full browser suite (50 of 50) passed on 2026-12-10.
 
 | Task | Area | Depends on |
 |---|---|---|

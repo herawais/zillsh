@@ -20,7 +20,7 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 
 ## Status
 
-M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062, except the on-hold M9 (T-057 to T-059), is on `main`. M11 was cut to the installer: T-063 is on `main`, and T-064 was dropped on 2026-12-10. M12 is next ([decision 0004](decisions/0004-instances-first.md)). M10 (T-060 to T-062) added instance settings: Odoo options and extra Python packages, applied with a restart and kept by deploys; its full browser suite passed 45 of 45 in 30 minutes. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
+M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062, except the on-hold M9 (T-057 to T-059), is on `main`. M11 was cut to the installer: T-063 is on `main`, and T-064 was dropped on 2026-12-10. M12 is done ([decision 0004](decisions/0004-instances-first.md)): T-065 to T-071 are on `main`. Its full API suite passed 288 of 288, every deploy spec included, in 39 minutes, and its full browser suite 50 of 50 in 50 minutes. Each suite needed one fix to an outdated test and a rerun of that spec alone. M10 (T-060 to T-062) added instance settings: Odoo options and extra Python packages, applied with a restart and kept by deploys; its full browser suite passed 45 of 45 in 30 minutes. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
 
 ## M8 (done)
 
@@ -35,7 +35,7 @@ M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062,
   - Recent activity, and a summary of the servers.
   - Needs a small API summary endpoint, then the page on the kit.
 
-## Next: M12 Instances first (planned: T-065 to T-071)
+## M12 Instances first (done: T-065 to T-071)
 
 The owner's four points of 2026-12-10, recorded in [decision 0004](decisions/0004-instances-first.md) and designed in [the M12 spec](superpowers/specs/2026-12-10-instances-first-design.md):
 
@@ -56,8 +56,8 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 
 ## Order (owner, updated 2026-12-10)
 
-1. Instances first (M12).
-2. Install Zillsh without Docker.
+1. ~~Instances first (M12).~~ Done.
+2. Install Zillsh without Docker. **Next.**
 3. Slack and webhook alerts.
 4. Cloud provider integrations, after a brainstorm.
 5. Backups record their Odoo version (a follow-up below).
