@@ -89,10 +89,13 @@ export async function createInstance(
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Instances" }).click();
   await page.getByRole("link", { name: "New instance" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
-  // Type once the page is hydrated, which the header's team switcher shows by being enabled.
-  await expect(page.getByRole("banner").getByRole("button", { name: /^Team / })).toBeEnabled();
-  await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  await expect(page.getByText(`Host name: ${name}.zill.test`)).toBeVisible();
+  // Until the form is hydrated, React puts back the empty name typed into it, so type
+  // again until the host name preview, which follows the name once hydrated, shows it.
+  const preview = page.getByText(`Host name: ${name}.zill.test`).filter({ visible: true });
+  await expect(async () => {
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    await expect(preview).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 60_000 });
   await page.getByRole("combobox", { name: "Server" }).selectOption({ label: server });
   await page.getByRole("combobox", { name: "Odoo version" }).selectOption(version);
   if (demo) await page.getByRole("checkbox", { name: "Demo data" }).click();
