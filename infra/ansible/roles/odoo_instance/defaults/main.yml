@@ -83,7 +83,12 @@ odoo_instance_conf_managed_lines: >-
          'smtp_server = 127.0.0.1',
          'smtp_port = 1025',
          'smtp_user = ' ~ odoo_instance_user] if zill_mail_catcher else []) }}
-# The same lines as both playbooks report them: the database manager password masked.
+# The same lines as both playbooks report them: the database manager password masked,
+# and without the workers line when the instance's text sets workers, so a dashboard
+# showing these lines then the text shows each key once.
+odoo_instance_conf_sets_workers: "{{ odoo_instance_conf_lines | select('match', '^workers[ \t]*=') | list | length > 0 }}"
 odoo_instance_conf_managed_report: >-
-  {{ odoo_instance_conf_managed_lines | map('regex_replace', '^admin_passwd = .*$', 'admin_passwd = ********')
+  {{ (odoo_instance_conf_managed_lines | reject('match', '^workers = ') | list
+      if odoo_instance_conf_sets_workers else odoo_instance_conf_managed_lines)
+     | map('regex_replace', '^admin_passwd = .*$', 'admin_passwd = ********')
      | join(odoo_instance_newline) }}

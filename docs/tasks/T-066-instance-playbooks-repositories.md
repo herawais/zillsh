@@ -180,7 +180,7 @@ All directly against the test server with `run-on-testserver.sh` or an equivalen
 - **Comments and `workers = 2`:** `t066main` with the text "`; Two workers, so websockets go to the gevent port` / `workers = 2` / blank / `# Longer requests for big reports` / `limit_time_real = 240`". `exit=0` in 8s (13:06:50).
   - The `odoo.conf` written has Zillsh's lines with `workers = 2` in Zillsh's spot, then `; From the instance's configuration in Zillsh.`, then both comments, the blank line and `limit_time_real = 240`.
   - There are 6 `odoo-bin` processes, and 8100 and 8101 listen. The site sends `/websocket` to 8101. Through Nginx, `/web/login` gives `200` and a websocket upgrade gives `101`.
-  - `odoo_conf_managed` shows `workers = 2`.
+  - `odoo_conf_managed` showed `workers = 2`. Since the change in "After review" below, it leaves that line out.
 - **`db_name = x`:** the text `limit_time_real = 240` / `db_name = x`. `exit=2` in 2s (13:07:02), at "Check the instance's settings", with "zill_odoo_conf line 2: db_name is managed by Zillsh". The state is unchanged, and neither `= x` nor `240` appears in the output.
 - **Requirements:**
   - Before: `import tabulate` gives `ModuleNotFoundError`.
@@ -260,7 +260,7 @@ Not run: the engine's deploy specs. The engine still speaks the old contract unt
   - `zill_requirements line N: …`
 
   None of them holds a key, a password or a settings value.
-- **`workers`:** a `workers` line of `zill_odoo_conf` moves up to Zillsh's `workers` spot and is left out of the instance's lines below, because Odoo refuses a key set twice. `odoo_conf_managed` shows that value. So the `odoo.conf` on the server isn't the text "as given" for that one line. A dashboard that shows the file as Zillsh's lines followed by the text should know this.
+- **`workers`:** a `workers` line of `zill_odoo_conf` moves up to Zillsh's `workers` spot and is left out of the instance's lines below, because Odoo refuses a key set twice. So the `odoo.conf` on the server isn't the text "as given" for that one line. `odoo_conf_managed` then leaves Zillsh's `workers` line out (the owner's decision, below), so Zillsh's lines followed by the text show each key once. Without a `workers` line in the text, it holds `workers = 0`.
 - **Instances deployed before T-066** carry `repo/` and `.ssh/deploy_key`. Their first deploy under the new contract writes `repos/<id>/` and `odoo.conf`, then deletes `repo/` and `.ssh/deploy_key`. Their databases keep the modules installed from the old checkout: deploy them with `keep`, so the modules are found again at `repos/<id>/`.
 - **Timing:**
   - A first deploy of a new Odoo version clones its source and builds a venv: about 8 minutes on 17.0 here.
@@ -293,7 +293,7 @@ Not run: the engine's deploy specs. The engine still speaks the old contract unt
 
 **Open points for the owner** (behaviour the spec leaves open; nothing here was invented beyond what is listed):
 
-1. **`workers` in the managed part.** The spec says a `workers` line "replaces Zillsh's `workers = 0` in place", so it moves up into Zillsh's lines and is left out of the instance's lines below, because Odoo refuses a key set twice. `odoo_conf_managed` shows the effective value. T-070's editor shows Zillsh's lines greyed out above the instance's own text, so with `workers = 2` in the text, the number appears twice: greyed out, and in the text. Either T-070 hides the managed `workers` line when the text has one, or the playbook reports `workers = 0` (the file would then differ from what is shown). Your call. Today's behaviour needs no change for T-067.
+1. **`workers` in the managed part.** The spec says a `workers` line "replaces Zillsh's `workers = 0` in place", so it moves up into Zillsh's lines and is left out of the instance's lines below, because Odoo refuses a key set twice. `odoo_conf_managed` shows the effective value. T-070's editor shows Zillsh's lines greyed out above the instance's own text, so with `workers = 2` in the text, the number appears twice: greyed out, and in the text. Either T-070 hides the managed `workers` line when the text has one, or the playbook reports `workers = 0` (the file would then differ from what is shown). **Decided by the owner:** fixed in the playbook. See "After review" below.
 2. **"Changes nothing on the server" on a first deploy.** Git runs as the instance user, so that user, its home and folders exist before the fetch. A first deploy whose fetch fails leaves them, plus the shared Odoo source when the version is new, because `odoo_source` runs before the role. An existing instance is left exactly as it was (criterion 4). Making a first deploy leave nothing would mean fetching as another user or undoing the user. I didn't do either, because it changes behaviour.
 3. **T-068 must mirror rules a little stricter than the spec's wording.** "Lines are `key = value`, comments or blank" is enforced as configparser reads it. The following are refused too, each because Odoo would read the line differently from how the dashboard shows it:
    - indented lines (configparser continues the option above)
@@ -306,3 +306,9 @@ Not run: the engine's deploy specs. The engine still speaks the old contract unt
 4. **Clone size.** Each instance clones its repositories' branch with full history: no shared Enterprise source any more (the spec's per-instance `repos/<id>/`), and no shallow clone, because a pinned commit must be reachable. An Enterprise checkout per instance costs disk. `--filter=blob:none` is a possible follow-up; it wasn't measured here.
 5. **Not checked:** the Enterprise repository's branch against `zill_odoo_version`. The spec has the api pass the version.
 6. **Not set:** the admin's time zone. Odoo 19.0's database manager sets it from the country; `create` doesn't.
+
+**After review, open point 1 (the owner's decision):** when `zill_odoo_conf` sets `workers`, `odoo_conf_managed` (from both playbooks) leaves out Zillsh's `workers` line; otherwise it keeps `workers = 0`. The `odoo.conf` on the server is unchanged: the text's line still replaces Zillsh's in place. The change is `odoo_instance_conf_managed_report` in `roles/odoo_instance/defaults/main.yml`, and the contract documents it. Lint passes. Verified on one 17.0 instance, `t066wrkr` (13:28 to 13:36), with `admin_passwd = ********` in every result:
+- `create`: `exit=0` in 7m19s. 17 managed lines, including `workers = 0`.
+- Configure with `workers = 2`: `exit=0` in 9s. 16 managed lines, no `workers` line. The server's `odoo.conf` has `workers = 2` at line 8, and 6 `odoo-bin` processes run.
+- Configure without `workers`: `exit=0` in 8s. 17 lines, `workers = 0` again, and the server has `workers = 0` with 1 process.
+- `/web/login` gave `200` after each run. Then `instance_remove` gave `exit=0`, and nothing is left.

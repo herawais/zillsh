@@ -149,7 +149,7 @@ Result:
 | `database` | `"created"`, `"kept"` or `"copied"`: what the update did to the database |
 | `skipped_upgrades` | `["sale_extra"]`: the modules of a `zill_upgrade` list that are not installed, so not upgraded, in the list's order. `[]` for `none` and `all` |
 | `url` | `"http://acme.zill.test"`, or `https://` with `letsencrypt` |
-| `odoo_conf_managed` | Zillsh's lines of `odoo.conf`, from `; Managed by Zillsh…` to the last line before the instance's own, joined by line feeds, without a final one, with the database manager password as `admin_passwd = ********`. With a `workers` line in `zill_odoo_conf`, its `workers` line holds that value. Never holds a secret of the instance's own lines |
+| `odoo_conf_managed` | Zillsh's lines of `odoo.conf`, from `; Managed by Zillsh…` to the last line before the instance's own, joined by line feeds, without a final one, with the database manager password as `admin_passwd = ********`. When `zill_odoo_conf` sets `workers`, the `workers` line is left out, so these lines followed by `zill_odoo_conf` show each key once; the `odoo.conf` on the server still has the text's `workers` line in Zillsh's place. Otherwise it holds `workers = 0`. Never holds a secret of the instance's own lines |
 
 Each object of `repositories`:
 
@@ -188,7 +188,7 @@ Result:
 
 | Field | Example |
 |---|---|
-| `odoo_conf_managed` | As for `instance_deploy`: Zillsh's lines of the `odoo.conf` it wrote, the database manager password masked |
+| `odoo_conf_managed` | As for `instance_deploy`: Zillsh's lines of the `odoo.conf` it wrote, the database manager password masked, without the `workers` line when `zill_odoo_conf` sets `workers` |
 
 ### The instance's settings
 
@@ -205,7 +205,7 @@ Both texts are split into lines at line feeds; a final line feed ends the last l
   - Refused keys, those Zillsh manages: `db_name`, `dbfilter`, `db_host`, `db_port`, `db_user`, `db_password`, `db_sslmode`, `addons_path`, `data_dir`, `http_port`, `http_interface`, `http_enable`, `gevent_port`, `longpolling_port`, `xmlrpc_port`, `xmlrpc_interface`, `proxy_mode`, `list_db`, `admin_passwd`, `logfile`, `syslog`, `pidfile`, and every `smtp_*` key while `zill_mail_catcher` is true.
   - Values, without the spaces and tabs around them, are at most 1024 characters, with no control characters (tabs included), `{` or `}`.
 
-How it is written: `odoo.conf` holds Zillsh's lines, then `; From the instance's configuration in Zillsh.`, then the text as given, comments and blank lines included. A `workers` line replaces Zillsh's `workers = 0` in place, with its value, and is left out below: Odoo refuses a key set twice. When nothing but blank lines would follow, the comment and the text are left out. Above 0 `workers`, Odoo runs prefork and Nginx sends `/websocket` to `zill_gevent_port`; otherwise to the HTTP port. Odoo does not check unknown keys: a module can read them with `config.get(…)`. A value Odoo cannot use (`workers = abc`) stops it from starting.
+How it is written: `odoo.conf` holds Zillsh's lines, then `; From the instance's configuration in Zillsh.`, then the text as given, comments and blank lines included. A `workers` line replaces Zillsh's `workers = 0` in place, with its value, and is left out below: Odoo refuses a key set twice. The reported `odoo_conf_managed` then leaves Zillsh's `workers` line out instead, so a dashboard shows the text's line once, where the person wrote it. When nothing but blank lines would follow, the comment and the text are left out. Above 0 `workers`, Odoo runs prefork and Nginx sends `/websocket` to `zill_gevent_port`; otherwise to the HTTP port. Odoo does not check unknown keys: a module can read them with `config.get(…)`. A value Odoo cannot use (`workers = abc`) stops it from starting.
 
 **`zill_requirements`:** the instance's own Python requirements. Each line is blank, a comment (`#` first, after optional spaces and tabs), or a requirement line, at most 100 of them: a name, optional extras, optional version specifiers, an optional environment marker after `;`. For example `phonenumbers==8.13.40`, `requests[socks]`, `num2words>=0.5,<0.6 ; python_version >= "3.8"`.
 
