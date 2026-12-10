@@ -11,12 +11,12 @@ async function openOverview(page: Page, team: string) {
   await page.goto("/teams");
   await page.getByRole("link", { name: team, exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: team })).toBeVisible();
-  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+  await expect(page.locator('main [aria-busy="true"]:visible')).toHaveCount(0);
 }
 
 test("Ops: the tiles, both charts, recent activity and shop's card, with its memory", async ({ page }) => {
   await openOverview(page, firstTeam);
-  await expect(page.locator("[data-page-header]")).toContainText(/\d+ instances? · \d+ servers?/);
+  await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText(/\d+ instances? · \d+ servers?/);
 
   const glance = page.getByRole("region", { name: "At a glance" });
   const tiles = glance.locator("[data-stat-tile]");
