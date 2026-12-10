@@ -2,7 +2,7 @@
 id: T-062
 title: Odoo configuration and Python packages in the instance's Settings tab
 area: web
-status: todo
+status: done
 depends_on: [T-061]
 ---
 
