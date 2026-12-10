@@ -123,13 +123,19 @@ export class BackupsService {
   /** Newest first; `q` searches the source host name. Filters apply before counting. */
   async list(teamId: string, query: BackupsQuery): Promise<Page<BackupDto>> {
     const { instanceId, status, q } = query;
+    const where = {
+      teamId,
+      ...(instanceId ? { instanceId } : {}),
+      ...(status ? { status } : {}),
+    };
     const [rows, total] = await this.backups.findAndCount({
-      where: {
-        teamId,
-        ...(instanceId ? { instanceId } : {}),
-        ...(status ? { status } : {}),
-        ...(q ? { sourceHostname: ILike(contains(q)) } : {}),
-      },
+      // q matches the instance's name or host name, as they were.
+      where: q
+        ? [
+            { ...where, sourceName: ILike(contains(q)) },
+            { ...where, sourceHostname: ILike(contains(q)) },
+          ]
+        : where,
       order: { createdAt: 'DESC', id: 'DESC' },
       ...paging(query),
     });
