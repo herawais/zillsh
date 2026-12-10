@@ -104,4 +104,33 @@ describe('StaleRuns', () => {
     expect(await password(queued)).toBe('v1.stored');
     expect(await status('instances', 'later')).toBe('creating');
   });
+
+  it("ends every pending settings version whose run ended with its run's outcome", async () => {
+    const owner = await instance('conf', 'running');
+    const version = (runId: string) =>
+      id(
+        `INSERT INTO settings_versions (instance_id, kind, text, status, run_id)
+         VALUES ($1, 'requirements', 'tabulate', 'pending', $2) RETURNING id`,
+        [owner, runId],
+      );
+    const cutOff = await version(await run('instance_configure', 'running'));
+    const succeeded = await version(await run('instance_configure', 'success'));
+    const waiting = await version(await run('instance_configure', 'queued'));
+
+    await new StaleRuns(ctx.dataSource).sweep();
+
+    const row = async (versionId: string) =>
+      (
+        await sql('SELECT status, error FROM settings_versions WHERE id = $1', [
+          versionId,
+        ])
+      )[0];
+    expect(await row(cutOff)).toEqual({
+      status: 'failed',
+      error: 'Interrupted: Zillsh restarted during this run',
+    });
+    // Its run applied it before the process died: the server has it.
+    expect(await row(succeeded)).toEqual({ status: 'applied', error: null });
+    expect(await row(waiting)).toEqual({ status: 'pending', error: null });
+  });
 });
