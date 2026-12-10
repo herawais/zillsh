@@ -19,7 +19,7 @@ export class Team {
   @Column()
   name: string;
 
-  /** Instances get <branch>-<project>.<baseDomain>. Required before a first build. */
+  /** Instances without a domain of their own get <name>.<baseDomain>. Required to create one. */
   @Column({ name: 'base_domain', type: 'varchar', nullable: true })
   baseDomain: string | null;
 

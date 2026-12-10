@@ -266,12 +266,12 @@ export class ServersService {
       try {
         await manager.delete(Server, server.id);
       } catch (error) {
-        // projects and instances reference servers with ON DELETE RESTRICT (23001).
+        // instances reference servers with ON DELETE RESTRICT (23001).
         const code = (error as { driverError?: { code?: string } }).driverError
           ?.code;
         if (code === '23001' || code === '23503')
           throw new ConflictException(
-            'Remove the projects and instances on this server first',
+            'Remove the instances on this server first',
           );
         throw error;
       }
