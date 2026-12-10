@@ -2,17 +2,21 @@ import { expect, test, type Page } from "@playwright/test";
 import { admin, teamPathOf, teamUrl } from "./test-user";
 
 // The layout system's fixed positions (the design's "Layout system (hard rule)"),
-// checked on every page an owner reaches. Runs last, on what the projects before it
-// leave: web-1 and its runs, the deployed project with its main instance, its
-// builds, backups and activity. A fresh team of its own gives the empty lists.
+// and the full-width rule (decision 0004, point 13), checked on every page an owner
+// reaches. Runs last, on what the projects before it leave: web-1 and its runs, the
+// deployed project with its main instance, its builds, backups and activity. A fresh
+// team of its own gives the empty lists.
 
 /** A page to check; `paginated` when its primary list must show a pager. */
 type Entry = { name: string; path: string; paginated?: boolean };
 
-const widths = [1280, 1920];
+/** The full-width rule's viewport first, then the other widths everything must line up at. */
+const widths = [1440, 1280, 1920];
+/** Below `lg`, where sections stack and nothing may overflow sideways. */
+const narrow = 768;
 
 test("every page keeps the layout's positions", async ({ page }) => {
-  test.setTimeout(20 * 60_000); // about 25 pages, each compiled on its first visit by next dev
+  test.setTimeout(30 * 60_000); // about 30 pages, each compiled on its first visit by next dev
 
   await page.goto("/"); // opens the last team used, Ops here, on its Overview
   await expect(page).toHaveURL(teamUrl);
@@ -34,6 +38,12 @@ test("every page keeps the layout's positions", async ({ page }) => {
   entries.push(...(await recordTabs(page, instance!, "Instance", ["Builds", "Backups"])));
   entries.push({ name: "A server", path: await firstRowLink(page, `${team}/servers`), paginated: true });
   entries.push(...(await recordTabs(page, `${team}/settings/general`, "Team settings", ["Members"])));
+  // Form pages, in two-column sections like every Settings tab above.
+  entries.push(
+    { name: "New team", path: "/teams/new" },
+    { name: "Add server", path: `${team}/servers/new` },
+    { name: "New project", path: `${team}/projects/new` },
+  );
 
   // Empty lists, in a team with nothing in it yet.
   await page.goto("/teams/new");
@@ -62,8 +72,9 @@ test("every page keeps the layout's positions", async ({ page }) => {
       expect.soft(lists.map((list) => list.rows), `${entry.name}: no rows`).toEqual(lists.map(() => 0));
     });
   }
+  await check(page, { name: "New project, no server yet", path: `${empty}/projects/new` });
 
-  // The Overview, with data and empty, at both widths, for the owner (T-053).
+  // The Overview, with data and empty, at each width, for the owner (T-053).
   for (const [name, path] of [
     ["with-data", team],
     ["empty", empty],
@@ -211,22 +222,122 @@ async function check(page: Page, { name, path, paginated }: Entry) {
       }
     }
 
+    await checkFullWidth(page, name);
     for (const width of widths) await checkAlignment(page, name, width);
+    await checkNarrow(page, name);
   });
 }
 
 /**
- * The page lines up with the app header at `width`: the page header, toolbars and
- * list cards start where the Zillsh mark does; the header's last action, toolbars and
- * list cards end where the user menu does. The primary action is the last action,
- * or only the "⋯" follows it.
+ * The full-width rule, at 1440px: every section is in two columns, and nothing in
+ * `main` has a max-width below the content width, except inside dialogs, menus and
+ * popovers, and text cut short with an ellipsis. Saves the page's screenshot.
  */
-async function checkAlignment(page: Page, name: string, width: number) {
+async function checkFullWidth(page: Page, name: string) {
+  const width = widths[0];
   await page.setViewportSize({ width, height: 900 });
+  const edges = await contentEdges(page);
+  const measured = await page.evaluate(
+    (content) => {
+      const shown = (element: Element) => element.getClientRects().length > 0;
+      const describe = (element: Element) =>
+        `<${element.tagName.toLowerCase()}> ${element.getAttribute("aria-label") ?? element.getAttribute("class")?.slice(0, 100)}`;
+      const main = document.querySelector("main")!;
+      const floating =
+        '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [data-slot="popover-content"]';
+      const narrowed = [...main.querySelectorAll("*")]
+        .filter((element) => shown(element) && !element.closest(floating))
+        .flatMap((element) => {
+          const style = getComputedStyle(element);
+          const max = style.maxWidth;
+          if (max === "none" || style.textOverflow === "ellipsis") return [];
+          const below = max.endsWith("px")
+            ? parseFloat(max) < content - 1
+            : max.endsWith("%")
+              ? parseFloat(max) < 100
+              : true; // calc() and the like: say what it is
+          return below ? [`${describe(element)}: max-width ${max}`] : [];
+        });
+      const sections = [...main.querySelectorAll("[data-form-section]")].filter(shown).map((section) => {
+        const heading = section.querySelector("[data-form-section-heading]")!.getBoundingClientRect();
+        const panel = section.querySelector("[data-form-panel]")!.getBoundingClientRect();
+        return {
+          title: section.getAttribute("aria-label"),
+          columns: panel.left >= heading.right && Math.abs(panel.top - heading.top) <= 1,
+        };
+      });
+      return { narrowed, sections };
+    },
+    edges.right - edges.left,
+  );
+  const at = `${name} at ${width}px`;
+  expect.soft(measured.narrowed, `${at}: nothing in main narrower than the content width`).toEqual([]);
+  for (const section of measured.sections) {
+    expect.soft(section.columns, `${at}: the "${section.title}" section has its title beside its panel`).toBe(true);
+  }
+  const file = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  await page.screenshot({ path: `test-results/layout/${file}-${width}.png`, fullPage: true, animations: "disabled" });
+}
+
+/** Below `lg`: each section's panel goes under its title, and nothing overflows sideways. */
+async function checkNarrow(page: Page, name: string) {
+  await page.setViewportSize({ width: narrow, height: 900 });
+  // Charts and the shell's terminal follow their container's new size a frame later.
+  await page
+    .waitForFunction(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth, null, {
+      timeout: 5_000,
+    })
+    .catch(() => {}); // measured, and reported, below
+  const measured = await page.evaluate(() => {
+    const shown = (element: Element) => element.getClientRects().length > 0;
+    const describe = (element: Element) =>
+      `<${element.tagName.toLowerCase()}> ${element.getAttribute("aria-label") ?? element.getAttribute("class")?.slice(0, 100)}`;
+    const root = document.documentElement;
+    const sections = [...document.querySelectorAll("main [data-form-section]")].filter(shown).map((section) => {
+      const box = section.getBoundingClientRect();
+      const heading = section.querySelector("[data-form-section-heading]")!.getBoundingClientRect();
+      const panel = section.querySelector("[data-form-panel]")!.getBoundingClientRect();
+      return {
+        title: section.getAttribute("aria-label"),
+        stacked:
+          panel.top >= heading.bottom - 1 && Math.abs(panel.left - box.left) <= 1 && Math.abs(panel.right - box.right) <= 1,
+      };
+    });
+    const overflowing =
+      root.scrollWidth > root.clientWidth
+        ? [...document.querySelectorAll("body *")]
+            .filter((element) => shown(element) && element.getBoundingClientRect().right > root.clientWidth + 1)
+            .slice(0, 5)
+            .map(describe)
+        : [];
+    return { sections, scrollWidth: root.scrollWidth, clientWidth: root.clientWidth, overflowing };
+  });
+  const at = `${name} at ${narrow}px`;
+  for (const section of measured.sections) {
+    expect.soft(section.stacked, `${at}: the "${section.title}" section stacks`).toBe(true);
+  }
+  expect
+    .soft(measured.scrollWidth, `${at}: nothing overflows sideways: ${measured.overflowing.join("; ")}`)
+    .toBeLessThanOrEqual(measured.clientWidth);
+}
+
+/** The app header's content edges: the Zillsh mark's left edge and the user menu's right edge. */
+async function contentEdges(page: Page) {
   const banner = page.getByRole("banner");
   const mark = (await banner.getByRole("link", { name: "Zillsh", exact: true }).boundingBox())!;
   const user = (await banner.getByRole("button", { name: admin.name }).boundingBox())!;
-  const edges = { left: mark.x, right: user.x + user.width };
+  return { left: mark.x, right: user.x + user.width };
+}
+
+/**
+ * The page lines up with the app header at `width`: the page header, toolbars, list
+ * cards and form footers start where the Zillsh mark does; the page header, its last
+ * action, toolbars, list cards, form footers and every form section's panel end where
+ * the user menu does. The primary action is the last action, or only the "⋯" follows it.
+ */
+async function checkAlignment(page: Page, name: string, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  const edges = await contentEdges(page);
 
   const measured = await page.evaluate(() => {
     const shown = (element: Element) => element.getClientRects().length > 0;
@@ -247,16 +358,27 @@ async function checkAlignment(page: Page, name: string, width: number) {
             .slice([...actions!.children].indexOf(primary) + 1)
             .map((element) => element.getAttribute("aria-label"))
         : [],
-      blocks: [...document.querySelectorAll("[data-list-toolbar], [data-list]")].filter(shown).map((el) => ({
-        what: el.matches("[data-list]") ? "list card" : "toolbar",
-        ...box(el)!,
-      })),
+      blocks: [...document.querySelectorAll("main :is([data-list-toolbar], [data-list], [data-form-footer], [data-form-panel])")]
+        .filter(shown)
+        .map((el) => ({
+          what: el.matches("[data-list]")
+            ? "list card"
+            : el.matches("[data-form-footer]")
+              ? "form footer"
+              : el.matches("[data-form-panel]")
+                ? `"${el.closest("[data-form-section]")?.getAttribute("aria-label")}" section's panel`
+                : "toolbar",
+          // A section's panel starts at its second column; everything else at the content's left edge.
+          panel: el.matches("[data-form-panel]"),
+          ...box(el)!,
+        })),
     };
   });
 
   const near = (a: number, b: number) => Math.abs(a - b) <= 1;
   const at = `${name} at ${width}px`;
   expect.soft(measured.header && near(measured.header.left, edges.left), `${at}: page header's left edge`).toBe(true);
+  expect.soft(measured.header && near(measured.header.right, edges.right), `${at}: page header's right edge`).toBe(true);
   if (measured.lastAction) {
     const right = near(measured.lastAction.right, edges.right);
     expect.soft(right, `${at}: the header's actions end at the right edge`).toBe(true);
@@ -265,7 +387,8 @@ async function checkAlignment(page: Page, name: string, width: number) {
     measured.afterPrimary.length ? ["More actions"] : [],
   );
   for (const block of measured.blocks) {
-    const spans = near(block.left, edges.left) && near(block.right, edges.right);
-    expect.soft(spans, `${at}: ${block.what} spans the content edges`).toBe(true);
+    const right = near(block.right, edges.right) && measured.header !== undefined && near(block.right, measured.header.right);
+    expect.soft(right, `${at}: the ${block.what} ends at the page header's right edge`).toBe(true);
+    if (!block.panel) expect.soft(near(block.left, edges.left), `${at}: the ${block.what} starts at the left edge`).toBe(true);
   }
 }
