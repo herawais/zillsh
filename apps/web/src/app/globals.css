@@ -33,10 +33,10 @@
   --color-status-critical-text: var(--status-critical-text);
   --color-status-neutral-surface: var(--status-neutral-surface);
   --color-status-neutral-text: var(--status-neutral-text);
-  --color-stage-production-surface: var(--stage-production-surface);
-  --color-stage-production-text: var(--stage-production-text);
-  --color-stage-staging-surface: var(--stage-staging-surface);
-  --color-stage-staging-text: var(--stage-staging-text);
+  --color-tag-production-surface: var(--tag-production-surface);
+  --color-tag-production-text: var(--tag-production-text);
+  --color-tag-enterprise-surface: var(--tag-enterprise-surface);
+  --color-tag-enterprise-text: var(--tag-enterprise-text);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -113,7 +113,7 @@
   --status-critical: #dc3c3d;
   --status-neutral: #98a2b3;
   --on-status: #ffffff;
-  /* Status and stage pills: a tinted surface with darker text, always with the word. */
+  /* Status pills and tags (Production, Enterprise): a tinted surface with darker text, always with the word. */
   --status-good-surface: #ecfdf3;
   --status-good-text: #067647;
   --status-warning-surface: #fffaeb;
@@ -122,10 +122,10 @@
   --status-critical-text: #b42318;
   --status-neutral-surface: #f2f4f7;
   --status-neutral-text: #344054;
-  --stage-production-surface: #eef2ff;
-  --stage-production-text: #3730a3;
-  --stage-staging-surface: #ecfdff;
-  --stage-staging-text: #0e7490;
+  --tag-production-surface: #eef2ff;
+  --tag-production-text: #3730a3;
+  --tag-enterprise-surface: #ecfdff;
+  --tag-enterprise-text: #0e7490;
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
@@ -162,10 +162,10 @@
   --status-critical-text: #fda29b;
   --status-neutral-surface: #232837;
   --status-neutral-text: #d0d5dd;
-  --stage-production-surface: #1e1b4b;
-  --stage-production-text: #c7d2fe;
-  --stage-staging-surface: #082f3a;
-  --stage-staging-text: #67e8f9;
+  --tag-production-surface: #1e1b4b;
+  --tag-production-text: #c7d2fe;
+  --tag-enterprise-surface: #082f3a;
+  --tag-enterprise-text: #67e8f9;
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);

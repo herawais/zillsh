@@ -17,7 +17,8 @@ const toneOf: Record<string, Tone> = {
   running: "good",
   succeeded: "good",
   ready: "good",
-  building: "warning",
+  creating: "warning",
+  updating: "warning",
   bootstrapping: "warning",
   queued: "warning",
   removing: "warning",
@@ -27,12 +28,14 @@ const toneOf: Record<string, Tone> = {
   failed: "critical",
   unreachable: "critical",
   // What needs attention, on the team's Overview.
-  "build failed": "critical",
+  "update failed": "critical",
+  "instance failed": "critical",
+  "backup overdue": "warning",
   "bootstrap failed": "critical",
   "disk over 90 %": "warning",
   "memory over 90 %": "warning",
 };
-const busy = new Set(["building", "bootstrapping", "removing", "restoring", "backing up", "in progress"]);
+const busy = new Set(["creating", "updating", "bootstrapping", "removing", "restoring", "backing up", "in progress"]);
 
 /**
  * A status in words, with a dot or spinner and a color as a supplement, never
@@ -61,8 +64,8 @@ export function StatusPill({ status }: { status: string }) {
 }
 
 /**
- * The words for the API's statuses. An instance being deployed and a running
- * build are "Building"; a running backup is "Backing up".
+ * The words for the API's statuses. An instance being created or updated says so;
+ * a running update is "Updating", a running backup "Backing up".
  */
 export const statusWords = {
   server: {
@@ -73,17 +76,18 @@ export const statusWords = {
     failed: "Failed",
   } satisfies Record<Schemas["ServerDto"]["status"], string>,
   instance: {
-    deploying: "Building",
+    creating: "Creating",
+    updating: "Updating",
     running: "Running",
     failed: "Failed",
     removing: "Removing",
   } satisfies Record<Schemas["InstanceDto"]["status"], string>,
-  build: {
+  update: {
     queued: "Queued",
-    running: "Building",
+    running: "Updating",
     success: "Succeeded",
     failed: "Failed",
-  } satisfies Record<Schemas["BuildDto"]["status"], string>,
+  } satisfies Record<Schemas["UpdateDto"]["status"], string>,
   backup: {
     queued: "Queued",
     running: "Backing up",
