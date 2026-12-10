@@ -130,7 +130,9 @@ export class OverviewService {
        ), readings AS (
          SELECT m.server_id,
                 date_bin(${BUCKET}, m.at, timestamptz 'epoch') AS t,
-                avg(least(m.load1 / nullif(m.cpu_count, 0), 1)) * 100 AS cpu,
+                -- least() skips nulls: a missing load or CPU count must stay null.
+                avg(CASE WHEN m.load1 IS NOT NULL AND m.cpu_count > 0
+                         THEN least(m.load1::float8 / m.cpu_count, 1) END) * 100 AS cpu,
                 avg(m.memory_used::float8 / nullif(m.memory_total, 0)) * 100 AS memory
          FROM metrics m
          JOIN servers s ON s.id = m.server_id
