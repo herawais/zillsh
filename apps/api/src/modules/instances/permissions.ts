@@ -20,6 +20,10 @@ export const INSTANCE_ACTIONS = [
   'shell',
   /** See caught mail (only instances that aren't production catch any). */
   'mail',
+  /** Save the Odoo configuration and Python requirements, production included. */
+  'settings',
+  /** See the Odoo configuration in clear; developers see secret-looking values masked. */
+  'unmasked',
 ] as const;
 export type InstanceAction = (typeof INSTANCE_ACTIONS)[number];
 
@@ -34,6 +38,8 @@ const TABLE: Record<InstanceAction, Rule> = {
   restore: { owner: true, admin: false, developer: false },
   shell: { owner: true, admin: true, developer: 'not production' },
   mail: { owner: true, admin: true, developer: true },
+  settings: { owner: true, admin: true, developer: false },
+  unmasked: { owner: true, admin: true, developer: false },
 };
 
 /** Whether `role` may do `action` on an instance with this Production switch. */
