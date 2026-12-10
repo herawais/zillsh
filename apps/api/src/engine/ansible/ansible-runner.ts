@@ -82,25 +82,11 @@ export class AnsibleRunner {
         secret,
       );
       // JSON is valid YAML, so no YAML library is needed.
-      const inventory = {
-        target: {
-          hosts: {
-            [target.host]: {
-              ansible_host: target.host,
-              ansible_port: target.port,
-              ansible_user: target.user,
-              ansible_ssh_private_key_file: file('id_key'),
-              ansible_ssh_common_args: [
-                `-o UserKnownHostsFile=${file('known_hosts')}`,
-                '-o StrictHostKeyChecking=yes',
-                '-o IdentitiesOnly=yes',
-                '-o BatchMode=yes',
-              ].join(' '),
-            },
-          },
-        },
-      };
-      await writeFile(file('inventory.yml'), JSON.stringify(inventory), secret);
+      await writeFile(
+        file('inventory.yml'),
+        JSON.stringify(inventory(target, dir)),
+        secret,
+      );
       const vars = { ...req.vars, zill_result_file: file('result.json') };
       await writeFile(file('vars.json'), varsFile(vars), secret);
 
@@ -179,6 +165,37 @@ export class AnsibleRunner {
     });
   }
 }
+
+/**
+ * The inventory's one host, in the group `target`, for a run in `runDir`. Its
+ * name is fixed and `ansible_host` holds the address. Ansible takes a host
+ * named 127.0.0.1, localhost or ::1 for itself, and then runs the playbooks'
+ * `delegate_to: localhost` tasks over SSH on the server instead of here. That
+ * is "This server" without Docker, at 127.0.0.1 (T-073).
+ */
+export const INVENTORY_HOST = 'server';
+
+export const inventory = (
+  target: Pick<Target, 'host' | 'port' | 'user'>,
+  runDir: string,
+) => ({
+  target: {
+    hosts: {
+      [INVENTORY_HOST]: {
+        ansible_host: target.host,
+        ansible_port: target.port,
+        ansible_user: target.user,
+        ansible_ssh_private_key_file: join(runDir, 'id_key'),
+        ansible_ssh_common_args: [
+          `-o UserKnownHostsFile=${join(runDir, 'known_hosts')}`,
+          '-o StrictHostKeyChecking=yes',
+          '-o IdentitiesOnly=yes',
+          '-o BatchMode=yes',
+        ].join(' '),
+      },
+    },
+  },
+});
 
 /**
  * The text of vars.json. Ansible renders `{{ }}` and `{% %}` in any variable it

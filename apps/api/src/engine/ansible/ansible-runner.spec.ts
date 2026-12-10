@@ -5,7 +5,12 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { SshExec } from '../ssh/ssh-exec.js';
-import { AnsibleRunner, type Target, varsFile } from './ansible-runner.js';
+import {
+  AnsibleRunner,
+  inventory,
+  type Target,
+  varsFile,
+} from './ansible-runner.js';
 
 // Runs real playbooks against the compose test server. Start it first:
 //   docker compose -f compose.dev.yml up -d --wait testserver
@@ -310,5 +315,25 @@ describe('AnsibleRunner', () => {
         playbook: 'server_bootstrap',
       }),
     ).rejects.toThrow('Invalid host');
+  });
+});
+
+describe('inventory', () => {
+  it('names its one host "server" and puts the address in ansible_host, even 127.0.0.1', () => {
+    const { hosts } = inventory(
+      { host: '127.0.0.1', port: 22, user: 'root' },
+      '/tmp/zill-run-abc123',
+    ).target;
+    // A host named 127.0.0.1 would be Ansible's localhost, and its
+    // delegate_to: localhost tasks would run over SSH on the server.
+    expect(Object.keys(hosts)).toEqual(['server']);
+    expect(hosts.server).toEqual({
+      ansible_host: '127.0.0.1',
+      ansible_port: 22,
+      ansible_user: 'root',
+      ansible_ssh_private_key_file: '/tmp/zill-run-abc123/id_key',
+      ansible_ssh_common_args:
+        '-o UserKnownHostsFile=/tmp/zill-run-abc123/known_hosts -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o BatchMode=yes',
+    });
   });
 });
