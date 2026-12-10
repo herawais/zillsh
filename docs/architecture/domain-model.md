@@ -21,8 +21,9 @@ These are the words Zillsh uses. Use them exactly, in code, API paths, UI text a
 | **Repository** | A git repository attached to an instance, with its URL, branch, kind (*Addons* or *Enterprise*), position, deploy key and Update on push switch |
 | **Update** | One pull-and-restart of an instance. Each has a trigger, the commits it deployed, a module upgrade choice, and a run with status and log |
 | **Run** | One playbook execution against a server, such as a bootstrap or an update. Has a status and a log |
-| **Odoo configuration** | The instance's own lines of `odoo.conf`, kept as a text file with versions (T-068) |
-| **Python requirements** | The instance's own `requirements.txt`, kept as a text file with versions (T-068) |
+| **Odoo configuration** | The instance's own lines of `odoo.conf`, kept as a text file with versions |
+| **Python requirements** | The instance's own `requirements.txt`, kept as a text file with versions |
+| **Settings version** | One saved state of either file: `pending` while its run applies it, then `applied` or `failed`. The current file is the latest applied version |
 | **Backup** | A stored copy of an instance's database and filestore |
 | **Notification** | Something a team should know: a failed run, a server down or recovered, high disk or memory. Read state is per user |
 | **Alert** | An open problem on a server (unreachable, disk, memory), raised once and resolved once |
@@ -40,6 +41,8 @@ erDiagram
   INSTANCE ||--o{ REPOSITORY : "has attached"
   INSTANCE ||--o{ UPDATE : has
   UPDATE ||--|| RUN : "runs as"
+  INSTANCE ||--o{ SETTINGS_VERSION : has
+  SETTINGS_VERSION |o--o| RUN : "applied by"
   INSTANCE |o--o{ BACKUP : has
   BACKUP_STORAGE ||--o{ BACKUP : stores
 ```
@@ -55,9 +58,10 @@ erDiagram
 | Server | team, name, host, SSH port, SSH user, private key (encrypted), public key, host key (trusted), scanned host key (offered, not yet trusted), status (`new`, `bootstrapping`, `ready`, `unreachable`, `failed`), facts reported by bootstrap, this server (the machine Zillsh runs on: true for one server at most, across all teams) |
 | ThisServerKey | a single row: SSH user, SSH port, private key (encrypted), public key, host key (trusted). Written by the installer (`node dist/cli.js this-server-key`) when it allows adding the machine Zillsh runs on. A team that adds it gets a Server with `host.docker.internal` as its host and a copy of this key; deleting that server frees it for any team |
 | Run | server, playbook, status (`queued`, `running`, `success`, `failed`), log, result, created by, created, started and finished at |
-| Instance | id (8 lowercase letters and digits), team, name (`^[a-z][a-z0-9-]{0,30}[a-z0-9]$`, unique in the team, never changed), server (one of the team's `ready` servers, never changed), Odoo version (`16.0` to `19.0`, never changed), domain (optional, lower-case), host name (the domain, or `<name>.<team base domain>`; unique across all instances), production, language (an Odoo language code, default `en_US`), country (ISO 3166 alpha-2, or empty), demo, status (`creating`, `updating`, `running`, `failed`, `removing`), HTTP and gevent ports (unique per server, from 8100), current update (the latest successful one), managed configuration (the masked, Zillsh-managed part of `odoo.conf`, as the last update reported it), created at |
+| Instance | id (8 lowercase letters and digits), team, name (`^[a-z][a-z0-9-]{0,30}[a-z0-9]$`, unique in the team, never changed), server (one of the team's `ready` servers, never changed), Odoo version (`16.0` to `19.0`, never changed), domain (optional, lower-case), host name (the domain, or `<name>.<team base domain>`; unique across all instances), production, language (an Odoo language code, default `en_US`), country (ISO 3166 alpha-2, or empty), demo, status (`creating`, `updating`, `running`, `failed`, `removing`), HTTP and gevent ports (unique per server, from 8100), current update (the latest successful one), managed configuration (the masked, Zillsh-managed part of `odoo.conf`, as the last update or settings run reported it), created at |
 | Repository | id (8 lowercase letters and digits, unique across Zillsh), instance, kind (`addons` or `enterprise`), position (1, 2, … among the instance's Addons repositories; none for Enterprise, which always comes last), URL (SSH or public HTTPS), name (derived from the URL's path, for example `acme/addons`), branch (a git branch; for Enterprise always the Odoo version), deploy key (an ed25519 pair: public part, private part encrypted; unused for HTTPS), webhook secret (encrypted), Update on push, deployed commit, its first line and when (empty until an update includes it), target (the commit the next update brings it to; empty means the branch head), requirements (its `requirements.txt` at the last update), created at |
 | Update | id, instance, run (which holds status, log, times and who queued it), trigger (`create`, `manual`, `push`, `repository`, `copy`, `domain`, `production`), upgrade (`none`, `all`, or a list of module names), database (`create`, `keep` or `copy`), copy from (the source instance of a copy), to heads (whether it brings every repository to its branch head), admin password (for a create: random, encrypted, and only until its run ends), repositories (what it deployed: per repository its id, name, branch, commit and commit message), duplicates (modules found in more than one repository), skipped upgrades, created at |
+| SettingsVersion | id, instance, kind (`odoo_conf` or `requirements`), text (the whole file; `odoo_conf` encrypted, `requirements` plain), status (`pending`, `applied`, `failed`), run (its `instance_configure` run), error (why the run failed), created by, created at. At most 50 per instance and kind |
 | Notification | team, kind, severity (`info`, `warning`, `critical`, `resolved`), message, link, created at; reads per user |
 | Activity | team, kind (`update.*`, `instance.created`, `instance.production_changed`, `instance.removal_*`, `repository.attached`, `repository.detached`, `settings.*`, `backup.*`, `restore.*`, `server.*`, `alert.*`, `member.*`; the list is in [events.md](../api/events.md)), instance, related instance, server, actor, message, link, created at; kept 90 days. Every event worth showing a person, and the stream's replay source |
 | Alert | server, kind (`unreachable`, `disk`, `memory`), opened at, resolved at; one open per server and kind |
@@ -85,8 +89,8 @@ The instance's Linux user, database, Postgres role, systemd unit and vhost names
 | Back up an instance, download a backup | yes | yes | no |
 | Restore a backup into an instance | yes | no | no |
 | See a repository's webhook secret | yes | yes | no |
-| See the Odoo configuration and Python requirements (T-068) | yes | yes | masked |
-| Change them (T-068) | yes | yes, production included | no |
+| See the Odoo configuration and Python requirements | yes | yes | masked |
+| Change them | yes | yes, production included | no |
 | Open a shell | yes | yes | yes, if not production |
 | See caught mail | yes | yes | yes, only when not production |
 
@@ -99,11 +103,18 @@ A team always keeps at least one owner. Anyone may leave a team, except its last
 - **Creating an instance** stores it (`creating`) with its ports and queues an update with trigger `create`. The answer carries the `admin` password once. It is random, kept encrypted on the update only until its run ends, whatever the outcome, and passed to the playbook in `vars.json`; it is never in a job payload or a log, and never shown again. On success the instance is `running`. On failure it is `failed`, and the next Update now creates the database again, with a new password, until one exists.
 - **An update converges the instance to its repositories:** the attached ones, in order, each at its target. A create, an Update now or a copy brings every repository to its branch head; a push moves only the pushed repository, to the pushed commit, and the others stay at their deployed commits. After a successful update each repository's target is its deployed commit, unless it got a new target while the update ran.
 - **What queues an update:** creating (`create`); Update now (`manual`, or `repository` while a newly attached repository waits to be deployed); detaching a deployed repository, reordering, or changing a branch, which resets that repository's target (`repository`); a push to a repository's branch with Update on push on (`push`; a newer push joins a queued one); a copy (`copy`); changing the domain (`domain`); switching Production (`production`). Attaching a repository queues nothing. A change to an instance with no database yet is only stored: the update that creates the database applies it.
-- **One run at a time per server.** Updates of an instance queue behind each other. A restore answers 409 while an update of the instance is queued or running.
+- **One run at a time per server.** Updates of an instance queue behind each other. A restore answers 409 while an update or a settings run of the instance is queued or running.
+- **Settings files:** each instance has its Odoo configuration (its own lines of `odoo.conf`) and its Python requirements (`requirements.txt`), each a text with versions.
+  - **Saving** (owners and admins, production included) checks the text against the playbook's rules ("The instance's settings" in [playbook-contract.md](playbook-contract.md)) plus type checks of known options, and refuses it with each problem's line and key, never a value. Zillsh's managed options can't be set; `workers` can, and replaces Zillsh's.
+  - A save names the applied version it started from; another one is refused, so two editors never overwrite each other. Nothing may run on the instance meanwhile, and it must have a database. Unchanged text stores nothing.
+  - Otherwise a `pending` version is stored and `instance_configure` applies it, with the other file as applied, and restarts Odoo. Success makes it `applied`, the current file, and refreshes the managed configuration. Failure makes it `failed` with the run's error: the playbook put the previous files back.
+  - **Rollback** saves an older version's text as a new version.
+  - **Every update** passes both current files. While mail is caught, `odoo.conf`'s `smtp_*` lines are left out of every run; they stay stored, and the update that switches Production on applies them.
+  - Developers read `odoo.conf` masked. At most 50 versions are kept per file, the applied one always among them.
 - **Module upgrade:** `none` restarts only, `all` runs `-u all`, a list runs `-u` on those modules that are installed and reports the others as skipped. Nothing is ever installed by an update.
 - **Repositories:** at most one Enterprise repository per instance, its branch the instance's Odoo version, with no position. Reordering takes every Addons repository's id, each once. Update on push defaults to on, or off for a production instance.
 - **The push webhook** (`POST /webhooks/repositories/:repositoryId`) checks GitHub's `X-Hub-Signature-256` against the repository's secret, with a constant-time comparison, before it reads anything else. A bad or missing signature gets 401 and creates nothing. A push to another branch, a branch deletion, or a push while Update on push is off is ignored.
 - **Copying a database:** the source is another instance of the team, on the same server, at the same Odoo version, with a database. The target is never production. The copy is neutralized and its mail is caught.
 - **Production:** daily scheduled backups, mail sent, no Mail tab, no shell for developers. Off production, mail goes to the server's mail catcher. A production instance only takes its own backups on restore.
-- **Removing** runs `instance_remove`, then deletes the instance with its repositories and updates. Its backups and activity stay. Removing a production instance takes its name, typed. A removal that fails, or that a restart of Zillsh cuts off, leaves the instance `failed`, to remove again.
+- **Removing** runs `instance_remove`, then deletes the instance with its repositories, updates and settings versions. Its backups and activity stay. Removing a production instance takes its name, typed. A removal that fails, or that a restart of Zillsh cuts off, leaves the instance `failed`, to remove again.
 - **Instance status follows its runs:** an update makes it `creating` (no database yet) or `updating`; a success makes it `running`; a failure leaves it `running` if it had a database, else `failed`. A failed removal makes it `failed`; removing it again finishes the job.
