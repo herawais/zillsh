@@ -91,39 +91,38 @@ describe('backup and restore jobs', () => {
       await sleep(1000);
     }
   };
-  /** A project with its main branch and instance. Its deploy job waits while the queue is paused. */
-  const project = async (name: string, stage?: 'production') => {
+  /**
+   * An instance, created through the API. Its creation waits while the queue
+   * is paused; with `repository`, the fixture is attached and its key
+   * authorized before then.
+   */
+  const newInstance = async (
+    name: string,
+    production = false,
+    repository = false,
+  ) => {
     const created = (
       await request(ctx.http)
-        .post(team('/projects'))
+        .post(team('/instances'))
         .set('Cookie', owner)
-        .send({
-          name,
-          gitUrl: 'git@testserver:/srv/git/sample_addons.git',
-          odooVersion: '17.0',
-          serverId,
-        })
+        .send({ name, odooVersion: '17.0', serverId, production })
         .expect(201)
-    ).body as { id: string; deployKey: string };
-    await request(ctx.http)
-      .post(team(`/projects/${created.id}/branches/main/builds`))
-      .set('Cookie', owner)
-      .expect(202);
-    if (stage)
-      await request(ctx.http)
-        .patch(team(`/projects/${created.id}/branches/main`))
-        .set('Cookie', owner)
-        .send({ stage })
-        .expect(200);
-    return created;
+    ).body as {
+      instance: { id: string; hostname: string };
+      update: { runId: string };
+    };
+    if (repository) {
+      const { deployKey } = (
+        await request(ctx.http)
+          .post(team(`/instances/${created.instance.id}/repositories`))
+          .set('Cookie', owner)
+          .send({ url: 'git@testserver:/srv/git/sample_addons.git' })
+          .expect(201)
+      ).body as { deployKey: string };
+      fixture('authorize', deployKey);
+    }
+    return { ...created.instance, runId: created.update.runId };
   };
-  const instanceOf = async (projectId: string) =>
-    (
-      await db.query(
-        `SELECT i.id, i.hostname FROM instances i JOIN branches b ON b.id = i.branch_id WHERE b.project_id = $1`,
-        [projectId],
-      )
-    )[0] as { id: string; hostname: string };
   const onServer = async (script: string) => {
     const result = await new SshExec().run(target, ['sh', '-c', script], {
       timeoutMs: 60_000,
@@ -204,16 +203,10 @@ describe('backup and restore jobs', () => {
 
   it('queues backups only for running production instances without one in 24 hours', async () => {
     try {
-      const fresh = await instanceOf(
-        (await project('Never backed up', 'production')).id,
-      );
-      const recent = await instanceOf(
-        (await project('Backed up recently', 'production')).id,
-      );
-      const dev = await instanceOf((await project('Development')).id);
-      const stopped = await instanceOf(
-        (await project('Not running', 'production')).id,
-      );
+      const fresh = await newInstance('never-backed-up', true);
+      const recent = await newInstance('backed-up-recently', true);
+      const dev = await newInstance('development');
+      const stopped = await newInstance('not-running', true);
       await db.query(
         `UPDATE instances SET status = 'running' WHERE id = ANY($1)`,
         [[fresh.id, recent.id, dev.id]],
@@ -222,9 +215,9 @@ describe('backup and restore jobs', () => {
         stopped.id,
       ]);
       await db.query(
-        `INSERT INTO backups (team_id, instance_id, source_instance_id, source_hostname, kind, key, status, created_at)
-         VALUES ($1, $2, $2, 'x', 'scheduled', 'k1', 'success', now() - interval '1 hour'),
-                ($1, $3, $3, 'x', 'scheduled', 'k2', 'success', now() - interval '25 hours')`,
+        `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname, kind, key, status, created_at)
+         VALUES ($1, $2, $2, 'x', 'x', 'scheduled', 'k1', 'success', now() - interval '1 hour'),
+                ($1, $3, $3, 'x', 'x', 'scheduled', 'k2', 'success', now() - interval '25 hours')`,
         [teamId, recent.id, fresh.id],
       );
 
@@ -244,8 +237,7 @@ describe('backup and restore jobs', () => {
   });
 
   it('deletes the scheduled backups the policy no longer keeps, from the storage too', async () => {
-    const { id: projectId } = await project('Retention', 'production');
-    const instance = await instanceOf(projectId);
+    const instance = await newInstance('retention', true);
     // 90 daily scheduled backups and one manual one, each with its two objects.
     const now = Date.now();
     const keys: string[] = [];
@@ -253,16 +245,16 @@ describe('backup and restore jobs', () => {
       const key = `${prefix}/retention/${instance.id}/${String(i).padStart(2, '0')}`;
       keys.push(key);
       await db.query(
-        `INSERT INTO backups (team_id, instance_id, source_instance_id, source_hostname, project_id, kind, key, status, created_at)
-         VALUES ($1, $2, $2, 'x', $3, 'scheduled', $4, 'success', $5)`,
-        [teamId, instance.id, projectId, key, new Date(now - i * DAY)],
+        `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname, kind, key, status, created_at)
+         VALUES ($1, $2, $2, 'retention', 'x', 'scheduled', $3, 'success', $4)`,
+        [teamId, instance.id, key, new Date(now - i * DAY)],
       );
     }
     const manual = `${prefix}/retention/${instance.id}/manual`;
     await db.query(
-      `INSERT INTO backups (team_id, instance_id, source_instance_id, source_hostname, project_id, kind, key, status, created_at)
-       VALUES ($1, $2, $2, 'x', $3, 'manual', $4, 'success', $5)`,
-      [teamId, instance.id, projectId, manual, new Date(now - 80 * DAY)],
+      `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname, kind, key, status, created_at)
+       VALUES ($1, $2, $2, 'retention', 'x', 'manual', $3, 'success', $4)`,
+      [teamId, instance.id, manual, new Date(now - 80 * DAY)],
     );
     for (const key of [...keys, manual])
       for (const file of ['database.dump', 'filestore.tar.gz'])
@@ -315,7 +307,7 @@ describe('backup and restore jobs', () => {
   });
 
   it(
-    'backs up a deployed instance and restores its data',
+    'backs up a production instance and restores its data',
     async () => {
       // The earlier tests' jobs never run: drop them, and forget their runs.
       // Scheduler jobs (metrics, the backup schedule) carry no run and stay.
@@ -339,19 +331,15 @@ describe('backup and restore jobs', () => {
       // A crashed run may have left instances running: their ports would answer for ours.
       await onServer("sudo -n systemctl stop 'zill-odoo@*' 2>/dev/null; true");
 
-      // The fixture, deployed for real (T-021): its key is authorized before its job runs.
+      // A production instance of the fixture, created for real: its
+      // repository is attached and its key authorized before its job runs.
       fixture('publish');
       await queue.pause();
-      const shop = await project('Shop');
-      fixture('authorize', shop.deployKey);
+      const shop = await newInstance('shop', true, true);
       await queue.resume();
-      const [{ run_id: deployRun }] = await db.query(
-        `SELECT b.run_id FROM builds b JOIN branches br ON br.id = b.branch_id WHERE br.project_id = $1`,
-        [shop.id],
-      );
-      const deployed = await settled(deployRun, 20);
+      const deployed = await settled(shop.runId, 20);
       expect(deployed.status, deployed.log.slice(-3000)).toBe('success');
-      const { id, hostname } = await instanceOf(shop.id);
+      const { id, hostname } = shop;
       const sql = (query: string) =>
         onServer(
           `sudo -n -u zill_${id} psql -d zill_${id} -tAc ${JSON.stringify(query).replace(/\$/g, '\\$')}`,
@@ -364,16 +352,19 @@ describe('backup and restore jobs', () => {
         `sudo -n -u zill_${id} sh -c 'mkdir -p ${filestore}/zz && echo kept > ${filestore}/zz/marker'`,
       );
 
-      // Criterion 1: both objects written, the sizes recorded.
+      // Both objects written under <prefix>/<team>/<instance id>/<UTC time>, the sizes recorded.
       const backup = (
         await request(ctx.http)
-          .post(team(`/projects/${shop.id}/branches/main/backups`))
+          .post(team(`/instances/${id}/backups`))
           .set('Cookie', owner)
           .expect(202)
       ).body as { id: string };
       const [{ run_id: backupRun, key }] = await db.query(
         'SELECT run_id, key FROM backups WHERE id = $1',
         [backup.id],
+      );
+      expect(key).toMatch(
+        new RegExp(`^${prefix}/${teamId}/${id}/\\d{8}T\\d{6}Z$`),
       );
       const backedUp = await settled(backupRun, 10);
       expect(backedUp.status, backedUp.log.slice(-3000)).toBe('success');
@@ -396,7 +387,7 @@ describe('backup and restore jobs', () => {
         ),
       });
 
-      // Criterion 2: change the data, restore, and the backed-up data is back.
+      // Change the data, restore, and the backed-up data is back.
       await sql(
         `UPDATE res_company SET name = 'After the backup' WHERE id = 1`,
       );
@@ -447,14 +438,27 @@ describe('backup and restore jobs', () => {
         { kind: 'restore.succeeded', ...recorded },
       ]);
 
-      await request(ctx.http)
-        .delete(team(`/projects/${shop.id}/branches/main`))
-        .set('Cookie', owner)
-        .expect(202);
-      const [{ id: removal }] = await db.query(
-        `SELECT id FROM runs WHERE playbook = 'instance_remove'`,
-      );
+      // Removed, the instance's backup stays, with its id, name and host name.
+      const { runId: removal } = (
+        await request(ctx.http)
+          .delete(team(`/instances/${id}`))
+          .set('Cookie', owner)
+          .expect(202)
+      ).body as { runId: string };
       expect((await settled(removal, 5)).status).toBe('success');
+      expect(
+        await db.query(
+          'SELECT instance_id, source_instance_id, source_name, source_hostname FROM backups WHERE id = $1',
+          [backup.id],
+        ),
+      ).toEqual([
+        {
+          instance_id: null,
+          source_instance_id: id,
+          source_name: 'shop',
+          source_hostname: hostname,
+        },
+      ]);
     },
     40 * MINUTE,
   );

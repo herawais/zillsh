@@ -203,18 +203,18 @@ describe('AnsibleRunner', () => {
   it(
     'passes every value to the server as written, never rendering a template',
     async () => {
-      // A playbook of this test's own, in a project folder of its own: it
+      // A playbook of this test's own, in an Ansible folder of its own: it
       // copies its variables onto the server as JSON.
-      const project = await mkdtemp(join(tmpdir(), 'zill-unsafe-test-'));
+      const ansibleDir = await mkdtemp(join(tmpdir(), 'zill-unsafe-test-'));
       const ran = join(tmpdir(), `zill-unsafe-ran-${process.pid}`);
       try {
-        await mkdir(join(project, 'playbooks'));
+        await mkdir(join(ansibleDir, 'playbooks'));
         await writeFile(
-          join(project, 'ansible.cfg'),
+          join(ansibleDir, 'ansible.cfg'),
           '[defaults]\ninterpreter_python = auto_silent\n',
         );
         await writeFile(
-          join(project, 'playbooks', 'unsafe_probe.yml'),
+          join(ansibleDir, 'playbooks', 'unsafe_probe.yml'),
           [
             '- hosts: target',
             '  gather_facts: false',
@@ -248,7 +248,7 @@ describe('AnsibleRunner', () => {
           flag: true,
         };
         const run = await new AnsibleRunner(
-          { ansibleDir: project, playbookTimeoutMs: MINUTE },
+          { ansibleDir, playbookTimeoutMs: MINUTE },
           recordingSpawn,
         ).run({
           target: testserver(),
@@ -271,7 +271,7 @@ describe('AnsibleRunner', () => {
         // No lookup ran in the control plane.
         expect(existsSync(ran)).toBe(false);
       } finally {
-        await rm(project, { recursive: true, force: true });
+        await rm(ansibleDir, { recursive: true, force: true });
         await rm(ran, { force: true });
       }
     },
