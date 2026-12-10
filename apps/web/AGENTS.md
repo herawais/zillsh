@@ -84,7 +84,7 @@ The owner's hard rule: the same thing is always in the same place, so every page
   - from `lg`, the section's title and a one- or two-line description take the left third, and its fields a panel across the right two thirds; below `lg` they stack
   - sections follow each other separated by a rule, not as separate cards
   - fields take the panel's width; short related fields (soft and hard memory) may sit two to a row
-  - the `FormFooter` spans the content width, its buttons at the right edge
+  - the `FormFooter` spans the content width, its buttons at the right edge; on an instance's Settings tab it shows only once its form has changes (`onlyWhenDirty`)
   - the `DangerZone` is the last section: "Danger zone" on the left, a red-bordered panel on the right
   - only a side-by-side diff (`DiffView`) may span the content width: its section is `wide`, the title above the panel
 - **Page header,** exactly one per page: the breadcrumb at top left, the title and its pills below it, one line of meta. Actions on the right: secondary ones, then the one primary action, then "⋯". Its left edge and its last action's right edge line up with the app header's content edges (the Zillsh mark and the user menu).

@@ -178,7 +178,7 @@ All were run on 2026-12-10 in the t-070 stack (`dc` = `docker compose -f compose
 ### My small decisions
 
 - **What is versioned and diffed:** the diff and History cover the instance's own text only. The managed lines aren't versioned; they show locked above the editor.
-- **Developers:** no buttons at all. That means no History, no View log, and no Dismiss on a notice.
+- **Developers:** no button that changes anything: no Review, Apply, History or Restore. They do get a notice's View log and Dismiss, which only read or hide (changed after review).
 - **History's place:** History opens in the section's panel, as a plain list (not a `DataList`, which would break the list cards' left-edge rule there). Each row shows a status pill, when (a button that opens the version), "time ago · who" and a "Current" tag. Its ⋯ menu offers View, and for any version except the current and the applying one, Compare with the current file and Restore this version.
 - **Restore is hidden** while a version applies or before the database exists.
 - **Restoring:**
@@ -216,3 +216,11 @@ These are possible improvements, not blockers:
 - **409 bodies have no code** to tell a conflict from "no database" or "something running". The dashboard matches messages, so a `code` field would be safer.
 - **`SettingsFileDto.pending` has no text.** The dashboard reads `versions?limit=1` for the applying version's text, so `pending.text` would save that call.
 - **There is no run page or link** for a settings run. The log is read with `GET /servers/{serverId}/runs/{runId}`.
+
+### After review
+
+- **Footers:** on the Settings tab, a section's footer (General, odoo.conf, requirements.txt) shows once its form has changes, while applying, after a failure, or in a review. This is the kit's opt-in `FormFooter onlyWhenDirty`; other forms are unchanged. The layout walk types in odoo.conf to check the footer.
+- **Developers** get View log and Dismiss.
+- **Kept as they are:** the diff's trailing empty line and ⌘A.
+- **Checks:** lint, `tsc`, the changed unit tests (form-footer, settings-file, instance-general: 29 passed) and the build passed.
+- **Retaken shots:** `01-settings-tab.png` (no footers on a clean tab), `01c-settings-tab-after-failure.png` and `08-developer-masked.png` (View log open), taken by sizing the viewport to the page. A full-page capture had caught CodeMirror re-measuring.
