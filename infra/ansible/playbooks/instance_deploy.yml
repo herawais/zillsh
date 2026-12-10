@@ -1,4 +1,4 @@
-# Deploys a commit of a project's branch as a native Odoo instance.
+# Deploys an Odoo instance with its attached repositories, or updates it.
 # Contract: docs/architecture/playbook-contract.md, section instance_deploy.
 - name: Deploy an Odoo instance
   hosts: target
@@ -14,8 +14,9 @@
         fail_msg: zill_result_file is required; the engine passes it in vars.json
         quiet: true
 
-    # Each check names its variable; the message lists every one that fails.
-    # The deploy key is a secret: only its type is checked, and it is never shown.
+    # Each check names its variable; the message lists every one that fails. Secrets
+    # (the deploy keys, the admin password) are checked for their type only and never
+    # shown; zill_repositories is checked by the odoo_instance role's filter.
     - name: Check the deploy's variables
       ansible.builtin.assert:
         that: instance_deploy_problems | length == 0
@@ -24,39 +25,50 @@
       vars:
         instance_deploy_checks:
           zill_instance_id must be 8 lowercase letters and digits: >-
-            {{ zill_instance_id | default('') is match('^[a-z0-9]{8}$') }}
+            {{ zill_instance_id | default('') is match('^[a-z0-9]{8}\Z') }}
           zill_odoo_version must be a supported Odoo version: >-
             {{ zill_odoo_version | default('') in odoo_deps_python_versions }}
           zill_http_port and zill_gevent_port must be two different ports from 1024 to 65535: >-
             {{ zill_http_port | default('') is integer and zill_gevent_port | default('') is integer
                and zill_http_port != zill_gevent_port
                and [zill_http_port, zill_gevent_port] | min >= 1024 and [zill_http_port, zill_gevent_port] | max <= 65535 }}
-          zill_repo_url must be an SSH or HTTPS git URL: >-
-            {{ zill_repo_url | default('') is match('^(https://|ssh://|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:)[^\s]+$') }}
-          zill_repo_branch must be a branch name: >-
-            {{ zill_repo_branch | default('') is match('^[A-Za-z0-9._][A-Za-z0-9._/-]{0,254}$') }}
-          zill_repo_commit must be empty or a commit SHA: >-
-            {{ zill_repo_commit | default(none) is string and zill_repo_commit is match('^([0-9a-f]{7,40})?$') }}
-          zill_deploy_key must be a private key or empty: >-
-            {{ zill_deploy_key | default(none) is string }}
           zill_hostname must be a lowercase host name: >-
-            {{ zill_hostname | default('') is match('^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$') }}
+            {{ zill_hostname | default('') is match('^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\Z') }}
           zill_tls must be none or letsencrypt: >-
             {{ zill_tls | default('') in ['none', 'letsencrypt'] }}
           zill_tls_email must be an email address when zill_tls is letsencrypt: >-
             {{ zill_tls | default('') != 'letsencrypt' or zill_tls_email | default('') is match('^[^@\s]+@[^@\s]+\.[^@\s]+$') }}
-          zill_database must be fresh, keep or copy: >-
-            {{ zill_database | default('') in ['fresh', 'keep', 'copy'] }}
+          zill_database must be create, keep or copy: >-
+            {{ zill_database | default('') in ['create', 'keep', 'copy'] }}
           zill_copy_from must be another instance's id when zill_database is copy: >-
             {{ zill_database | default('') != 'copy'
-               or (zill_copy_from | default('') is match('^[a-z0-9]{8}$') and zill_copy_from != zill_instance_id | default('')) }}
-          zill_demo must be true or false: >-
-            {{ zill_demo | default(none) is boolean }}
+               or (zill_copy_from | default('') is match('^[a-z0-9]{8}\Z') and zill_copy_from != zill_instance_id | default('')) }}
+          zill_language must be an Odoo language code, such as en_US, when zill_database is create: >-
+            {{ zill_database | default('') != 'create'
+               or zill_language | default('') is match('^[a-z]{2,3}(_[A-Z0-9]{2,3})?(@[A-Za-z]+)?\Z') }}
+          zill_country must be empty or an ISO 3166 alpha-2 country code when zill_database is create: >-
+            {{ zill_database | default('') != 'create'
+               or (zill_country | default(none) is string and zill_country is match('^([A-Za-z]{2})?\Z')) }}
+          zill_demo must be true or false when zill_database is create: >-
+            {{ zill_database | default('') != 'create' or zill_demo | default(none) is boolean }}
+          zill_admin_password must be a password when zill_database is create: >-
+            {{ zill_database | default('') != 'create'
+               or (zill_admin_password | default(none) is string and zill_admin_password | length > 0) }}
+          zill_upgrade must be none, all or a list of module names: >-
+            {{ zill_upgrade | default(none) in ['none', 'all']
+               or (zill_upgrade | default(none) is sequence and zill_upgrade is not string and zill_upgrade is not mapping
+                   and zill_upgrade | reject('string') | list | length == 0
+                   and zill_upgrade | reject('match', '^[A-Za-z0-9_]+\Z') | list | length == 0) }}
           zill_mail_catcher must be true or false: >-
             {{ zill_mail_catcher | default(none) is boolean }}
-        instance_deploy_problems: "{{ instance_deploy_checks | dict2items | rejectattr('value') | map(attribute='key') }}"
+          zill_repo_url, zill_repo_branch, zill_repo_commit and zill_deploy_key belong to the old contract, pass zill_repositories: >-
+            {{ zill_repo_url is not defined and zill_repo_branch is not defined and zill_repo_commit is not defined
+               and zill_deploy_key is not defined }}
+        instance_deploy_problems: >-
+          {{ instance_deploy_checks | dict2items | rejectattr('value') | map(attribute='key') | list
+             + zill_repositories | default(none) | odoo_instance_repository_problems }}
 
-    # zill_odoo_options and zill_python_packages: none when the engine passes neither.
+    # zill_odoo_conf and zill_requirements.
     - name: Check the instance's settings
       ansible.builtin.import_role:
         name: odoo_instance
@@ -67,6 +79,20 @@
     - odoo_instance
 
   post_tasks:
+    - name: Note what each repository brought
+      ansible.builtin.set_fact:
+        instance_deploy_repositories: >-
+          {{ instance_deploy_repositories | default([])
+             + [{'id': item.id,
+                 'commit': odoo_instance_targets[item.id].commit,
+                 'commit_message': odoo_instance_targets[item.id].message,
+                 'modules': odoo_instance_modules[item.id].modules,
+                 'requirements': odoo_instance_repo_requirements[item.id]}] }}
+      loop: "{{ odoo_instance_repositories }}"
+      loop_control:
+        label: "{{ item.id }}"
+
+    # Free of secrets: no deploy key, no admin password, the database manager password masked.
     - name: Write the result for the engine
       ansible.builtin.copy:
         dest: "{{ zill_result_file }}"
@@ -74,12 +100,12 @@
         content: "{{ instance_deploy_result | to_nice_json }}\n"
       vars:
         instance_deploy_result:
-          commit: "{{ odoo_instance_git.after }}"
-          commit_message: "{{ odoo_instance_commit_message.stdout }}"
-          url: "{{ ('https://' if zill_tls == 'letsencrypt' else 'http://') ~ zill_hostname }}"
-          modules: "{{ odoo_instance_modules }}"
+          repositories: "{{ instance_deploy_repositories | default([]) }}"
+          duplicates: "{{ odoo_instance_duplicates }}"
           database: "{{ odoo_instance_database_action }}"
-          requirements: "{{ odoo_instance_repo_requirements_text }}"
+          skipped_upgrades: "{{ odoo_instance_skipped_upgrades }}"
+          url: "{{ ('https://' if zill_tls == 'letsencrypt' else 'http://') ~ zill_hostname }}"
+          odoo_conf_managed: "{{ odoo_instance_conf_managed_report }}"
       delegate_to: localhost
       become: false
       changed_when: false # reports to the engine; changes nothing on the server

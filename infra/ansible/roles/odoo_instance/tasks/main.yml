@@ -1,8 +1,8 @@
-# Deploys one Odoo instance: its user, repository, venv, configuration, database,
+# Deploys one Odoo instance: its user, repositories, venv, configuration, database,
 # unit and Nginx site (docs/architecture/server-layout.md, Per instance).
 
 # Where Ansible keeps temporary files for tasks run as postgres (its home on Ubuntu).
-- name: Prepare Postgres's home for Zill's tasks
+- name: Prepare Postgres's home for Zillsh's tasks
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
@@ -10,6 +10,24 @@
     group: postgres
     mode: "0700"
   loop: [/var/lib/postgresql/.ansible, /var/lib/postgresql/.ansible/tmp]
+
+# Before anything changes: the api retries with create when there is none.
+- name: Check the database to keep
+  when: zill_database == 'keep'
+  block:
+    - name: Look for the instance's database
+      become: true
+      become_user: postgres
+      ansible.builtin.command:
+        argv: [psql, -tAc, "SELECT 1 FROM pg_database WHERE datname = '{{ odoo_instance_database }}'"]
+      register: odoo_instance_kept_database
+      changed_when: false
+
+    - name: Check there is a database to keep
+      ansible.builtin.assert:
+        that: odoo_instance_kept_database.stdout == '1'
+        fail_msg: Instance {{ zill_instance_id }} has no database on this server to keep; deploy it with zill_database create.
+        quiet: true
 
 # Before anything changes, so a copy that cannot be made leaves this instance as it was.
 - name: Check the instance to copy from
@@ -50,7 +68,7 @@
     name: "{{ odoo_instance_user }}"
     system: true
 
-# No password and no sudo rights; bash for Zill's web shell.
+# No password and no sudo rights; bash for Zillsh's web shell.
 - name: Create the instance's user
   ansible.builtin.user:
     name: "{{ odoo_instance_user }}"
@@ -70,53 +88,16 @@
   loop:
     - { path: "{{ odoo_instance_home }}", mode: "0750" }
     - { path: "{{ odoo_instance_home }}/data", mode: "0750" }
+    - { path: "{{ odoo_instance_home }}/repos", mode: "0750" }
     - { path: "{{ odoo_instance_home }}/.ssh", mode: "0700" }
     - { path: "{{ odoo_instance_home }}/.ansible", mode: "0700" } # for tasks run as the instance user
     - { path: "{{ odoo_instance_home }}/.ansible/tmp", mode: "0700" }
   loop_control:
     label: "{{ item.path }}"
 
-- name: Store the project's deploy key
-  ansible.builtin.copy:
-    content: "{{ zill_deploy_key | trim }}\n"
-    dest: "{{ odoo_instance_home }}/.ssh/deploy_key"
-    owner: "{{ odoo_instance_user }}"
-    group: "{{ odoo_instance_user }}"
-    mode: "0600"
-  when: zill_deploy_key | length > 0
-  no_log: true
-
-- name: Remove the deploy key of an earlier deploy
-  ansible.builtin.file:
-    path: "{{ odoo_instance_home }}/.ssh/deploy_key"
-    state: absent
-  when: zill_deploy_key | length == 0
-  no_log: true
-
-# As the instance user, who accepts the git host's key on first contact in its own
-# known_hosts (open decision 21).
-- name: Get the project's repository at {{ zill_repo_commit or zill_repo_branch }}
-  become: true
-  become_user: "{{ odoo_instance_user }}"
-  ansible.builtin.git:
-    repo: "{{ zill_repo_url }}"
-    dest: "{{ odoo_instance_home }}/repo"
-    version: "{{ zill_repo_commit or zill_repo_branch }}"
-    key_file: "{{ (odoo_instance_home ~ '/.ssh/deploy_key') if zill_deploy_key | length > 0 else omit }}"
-    accept_newhostkey: true
-    force: true
-    recursive: true
-  environment:
-    GIT_TERMINAL_PROMPT: "0" # fail instead of asking for a password
-  register: odoo_instance_git
-
-- name: Read the commit's message
-  become: true
-  become_user: "{{ odoo_instance_user }}"
-  ansible.builtin.command:
-    argv: [git, -C, "{{ odoo_instance_home }}/repo", log, -1, --format=%s]
-  register: odoo_instance_commit_message
-  changed_when: false
+# Fetches every repository first: one that cannot be read stops the deploy here.
+- name: Bring the repositories to their commits
+  ansible.builtin.import_tasks: repositories.yml
 
 # Prints nothing when the venv is missing, broken or has no pip.
 - name: Check the instance's Python version
@@ -139,9 +120,57 @@
   when: odoo_instance_venv_python.stdout != odoo_instance_python
   changed_when: true
 
-# Python packages, modules and odoo.conf, shared with instance_configure.
+# The database manager password in it is kept. Read as the instance user, so a link
+# in its place reaches nothing the instance cannot read anyway.
+- name: Read the instance's current Odoo configuration
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.slurp:
+    src: "{{ odoo_instance_home }}/odoo.conf"
+  register: odoo_instance_last_conf
+  failed_when: false
+  no_log: true
+
+- name: Note the repositories whose requirements count
+  ansible.builtin.set_fact:
+    odoo_instance_repo_ids: "{{ odoo_instance_repositories | map(attribute='id') | list }}"
+
+# Python packages and odoo.conf, shared with instance_configure.
 - name: Apply the instance's settings
   ansible.builtin.import_tasks: settings.yml
+
+# Only now, since the previous odoo.conf named their folders. The checkout and key of
+# the layout before instances had repositories (repo/, .ssh/deploy_key) go too.
+- name: Delete what repositories no longer attached left behind
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  block:
+    - name: Find the instance's checkouts
+      ansible.builtin.find:
+        paths: "{{ odoo_instance_home }}/repos"
+        file_type: directory
+      register: odoo_instance_found_checkouts
+
+    - name: Find the instance's deploy keys
+      ansible.builtin.find:
+        paths: "{{ odoo_instance_home }}/.ssh"
+        patterns: "repo_*"
+        file_type: any
+      register: odoo_instance_found_keys
+
+    - name: Delete the checkouts and deploy keys of repositories no longer attached
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: >-
+        {{ odoo_instance_found_checkouts.files | map(attribute='path')
+             | reject('in', odoo_instance_repositories | map(attribute='id') | map('regex_replace', '^', odoo_instance_home ~ '/repos/') | list)
+             | list
+           + odoo_instance_found_keys.files | map(attribute='path')
+             | reject('in', odoo_instance_repositories | selectattr('keyed') | map(attribute='id')
+                            | map('regex_replace', '^', odoo_instance_home ~ '/.ssh/repo_') | list)
+             | list
+           + [odoo_instance_home ~ '/repo', odoo_instance_home ~ '/.ssh/deploy_key'] }}
 
 - name: Write the instance's unit environment
   ansible.builtin.copy:
@@ -168,27 +197,16 @@
   register: odoo_instance_role
   changed_when: "'role created' in odoo_instance_role.stderr"
 
-- name: Check for the instance's database
-  become: true
-  become_user: postgres
-  ansible.builtin.command:
-    argv: [psql, -tAc, "SELECT 1 FROM pg_database WHERE datname = '{{ odoo_instance_database }}'"]
-  register: odoo_instance_database_found
-  changed_when: false
-
-# fresh, kept or copied: keep on a missing database makes a fresh one.
-- name: Decide what happens to the database
+- name: Note what happens to the database
   ansible.builtin.set_fact:
-    odoo_instance_database_action: >-
-      {{ 'copied' if zill_database == 'copy'
-         else 'kept' if zill_database == 'keep' and odoo_instance_database_found.stdout == '1'
-         else 'fresh' }}
+    odoo_instance_database_action: "{{ {'create': 'created', 'keep': 'kept', 'copy': 'copied'}[zill_database] }}"
 
 - name: Stop the instance
   ansible.builtin.systemd_service:
     name: "{{ odoo_instance_unit }}"
     state: stopped
 
+# No mode installs the repositories' modules: users install them from Odoo's Apps.
 - name: Set up the database
   vars:
     odoo_instance_odoo:
@@ -198,6 +216,14 @@
       - --stop-after-init
       - --no-http
       - --log-level=warn
+    odoo_instance_odoo_shell:
+      - "{{ odoo_instance_home }}/venv/bin/python"
+      - "{{ odoo_instance_source }}/odoo-bin"
+      - shell
+      - --config={{ odoo_instance_home }}/odoo.conf
+      - --database={{ odoo_instance_database }}
+      - --no-http
+      - --log-level=warn
     # Odoo 19 loads demo data only when asked; earlier versions unless told not to.
     odoo_instance_demo: >-
       {{ (['--with-demo'] if zill_demo else []) if zill_odoo_version is version('19.0', '>=')
@@ -205,7 +231,7 @@
   block:
     # The role owns its database, and no other role may connect to it.
     - name: Create the instance's database, empty
-      when: odoo_instance_database_action in ['fresh', 'copied']
+      when: zill_database in ['create', 'copy']
       become: true
       become_user: postgres
       ansible.builtin.command:
@@ -221,45 +247,104 @@
           - REVOKE ALL ON DATABASE {{ odoo_instance_database }} FROM PUBLIC
       changed_when: true
 
+    - name: Remove the files of the dropped database
+      when: zill_database == 'create'
+      become: true
+      become_user: "{{ odoo_instance_user }}"
+      ansible.builtin.file:
+        path: "{{ odoo_instance_home }}/data/filestore/{{ odoo_instance_database }}"
+        state: absent
+
     - name: Copy the database and files of instance {{ zill_copy_from | default('') }}
-      when: odoo_instance_database_action == 'copied'
+      when: zill_database == 'copy'
       ansible.builtin.include_tasks: copy.yml
 
-    - name: Install base and the repository's modules (takes a few minutes)
-      when: odoo_instance_database_action == 'fresh'
+    # en_US is always there; Odoo loads another language with base, as its own
+    # database manager does.
+    - name: Install base in the new database (takes a few minutes)
+      when: zill_database == 'create'
       become: true
       become_user: "{{ odoo_instance_user }}"
       ansible.builtin.command:
-        argv: "{{ odoo_instance_odoo + ['--init=' ~ (['base'] + odoo_instance_modules) | join(',')] + odoo_instance_demo }}"
+        argv: >-
+          {{ odoo_instance_odoo + ['--init=base'] + odoo_instance_demo
+             + ([] if zill_language == 'en_US' else ['--load-language=' ~ zill_language]) }}
         chdir: "{{ odoo_instance_home }}"
       changed_when: true
 
-    # -i installs modules new to the repository; -u updates the installed ones.
-    - name: Update the repository's modules
-      when: odoo_instance_database_action in ['kept', 'copied'] and odoo_instance_modules | length > 0
+    # As Odoo's database manager does: the admin user's language, and the main
+    # company's country with its currency.
+    - name: Set the new database's language and country
+      when: zill_database == 'create'
       become: true
       become_user: "{{ odoo_instance_user }}"
       ansible.builtin.command:
-        argv: "{{ odoo_instance_odoo + ['--init=' ~ odoo_instance_modules | join(','), '--update=' ~ odoo_instance_modules | join(',')] }}"
+        argv: "{{ odoo_instance_odoo_shell }}"
         chdir: "{{ odoo_instance_home }}"
+        stdin: |
+          import sys
+          lang, country_code = {{ zill_language | to_json }}, {{ zill_country | upper | to_json }}
+          if not env['res.lang'].search([('code', '=', lang)]):
+              sys.exit('Odoo could not load the language ' + lang)
+          env.ref('base.user_admin').write({'lang': lang})
+          if country_code:
+              country = env['res.country'].search([('code', '=', country_code)], limit=1)
+              if not country:
+                  sys.exit('Odoo knows no country with the code ' + country_code)
+              company = env.ref('base.main_company')
+              company.write({'country_id': country.id, 'currency_id': (country.currency_id or company.currency_id).id})
+          env.cr.commit()
       changed_when: true
 
-# Odoo can end without an error when it skipped a module. Prints those not installed.
-- name: Check the repository's modules are installed
-  when: odoo_instance_modules | length > 0
-  become: true
-  become_user: "{{ odoo_instance_user }}"
-  ansible.builtin.command:
-    argv:
-      - psql
-      - --dbname={{ odoo_instance_database }}
-      - -tAc
-      - >-
-        SELECT m FROM unnest(ARRAY['{{ odoo_instance_modules | join("', '") }}']) AS m
-        WHERE m NOT IN (SELECT name FROM ir_module_module WHERE state = 'installed')
-  register: odoo_instance_not_installed
-  changed_when: false
-  failed_when: odoo_instance_not_installed.rc != 0 or odoo_instance_not_installed.stdout | length > 0
+    # The password arrives encoded, so no character of it can end the Python string.
+    - name: Set the admin user's password
+      when: zill_database == 'create'
+      become: true
+      become_user: "{{ odoo_instance_user }}"
+      ansible.builtin.command:
+        argv: "{{ odoo_instance_odoo_shell }}"
+        chdir: "{{ odoo_instance_home }}"
+        stdin: |
+          import base64
+          password = base64.b64decode({{ zill_admin_password | b64encode | to_json }}).decode()
+          env.ref('base.user_admin').write({'password': password})
+          env.cr.commit()
+      changed_when: true
+      no_log: true
+
+    # Module names are plain identifiers (the playbook checks them), so they may go into SQL.
+    - name: Find which of the modules to upgrade are installed
+      when: zill_upgrade is not string and zill_upgrade | length > 0
+      become: true
+      become_user: "{{ odoo_instance_user }}"
+      ansible.builtin.command:
+        argv:
+          - psql
+          - --dbname={{ odoo_instance_database }}
+          - -tAc
+          - >-
+            SELECT name FROM ir_module_module WHERE state IN ('installed', 'to upgrade')
+            AND name IN ('{{ zill_upgrade | join("', '") }}')
+      register: odoo_instance_installed
+      changed_when: false
+
+    - name: Note the modules to upgrade
+      ansible.builtin.set_fact:
+        odoo_instance_upgrade: >-
+          {{ ['all'] if zill_upgrade == 'all' else [] if zill_upgrade is string
+             else zill_upgrade | unique | select('in', odoo_instance_installed.stdout_lines | default([])) | list }}
+        odoo_instance_skipped_upgrades: >-
+          {{ [] if zill_upgrade is string
+             else zill_upgrade | unique | reject('in', odoo_instance_installed.stdout_lines | default([])) | list }}
+
+    - name: Upgrade the modules asked for (takes a while)
+      when: odoo_instance_upgrade | length > 0
+      become: true
+      become_user: "{{ odoo_instance_user }}"
+      ansible.builtin.command:
+        argv: "{{ odoo_instance_odoo + ['--update=' ~ odoo_instance_upgrade | join(',')] }}"
+        chdir: "{{ odoo_instance_home }}"
+      changed_when: true
 
 - name: Start Odoo
   block:

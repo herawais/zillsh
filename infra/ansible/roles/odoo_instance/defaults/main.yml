@@ -31,35 +31,59 @@ odoo_instance_runtime_requirements:
 # Seconds Odoo may take to listen after a start.
 odoo_instance_start_timeout: 180
 
-# The instance's settings, from instance_deploy or instance_configure: extra odoo.conf
-# options (name to value) and extra Python packages (requirement lines). A deploy
-# without them applies none.
-odoo_instance_options: "{{ zill_odoo_options | default({}) }}"
-odoo_instance_packages: "{{ zill_python_packages | default([]) }}"
+# A line feed, for joining lines: in a folded scalar, Jinja's '\n' stays two characters.
+odoo_instance_newline: "\n"
 
-# The odoo.conf options Zillsh manages, which the settings may not set; nor smtp_*
-# while the mail catcher is on. workers is the exception: the settings' value
-# replaces Zillsh's workers = 0.
-odoo_instance_managed_options:
-  [db_name, dbfilter, db_host, db_port, db_user, db_password, db_sslmode, addons_path, data_dir, http_port,
-   http_interface, http_enable, gevent_port, longpolling_port, xmlrpc_port, xmlrpc_interface, proxy_mode,
-   list_db, admin_passwd, logfile, syslog, pidfile]
-odoo_instance_option_name: '^[a-z][a-z0-9_]*\Z'
-# Finds a value that is not one line of at most 1024 characters.
-odoo_instance_option_value_refused: '[\x00-\x1f\x7f-\x9f]|[\s\S]{1025}'
+# The attached repositories (instance_deploy) without their deploy keys, so that no
+# loop and no line of the live log ever holds one. The playbook checks them first,
+# by the rules in filter_plugins/odoo_instance.py.
+odoo_instance_repositories: "{{ zill_repositories | odoo_instance_public_repositories }}"
+# The addons path's order: the Addons repositories as listed, then Enterprise.
+odoo_instance_repositories_in_path: >-
+  {{ odoo_instance_repositories | selectattr('kind', 'eq', 'addons') | list
+     + odoo_instance_repositories | selectattr('kind', 'eq', 'enterprise') | list }}
 
-# A package as a line of a requirements file names it. Verbose: spaces in the pattern
-# are ignored outside [...], and # starts a comment.
-odoo_instance_package_line: |-
-  (?x)^
-  (?![A-Za-z0-9._-]*\.(?i:whl|zip|tgz|tbz|txz|tlz|tar(\.(gz|bz2|xz|lz|lzma))?)(?![A-Za-z0-9._-]))  # pip takes name.whl for a file
-  [A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?                                                     # the name
-  ([ ]*\[[ ]*[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?([ ]*,[ ]*[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?)*[ ]*\])?  # extras
-  ([ ]*(~=|===|==|!=|<=|>=|<|>)[ ]*[A-Za-z0-9.*+!_-]+                                         # versions
-   ([ ]*,[ ]*(~=|===|==|!=|<=|>=|<|>)[ ]*[A-Za-z0-9.*+!_-]+)*)?
-  ([ ]*;[ A-Za-z0-9_.'"<>=!~(),-]+)?                                                           # an environment marker
-  [ ]*\Z
-odoo_instance_max_packages: 50
+# How git reaches a repository as the instance user: never asking for anything, and
+# accepting the git host's key on first contact in the instance's known_hosts (open
+# decision 21). A repository with a deploy key adds that key, and only that one.
+odoo_instance_git_ssh: ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new
+
+# The instance's settings, from instance_deploy or instance_configure, checked by
+# check_settings.yml: its own odoo.conf lines and its Python requirements, as text.
+odoo_instance_conf_lines: "{{ zill_odoo_conf | odoo_instance_lines }}"
+# A workers line replaces Zillsh's workers = 0 in place, so it is left out of the
+# instance's lines below Zillsh's: Odoo refuses a key set twice.
+odoo_instance_conf_workers: >-
+  {{ odoo_instance_conf_lines | select('match', '^workers[ \t]*=') | map('regex_replace', '^workers[ \t]*=', '')
+     | map('trim') | first | default('0') }}
+odoo_instance_conf_own_lines: "{{ odoo_instance_conf_lines | reject('match', '^workers[ \t]*=') | list }}"
+odoo_instance_requirement_lines: "{{ zill_requirements | odoo_instance_requirement_lines }}"
 
 # With workers above 0, Odoo runs prefork and serves websockets on the gevent port.
-odoo_instance_prefork: "{{ (odoo_instance_options['workers'] | default('0') | int) > 0 }}"
+odoo_instance_prefork: "{{ (odoo_instance_conf_workers | int) > 0 }}"
+
+# Zillsh's lines of odoo.conf (server-layout.md, How the pieces connect); the
+# instance's own lines follow them. They need the addons path and the database
+# manager password, which the deploy or instance_configure notes first.
+odoo_instance_conf_managed_lines: >-
+  {{ ["; Managed by Zillsh: edit the instance's Odoo configuration in Zillsh.",
+      '[options]',
+      'db_name = ' ~ odoo_instance_database,
+      'dbfilter = ^' ~ odoo_instance_database ~ '$',
+      'list_db = False',
+      'admin_passwd = ' ~ odoo_instance_admin_passwd,
+      'proxy_mode = True',
+      'workers = ' ~ odoo_instance_conf_workers,
+      'http_interface = 127.0.0.1',
+      'http_port = ' ~ zill_http_port,
+      'gevent_port = ' ~ zill_gevent_port,
+      'data_dir = ' ~ odoo_instance_home ~ '/data',
+      'addons_path = ' ~ odoo_instance_addons_paths | join(',')]
+     + (["; Mail goes to the server's Mailpit, tagged with the SMTP user (open decision 11).",
+         'smtp_server = 127.0.0.1',
+         'smtp_port = 1025',
+         'smtp_user = ' ~ odoo_instance_user] if zill_mail_catcher else []) }}
+# The same lines as both playbooks report them: the database manager password masked.
+odoo_instance_conf_managed_report: >-
+  {{ odoo_instance_conf_managed_lines | map('regex_replace', '^admin_passwd = .*$', 'admin_passwd = ********')
+     | join(odoo_instance_newline) }}
