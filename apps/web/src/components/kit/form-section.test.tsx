@@ -50,22 +50,34 @@ test("FormSection: from lg, the title on the left third and the fields in a pane
 
 test("FormSection: a section that follows another starts with a rule", () => {
   render(
-    <form>
-      <p role="alert">Saved.</p>
-      <FormSection title="First">
-        <input aria-label="One" />
+    <div>
+      <FormSection title="Stage">
+        <p>Development</p>
       </FormSection>
-      <FormSection title="Second">
-        <input aria-label="Two" />
-      </FormSection>
-    </form>,
+      <form>
+        <p role="alert">Saved.</p>
+        <FormSection title="First">
+          <input aria-label="One" />
+        </FormSection>
+        <FormSection title="Second">
+          <input aria-label="Two" />
+        </FormSection>
+      </form>
+    </div>,
   );
+  const stage = screen.getByRole("region", { name: "Stage" });
   const first = screen.getByRole("region", { name: "First" });
   const second = screen.getByRole("region", { name: "Second" });
-  // The rule applies to a section after another section, whatever comes before the first.
-  const rule = "[[data-form-section]~&]:border-t";
-  expect(classes(first)).toContain(rule);
-  expect(classes(second)).toContain(rule);
-  expect(first.matches("[data-form-section] ~ *")).toBe(false);
-  expect(second.matches("[data-form-section] ~ *")).toBe(true);
+  // The rule's selectors, as Tailwind writes them for its variants: a section after
+  // another in the same parent, or in a form after one. jsdom applies no stylesheet.
+  const rules = { sibling: "[data-form-section] ~ *", form: "[data-form-section] ~ form > *" };
+  for (const section of [stage, first, second]) {
+    expect(classes(section)).toEqual(
+      expect.arrayContaining(["[[data-form-section]~&]:border-t", "[[data-form-section]~form>&]:border-t"]),
+    );
+  }
+  const ruled = (section: Element) => section.matches(rules.sibling) || section.matches(rules.form);
+  expect(ruled(stage)).toBe(false); // the first section has none, whatever comes before it
+  expect(ruled(first)).toBe(true); // first in its form, after the Stage section
+  expect(ruled(second)).toBe(true); // after First, beyond the alert
 });

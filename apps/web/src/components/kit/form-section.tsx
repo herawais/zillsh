@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
  * full-width rule in apps/web/AGENTS.md). From `lg`, a grid of three columns: the
  * title and a one- or two-line description in the left one, the fields in a panel
  * across the right two. Below `lg` the panel goes under the title. A section that
- * follows another in the same parent starts with a rule.
+ * follows another starts with a rule.
  *
  * Fields take the panel's width, with their labels above, help text below and
  * errors under the field they belong to. Short related fields may sit two to a row.
@@ -21,15 +21,20 @@ export function FormSection({
   children: ReactNode;
 }) {
   return (
-    <SectionColumns
-      title={title}
-      description={description}
-      className="[[data-form-section]~&]:border-t [[data-form-section]~&]:pt-6"
-    >
+    <SectionColumns title={title} description={description} className={ruleAfterSection}>
       {children}
     </SectionColumns>
   );
 }
+
+/**
+ * A rule above a section that follows another: in the same parent, or as the first
+ * section of a form that follows one (the instance's Settings tab, Add server).
+ */
+const ruleAfterSection = [
+  "[[data-form-section]~&]:border-t [[data-form-section]~&]:pt-6",
+  "[[data-form-section]~form>&]:border-t [[data-form-section]~form>&]:pt-6",
+].join(" ");
 
 /**
  * The layout FormSection and DangerZone share: a titled region, the title on the
