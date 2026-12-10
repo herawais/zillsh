@@ -123,7 +123,10 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
   let teamId: string;
   let otherTeamId: string;
   let serverId: string;
-  let project: { id: string; webhookSecret: string };
+  // shop and web: instances with a database; shop has one repository.
+  let shop: string;
+  let web: string;
+  let repository: { id: string; webhookSecret: string };
   const streams: Stream[] = [];
 
   const team = (path: string, id = teamId) => `/teams/${id}${path}`;
@@ -146,28 +149,19 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     ).body as {
       id: string;
       kind: string;
-      branch: string | null;
       instanceId: string | null;
       relatedInstanceId: string | null;
-      projectId: string | null;
       serverId: string | null;
       message: string;
       link: string | null;
       actor: { id: string; name: string } | null;
     }[];
-  const build = (branch: string) =>
+  const updateNow = (instanceId = shop) =>
     request(ctx.http)
-      .post(team(`/projects/${project.id}/branches/${branch}/builds`))
+      .post(team(`/instances/${instanceId}/updates`))
       .set('Cookie', owner)
+      .send({})
       .expect(202);
-  const instanceOf = async (branch: string) =>
-    (
-      (
-        await request(ctx.http)
-          .get(team(`/projects/${project.id}`))
-          .set('Cookie', owner)
-      ).body.branches as { name: string; instance: { id: string } }[]
-    ).find((b) => b.name === branch)!.instance.id;
   const join = async (id: string, role: string, email: string) => {
     const { token } = (
       await request(ctx.http)
@@ -229,18 +223,33 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
         .set('Cookie', owner)
         .send({ name: 'Box', host: 'box.example.test', user: 'ubuntu' })
     ).body.id;
-    project = (
+    await ctx.dataSource.query(
+      `UPDATE servers SET status = 'ready' WHERE id = $1`,
+      [serverId],
+    );
+    const create = async (name: string) =>
+      (
+        await request(ctx.http)
+          .post(team('/instances'))
+          .set('Cookie', owner)
+          .send({ name, odooVersion: '17.0', serverId })
+          .expect(201)
+      ).body.instance.id as string;
+    shop = await create('shop');
+    web = await create('web');
+    repository = (
       await request(ctx.http)
-        .post(team('/projects'))
+        .post(team(`/instances/${shop}/repositories`))
         .set('Cookie', owner)
-        .send({
-          name: 'Shop',
-          gitUrl: 'git@example.test:acme/shop.git',
-          odooVersion: '17.0',
-          serverId,
-        })
+        .send({ url: 'git@example.test:acme/shop.git', branch: 'main' })
         .expect(201)
     ).body;
+    // As if both creations succeeded.
+    await ctx.dataSource.query(`UPDATE runs SET status = 'success'`);
+    await ctx.dataSource.query(
+      `UPDATE instances i SET status = 'running', current_update_id =
+         (SELECT id FROM updates WHERE instance_id = i.id)`,
+    );
   });
 
   afterEach(async () => {
@@ -251,42 +260,44 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     await ctx.app.close();
   });
 
-  it('records activity on queueing a build and lists it newest first', async () => {
-    const main = (await build('main')).body;
-    await build('dev');
+  it('records activity on queueing an update and lists it newest first', async () => {
+    const manual = (await updateNow()).body.update;
     const raw = JSON.stringify({
       ref: 'refs/heads/main',
       after: sha('a'),
       head_commit: { message: 'Fix the invoice totals\n\nDetails' },
     });
     await request(ctx.http)
-      .post(`/webhooks/git/${project.id}`)
+      .post(`/webhooks/repositories/${repository.id}`)
       .set('Content-Type', 'application/json')
       .set('X-GitHub-Event', 'push')
       .set(
         'X-Hub-Signature-256',
-        `sha256=${createHmac('sha256', project.webhookSecret).update(raw).digest('hex')}`,
+        `sha256=${createHmac('sha256', repository.webhookSecret).update(raw).digest('hex')}`,
       )
       .send(raw)
-      .expect(204);
+      .expect(200);
 
-    const rows = (await feed()).filter((r) => r.kind === 'build.queued');
-    expect(rows.map((r) => r.branch)).toEqual(['main', 'dev', 'main']);
+    const rows = (await feed()).filter((r) => r.kind === 'update.queued');
+    expect(rows.map((r) => r.instanceId)).toEqual([shop, shop, web, shop]);
     expect(Number(rows[0].id)).toBeGreaterThan(Number(rows[1].id));
     // A push has no actor and names the commit; a click names who clicked.
-    expect(rows[0]).toMatchObject({
-      actor: null,
-      projectId: project.id,
-      serverId,
-      instanceId: await instanceOf('main'),
-    });
-    expect(rows[0].message).toContain('Fix the invoice totals');
-    expect(rows[0].message).toContain('aaaaaaa');
-    expect(rows[2]).toMatchObject({
+    expect(rows[0]).toMatchObject({ actor: null, serverId, instanceId: shop });
+    expect(rows[0].message).toBe(
+      'Update of shop queued: push to acme/shop, Fix the invoice totals (aaaaaaa)',
+    );
+    expect(rows[1]).toMatchObject({
       actor: { id: ownerId, name: 'Owner' },
-      link: `/teams/${teamId}/projects/${project.id}/builds/${main.id}`,
+      link: `/teams/${teamId}/instances/${shop}/updates/${manual.id}`,
     });
-    expect(rows[2].message).toBe('Build of main on Shop queued');
+    expect(rows[1].message).toBe('Update of shop queued');
+    expect(rows[3].message).toBe('Creation of shop queued');
+    const attached = (await feed('?kind=repository'))[0];
+    expect(attached).toMatchObject({
+      kind: 'repository.attached',
+      instanceId: shop,
+      actor: { id: ownerId },
+    });
 
     // Every member reads it; paging goes by id; others get 404.
     expect(await feed('?limit=1', teamId, developer)).toHaveLength(1);
@@ -308,54 +319,46 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
   });
 
   it("the instance feed includes rows naming it as related, and its server's alerts, but not another instance's", async () => {
-    const main = await instanceOf('main');
-    const dev = await instanceOf('dev');
     await alerts.reachability(serverId, false);
     const copied = await activity.record({
       teamId,
-      kind: 'build.succeeded',
-      message: 'Build of dev on Shop succeeded, copying main',
-      projectId: project.id,
-      branch: 'dev',
-      instanceId: dev,
-      relatedInstanceId: main,
+      kind: 'update.succeeded',
+      message: 'Copy of shop into web succeeded',
+      instanceId: web,
+      relatedInstanceId: shop,
       serverId,
     });
     // Another team's row naming the same instance id never shows.
     await activity.record({
       teamId: otherTeamId,
-      kind: 'build.succeeded',
+      kind: 'update.succeeded',
       message: 'Elsewhere',
-      instanceId: main,
+      instanceId: shop,
     });
 
-    const rows = await feed(`?instanceId=${main}`);
-    const kinds = rows.map((r) => `${r.kind}:${r.branch ?? '-'}`);
-    expect(kinds).toContain('server.unreachable:-');
+    const rows = await feed(`?instanceId=${shop}`);
+    expect(rows.map((r) => r.kind)).toContain('server.unreachable');
     expect(rows.map((r) => r.id)).toContain(copied.id);
     expect(
-      rows.some((r) => r.kind === 'build.queued' && r.branch === 'main'),
+      rows.some((r) => r.kind === 'update.queued' && r.instanceId === shop),
     ).toBe(true);
     expect(
-      rows.some((r) => r.instanceId === dev && r.relatedInstanceId !== main),
+      rows.some((r) => r.instanceId === web && r.relatedInstanceId !== shop),
     ).toBe(false);
     expect(rows.some((r) => r.message === 'Elsewhere')).toBe(false);
     for (const r of rows)
       expect(
-        r.instanceId === main ||
-          r.relatedInstanceId === main ||
-          (r.serverId === serverId &&
-            r.instanceId === null &&
-            r.projectId === null),
+        r.instanceId === shop ||
+          r.relatedInstanceId === shop ||
+          (r.serverId === serverId && r.instanceId === null),
       ).toBe(true);
 
-    // The project's feed: its rows and its server's, not other projects'.
-    const projectRows = await feed(`?projectId=${project.id}`);
-    expect(projectRows.map((r) => r.kind)).toContain('server.unreachable');
-    expect(projectRows.map((r) => r.id)).toContain(copied.id);
-    expect(projectRows.some((r) => r.kind.startsWith('member.'))).toBe(false);
+    // A kind's group filters too.
+    const updates = await feed(`?instanceId=${shop}&kind=update`);
+    expect(updates.length).toBeGreaterThan(0);
+    expect(updates.every((r) => r.kind.startsWith('update.'))).toBe(true);
     await request(ctx.http)
-      .get(team('/activity?projectId=not-a-uuid'))
+      .get(team('/activity?instanceId=not-an-id'))
       .set('Cookie', owner)
       .expect(400);
   });
@@ -368,8 +371,8 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     await theirs.waitFor(() => theirs.frames.some((f) => f.event === 'ready'));
     expect((await stream(teamId, stranger)).status).toBe(404);
 
-    // Team A: a build, an alert (with its notification signal), a change.
-    await build('main');
+    // Team A: an update, an alert (with its notification signal), a change.
+    await updateNow();
     await alerts.reachability(serverId, true);
     await activity.changed(teamId, { kind: 'instance', id: 'abcdefgh' });
     await mine.activity((d) => d.kind === 'server.recovered');
@@ -393,7 +396,7 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     await theirs.activity((d) => d.message === 'B marker');
     expect(theirs.activities()).toHaveLength(1);
     expect(theirs.frames.filter((f) => f.event === 'changed')).toEqual([]);
-    expect(theirs.text()).not.toContain(project.id);
+    expect(theirs.text()).not.toContain(shop);
 
     await activity.record({
       teamId,
@@ -421,7 +424,7 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     await first.waitFor(() => first.frames.some((f) => f.event === 'ready'));
     const seen = await activity.record({
       teamId,
-      kind: 'stage.changed',
+      kind: 'instance.production_changed',
       message: 'Seen',
     });
     expect((await first.activity((d) => d.id === seen.id)).id).toBe(seen.id);
@@ -430,7 +433,7 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     const missed = [];
     for (const message of ['Missed 1', 'Missed 2', 'Missed 3'])
       missed.push(
-        (await activity.record({ teamId, kind: 'stage.changed', message })).id,
+        (await activity.record({ teamId, kind: 'instance.production_changed', message })).id,
       );
 
     const again = await stream(teamId, owner, { 'Last-Event-ID': seen.id });
@@ -446,7 +449,7 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     // Then live, without repeats.
     const live = await activity.record({
       teamId,
-      kind: 'stage.changed',
+      kind: 'instance.production_changed',
       message: 'Live',
     });
     await again.activity((d) => d.id === live.id);
@@ -466,7 +469,7 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     const bulk = (count: number) =>
       ctx.dataSource.query(
         `INSERT INTO activities (team_id, kind, message)
-         SELECT $1, 'stage.changed', 'Bulk ' || n FROM generate_series(1, $2::int) n`,
+         SELECT $1, 'instance.production_changed', 'Bulk ' || n FROM generate_series(1, $2::int) n`,
         [teamId, count],
       );
 
@@ -486,7 +489,7 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     expect(reset.frames[0]).toEqual({ id: head, event: 'reset', data: {} });
     const live = await activity.record({
       teamId,
-      kind: 'stage.changed',
+      kind: 'instance.production_changed',
       message: 'After reset',
     });
     await reset.activity((d) => d.id === live.id);
@@ -563,33 +566,33 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     await watching.waitFor(() =>
       watching.frames.some((f) => f.event === 'ready'),
     );
-    const queued = (await build('main')).body;
+    const queued = (await updateNow()).body.update;
     await ctx.dataSource.query(
       `UPDATE runs SET status = 'failed', log = 'TASK [odoo : Install]\nSECRET-LOG token=hunter2' WHERE id = $1`,
       [queued.runId],
     );
     await alerts.runFailed(queued.runId);
     await activity.changed(teamId, {
-      kind: 'build',
+      kind: 'update',
       id: queued.id,
-      projectId: project.id,
+      instanceId: shop,
     });
 
     await watching.activity(
-      (d) => d.kind === 'build.queued' && d.branch === 'main',
+      (d) => d.kind === 'update.queued' && d.instanceId === shop,
     );
     await watching.waitFor(() =>
       watching.frames.some(
-        (f) => f.event === 'changed' && f.data.kind === 'build',
+        (f) => f.event === 'changed' && f.data.kind === 'update',
       ),
     );
     expect(
       watching.frames.find(
-        (f) => f.event === 'changed' && f.data.kind === 'build',
+        (f) => f.event === 'changed' && f.data.kind === 'update',
       ),
     ).toEqual({
       event: 'changed',
-      data: { kind: 'build', id: queued.id, projectId: project.id },
+      data: { kind: 'update', id: queued.id, instanceId: shop },
     });
     expect(
       watching.frames.some(
@@ -603,20 +606,18 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
     );
   });
 
-  it('records stage changes, removals, backups, restores, bootstraps and members', async () => {
-    const main = await instanceOf('main');
-    const dev = await instanceOf('dev');
+  it('records production changes, removals, backups, restores, bootstraps and members', async () => {
     const latest = async () => (await feed('?limit=1'))[0];
 
     await request(ctx.http)
-      .patch(team(`/projects/${project.id}/branches/main`))
+      .patch(team(`/instances/${shop}`))
       .set('Cookie', owner)
-      .send({ stage: 'production' })
+      .send({ production: true })
       .expect(200);
     expect(await latest()).toMatchObject({
-      kind: 'stage.changed',
-      branch: 'main',
-      instanceId: main,
+      kind: 'instance.production_changed',
+      message: 'Production switched on for shop',
+      instanceId: shop,
       actor: { id: ownerId },
     });
 
@@ -626,61 +627,52 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
        VALUES ($1, 'http://s3.invalid', 'us-east-1', 'b', 'k', 'not-used')`,
       [teamId],
     );
-    await ctx.dataSource.query(
-      `UPDATE instances SET status = 'running' WHERE id IN ($1, $2)`,
-      [main, dev],
-    );
     const backup = (
       await request(ctx.http)
-        .post(team(`/projects/${project.id}/branches/main/backups`))
+        .post(team(`/instances/${shop}/backups`))
         .set('Cookie', owner)
         .expect(202)
     ).body;
     expect(await latest()).toMatchObject({
       kind: 'backup.queued',
-      instanceId: main,
+      instanceId: shop,
       actor: { id: ownerId },
     });
     await ctx.dataSource.query(
       `UPDATE backups SET status = 'success' WHERE id = $1`,
       [backup.id],
     );
-    const devHost = (
-      await ctx.dataSource.query(
-        'SELECT hostname FROM instances WHERE id = $1',
-        [dev],
-      )
-    )[0].hostname;
     await request(ctx.http)
       .post(team(`/backups/${backup.id}/restore`))
       .set('Cookie', owner)
-      .send({ instanceId: dev, confirm: devHost })
+      .send({ instanceId: web, confirm: 'web.zill.test' })
       .expect(202);
-    // The restore names production, whose backup it is, as related.
+    // The restore names the instance whose backup it is as related.
     expect(await latest()).toMatchObject({
       kind: 'restore.queued',
-      instanceId: dev,
-      relatedInstanceId: main,
+      instanceId: web,
+      relatedInstanceId: shop,
     });
-    expect((await feed(`?instanceId=${main}`))[0].kind).toBe('restore.queued');
+    expect((await feed(`?instanceId=${shop}`))[0].kind).toBe('restore.queued');
 
     // A scheduled backup (the engine's schedule) has no actor.
     await ctx.app
       .get(BackupsService)
-      .backUp(teamId, project.id, 'dev', null, 'scheduled');
+      .backUp(teamId, shop, null, 'scheduled');
     expect(await latest()).toMatchObject({
       kind: 'backup.queued',
+      instanceId: shop,
       actor: null,
     });
 
     await request(ctx.http)
-      .delete(team(`/projects/${project.id}/branches/dev`))
+      .delete(team(`/instances/${web}`))
       .set('Cookie', owner)
       .expect(202);
     expect(await latest()).toMatchObject({
       kind: 'instance.removal_queued',
-      branch: 'dev',
-      instanceId: dev,
+      message: 'Removal of web queued',
+      instanceId: web,
     });
 
     // A trusted host key, so bootstrap needs no scan, and no active runs.
@@ -701,7 +693,6 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
       kind: 'server.bootstrap_queued',
       serverId,
       instanceId: null,
-      projectId: null,
       actor: { id: ownerId },
     });
 
@@ -719,7 +710,7 @@ describe('activity log and live events', { timeout: 30_000 }, () => {
   it('prunes activity older than 90 days', async () => {
     const old = await activity.record({
       teamId,
-      kind: 'stage.changed',
+      kind: 'instance.production_changed',
       message: 'Old',
     });
     await ctx.dataSource.query(

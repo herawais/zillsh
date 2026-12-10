@@ -44,25 +44,18 @@ describe('devtools on a server without a trusted host key', () => {
         .send({ name: 'Box', host: 'box.example.test', user: 'ubuntu' })
         .expect(201)
     ).body.id;
-    const projectId = (
-      await request(ctx.http)
-        .post(team('/projects'))
-        .set('Cookie', owner)
-        .send({
-          name: 'Addons',
-          gitUrl: 'git@example.test:acme/addons.git',
-          odooVersion: '17.0',
-          serverId,
-        })
-        .expect(201)
-    ).body.id;
-    await request(ctx.http)
-      .post(team(`/projects/${projectId}/branches/main/builds`))
-      .set('Cookie', owner)
-      .expect(202);
-    [{ id: instanceId }] = await ctx.dataSource.query(
-      'SELECT id FROM instances',
+    // Marked ready by hand: an instance needs a ready server.
+    await ctx.dataSource.query(
+      `UPDATE servers SET status = 'ready' WHERE id = $1`,
+      [serverId],
     );
+    instanceId = (
+      await request(ctx.http)
+        .post(team('/instances'))
+        .set('Cookie', owner)
+        .send({ name: 'addons', odooVersion: '17.0', serverId })
+        .expect(201)
+    ).body.instance.id;
   });
 
   afterAll(async () => {
