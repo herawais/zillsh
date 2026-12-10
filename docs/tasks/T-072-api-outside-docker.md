@@ -2,7 +2,7 @@
 id: T-072
 title: The API runs outside Docker
 area: api
-status: todo
+status: done
 depends_on: [T-071]
 ---
 
