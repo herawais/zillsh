@@ -89,8 +89,8 @@ export async function createInstance(
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Instances" }).click();
   await page.getByRole("link", { name: "New instance" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
-  // Type once the form is hydrated: Create instance is enabled from then on.
-  await expect(page.getByRole("button", { name: "Create instance" })).toBeEnabled();
+  // Type once the page is hydrated, which the header's team switcher shows by being enabled.
+  await expect(page.getByRole("banner").getByRole("button", { name: /^Team / })).toBeEnabled();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await expect(page.getByText(`Host name: ${name}.zill.test`)).toBeVisible();
   await page.getByRole("combobox", { name: "Server" }).selectOption({ label: server });
