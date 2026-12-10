@@ -11,9 +11,6 @@ import type { SshTools } from '../../engine/ssh/ssh-tools.js';
 import type { SecretBox } from '../secrets/secret-box.js';
 import { Server, ThisServerKey } from './entities.js';
 
-/** How the API container reaches the machine it runs on (compose.prod.yml's extra_hosts). */
-export const THIS_SERVER_HOST = 'host.docker.internal';
-
 export interface ThisServerAccess {
   user: string;
   port: number;
