@@ -2,11 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { openAlertMessage } from '../monitoring/alerts.service.js';
 import type { AlertKind } from '../monitoring/entities.js';
-import { BackupStorage } from '../backups/entities.js';
-import { Instance } from '../instances/entities.js';
+import type { InstanceStatus, OdooVersion } from '../instances/entities.js';
 import { instanceUsage } from '../instances/usage.js';
-import { storageHost, toInstanceDto, updateLink } from '../instances/views.js';
+import {
+  instanceLink,
+  storageHost,
+  toInstanceDto,
+  updateLink,
+} from '../instances/views.js';
 import type { ServerStatus } from '../servers/entities.js';
+import type { Team } from '../teams/entities.js';
 import type {
   AttentionItemDto,
   AttentionKind,
@@ -16,6 +21,8 @@ import type {
 
 /** Rows in each list; the totals count them all. */
 const LIMIT = 25;
+/** A production instance whose last successful backup is older is overdue: a day, and the hourly schedule's slack. */
+const BACKUP_DUE = "interval '26 hours'";
 
 const num = (v: string | number | null) => (v === null ? null : Number(v));
 
@@ -48,13 +55,18 @@ export class OverviewService {
       servers,
       serversTotal: Object.values(byStatus).reduce((a, b) => a + b, 0),
       serversByStatus: byStatus,
-      counts: { instances: counts.instances },
+      counts: {
+        instances: counts.instances,
+        production: counts.production,
+        productionBackedUp: counts.production_backed_up,
+      },
     };
   }
 
   /**
-   * Instances whose latest finished update failed, servers whose bootstrap
-   * failed, and open alerts: newest first.
+   * Instances whose latest finished update failed, other failed instances (a
+   * failed removal or restore), production instances whose backup is overdue,
+   * servers whose bootstrap failed, and open alerts: newest first.
    */
   private async attention(teamId: string) {
     const rows: {
@@ -83,6 +95,23 @@ export class OverviewService {
          JOIN instances i ON i.id = l.instance_id
          WHERE l.status = 'failed'
          UNION ALL
+         SELECT 'instance.failed',
+                coalesce((SELECT max(a.created_at) FROM activities a
+                          WHERE a.instance_id = i.id
+                            AND a.kind IN ('instance.removal_failed', 'restore.failed')), i.created_at),
+                NULL, i.id, i.name, i.server_id, NULL
+         FROM instances i
+         WHERE i.team_id = $1 AND i.status = 'failed'
+           AND NOT EXISTS (SELECT 1 FROM latest l WHERE l.instance_id = i.id AND l.status = 'failed')
+         UNION ALL
+         SELECT 'backup.overdue', b.last + ${BACKUP_DUE}, NULL, b.id, b.name, b.server_id, NULL
+         FROM (SELECT i.id, i.name, i.server_id,
+                      coalesce((SELECT max(created_at) FROM backups
+                                WHERE instance_id = i.id AND status = 'success'), i.created_at) AS last
+               FROM instances i
+               WHERE i.team_id = $1 AND i.production AND i.current_update_id IS NOT NULL) b
+         WHERE b.last < now() - ${BACKUP_DUE}
+         UNION ALL
          SELECT 'server.failed',
                 coalesce((SELECT max(coalesce(finished_at, created_at)) FROM runs
                           WHERE server_id = s.id AND playbook = 'server_bootstrap'), s.created_at),
@@ -102,25 +131,29 @@ export class OverviewService {
     );
     const items = rows.map((r): AttentionItemDto => {
       const server = `/teams/${teamId}/servers/${r.server_id}`;
+      const instance = r.instance_id as string;
       const [message, link] =
         r.kind === 'update.failed'
           ? [
               `Update of ${r.instance_name} failed`,
-              updateLink(
-                teamId,
-                r.instance_id as string,
-                r.update_id as string,
-              ),
+              updateLink(teamId, instance, r.update_id as string),
             ]
-          : r.kind === 'server.failed'
-            ? [`Bootstrap of server ${r.server_name} failed`, server]
-            : [
-                openAlertMessage(
-                  r.kind.slice('alert.'.length) as AlertKind,
-                  r.server_name as string,
-                ),
-                server,
-              ];
+          : r.kind === 'instance.failed'
+            ? [`Instance ${r.instance_name} failed`, instanceLink(teamId, instance)]
+            : r.kind === 'backup.overdue'
+              ? [
+                  `No backup of ${r.instance_name} in the last 26 hours`,
+                  `${instanceLink(teamId, instance)}/backups`,
+                ]
+              : r.kind === 'server.failed'
+                ? [`Bootstrap of server ${r.server_name} failed`, server]
+                : [
+                    openAlertMessage(
+                      r.kind.slice('alert.'.length) as AlertKind,
+                      r.server_name as string,
+                    ),
+                    server,
+                  ];
       return {
         kind: r.kind,
         message,
@@ -133,26 +166,58 @@ export class OverviewService {
     return { attention: items, attentionTotal: Number(rows[0]?.total ?? 0) };
   }
 
-  /** The production instances, by name, with their cards. */
+  /** The production instances, by name, with their cards: one query, then their usage. */
   private async production(teamId: string) {
-    const [instances, total] = await this.dataSource.manager
-      .createQueryBuilder(Instance, 'i')
-      .innerJoinAndSelect('i.server', 'server')
-      .innerJoinAndSelect('i.team', 'team')
-      .where('i.teamId = :teamId AND i.production', { teamId })
-      .orderBy('i.name', 'ASC')
-      .limit(LIMIT)
-      .getManyAndCount();
+    const rows: {
+      id: string;
+      name: string;
+      status: InstanceStatus;
+      production: boolean;
+      server_id: string;
+      server_name: string;
+      odoo_version: OdooVersion;
+      domain: string | null;
+      hostname: string;
+      created_at: Date;
+      tls: Team['tls'];
+      endpoint: string | null;
+      total: string;
+    }[] = await this.dataSource.query(
+      `SELECT i.id, i.name, i.status, i.production, i.server_id, s.name AS server_name,
+              i.odoo_version, i.domain, i.hostname, i.created_at, t.tls,
+              (SELECT endpoint FROM backup_storages WHERE team_id = t.id) AS endpoint,
+              count(*) OVER () AS total
+       FROM instances i
+       JOIN servers s ON s.id = i.server_id
+       JOIN teams t ON t.id = i.team_id
+       WHERE i.team_id = $1 AND i.production
+       ORDER BY i.name
+       LIMIT ${LIMIT}`,
+      [teamId],
+    );
+    const instances = rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      status: r.status,
+      production: r.production,
+      serverId: r.server_id,
+      odooVersion: r.odoo_version,
+      domain: r.domain,
+      hostname: r.hostname,
+      createdAt: r.created_at,
+    }));
     const usage = await instanceUsage(this.dataSource, instances);
-    const storage = await this.dataSource.manager.findOneBy(BackupStorage, {
-      teamId,
-    });
-    const host = storageHost(storage?.endpoint);
     return {
-      production: instances.map((i) =>
-        toInstanceDto(i, i.server.name, i.team.tls, usage.get(i.id), host),
+      production: instances.map((i, n) =>
+        toInstanceDto(
+          i,
+          rows[n].server_name,
+          rows[n].tls,
+          usage.get(i.id),
+          storageHost(rows[n].endpoint),
+        ),
       ),
-      productionTotal: total,
+      productionTotal: Number(rows[0]?.total ?? 0),
     };
   }
 
@@ -198,10 +263,16 @@ export class OverviewService {
   private async counts(teamId: string) {
     const [row]: {
       instances: number;
+      production: number;
+      production_backed_up: number;
       servers: Partial<Record<ServerStatus, number>>;
     }[] = await this.dataSource.query(
       `SELECT
          (SELECT count(*)::int FROM instances WHERE team_id = $1) AS instances,
+         (SELECT count(*)::int FROM instances WHERE team_id = $1 AND production) AS production,
+         (SELECT count(*)::int FROM instances i WHERE i.team_id = $1 AND i.production
+            AND EXISTS (SELECT 1 FROM backups b WHERE b.instance_id = i.id AND b.status = 'success'
+                          AND b.created_at > now() - ${BACKUP_DUE})) AS production_backed_up,
          (SELECT coalesce(json_object_agg(status, n), '{}'::json)
           FROM (SELECT status, count(*)::int AS n FROM servers WHERE team_id = $1 GROUP BY status) s
          ) AS servers`,

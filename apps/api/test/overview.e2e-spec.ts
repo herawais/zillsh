@@ -27,25 +27,14 @@ describe('team overview', { timeout: 60_000 }, () => {
        VALUES ($1, $2, 'h.example.test', 'ubuntu', 'encrypted', 'ssh-ed25519 AAAA', $3) RETURNING id`,
       [team, name, status],
     );
-  const project = (team: string, name: string, serverId: string) =>
-    id(
-      `INSERT INTO projects (team_id, name, slug, git_url, odoo_version, server_id,
-                             deploy_public_key, deploy_private_key, webhook_secret)
-       VALUES ($1, $2, $3, 'git@example.test:a/b.git', '17.0', $4, 'pub', 'enc', 'enc')
-       RETURNING id`,
-      [team, name, name.toLowerCase(), serverId],
-    );
-  const branch = (projectId: string, name: string, stage = 'development') =>
-    id(
-      `INSERT INTO branches (project_id, name, stage) VALUES ($1, $2, $3) RETURNING id`,
-      [projectId, name, stage],
-    );
-  /** A build whose run ended `minutesAgo`, or is still queued. */
-  const build = async (
-    branchId: string,
+  let port = 8100;
+  /** An update whose run ended `minutesAgo`, or is still queued. */
+  const update = async (
+    instanceId: string,
     serverId: string,
     status: string,
     minutesAgo: number,
+    current = false,
   ) => {
     const runId = await id(
       `INSERT INTO runs (server_id, playbook, status, created_at, finished_at)
@@ -54,25 +43,34 @@ describe('team overview', { timeout: 60_000 }, () => {
        RETURNING id`,
       [serverId, status, minutesAgo],
     );
-    return id(
-      `INSERT INTO builds (branch_id, run_id, trigger, created_at)
-       VALUES ($1, $2, 'push', now() - $3 * interval '1 minute') RETURNING id`,
-      [branchId, runId, minutesAgo],
+    const updateId = await id(
+      `INSERT INTO updates (instance_id, run_id, trigger, upgrade, database, created_at)
+       VALUES ($1, $2, 'push', '"none"', 'keep', now() - $3 * interval '1 minute') RETURNING id`,
+      [instanceId, runId, minutesAgo],
     );
+    if (current)
+      await sql('UPDATE instances SET current_update_id = $2 WHERE id = $1', [
+        instanceId,
+        updateId,
+      ]);
+    return updateId;
   };
-  let port = 8100;
+  /** An instance; `database` as if an update created it, 3 days ago. */
   const instance = async (
-    branchId: string,
+    team: string,
     serverId: string,
     instanceId: string,
-    hostname: string,
+    name: string,
+    { production = false, status = 'running', database = true } = {},
   ) => {
     port += 2;
     await sql(
-      `INSERT INTO instances (id, branch_id, server_id, http_port, gevent_port, hostname, status)
-       VALUES ($1, $2, $3, $4, $4 + 1, $5, 'running')`,
-      [instanceId, branchId, serverId, port, hostname],
+      `INSERT INTO instances (id, team_id, name, server_id, odoo_version, hostname, production,
+                              status, http_port, gevent_port, created_at)
+       VALUES ($1, $2, $3, $4, '17.0', $3 || '.zill.test', $5, $6, $7, $7 + 1, now() - interval '3 days')`,
+      [instanceId, team, name, serverId, production, status, port],
     );
+    if (database) await update(instanceId, serverId, 'success', 3 * 24 * 60, true);
     return instanceId;
   };
   const alert = (
@@ -99,16 +97,15 @@ describe('team overview', { timeout: 60_000 }, () => {
     );
   const backup = (
     team: string,
-    projectId: string,
     instanceId: string,
     status: string,
     minutesAgo: number,
   ) =>
     sql(
-      `INSERT INTO backups (team_id, project_id, instance_id, source_instance_id, source_hostname,
+      `INSERT INTO backups (team_id, instance_id, source_instance_id, source_name, source_hostname,
                             kind, key, status, created_at)
-       VALUES ($1, $2, $3, $3, 'h', 'manual', 'k', $4, now() - $5 * interval '1 minute')`,
-      [team, projectId, instanceId, status, minutesAgo],
+       VALUES ($1, $2, $2, 'n', 'h', 'manual', 'k', $3, now() - $4 * interval '1 minute')`,
+      [team, instanceId, status, minutesAgo],
     );
 
   const overview = async (team = teamA, cookie = owner) =>
@@ -125,7 +122,11 @@ describe('team overview', { timeout: 60_000 }, () => {
       servers: Item[];
       serversTotal: number;
       serversByStatus: Record<string, number>;
-      counts: { projects: number; instances: number };
+      counts: {
+        instances: number;
+        production: number;
+        productionBackedUp: number;
+      };
     };
   /** The database queries one request makes, from the session check on. */
   const queriesOf = async (team: string) => {
@@ -201,63 +202,123 @@ describe('team overview', { timeout: 60_000 }, () => {
         unreachable: 0,
         failed: 0,
       },
-      counts: { projects: 0, instances: 0 },
+      counts: { instances: 0, production: 0, productionBackedUp: 0 },
     });
   });
 
-  it('lists a branch whose latest build failed, until a later build succeeds', async () => {
+  it('lists an instance whose latest update failed, until a later update succeeds', async () => {
     const web = await server(teamA, 'web-1');
-    const shop = await project(teamA, 'Shop', web);
-    const main = await branch(shop, 'main');
-    const fixed = await branch(shop, 'fixed');
-    const mainInstance = await instance(
-      main,
-      web,
-      'main0001',
-      'main-shop.zill.test',
-    );
-    const failed = await build(main, web, 'failed', 10);
-    await build(fixed, web, 'failed', 30);
-    await build(fixed, web, 'success', 20); // fixed: a success after the failure
+    const shop = await instance(teamA, web, 'shop0001', 'shop');
+    const fixed = await instance(teamA, web, 'fixed001', 'fixed');
+    const failed = await update(shop, web, 'failed', 10);
+    await update(fixed, web, 'failed', 30);
+    await update(fixed, web, 'success', 20); // fixed: a success after the failure
 
     expect((await overview()).attention).toEqual([
       {
-        kind: 'build.failed',
-        message: 'Build of main on Shop failed',
+        kind: 'update.failed',
+        message: 'Update of shop failed',
         since: expect.any(String),
-        link: `/teams/${teamA}/projects/${shop}/builds/${failed}`,
-        projectId: shop,
-        branch: 'main',
-        instanceId: mainInstance,
+        link: `/teams/${teamA}/instances/${shop}/updates/${failed}`,
+        instanceId: shop,
         serverId: web,
       },
     ]);
 
-    await build(main, web, 'success', 5);
+    await update(shop, web, 'success', 5);
     const after = await overview();
     expect(after.attention).toEqual([]);
     expect(after.attentionTotal).toBe(0);
   });
 
-  it('keeps a failed build listed while a rebuild is queued or running', async () => {
+  it('keeps a failed update listed while another is queued or running', async () => {
     const web = await server(teamA, 'web-1');
-    const shop = await project(teamA, 'Shop', web);
-    const main = await branch(shop, 'main');
-    const failed = await build(main, web, 'failed', 10);
+    const shop = await instance(teamA, web, 'shop0001', 'shop');
+    const failed = await update(shop, web, 'failed', 10);
     const listed = async () =>
       (await overview()).attention.map((a) => [a.kind, a.link]);
     const failure = [
-      'build.failed',
-      `/teams/${teamA}/projects/${shop}/builds/${failed}`,
+      'update.failed',
+      `/teams/${teamA}/instances/${shop}/updates/${failed}`,
     ];
 
-    await build(main, web, 'queued', 3);
+    await update(shop, web, 'queued', 3);
     expect(await listed()).toEqual([failure]);
-    await build(main, web, 'running', 2);
+    await update(shop, web, 'running', 2);
     expect(await listed()).toEqual([failure]);
 
-    await build(main, web, 'success', 1);
+    await update(shop, web, 'success', 1);
     expect(await listed()).toEqual([]);
+  });
+
+  it('lists a failed creation once, and an instance a removal or restore left failed', async () => {
+    const web = await server(teamA, 'web-1');
+    // Its creation failed: the update is listed, not the instance too.
+    const fresh = await instance(teamA, web, 'fresh001', 'fresh', {
+      status: 'failed',
+      database: false,
+    });
+    const creation = await update(fresh, web, 'failed', 20);
+    const broken = await instance(teamA, web, 'broken01', 'broken', {
+      status: 'failed',
+    });
+    await sql(
+      `INSERT INTO activities (team_id, kind, message, instance_id, created_at)
+       VALUES ($1, 'instance.removal_failed', 'Removal of broken failed', $2, now() - interval '5 minutes')`,
+      [teamA, broken],
+    );
+    const { attention } = await overview();
+    expect(attention.map((a) => [a.kind, a.message, a.link])).toEqual([
+      [
+        'instance.failed',
+        'Instance broken failed',
+        `/teams/${teamA}/instances/${broken}`,
+      ],
+      [
+        'update.failed',
+        'Update of fresh failed',
+        `/teams/${teamA}/instances/${fresh}/updates/${creation}`,
+      ],
+    ]);
+  });
+
+  it('lists production instances without a backup in 26 hours', async () => {
+    const web = await server(teamA, 'web-1');
+    const due = await instance(teamA, web, 'due00001', 'due', {
+      production: true,
+    });
+    const fine = await instance(teamA, web, 'fine0001', 'fine', {
+      production: true,
+    });
+    await instance(teamA, web, 'plain001', 'plain'); // not production
+    await instance(teamA, web, 'new00001', 'new', {
+      production: true,
+      database: false, // no database yet: nothing to back up
+    });
+    await backup(teamA, due, 'success', 27 * 60);
+    await backup(teamA, due, 'failed', 60);
+    await backup(teamA, fine, 'success', 25 * 60);
+
+    const { attention, counts } = await overview();
+    expect(attention).toEqual([
+      {
+        kind: 'backup.overdue',
+        message: 'No backup of due in the last 26 hours',
+        since: expect.any(String),
+        link: `/teams/${teamA}/instances/${due}/backups`,
+        instanceId: due,
+        serverId: web,
+      },
+    ]);
+    // Due since its last backup's 26th hour, an hour ago.
+    expect(
+      Date.now() - Date.parse(attention[0].since as string),
+    ).toBeGreaterThan(59 * 60_000);
+    expect(counts).toEqual({
+      instances: 4,
+      production: 3,
+      productionBackedUp: 1,
+    });
   });
 
   it('lists a failed bootstrap and each open alert, newest first, but no resolved alert', async () => {
@@ -310,73 +371,63 @@ describe('team overview', { timeout: 60_000 }, () => {
     expect(Date.now() - since[3]).toBeGreaterThan(39 * 60_000); // the bootstrap's end
   });
 
-  it('lists only production instances, with their memory and last backup', async () => {
+  it('lists only production instances, with their cards', async () => {
     const web = await server(teamA, 'web-1');
-    const shop = await project(teamA, 'Shop', web);
-    const books = await project(teamA, 'Books', web);
-    const shopMain = await instance(
-      await branch(shop, 'main', 'production'),
-      web,
-      'shopmain',
-      'main-shop.zill.test',
-    );
-    await instance(
-      await branch(shop, 'dev'),
-      web,
-      'shopdev1',
-      'dev-shop.zill.test',
-    );
-    await instance(
-      await branch(shop, 'staging', 'staging'),
-      web,
-      'shopstag',
-      'staging-shop.zill.test',
-    );
-    const booksProd = await instance(
-      await branch(books, 'prod', 'production'),
-      web,
-      'booksprd',
-      'prod-books.zill.test',
-    );
-    await reading(web, shopMain, 1, 7); // memory_used 7000
-    await reading(web, shopMain, 3, 9);
-    await reading(web, booksProd, 6, 5); // older than 5 minutes
-    await backup(teamA, shop, shopMain, 'success', 120);
-    await backup(teamA, shop, shopMain, 'success', 60);
-    await backup(teamA, shop, shopMain, 'failed', 10);
+    const shop = await instance(teamA, web, 'shopmain', 'shop', {
+      production: true,
+    });
+    await instance(teamA, web, 'shopdev1', 'shop-dev');
+    const books = await instance(teamA, web, 'booksprd', 'books', {
+      production: true,
+    });
+    await reading(web, shop, 1, 7); // memory_used 7000
+    await reading(web, shop, 3, 9);
+    await reading(web, books, 6, 5); // older than 5 minutes
+    await backup(teamA, shop, 'success', 120);
+    await backup(teamA, shop, 'success', 60);
+    await backup(teamA, shop, 'failed', 10);
 
     const { production, productionTotal, counts } = await overview();
     expect(productionTotal).toBe(2);
-    expect(counts).toEqual({ projects: 2, instances: 4 });
+    expect(counts).toEqual({
+      instances: 3,
+      production: 2,
+      productionBackedUp: 1,
+    });
     expect(production).toEqual([
       {
-        id: booksProd,
-        hostname: 'prod-books.zill.test',
-        url: 'http://prod-books.zill.test',
+        id: books,
+        name: 'books',
         status: 'running',
+        production: true,
+        edition: 'community',
         serverId: web,
+        serverName: 'web-1',
+        odooVersion: '17.0',
+        domain: null,
+        hostname: 'books.zill.test',
+        url: 'http://books.zill.test',
         memoryUsed: null,
         memoryLimit: 2147483648,
-        lastBackupAt: null,
-        projectId: books,
-        projectName: 'Books',
-        branch: 'prod',
+        cpuPercent: null,
+        lastBackup: null,
+        firstRepository: null,
+        createdAt: expect.any(String),
       },
       expect.objectContaining({
-        id: shopMain,
-        projectId: shop,
-        projectName: 'Shop',
-        branch: 'main',
+        id: shop,
+        name: 'shop',
         memoryUsed: 7000,
-        memoryLimit: 2147483648,
-        lastBackupAt: expect.any(String),
+        lastBackup: { at: expect.any(String), storage: null },
       }),
     ]);
     const [{ last }] = await sql<{ last: Date }>(
       `SELECT max(created_at) AS last FROM backups WHERE instance_id = $1 AND status = 'success'`,
-      [shopMain],
+      [shop],
     );
-    expect(production[1].lastBackupAt).toBe(last.toISOString());
+    expect((production[1].lastBackup as { at: string }).at).toBe(
+      last.toISOString(),
+    );
   });
 
   it('gives each server its latest reading of the last 5 minutes, or nulls', async () => {
@@ -430,38 +481,36 @@ describe('team overview', { timeout: 60_000 }, () => {
   });
 
   it('keeps the totals right past 25 rows, in a fixed number of queries', async () => {
-    const emptyQueries = await queriesOf(teamA);
+    const web = await server(teamA, 'web');
+    const prod = async (n: number) => {
+      const name = `p${String(n).padStart(2, '0')}`;
+      const instanceId = `prod${String(n).padStart(4, '0')}`;
+      await instance(teamA, web, instanceId, name, { production: true });
+      await update(instanceId, web, 'failed', n);
+      await reading(web, instanceId, 1, n);
+    };
+    await prod(1);
+    const smallQueries = await queriesOf(teamA);
 
-    // 30 failed servers; 30 projects, each with a production instance whose build failed.
+    // 30 failed servers; 30 production instances, each with a failed update.
     await sql(
       `INSERT INTO servers (team_id, name, host, ssh_user, private_key, public_key, status)
        SELECT $1, 'srv-' || lpad(g::text, 2, '0'), 'h', 'ubuntu', 'enc', 'pub', 'failed'
        FROM generate_series(1, 30) g`,
       [teamA],
     );
-    const web = await server(teamA, 'web');
-    for (let n = 1; n <= 30; n++) {
-      const p = await project(teamA, `P${String(n).padStart(2, '0')}`, web);
-      const b = await branch(p, 'main', 'production');
-      await instance(
-        b,
-        web,
-        `prod${String(n).padStart(4, '0')}`,
-        `p${n}.zill.test`,
-      );
-      await build(b, web, 'failed', n);
-      await reading(web, `prod${String(n).padStart(4, '0')}`, 1, n);
-    }
+    for (let n = 2; n <= 30; n++) await prod(n);
 
     const big = await overview();
     expect(big.attention).toHaveLength(25);
-    expect(big.attentionTotal).toBe(60);
+    // 30 failed updates, 30 overdue backups, 30 failed servers.
+    expect(big.attentionTotal).toBe(90);
     expect(big.production).toHaveLength(25);
     expect(big.productionTotal).toBe(30);
-    expect(big.production.map((p) => p.projectName)).toEqual(
+    expect(big.production.map((p) => p.name)).toEqual(
       Array.from(
         { length: 25 },
-        (_, i) => `P${String(i + 1).padStart(2, '0')}`,
+        (_, i) => `p${String(i + 1).padStart(2, '0')}`,
       ),
     );
     expect(big.production.every((p) => typeof p.memoryUsed === 'number')).toBe(
@@ -470,10 +519,14 @@ describe('team overview', { timeout: 60_000 }, () => {
     expect(big.servers).toHaveLength(25);
     expect(big.serversTotal).toBe(31);
     expect(big.serversByStatus).toMatchObject({ failed: 30, ready: 1 });
-    expect(big.counts).toEqual({ projects: 30, instances: 30 });
+    expect(big.counts).toEqual({
+      instances: 30,
+      production: 30,
+      productionBackedUp: 0,
+    });
 
     const bigQueries = await queriesOf(teamA);
-    expect(bigQueries).toBe(emptyQueries);
+    expect(bigQueries).toBe(smallQueries);
     // The session (TypeORM's findOne with a join takes two), the membership,
     // then the overview's five: attention, production, its usage, servers, counts.
     expect(bigQueries).toBe(8);
@@ -485,18 +538,22 @@ describe('team overview', { timeout: 60_000 }, () => {
     const theirs = await server(teamB, 'theirs', 'failed');
     await alert(theirs, 'unreachable', 1);
     await reading(theirs, null, 1, 5);
-    const other = await project(teamB, 'Other shop', theirs);
-    const prod = await branch(other, 'main', 'production');
-    await instance(prod, theirs, 'theirs01', 'main-other.other.test');
-    await build(prod, theirs, 'failed', 1);
+    const prod = await instance(teamB, theirs, 'theirs01', 'othershop', {
+      production: true,
+    });
+    await update(prod, theirs, 'failed', 1);
 
     const a = await overview();
     expect(a.attention).toEqual([]);
     expect(a.production).toEqual([]);
     expect(a.servers.map((s) => s.id)).toEqual([mine]);
-    expect(a.counts).toEqual({ projects: 0, instances: 0 });
+    expect(a.counts).toEqual({
+      instances: 0,
+      production: 0,
+      productionBackedUp: 0,
+    });
     expect(a.serversTotal).toBe(1);
-    expect(JSON.stringify(a)).not.toMatch(/theirs|Other shop/);
+    expect(JSON.stringify(a)).not.toMatch(/theirs|othershop/);
 
     await request(ctx.http)
       .get(`/teams/${teamB}/overview`)

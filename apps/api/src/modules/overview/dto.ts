@@ -4,6 +4,8 @@ import type { ServerStatus } from '../servers/entities.js';
 
 export const ATTENTION_KINDS = [
   'update.failed',
+  'instance.failed',
+  'backup.overdue',
   'server.failed',
   'alert.unreachable',
   'alert.disk',
@@ -20,7 +22,7 @@ export class AttentionItemDto {
 
   @ApiProperty({
     description:
-      'When it started: the failed update finished, the bootstrap failed or the alert opened',
+      'When it started: the failed update finished, the removal or restore failed, the backup fell due, the bootstrap failed or the alert opened',
   })
   since: Date;
 
@@ -84,6 +86,15 @@ export class ServerStatusCountsDto {
 
 export class OverviewCountsDto {
   @ApiProperty() instances: number;
+
+  @ApiProperty({ description: 'Production instances' })
+  production: number;
+
+  @ApiProperty({
+    description:
+      'Production instances with a successful backup in the last 26 hours',
+  })
+  productionBackedUp: number;
 }
 
 export class OverviewDto {
