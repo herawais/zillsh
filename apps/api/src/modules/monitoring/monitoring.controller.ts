@@ -155,8 +155,7 @@ export class MonitoringController {
   ): Promise<PointDto[]> {
     const [instance] = /^[a-z0-9]{8}$/.test(instanceId)
       ? await this.dataSource.query(
-          `SELECT i.server_id FROM instances i JOIN branches b ON b.id = i.branch_id
-           JOIN projects p ON p.id = b.project_id WHERE i.id = $1 AND p.team_id = $2`,
+          'SELECT server_id FROM instances WHERE id = $1 AND team_id = $2',
           [instanceId, me.teamId],
         )
       : [];

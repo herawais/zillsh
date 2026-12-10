@@ -15,7 +15,8 @@ import {
   ShellSessions,
 } from '../../engine/ssh/shell-sessions.js';
 import { SshExec } from '../../engine/ssh/ssh-exec.js';
-import { Instance, type Stage } from '../projects/entities.js';
+import { Instance } from '../instances/entities.js';
+import { allowed } from '../instances/permissions.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Server } from '../servers/entities.js';
 import type { Role } from '../teams/roles.js';
@@ -26,7 +27,7 @@ const MAILPIT = 'http://127.0.0.1:8025/api/v1';
 
 interface Located {
   target: Target;
-  stage: Stage;
+  production: boolean;
   tag: string;
 }
 
@@ -131,8 +132,8 @@ export class DevtoolsService {
     role: Role,
     size?: { cols?: number; rows?: number },
   ) {
-    const { target, stage } = await this.locate(teamId, instanceId);
-    if (role === 'developer' && stage === 'production')
+    const { target, production } = await this.locate(teamId, instanceId);
+    if (!allowed(role, 'shell', { production }))
       throw new ForbiddenException(
         'Developers cannot open a shell on production',
       );
@@ -151,7 +152,7 @@ export class DevtoolsService {
 
   private async mailable(teamId: string, instanceId: string) {
     const located = await this.locate(teamId, instanceId);
-    if (located.stage === 'production')
+    if (located.production)
       throw new NotFoundException(
         'Production sends real mail: nothing is caught',
       );
@@ -180,12 +181,11 @@ export class DevtoolsService {
     }
   }
 
-  /** The instance in this team, its server, and its branch's stage. */
+  /** The instance in this team, its server, and whether it is production. */
   private async locate(teamId: string, instanceId: string): Promise<Located> {
     const instance = INSTANCE_ID.test(instanceId)
       ? await this.dataSource.manager.findOne(Instance, {
-          where: { id: instanceId, branch: { project: { teamId } } },
-          relations: { branch: true },
+          where: { id: instanceId, teamId },
         })
       : null;
     if (!instance) throw new NotFoundException('Instance not found');
@@ -200,7 +200,7 @@ export class DevtoolsService {
       );
     return {
       target: serverTarget(server, this.secrets),
-      stage: instance.branch.stage,
+      production: instance.production,
       tag: `zill_${instance.id}`,
     };
   }

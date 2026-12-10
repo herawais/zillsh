@@ -18,8 +18,6 @@ export interface ActivityInput {
   /** Short, from names every member can see. Never a secret or log text. */
   message: string;
   link?: string | null;
-  projectId?: string | null;
-  branch?: string | null;
   instanceId?: string | null;
   relatedInstanceId?: string | null;
   serverId?: string | null;
@@ -31,8 +29,6 @@ interface ActivityRow {
   kind: ActivityKind;
   message: string;
   link: string | null;
-  project_id: string | null;
-  branch: string | null;
   instance_id: string | null;
   related_instance_id: string | null;
   server_id: string | null;
@@ -46,8 +42,6 @@ const toActivity = (r: ActivityRow): ActivityDto => ({
   kind: r.kind,
   message: r.message,
   link: r.link,
-  projectId: r.project_id,
-  branch: r.branch,
   instanceId: r.instance_id,
   relatedInstanceId: r.related_instance_id,
   serverId: r.server_id,
@@ -59,9 +53,9 @@ const toActivity = (r: ActivityRow): ActivityDto => ({
 });
 
 const SELECT = `SELECT a.*, u.name AS actor_name FROM activities a LEFT JOIN users u ON u.id = a.actor_id`;
-/** Server-level rows: about the server itself (alerts, bootstrap), not a project or instance. */
+/** Server-level rows: about the server itself (alerts, bootstrap), not an instance. */
 const SERVER_LEVEL = (server: string) =>
-  `(a.server_id = ${server} AND a.instance_id IS NULL AND a.project_id IS NULL)`;
+  `(a.server_id = ${server} AND a.instance_id IS NULL)`;
 
 @Injectable()
 export class ActivityService {
@@ -76,17 +70,15 @@ export class ActivityService {
   async record(input: ActivityInput): Promise<ActivityDto> {
     const [row] = (await this.dataSource.query(
       `WITH a AS (
-         INSERT INTO activities (team_id, kind, message, link, project_id, branch,
+         INSERT INTO activities (team_id, kind, message, link,
                                  instance_id, related_instance_id, server_id, actor_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *)
        SELECT a.*, u.name AS actor_name FROM a LEFT JOIN users u ON u.id = a.actor_id`,
       [
         input.teamId,
         input.kind,
         input.message.slice(0, 500),
         input.link ?? null,
-        input.projectId ?? null,
-        input.branch ?? null,
         input.instanceId ?? null,
         input.relatedInstanceId ?? null,
         input.serverId ?? null,
@@ -104,7 +96,7 @@ export class ActivityService {
       type: 'changed',
       kind: change.kind,
       id: change.id,
-      ...(change.projectId ? { projectId: change.projectId } : {}),
+      ...(change.instanceId ? { instanceId: change.instanceId } : {}),
     });
   }
 
@@ -119,20 +111,11 @@ export class ActivityService {
     const params: unknown[] = [teamId];
     const param = (value: unknown) => `$${params.push(value)}`;
     const where = ['a.team_id = $1'];
-    if (filter.projectId) {
-      const p = param(filter.projectId);
-      where.push(
-        `(a.project_id = ${p} OR ${SERVER_LEVEL(
-          `(SELECT server_id FROM projects WHERE id = ${p} AND team_id = $1)`,
-        )})`,
-      );
-    }
     if (filter.instanceId) {
       const id = param(filter.instanceId);
       where.push(
         `(a.instance_id = ${id} OR a.related_instance_id = ${id} OR ${SERVER_LEVEL(
-          `(SELECT i.server_id FROM instances i JOIN servers s ON s.id = i.server_id
-            WHERE i.id = ${id} AND s.team_id = $1)`,
+          `(SELECT server_id FROM instances WHERE id = ${id} AND team_id = $1)`,
         )})`,
       );
     }

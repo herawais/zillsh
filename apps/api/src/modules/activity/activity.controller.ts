@@ -144,8 +144,8 @@ export class ActivityController {
       if (event.type === 'activity')
         frame('activity', event.activity, event.activity.id);
       else {
-        const { kind, id, projectId } = event;
-        frame('changed', { kind, id, ...(projectId ? { projectId } : {}) });
+        const { kind, id, instanceId } = event;
+        frame('changed', { kind, id, ...(instanceId ? { instanceId } : {}) });
         if (kind === 'member' && id === userId) void recheck();
       }
     };

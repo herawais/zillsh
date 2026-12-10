@@ -19,7 +19,8 @@ import {
   type InstanceRestoreJob,
 } from '../../engine/jobs.js';
 import { ActivityService } from '../activity/activity.service.js';
-import { Branch, Instance, Project } from '../projects/entities.js';
+import { Instance } from '../instances/entities.js';
+import { instanceLink } from '../instances/views.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Run } from '../servers/entities.js';
 import type {
@@ -37,6 +38,8 @@ import {
   type StorageAccess,
 } from './storage.js';
 
+const INSTANCE_ID = /^[a-z0-9]{8}$/;
+
 const toStorage = (s: BackupStorage): StorageDto => ({
   endpoint: s.endpoint,
   region: s.region,
@@ -51,6 +54,7 @@ const toStorage = (s: BackupStorage): StorageDto => ({
 const toBackup = (b: Backup): BackupDto => ({
   id: b.id,
   instanceId: b.instanceId,
+  name: b.sourceName,
   hostname: b.sourceHostname,
   kind: b.kind,
   status: b.status,
@@ -118,12 +122,11 @@ export class BackupsService {
 
   /** Newest first; `q` searches the source host name. Filters apply before counting. */
   async list(teamId: string, query: BackupsQuery): Promise<Page<BackupDto>> {
-    const { instanceId, projectId, status, q } = query;
+    const { instanceId, status, q } = query;
     const [rows, total] = await this.backups.findAndCount({
       where: {
         teamId,
         ...(instanceId ? { instanceId } : {}),
-        ...(projectId ? { projectId } : {}),
         ...(status ? { status } : {}),
         ...(q ? { sourceHostname: ILike(contains(q)) } : {}),
       },
@@ -133,32 +136,40 @@ export class BackupsService {
     return { rows: rows.map(toBackup), total };
   }
 
-  /** A backup of a branch's instance, made now (or by the schedule, T-031). */
+  /** One instance's backups; 404 for another team's instance. */
+  async listOfInstance(
+    teamId: string,
+    instanceId: string,
+    query: BackupsQuery,
+  ): Promise<Page<BackupDto>> {
+    const exists =
+      INSTANCE_ID.test(instanceId) &&
+      (await this.dataSource.manager.existsBy(Instance, {
+        id: instanceId,
+        teamId,
+      }));
+    if (!exists) throw new NotFoundException('Instance not found');
+    query.instanceId = instanceId;
+    return this.list(teamId, query);
+  }
+
+  /** A backup of an instance, made now (or by the schedule, T-031). */
   async backUp(
     teamId: string,
-    projectId: string,
-    branchName: string,
+    instanceId: string,
     userId: string | null,
     kind: 'manual' | 'scheduled' = 'manual',
   ): Promise<BackupDto> {
-    const { backup, run, projectName, serverId } =
-      await this.dataSource.transaction(async (manager) => {
+    const { backup, run, instance } = await this.dataSource.transaction(
+      async (manager) => {
+        const instance = INSTANCE_ID.test(instanceId)
+          ? await manager.findOneBy(Instance, { id: instanceId, teamId })
+          : null;
+        if (!instance) throw new NotFoundException('Instance not found');
         const storage = await manager.findOneBy(BackupStorage, { teamId });
         if (!storage)
           throw new ConflictException("Set up the team's backup storage first");
-        const project = await manager.findOneBy(Project, {
-          id: projectId,
-          teamId,
-        });
-        const branch =
-          project &&
-          (await manager.findOneBy(Branch, { projectId, name: branchName }));
-        const instance =
-          branch &&
-          (await manager.findOneBy(Instance, { branchId: branch.id }));
-        if (!project || !branch)
-          throw new NotFoundException('Branch not found');
-        if (!instance || instance.status !== 'running')
+        if (instance.status !== 'running')
           throw new ConflictException(
             'Only a running instance can be backed up',
           );
@@ -176,33 +187,27 @@ export class BackupsService {
             teamId,
             instanceId: instance.id,
             sourceInstanceId: instance.id,
+            sourceName: instance.name,
             sourceHostname: instance.hostname,
-            projectId,
             kind,
-            key: backupKey(storage.prefix, teamId, project.slug, instance.id),
+            key: backupKey(storage.prefix, teamId, instance.id),
             status: 'queued',
             runId: run.id,
             createdBy: userId,
           }),
         );
-        return {
-          backup,
-          run,
-          projectName: project.name,
-          serverId: instance.serverId,
-        };
-      });
+        return { backup, run, instance };
+      },
+    );
     const job: InstanceBackupJob = { backupId: backup.id, runId: run.id };
     await this.enqueue(INSTANCE_BACKUP, job, run.id);
     await this.activity.record({
       teamId,
       kind: 'backup.queued',
-      message: `${kind === 'scheduled' ? 'Scheduled backup' : 'Backup'} of ${branchName} on ${projectName} queued`,
-      link: `/teams/${teamId}/projects/${projectId}/instances/${backup.instanceId}`,
-      projectId,
-      branch: branchName,
-      instanceId: backup.instanceId,
-      serverId,
+      message: `${kind === 'scheduled' ? 'Scheduled backup' : 'Backup'} of ${instance.name} queued`,
+      link: `${instanceLink(teamId, instance.id)}/backups`,
+      instanceId: instance.id,
+      serverId: instance.serverId,
       actorId: userId,
     });
     return toBackup(backup);
@@ -221,25 +226,33 @@ export class BackupsService {
       if (backup.status !== 'success')
         throw new ConflictException('Only a finished backup can be restored');
       const instance = await manager.findOne(Instance, {
-        where: { id: instanceId },
-        relations: { branch: { project: true } },
-        lock: { mode: 'pessimistic_write', tables: ['instances'] },
+        where: { id: instanceId, teamId },
+        lock: { mode: 'pessimistic_write' },
       });
-      if (!instance || instance.branch.project.teamId !== teamId)
-        throw new NotFoundException('Instance not found');
+      if (!instance) throw new NotFoundException('Instance not found');
       if (confirm !== instance.hostname)
         throw new BadRequestException(
           "Type the instance's host name to confirm the restore",
         );
-      if (
-        instance.branch.stage === 'production' &&
-        backup.projectId !== instance.branch.projectId
-      )
+      if (instance.production && backup.sourceInstanceId !== instance.id)
         throw new ConflictException(
-          'Production only takes backups of its own project',
+          'A production instance only takes its own backups',
         );
       if (instance.status === 'removing')
         throw new ConflictException('This instance is being removed');
+      if (!instance.currentUpdateId)
+        throw new ConflictException(
+          'This instance has no database yet: run Update now first',
+        );
+      const [busy] = (await manager.query(
+        `SELECT 1 FROM updates u JOIN runs r ON r.id = u.run_id
+         WHERE u.instance_id = $1 AND r.status IN ('queued', 'running') LIMIT 1`,
+        [instance.id],
+      )) as unknown[];
+      if (busy)
+        throw new ConflictException(
+          'An update of this instance is queued or running: restore once it finishes',
+        );
       const run = await manager.save(
         manager.create(Run, {
           serverId: instance.serverId,
@@ -253,16 +266,13 @@ export class BackupsService {
     const { run, backup, instance } = queued;
     const job: InstanceRestoreJob = { backupId, instanceId, runId: run.id };
     await this.enqueue(INSTANCE_RESTORE, job, run.id);
-    const { branch } = instance;
     await this.activity.record({
       teamId,
       kind: 'restore.queued',
-      message: `Restore into ${branch.name} on ${branch.project.name} queued, from a backup of ${backup.sourceHostname}`,
-      link: `/teams/${teamId}/projects/${branch.projectId}/instances/${instanceId}`,
-      projectId: branch.projectId,
-      branch: branch.name,
+      message: `Restore into ${instance.name} queued, from a backup of ${backup.sourceName}`,
+      link: `${instanceLink(teamId, instance.id)}/backups`,
       instanceId,
-      // The backup's instance: production's feed shows its copy going to staging.
+      // The backup's instance, so its feed shows its copy going elsewhere.
       relatedInstanceId:
         backup.sourceInstanceId === instanceId ? null : backup.sourceInstanceId,
       serverId: instance.serverId,

@@ -2,10 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { openAlertMessage } from '../monitoring/alerts.service.js';
 import type { AlertKind } from '../monitoring/entities.js';
-import type { InstanceStatus } from '../projects/entities.js';
-import { instanceUsage, toInstanceDto } from '../projects/instance-usage.js';
+import { BackupStorage } from '../backups/entities.js';
+import { Instance } from '../instances/entities.js';
+import { instanceUsage } from '../instances/usage.js';
+import { storageHost, toInstanceDto, updateLink } from '../instances/views.js';
 import type { ServerStatus } from '../servers/entities.js';
-import type { Team } from '../teams/entities.js';
 import type {
   AttentionItemDto,
   AttentionKind,
@@ -19,8 +20,8 @@ const LIMIT = 25;
 const num = (v: string | number | null) => (v === null ? null : Number(v));
 
 /**
- * What the team's home page shows, in five queries whatever the team's size:
- * attention, production and its usage, servers, counts.
+ * What the team's home page shows, in a handful of queries whatever the
+ * team's size: attention, production and its usage, servers, counts.
  */
 @Injectable()
 export class OverviewService {
@@ -47,71 +48,69 @@ export class OverviewService {
       servers,
       serversTotal: Object.values(byStatus).reduce((a, b) => a + b, 0),
       serversByStatus: byStatus,
-      counts: { projects: counts.projects, instances: counts.instances },
+      counts: { instances: counts.instances },
     };
   }
 
   /**
-   * Branches whose latest finished build failed, servers whose bootstrap
+   * Instances whose latest finished update failed, servers whose bootstrap
    * failed, and open alerts: newest first.
    */
   private async attention(teamId: string) {
     const rows: {
       kind: AttentionKind;
       since: Date;
-      build_id: string | null;
-      project_id: string | null;
-      project_name: string | null;
-      branch: string | null;
+      update_id: string | null;
       instance_id: string | null;
+      instance_name: string | null;
       server_id: string | null;
       server_name: string | null;
       total: string;
     }[] = await this.dataSource.query(
       `WITH latest AS (
-         -- Finished builds only: a queued or running rebuild keeps the failure listed.
-         SELECT DISTINCT ON (bu.branch_id) bu.branch_id, bu.id AS build_id, r.status,
-                coalesce(r.finished_at, bu.created_at) AS at
-         FROM builds bu
-         JOIN runs r ON r.id = bu.run_id
-         JOIN branches br ON br.id = bu.branch_id
-         JOIN projects p ON p.id = br.project_id
-         WHERE p.team_id = $1 AND r.status IN ('success', 'failed')
-         ORDER BY bu.branch_id, bu.created_at DESC, bu.id DESC
+         -- Finished updates only: a queued or running one keeps the failure listed.
+         SELECT DISTINCT ON (u.instance_id) u.instance_id, u.id AS update_id, r.status,
+                coalesce(r.finished_at, u.created_at) AS at
+         FROM updates u
+         JOIN runs r ON r.id = u.run_id
+         JOIN instances i ON i.id = u.instance_id
+         WHERE i.team_id = $1 AND r.status IN ('success', 'failed')
+         ORDER BY u.instance_id, u.created_at DESC, u.id DESC
        ), items AS (
-         SELECT 'build.failed' AS kind, l.at AS since, l.build_id, p.id AS project_id,
-                p.name AS project_name, br.name AS branch, i.id AS instance_id,
-                i.server_id, NULL::varchar AS server_name
+         SELECT 'update.failed' AS kind, l.at AS since, l.update_id, i.id AS instance_id,
+                i.name AS instance_name, i.server_id, NULL::varchar AS server_name
          FROM latest l
-         JOIN branches br ON br.id = l.branch_id
-         JOIN projects p ON p.id = br.project_id
-         LEFT JOIN instances i ON i.branch_id = br.id
+         JOIN instances i ON i.id = l.instance_id
          WHERE l.status = 'failed'
          UNION ALL
          SELECT 'server.failed',
                 coalesce((SELECT max(coalesce(finished_at, created_at)) FROM runs
                           WHERE server_id = s.id AND playbook = 'server_bootstrap'), s.created_at),
-                NULL, NULL, NULL, NULL, NULL, s.id, s.name
+                NULL, NULL, NULL, s.id, s.name
          FROM servers s
          WHERE s.team_id = $1 AND s.status = 'failed'
          UNION ALL
-         SELECT 'alert.' || a.kind, a.opened_at, NULL, NULL, NULL, NULL, NULL, s.id, s.name
+         SELECT 'alert.' || a.kind, a.opened_at, NULL, NULL, NULL, s.id, s.name
          FROM alerts a
          JOIN servers s ON s.id = a.server_id
          WHERE s.team_id = $1 AND a.resolved_at IS NULL
        )
        SELECT *, count(*) OVER () AS total FROM items
-       ORDER BY since DESC, kind, project_name, branch, server_name
+       ORDER BY since DESC, kind, instance_name, server_name
        LIMIT ${LIMIT}`,
       [teamId],
     );
     const items = rows.map((r): AttentionItemDto => {
       const server = `/teams/${teamId}/servers/${r.server_id}`;
       const [message, link] =
-        r.kind === 'build.failed'
+        r.kind === 'update.failed'
           ? [
-              `Build of ${r.branch} on ${r.project_name} failed`,
-              `/teams/${teamId}/projects/${r.project_id}/builds/${r.build_id}`,
+              `Update of ${r.instance_name} failed`,
+              updateLink(
+                teamId,
+                r.instance_id as string,
+                r.update_id as string,
+              ),
             ]
           : r.kind === 'server.failed'
             ? [`Bootstrap of server ${r.server_name} failed`, server]
@@ -127,8 +126,6 @@ export class OverviewService {
         message,
         since: r.since,
         link,
-        projectId: r.project_id,
-        branch: r.branch,
         instanceId: r.instance_id,
         serverId: r.server_id,
       };
@@ -136,40 +133,26 @@ export class OverviewService {
     return { attention: items, attentionTotal: Number(rows[0]?.total ?? 0) };
   }
 
-  /** Instances of production branches, by project, with their usage as InstanceDto has it. */
+  /** The production instances, by name, with their cards. */
   private async production(teamId: string) {
-    const rows: {
-      id: string;
-      hostname: string;
-      status: InstanceStatus;
-      server_id: string;
-      branch: string;
-      project_id: string;
-      project_name: string;
-      tls: Team['tls'];
-      total: string;
-    }[] = await this.dataSource.query(
-      `SELECT i.id, i.hostname, i.status, i.server_id, br.name AS branch,
-              p.id AS project_id, p.name AS project_name, t.tls, count(*) OVER () AS total
-       FROM instances i
-       JOIN branches br ON br.id = i.branch_id
-       JOIN projects p ON p.id = br.project_id
-       JOIN teams t ON t.id = p.team_id
-       WHERE p.team_id = $1 AND br.stage = 'production'
-       ORDER BY p.name, p.id
-       LIMIT ${LIMIT}`,
-      [teamId],
-    );
-    const instances = rows.map((r) => ({ ...r, serverId: r.server_id }));
+    const [instances, total] = await this.dataSource.manager
+      .createQueryBuilder(Instance, 'i')
+      .innerJoinAndSelect('i.server', 'server')
+      .innerJoinAndSelect('i.team', 'team')
+      .where('i.teamId = :teamId AND i.production', { teamId })
+      .orderBy('i.name', 'ASC')
+      .limit(LIMIT)
+      .getManyAndCount();
     const usage = await instanceUsage(this.dataSource, instances);
+    const storage = await this.dataSource.manager.findOneBy(BackupStorage, {
+      teamId,
+    });
+    const host = storageHost(storage?.endpoint);
     return {
-      production: instances.map((i) => ({
-        ...toInstanceDto(i, i.tls, usage.get(i.id)),
-        projectId: i.project_id,
-        projectName: i.project_name,
-        branch: i.branch,
-      })),
-      productionTotal: Number(rows[0]?.total ?? 0),
+      production: instances.map((i) =>
+        toInstanceDto(i, i.server.name, i.team.tls, usage.get(i.id), host),
+      ),
+      productionTotal: total,
     };
   }
 
@@ -214,16 +197,11 @@ export class OverviewService {
 
   private async counts(teamId: string) {
     const [row]: {
-      projects: number;
       instances: number;
       servers: Partial<Record<ServerStatus, number>>;
     }[] = await this.dataSource.query(
       `SELECT
-         (SELECT count(*)::int FROM projects WHERE team_id = $1) AS projects,
-         (SELECT count(*)::int FROM instances i
-          JOIN branches br ON br.id = i.branch_id
-          JOIN projects p ON p.id = br.project_id
-          WHERE p.team_id = $1) AS instances,
+         (SELECT count(*)::int FROM instances WHERE team_id = $1) AS instances,
          (SELECT coalesce(json_object_agg(status, n), '{}'::json)
           FROM (SELECT status, count(*)::int AS n FROM servers WHERE team_id = $1 GROUP BY status) s
          ) AS servers`,
