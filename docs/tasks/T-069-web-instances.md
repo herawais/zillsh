@@ -2,7 +2,7 @@
 id: T-069
 title: Instances, repositories and updates in the dashboard
 area: web
-status: todo
+status: done
 depends_on: [T-065, T-067]
 ---
 
