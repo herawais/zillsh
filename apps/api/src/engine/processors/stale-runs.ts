@@ -9,9 +9,9 @@ const INTERRUPTED = 'Interrupted: Zillsh restarted during this run\n';
 
 /**
  * When the engine starts, runs a previous process left `running` can never
- * finish: mark them failed, with their servers, and drop the settings an
- * interrupted settings run was applying. Queued runs are left alone,
- * because their jobs survive in Redis and will run.
+ * finish: mark them failed, with their servers. An instance an interrupted
+ * update was creating is `failed`; one it was updating is `running` again.
+ * Queued runs are left alone, because their jobs survive in Redis and will run.
  */
 // ponytail: assumes one engine process. With several, a starting process
 // would fail runs another one is still executing; track the owner first.
@@ -38,9 +38,12 @@ export class StaleRuns implements OnApplicationBootstrap {
         `UPDATE servers SET status = 'failed' WHERE id = ANY($1)`,
         [rows.map((row) => row.server_id)],
       );
-      // A settings change that never finished: the applied settings stay.
       await manager.query(
-        `UPDATE instances SET pending_settings = NULL WHERE settings_run_id = ANY($1)`,
+        `UPDATE instances i
+         SET status = CASE WHEN i.current_update_id IS NULL THEN 'failed' ELSE 'running' END
+         FROM updates u
+         WHERE u.run_id = ANY($1) AND u.instance_id = i.id
+           AND i.status IN ('creating', 'updating')`,
         [rows.map((row) => row.id)],
       );
       this.logger.warn(`Marked ${rows.length} interrupted run(s) as failed`);

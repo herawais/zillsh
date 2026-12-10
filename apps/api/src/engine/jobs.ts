@@ -11,32 +11,24 @@ export interface ServerBootstrapJob {
   runId: string;
 }
 
-/** Deploy a build as its branch's instance with the instance_deploy playbook. */
-export const INSTANCE_DEPLOY = 'instance.deploy';
+/**
+ * Run an update of an instance with the instance_deploy playbook: bring it to
+ * its attached repositories, with the database mode and upgrade the update
+ * holds (M12). Replaces T-019's instance.deploy.
+ */
+export const INSTANCE_UPDATE = 'instance.update';
 
-export interface InstanceDeployJob {
-  buildId: string;
-  /** The queued Run that records this deploy. */
+export interface InstanceUpdateJob {
+  updateId: string;
+  /** The queued Run that records this update. */
   runId: string;
 }
 
-/** Remove an instance with the instance_remove playbook, then delete it and its branch. */
+/** Remove an instance with the instance_remove playbook, then delete it with its repositories and updates. */
 export const INSTANCE_REMOVE = 'instance.remove';
 
 export interface InstanceRemoveJob {
   instanceId: string;
-  runId: string;
-}
-
-/**
- * Apply an instance's pending settings with the instance_configure playbook
- * (T-061). They become its applied settings only if the run succeeds.
- */
-export const INSTANCE_CONFIGURE = 'instance.configure';
-
-export interface InstanceConfigureJob {
-  instanceId: string;
-  /** The queued Run that records this change: the instance's settings run. */
   runId: string;
 }
 
