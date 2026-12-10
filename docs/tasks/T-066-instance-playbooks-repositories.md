@@ -2,7 +2,7 @@
 id: T-066
 title: Instance playbooks for attached repositories, a created database and configuration files
 area: ansible
-status: todo
+status: done
 depends_on: [T-062]
 ---
 
