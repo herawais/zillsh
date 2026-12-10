@@ -2,7 +2,7 @@
 id: T-068
 title: odoo.conf and requirements.txt as versioned files in the API
 area: api
-status: todo
+status: done
 depends_on: [T-067]
 ---
 
