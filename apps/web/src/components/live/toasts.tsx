@@ -11,11 +11,13 @@ type Activity = components["schemas"]["ActivityDto"];
 
 /**
  * The outcomes worth a toast: TOAST_KINDS in docs/api/events.md. Queued kinds and
- * stage changes echo a click; the page shows them, nothing toasts.
+ * the echoes of a click (production switched, a repository attached or detached)
+ * update the page; nothing toasts.
  */
 const TOAST_KINDS = new Set<Activity["kind"]>([
-  "build.succeeded",
-  "build.failed",
+  "update.succeeded",
+  "update.failed",
+  "instance.created",
   "settings.applied",
   "settings.failed",
   "backup.succeeded",
@@ -29,7 +31,7 @@ const TOAST_KINDS = new Set<Activity["kind"]>([
 const MAX_TOASTS = 3;
 
 /**
- * Toasts the current team's finished builds, settings runs, backups and restores and its alerts,
+ * Toasts the current team's finished updates, new instances, settings runs, backups and restores and its alerts,
  * each with a link to it, for jobs started in this tab too. At most three: a new
  * one dismisses the oldest.
  */

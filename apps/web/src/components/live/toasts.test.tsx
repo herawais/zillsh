@@ -8,11 +8,9 @@ type Activity = components["schemas"]["ActivityDto"];
 
 const activity = (fields: Partial<Activity>): Activity => ({
   id: "1",
-  kind: "build.succeeded",
-  message: "Build of main on Shop succeeded",
+  kind: "update.succeeded",
+  message: "Update of shop succeeded",
   link: null,
-  projectId: "p1",
-  branch: "main",
   instanceId: "k3x9m2pa",
   relatedInstanceId: null,
   serverId: "s1",
@@ -40,31 +38,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("toasts a failed build with a link, but not a queued one", async () => {
+test("toasts a failed update with a link, but not a queued one or a click's echo", async () => {
   render(<LiveToasts />);
-  arrive({ id: "1", kind: "build.queued", message: "Build of main on Shop queued" });
-  arrive({ id: "2", kind: "stage.changed", message: "main on Shop is now production" });
+  arrive({ id: "1", kind: "update.queued", message: "Update of shop queued" });
+  arrive({ id: "2", kind: "instance.production_changed", message: "shop is now production" });
   arrive({
     id: "3",
-    kind: "build.failed",
-    message: "Build of main on Shop failed",
-    link: "/teams/t1/projects/p1/builds/b1",
+    kind: "update.failed",
+    message: "Update of shop failed",
+    link: "/teams/t1/instances/k3x9m2pa/updates/u1",
   });
 
-  expect(await screen.findByText("Build of main on Shop failed")).toBeDefined();
-  const link = screen.getByRole("link", { name: "View Build of main on Shop failed" });
-  expect(link.getAttribute("href")).toBe("/teams/t1/projects/p1/builds/b1");
-  expect(screen.queryByText("Build of main on Shop queued")).toBeNull();
-  expect(screen.queryByText("main on Shop is now production")).toBeNull();
+  expect(await screen.findByText("Update of shop failed")).toBeDefined();
+  const link = screen.getByRole("link", { name: "View Update of shop failed" });
+  expect(link.getAttribute("href")).toBe("/teams/t1/instances/k3x9m2pa/updates/u1");
+  expect(screen.queryByText("Update of shop queued")).toBeNull();
+  expect(screen.queryByText("shop is now production")).toBeNull();
   expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
 });
 
 test("keeps at most three toasts", async () => {
   render(<LiveToasts />);
   const outcomes: [Activity["kind"], string][] = [
-    ["build.succeeded", "Build of main on Shop succeeded"],
-    ["backup.failed", "Backup of main on Shop failed"],
-    ["restore.succeeded", "Restore into staging on Shop succeeded"],
+    ["instance.created", "Instance shop created"],
+    ["backup.failed", "Backup of shop failed"],
+    ["restore.succeeded", "Restore into shop-test succeeded"],
     ["alert.raised", "Disk of box-1 above 90 %"],
     ["server.unreachable", "Server box-1 is unreachable"],
   ];
@@ -72,31 +70,31 @@ test("keeps at most three toasts", async () => {
 
   // The newest three stay; the older ones are dismissed.
   expect(await screen.findByText("Server box-1 is unreachable")).toBeDefined();
-  await waitFor(() => expect(screen.queryByText("Build of main on Shop succeeded")).toBeNull());
-  await waitFor(() => expect(screen.queryByText("Backup of main on Shop failed")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Instance shop created")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Backup of shop failed")).toBeNull());
   const shown = [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => toast.textContent);
   expect(shown).toHaveLength(3);
-  expect(shown.join(" ")).toContain("Restore into staging on Shop succeeded");
+  expect(shown.join(" ")).toContain("Restore into shop-test succeeded");
   expect(shown.join(" ")).toContain("Disk of box-1 above 90 %");
 });
 
 test("toasts a settings run's outcome, but not its queueing", async () => {
   render(<LiveToasts />);
-  const link = "/teams/t1/projects/p1/instances/k3x9m2pa/settings";
-  arrive({ id: "1", kind: "settings.queued", message: "Settings change for main on Shop queued", link });
-  arrive({ id: "2", kind: "settings.applied", message: "Settings applied to main on Shop", link });
-  arrive({ id: "3", kind: "settings.failed", message: "Settings change for main on Shop failed", link });
+  const link = "/teams/t1/instances/k3x9m2pa/settings";
+  arrive({ id: "1", kind: "settings.queued", message: "Settings change for shop queued", link });
+  arrive({ id: "2", kind: "settings.applied", message: "Settings applied to shop", link });
+  arrive({ id: "3", kind: "settings.failed", message: "Settings change for shop failed", link });
 
-  expect(await screen.findByText("Settings applied to main on Shop")).toBeDefined();
-  expect(await screen.findByText("Settings change for main on Shop failed")).toBeDefined();
-  expect(screen.queryByText("Settings change for main on Shop queued")).toBeNull();
-  const view = screen.getByRole("link", { name: "View Settings change for main on Shop failed" });
+  expect(await screen.findByText("Settings applied to shop")).toBeDefined();
+  expect(await screen.findByText("Settings change for shop failed")).toBeDefined();
+  expect(screen.queryByText("Settings change for shop queued")).toBeNull();
+  const view = screen.getByRole("link", { name: "View Settings change for shop failed" });
   expect(view.getAttribute("href")).toBe(link);
-  // A success and an error, as for builds (earlier tests' toasts may still be there).
+  // A success and an error, as for updates (earlier tests' toasts may still be there).
   const typeOf = (message: string) =>
     [...document.querySelectorAll("[data-sonner-toast]")]
       .find((toast) => toast.textContent?.includes(message))
       ?.getAttribute("data-type");
-  expect(typeOf("Settings applied to main on Shop")).toBe("success");
-  expect(typeOf("Settings change for main on Shop failed")).toBe("error");
+  expect(typeOf("Settings applied to shop")).toBe("success");
+  expect(typeOf("Settings change for shop failed")).toBe("error");
 });

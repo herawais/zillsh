@@ -13,30 +13,28 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 /**
  * An instance's Backups tab: a page of its backups, newest first, filtered by
  * status on the server, to download and restore by role. "Back up now" is in
- * the record's "⋯" menu, and on its Overview.
+ * the record's "⋯" menu.
  */
 export async function InstanceBackups({
   teamId,
-  projectId,
   instanceId,
   role,
   query,
 }: {
   teamId: string;
-  projectId: string;
   instanceId: string;
   role: Role;
   /** The page's ?page=, ?q= and ?status=. */
   query: Record<string, string | string[] | undefined>;
 }) {
-  const instance = await getInstance(teamId, projectId, instanceId);
+  const instance = await getInstance(teamId, instanceId);
   const { offset, limit } = pageOf(query.page);
   const search = one(query.q)?.trim() || undefined;
   // Only the API's statuses; anything else lists them all.
   const statuses = Object.keys(statusWords.backup) as (keyof typeof statusWords.backup)[];
   const wanted = statuses.find((known) => known === one(query.status));
-  const { data: backups, response } = await serverApi((await cookies()).toString()).GET("/teams/{teamId}/backups", {
-    params: { path: { teamId }, query: { instanceId, limit, offset, q: search, status: wanted } },
+  const { data: backups, response } = await serverApi((await cookies()).toString()).GET("/teams/{teamId}/instances/{instanceId}/backups", {
+    params: { path: { teamId, instanceId }, query: { limit, offset, q: search, status: wanted } },
   });
   if (!backups) throw new Error(`GET backups answered ${response.status}`);
   const size = (bytes: number | null) => (bytes == null ? "–" : formatBytes(bytes));

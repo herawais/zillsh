@@ -12,7 +12,7 @@ type Activity = components["schemas"]["ActivityDto"];
  */
 export type LiveEvent =
   | { type: "activity"; activity: Activity }
-  | { type: "changed"; kind: string; id: string; projectId?: string }
+  | { type: "changed"; kind: string; id: string; instanceId?: string }
   | { type: "reset" };
 
 export type LiveStatus = "live" | "reconnecting";

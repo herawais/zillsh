@@ -59,11 +59,9 @@ function setVisibility(state: DocumentVisibilityState) {
 
 const activity = (fields: Partial<Activity>): Activity => ({
   id: "1",
-  kind: "build.succeeded",
-  message: "Build of main on Shop succeeded",
+  kind: "update.succeeded",
+  message: "Update of shop succeeded",
   link: null,
-  projectId: null,
-  branch: null,
   instanceId: null,
   relatedInstanceId: null,
   serverId: null,
@@ -111,8 +109,8 @@ test("refreshes at most once a second for a burst of events", () => {
 
   // More within the second: one refresh when it is over, not before.
   act(() => vi.advanceTimersByTime(300));
-  source.emit("changed", { kind: "build", id: "b1", projectId: "p1" });
-  source.emit("changed", { kind: "build", id: "b1", projectId: "p1" });
+  source.emit("changed", { kind: "update", id: "u1", instanceId: "k3x9m2pa" });
+  source.emit("changed", { kind: "update", id: "u1", instanceId: "k3x9m2pa" });
   act(() => vi.advanceTimersByTime(699));
   expect(router.refresh).toHaveBeenCalledTimes(1);
   act(() => vi.advanceTimersByTime(1));
@@ -124,7 +122,7 @@ test("refreshes at most once a second for a burst of events", () => {
   expect(seen).toHaveLength(6);
   expect(seen[0]).toEqual({ type: "activity", activity: activity({ id: "41" }) });
   expect(seen[3]).toEqual({ type: "changed", kind: "instance", id: "k3x9m2pa" });
-  expect(seen[4]).toEqual({ type: "changed", kind: "build", id: "b1", projectId: "p1" });
+  expect(seen[4]).toEqual({ type: "changed", kind: "update", id: "u1", instanceId: "k3x9m2pa" });
 });
 
 test("closes the stream when the tab is hidden and refreshes once when it is shown again", () => {

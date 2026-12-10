@@ -16,11 +16,9 @@ afterEach(() => {
 
 const activity = (fields: Partial<Activity>): Activity => ({
   id: "1",
-  kind: "build.succeeded",
-  message: "Build of main on Shop succeeded",
-  link: "/teams/t1/projects/p1/builds/b1",
-  projectId: "p1",
-  branch: "main",
+  kind: "update.succeeded",
+  message: "Update of shop succeeded",
+  link: "/teams/t1/instances/k3x9m2pa/updates/u1",
   instanceId: "k3x9m2pa",
   relatedInstanceId: null,
   serverId: "s1",
@@ -30,37 +28,35 @@ const activity = (fields: Partial<Activity>): Activity => ({
 });
 
 test("lists the latest activity, refetches when activity arrives, and links to all of it", async () => {
-  const queued = activity({ id: "41", kind: "build.queued", message: "Build of main on Shop queued" });
+  const queued = activity({ id: "41", kind: "update.queued", message: "Update of shop queued" });
   get.mockResolvedValue({ data: [queued] });
-  render(<ActivityFeed teamId="t1" projectId="p1" />);
+  render(<ActivityFeed teamId="t1" instanceId="k3x9m2pa" />);
 
   const feed = screen.getByRole("region", { name: "Activity" });
-  expect(await screen.findByText("Build of main on Shop queued")).toBeDefined();
+  expect(await screen.findByText("Update of shop queued")).toBeDefined();
   expect(feed.textContent).toMatch(/Mia, .*(now|minute)/);
   expect(get).toHaveBeenCalledWith("/teams/{teamId}/activity", {
-    params: { path: { teamId: "t1" }, query: { projectId: "p1", instanceId: undefined, limit: 10 } },
+    params: { path: { teamId: "t1" }, query: { instanceId: "k3x9m2pa", limit: 10 } },
   });
-  // "View all" opens the team's Activity, filtered to this project.
+  // "View all" opens the team's Activity, filtered to this instance.
   expect(screen.getByRole("link", { name: "View all activity" }).getAttribute("href")).toBe(
-    "/teams/t1/activity?projectId=p1",
+    "/teams/t1/activity?instanceId=k3x9m2pa",
   );
 
   // A change that isn't history needs no new list; new activity does.
-  act(() => emitLiveEvent({ type: "changed", kind: "build", id: "b1", projectId: "p1" }));
+  act(() => emitLiveEvent({ type: "changed", kind: "update", id: "u1", instanceId: "k3x9m2pa" }));
   get.mockResolvedValue({ data: [activity({ id: "42" }), queued] });
   act(() => emitLiveEvent({ type: "activity", activity: activity({ id: "42" }) }));
-  const link = await screen.findByRole("link", { name: "Build of main on Shop succeeded" });
-  expect(link.getAttribute("href")).toBe("/teams/t1/projects/p1/builds/b1");
+  const link = await screen.findByRole("link", { name: "Update of shop succeeded" });
+  expect(link.getAttribute("href")).toBe("/teams/t1/instances/k3x9m2pa/updates/u1");
   await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
 });
 
 test("says so when it cannot be loaded, and when there is no activity yet", async () => {
   get.mockResolvedValueOnce({ error: { statusCode: 503 } });
-  render(<ActivityFeed teamId="t1" instanceId="k3x9m2pa" />);
+  render(<ActivityFeed teamId="t1" />);
   expect(await screen.findByText("Activity could not be loaded.")).toBeDefined();
-  expect(screen.getByRole("link", { name: "View all activity" }).getAttribute("href")).toBe(
-    "/teams/t1/activity?instanceId=k3x9m2pa",
-  );
+  expect(screen.getByRole("link", { name: "View all activity" }).getAttribute("href")).toBe("/teams/t1/activity");
 
   // After a reconnect it tries again.
   get.mockResolvedValueOnce({ data: [] });
