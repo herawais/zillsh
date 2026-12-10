@@ -2,7 +2,7 @@
 id: T-065
 title: Every page at full width, forms as two-column sections
 area: web
-status: todo
+status: done
 depends_on: [T-062]
 ---
 
