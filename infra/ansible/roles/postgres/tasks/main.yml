@@ -17,11 +17,48 @@
   ansible.builtin.command:
     argv: [pg_createcluster, "{{ postgres_version }}", main, --port, "5432", --start]
     creates: /etc/postgresql/{{ postgres_version }}/main
-  vars:
-    postgres_version: "{{ postgres_package.stdout | regex_replace('\\+.*$', '') }}"
 
+# On Ubuntu the unit postgresql is only an umbrella: it runs /bin/true and
+# succeeds whether its clusters start or not. Each cluster is a unit of its own.
 - name: Keep Postgres running
   ansible.builtin.systemd_service:
     name: postgresql
     state: started
     enabled: true
+
+# A cluster that can't start (a broken certificate, say) fails the bootstrap
+# here, with its log, instead of the server's first instance failing later.
+- name: Start Postgres's cluster main and check it answers
+  block:
+    - name: Keep Postgres's cluster main running
+      ansible.builtin.systemd_service:
+        name: postgresql@{{ postgres_version }}-main
+        state: started
+        enabled: true
+
+    - name: Check Postgres's cluster main answers on port 5432
+      become: true
+      become_user: postgres
+      ansible.builtin.command:
+        argv: [psql, --host=/var/run/postgresql, --port=5432, --no-psqlrc, --tuples-only, --command=select 1]
+      register: postgres_check
+      until: postgres_check.rc == 0
+      retries: 5
+      delay: 2
+      changed_when: false
+
+  rescue:
+    # The log holds no secrets; still, only its last 20 lines are shown.
+    - name: Read the cluster's last log lines
+      ansible.builtin.command:
+        argv: [tail, --lines=20, "{{ postgres_log }}"]
+      register: postgres_log_tail
+      changed_when: false
+      failed_when: false
+
+    - name: Report that Postgres's cluster main doesn't start
+      ansible.builtin.fail:
+        msg: >-
+          {{ ["Postgres's cluster main (" ~ postgres_version ~ ") on port 5432 doesn't start."]
+             + ((["The last lines of " ~ postgres_log ~ ":"] + postgres_log_tail.stdout_lines)
+                if postgres_log_tail.stdout_lines else []) }}
