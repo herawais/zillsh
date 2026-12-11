@@ -13,7 +13,7 @@ Hosted alternatives to odoo.sh exist, but none is open source. Zillsh is for Odo
 ## How it works
 
 - **Control plane:** a NestJS API and a Next.js dashboard, installed with Docker Compose.
-- **Your servers:** plain Ubuntu 24.04 machines (26.04 is next). Zillsh configures them over SSH with Ansible and installs no agent.
+- **Your servers:** plain Ubuntu 24.04 or 26.04 machines. Zillsh configures them over SSH with Ansible and installs no agent.
 - **Odoo:** runs natively, with no containers. Each instance has its own Linux user, systemd service, Python environment, Postgres database and Nginx site.
 
 Details: [architecture overview](docs/architecture/overview.md).
@@ -30,7 +30,7 @@ Details: [architecture overview](docs/architecture/overview.md).
 
 ## Install
 
-The control plane runs on any Linux host with Docker. The installer takes Ubuntu 24.04 or 26.04, and installs Zillsh there with Docker or without it. Odoo does not run there: it runs natively on the servers Zillsh manages, which run Ubuntu 24.04 for now.
+The control plane runs on any Linux host with Docker. The installer takes Ubuntu 24.04 or 26.04, and installs Zillsh there with Docker or without it. Odoo does not run there: it runs natively on the servers Zillsh manages, which run Ubuntu 24.04 or 26.04.
 
 ### One-line installer
 
@@ -115,7 +115,6 @@ On a single VPS, Zillsh can manage the machine it runs on. In the dashboard, **A
 - **Root must be able to log in with a key.** If `sshd -T` shows `permitrootlogin no`, the installer leaves the option off and says why. Zillsh never changes a server's SSH settings.
 - **The trade-off:** an Odoo instance that escapes its Linux user here could reach Zillsh and the SSH keys of your other servers. For production with several servers, run Zillsh on a machine of its own.
 - Bootstrap then sets up the machine as any managed server: native Postgres on port 5432 and Nginx on 80 and 443, beside Zillsh's containers, which publish only the dashboard's port 3000. Without Docker, Zillsh's own PostgreSQL stays on 127.0.0.1:5433, and the bootstrap installs the PostgreSQL that Ubuntu's `postgresql` package names, as on any server. Zillsh stays in `/opt/zillsh`; the managed server's files go in `/opt/zill`.
-- **Not on Ubuntu 26.04 yet:** managed servers run 24.04 for now, so on a 26.04 machine the bootstrap stops at its release check.
 
 ### Install by hand
 
