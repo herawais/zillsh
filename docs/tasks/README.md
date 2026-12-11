@@ -4,7 +4,7 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 
 ## M14: Slack and webhook alerts
 
-From the roadmap's "Next: M14". Decision: [0006](../decisions/0006-alert-destinations.md). Design: [the M14 spec](../superpowers/specs/2026-12-11-alert-destinations-design.md). M14 is done when T-075's full browser suite passes.
+From the roadmap's "Next: M14". Decision: [0006](../decisions/0006-alert-destinations.md). Design: [the M14 spec](../superpowers/specs/2026-12-11-alert-destinations-design.md). M14 is done: T-074, T-064 and T-075 are on `main`, and T-075's browser suite passed all 50 tests on 2026-12-11.
 
 | Task | Area | Depends on |
 |---|---|---|

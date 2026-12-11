@@ -17,12 +17,12 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M10 Instance settings** (done) | An instance's Settings tab edits its Odoo configuration and its extra Python packages. "Save and restart" applies them at once, and deploys keep them |
 | **M11 Ubuntu 26.04** (cut to the installer) | Zillsh installs on Ubuntu 26.04. Managing 26.04 servers was dropped on 2026-12-10, and managed servers stay on 24.04 |
 | **M12 Instances first** (done) | Create an Odoo instance, then attach repositories to it, Enterprise included, as on CloudPepper. Edit `odoo.conf` and `requirements.txt` as files with a diff. Every page uses the full width, and the Overview is a dashboard |
-| **M14 Slack and webhook alerts** | Send notifications to several destinations, Slack or signed JSON, each choosing its events and optionally only Production instances. Successes too, without filling the bell |
+| **M14 Slack and webhook alerts** (done) | Send notifications to several destinations, Slack or signed JSON, each choosing its events and optionally only Production instances. Successes too, without filling the bell |
 | **M13 Install without Docker** (done) | `install.sh --mode native` installs Zillsh on the host: Node, PostgreSQL 18 and Redis 8 pinned from upstream, systemd units, Nginx with a domain |
 
 ## Status
 
-M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062, except the on-hold M9 (T-057 to T-059), is on `main`. M11 was cut to the installer: T-063 is on `main`, and T-064 was dropped on 2026-12-10. M12 is done ([decision 0004](decisions/0004-instances-first.md)): T-065 to T-071 are on `main`. Its full API suite passed 288 of 288, every deploy spec included, in 39 minutes, and its full browser suite 50 of 50 in 50 minutes. Each suite needed one fix to an outdated test and a rerun of that spec alone. M13 is done ([decision 0005](decisions/0005-install-without-docker.md)): T-072 and T-073 are on `main`. `install.sh --mode native` installs Zillsh without Docker on 24.04 and 26.04. Every installer case passed: the Docker cases and the native ones on 24.04, and a native fresh install on 26.04. Failed cases were fixed and rerun on their own, as the owner's rule asks. M14, Slack and webhook alerts, is next ([decision 0006](decisions/0006-alert-destinations.md)). M10 (T-060 to T-062) added instance settings: Odoo options and extra Python packages, applied with a restart and kept by deploys; its full browser suite passed 45 of 45 in 30 minutes. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
+M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062, except the on-hold M9 (T-057 to T-059), is on `main`. M11 was cut to the installer: T-063 is on `main`, and T-064 was dropped on 2026-12-10. M12 is done ([decision 0004](decisions/0004-instances-first.md)): T-065 to T-071 are on `main`. Its full API suite passed 288 of 288, every deploy spec included, in 39 minutes, and its full browser suite 50 of 50 in 50 minutes. Each suite needed one fix to an outdated test and a rerun of that spec alone. M13 is done ([decision 0005](decisions/0005-install-without-docker.md)): T-072 and T-073 are on `main`. `install.sh --mode native` installs Zillsh without Docker on 24.04 and 26.04. Every installer case passed: the Docker cases and the native ones on 24.04, and a native fresh install on 26.04. Failed cases were fixed and rerun on their own, as the owner's rule asks. M14 is done ([decision 0006](decisions/0006-alert-destinations.md)): T-074, T-064 and T-075 are on `main`. Notifications go to destinations, Slack-format or signed JSON, and managed servers may run Ubuntu 26.04. Its browser suite passed all 50 tests, with one outdated expectation fixed and only what failed or never ran rerun, as the owner's rule asks. M10 (T-060 to T-062) added instance settings: Odoo options and extra Python packages, applied with a restart and kept by deploys; its full browser suite passed 45 of 45 in 30 minutes. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
 
 ## M8 (done)
 
@@ -37,7 +37,7 @@ M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062,
   - Recent activity, and a summary of the servers.
   - Needs a small API summary endpoint, then the page on the kit.
 
-## Next: M14 Slack and webhook alerts (planned: T-074, T-075)
+## M14 Slack and webhook alerts (done: T-074, T-075, with T-064)
 
 The owner's next priority after M13, decided in [decision 0006](decisions/0006-alert-destinations.md) and designed in [the M14 spec](superpowers/specs/2026-12-11-alert-destinations-design.md):
 
@@ -48,6 +48,13 @@ The owner's next priority after M13, decided in [decision 0006](decisions/0006-a
 - **Webhook URLs are stored encrypted,** and delivery connects only to the address it checked.
 
 T-074 (api) builds destinations, delivery and the events. T-075 (web) rebuilds the Notifications settings page. M14 is done when T-075's full browser suite passes.
+
+Done on 2026-12-11:
+- **T-074's API suites and three deploy specs passed.** Before merge it also blocked multicast, reserved ranges, and private IPv4 inside NAT64 and 6to4.
+- **T-064, revived during M14,** made Ubuntu 26.04 a managed-server release. The six deploy specs passed on 26.04. It also adds a plain sudo message and refuses a restore onto an older Postgres.
+- **T-075's browser suite passed all 50 tests:**
+  - Its first run stopped on its own test's outdated URL-hint expectation.
+  - Once that was fixed, that test and the 25 that hadn't run passed. Only `overview.spec.ts` needed a rerun, and it then passed: it raced `settings.spec.ts`'s restart for a memory reading.
 
 ## M13 Install without Docker (done: T-072, T-073)
 
@@ -95,8 +102,8 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 
 1. ~~Instances first (M12).~~ Done.
 2. ~~Install Zillsh without Docker (M13).~~ Done.
-3. Slack and webhook alerts (M14). **Next.**
-4. Cloud provider integrations, after a brainstorm.
+3. ~~Slack and webhook alerts (M14).~~ Done, with managed servers on Ubuntu 26.04 (T-064).
+4. Cloud provider integrations, after a brainstorm. **Next.**
 5. Backups record their Odoo version (a follow-up below), and their Postgres version, so the API can refuse a restore onto an older Postgres before queueing it. T-064's restore playbook already refuses one before changing anything.
 6. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
 
@@ -229,6 +236,8 @@ Start with 1 and 2 for Hetzner and DigitalOcean, the most common hosts for Odoo,
 
 Found while building v1, none blocking. Each becomes a task when the owner plans it.
 
+- **The Notifications page doesn't update live** when a delivery fails in the background; the row shows it on the next load (T-075).
+- **`overview.spec.ts` races `settings.spec.ts`** for shop's memory reading while Odoo restarts. Reload until a reading shows, or have the API take the newest reading with memory (T-075).
 - **The web shell on Ubuntu 26.04 prints systemd's OSC 3008 sequences** from the instance's login shell (found in T-064). The dashboard's xterm.js should ignore them. Web area.
 - **A removal marks its run succeeded before it deletes the instance** (found in T-074). For a moment the instance still exists after its removal says it's done. `backup-jobs.spec.ts` waits for it. Swap the order in the engine's removal job.
 - **Rolling out an Odoo source update** (open decision 9) is not built. Odoo Enterprise is covered by M12: it is attached to an instance as a repository.
