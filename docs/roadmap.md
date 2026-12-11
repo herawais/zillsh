@@ -18,6 +18,7 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M11 Ubuntu 26.04** (cut to the installer) | Zillsh installs on Ubuntu 26.04. Managing 26.04 servers was dropped on 2026-12-10, and managed servers stay on 24.04 |
 | **M12 Instances first** (done) | Create an Odoo instance, then attach repositories to it, Enterprise included, as on CloudPepper. Edit `odoo.conf` and `requirements.txt` as files with a diff. Every page uses the full width, and the Overview is a dashboard |
 | **M14 Slack and webhook alerts** (done) | Send notifications to several destinations, Slack or signed JSON, each choosing its events and optionally only Production instances. Successes too, without filling the bell |
+| **M15 A compact dashboard** | A left sidebar, a slim page bar, 13px text and 36px rows, hairline lists, a glyph and a word for each status, Instances as a list, and ⌘K with shortcuts, like Linear |
 | **M13 Install without Docker** (done) | `install.sh --mode native` installs Zillsh on the host: Node, PostgreSQL 18 and Redis 8 pinned from upstream, systemd units, Nginx with a domain |
 
 ## Status
@@ -36,6 +37,18 @@ M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062,
   - **Production:** each production instance with its status, memory and last backup.
   - Recent activity, and a summary of the servers.
   - Needs a small API summary endpoint, then the page on the kit.
+
+## Next: M15 A compact dashboard (planned: T-076, T-077)
+
+The owner asked for a compact dashboard, like Linear, on 2026-12-11, ahead of cloud integrations. Decided in [decision 0007](decisions/0007-compact-dashboard.md) and designed in [the M15 spec](superpowers/specs/2026-12-11-compact-dashboard-design.md):
+
+- a left sidebar instead of the top header, and a 44px page bar on every page
+- 13px text, 36px rows and 28px buttons; hairline lists instead of boxed cards
+- a glyph and a word for each status, with today's colors
+- Instances as a list by default
+- ⌘K to jump anywhere and run the page's actions, and a few shortcuts
+
+T-076 builds the design and runs the milestone's full browser suite. T-077 adds ⌘K and the shortcuts. No API change.
 
 ## M14 Slack and webhook alerts (done: T-074, T-075, with T-064)
 
@@ -98,14 +111,15 @@ T-063 is merged: the installer takes 24.04 and 26.04, and `ZILL_TESTSERVER_UBUNT
 
 The roadmap's "Odoo configuration per instance" and "Python packages editable from the dashboard" below, built together in T-060 to T-062: both live in the instance's Settings tab, and both apply through one playbook, `instance_configure`, that rewrites the instance's configuration, installs its packages and restarts it. A setting that stops Odoo from starting is rolled back.
 
-## Order (owner, updated 2026-12-10)
+## Order (owner, updated 2026-12-11)
 
 1. ~~Instances first (M12).~~ Done.
 2. ~~Install Zillsh without Docker (M13).~~ Done.
 3. ~~Slack and webhook alerts (M14).~~ Done, with managed servers on Ubuntu 26.04 (T-064).
-4. Cloud provider integrations, after a brainstorm. **Next.**
-5. Backups record their Odoo version (a follow-up below), and their Postgres version, so the API can refuse a restore onto an older Postgres before queueing it. T-064's restore playbook already refuses one before changing anything.
-6. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
+4. A compact dashboard, like Linear (M15; owner, 2026-12-11). **Next.**
+5. Cloud provider integrations, after a brainstorm.
+6. Backups record their Odoo version (a follow-up below), and their Postgres version, so the API can refuse a restore onto an older Postgres before queueing it. T-064's restore playbook already refuses one before changing anything.
+7. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
 
 Managed servers on Ubuntu 26.04 came back on 2026-12-11 (T-064, run between T-074 and T-075): a native install on 26.04 offered "This server", whose bootstrap then stopped at the release check.
 

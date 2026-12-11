@@ -2,6 +2,17 @@
 
 The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
+## M15: a compact dashboard
+
+From the roadmap's "Next: M15". Decision: [0007](../decisions/0007-compact-dashboard.md). Design: [the M15 spec](../superpowers/specs/2026-12-11-compact-dashboard-design.md), the only design reference.
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-076 A compact dashboard with a left sidebar](T-076-web-compact-design.md) | web | T-075 |
+| [T-077 ⌘K and keyboard shortcuts](T-077-web-command-menu.md) | web | T-076 |
+
+How M15 runs (lean mode): T-076, then T-077, each merged on its own. Each builds everything first and runs its slow checks once at the end. T-076 runs the milestone's full browser suite and takes screenshots for the coordinator's review. T-077 runs its own spec.
+
 ## M14: Slack and webhook alerts
 
 From the roadmap's "Next: M14". Decision: [0006](../decisions/0006-alert-destinations.md). Design: [the M14 spec](../superpowers/specs/2026-12-11-alert-destinations-design.md). M14 is done: T-074, T-064 and T-075 are on `main`, and T-075's browser suite passed all 50 tests on 2026-12-11.
