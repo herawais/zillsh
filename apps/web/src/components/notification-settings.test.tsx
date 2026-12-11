@@ -41,7 +41,7 @@ const delivered = destination("d1", "#prod-alerts", {
 });
 const failed = destination("d2", "receiver", {
   type: "webhook",
-  urlHint: "http://127.0.0.1:9/",
+  urlHint: "http://127.0.0.1:9",
   events: ["update_succeeded"],
   lastSuccessAt: "2026-12-11T08:00:00Z",
   lastFailureAt: "2026-12-11T10:00:00Z",
@@ -83,7 +83,7 @@ test("each row: name and URL hint, type, events and Production only, and the new
   expect(first.textContent).not.toContain("Answered 500");
 
   expect(second.textContent).toContain("Webhook");
-  expect(second.textContent).toContain("http://127.0.0.1:9/");
+  expect(second.textContent).toContain("http://127.0.0.1:9");
   expect(within(second).getByRole("button", { name: "1 event of receiver" })).toBeDefined();
   expect(second.textContent).not.toContain("Production only");
   const failure = within(second).getByText("Failed 2 h ago: Answered 404");

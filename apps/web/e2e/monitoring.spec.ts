@@ -131,9 +131,9 @@ test("owners add, edit, test and delete destinations; admins see them read-only"
     await expect(shown).toHaveCount(0);
     await expect(row("receiver")).toContainText("Webhook");
 
-    // Afterwards only the URL's hint shows, and the secret never again.
+    // Afterwards only the URL's hint shows, which leaves out a bare "/", and the secret never again.
     await page.reload();
-    await expect(row("receiver")).toContainText("http://127.0.0.1:9/");
+    await expect(row("receiver")).toContainText("http://127.0.0.1:9");
     await expect(page.getByRole("textbox", { name: "Webhook secret" })).toHaveCount(0);
   });
 
@@ -183,7 +183,7 @@ test("owners add, edit, test and delete destinations; admins see them read-only"
     const other = await context.newPage();
     await other.goto(`/teams/${teamId}/settings/notifications`);
     const adminRow = other.getByRole("row").filter({ hasText: "receiver" });
-    await expect(adminRow).toContainText("http://127.0.0.1:9/");
+    await expect(adminRow).toContainText("http://127.0.0.1:9");
     await expect(adminRow).toContainText("Webhook");
     await expect(adminRow).toContainText(/Failed .+: Could not connect/);
     await expect(other.getByText(/Only owners change them/)).toBeVisible();
