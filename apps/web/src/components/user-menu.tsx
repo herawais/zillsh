@@ -3,7 +3,6 @@
 import { Keyboard, LogOut } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useSidebar } from "@/components/kit/shell";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,7 +18,11 @@ import {
 import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 
-/** The sidebar's user menu, at its foot: who is logged in, the theme, the keyboard shortcuts, and logging out. */
+/**
+ * The profile menu, at the top bar's right end: a 28px avatar with the user's
+ * initial, named by their name, which opens the user menu: who is logged in, the
+ * theme, the keyboard shortcuts, and logging out.
+ */
 export function UserMenu({ name, email }: { name: string; email: string }) {
   const hydrated = useHydrated();
   const { theme, setTheme } = useTheme();
@@ -37,19 +40,14 @@ export function UserMenu({ name, email }: { name: string; email: string }) {
     <DropdownMenu>
       {/* Disabled until hydrated, so an early click is not silently lost. */}
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon" className="rounded-full" />}
+        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-selected text-xs font-semibold text-foreground transition-shadow outline-none select-none hover:ring-2 hover:ring-input focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none aria-expanded:ring-2 aria-expanded:ring-input"
         aria-label={name}
         title={name}
         disabled={!hydrated}
       >
-        <span
-          aria-hidden
-          className="flex size-6 items-center justify-center rounded-full bg-selected text-xs font-semibold text-foreground"
-        >
-          {name.trim().charAt(0).toUpperCase() || "?"}
-        </span>
+        <span aria-hidden>{name.trim().charAt(0).toUpperCase() || "?"}</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="w-auto min-w-56">
+      <DropdownMenuContent align="end" side="bottom" className="w-auto min-w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="text-sm text-foreground">
             {name}

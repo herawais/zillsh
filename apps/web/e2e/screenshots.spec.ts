@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { sharedInstance } from "./helpers";
 import { fileNameOf, openPage, pagesToWalk } from "./pages";
+import { admin } from "./test-user";
 
 // Screenshots of every page e2e/layout.spec.ts walks, in light and dark at 1440×900,
-// the Instances list at 768, and the command menu and the shortcuts dialog open on
-// shop's page, for a design review. Skipped unless
+// the Instances list at 768 and at 390, the command menu and the shortcuts dialog
+// open on shop's page, and the top bar's bell and user menu open, for a design review. Skipped unless
 // ZILL_E2E_SCREENSHOTS names the folder under test-results/ to save them in. Run it
 // after the full suite, while its stack still has its data, on its own, so no later
 // run clears test-results/:
@@ -19,8 +20,6 @@ test("every page, light and dark", async ({ page }) => {
   page.on("dialog", (dialog) => void dialog.accept());
 
   const shoot = async (name: string, width: number) => {
-    // next dev's own badge sits over the sidebar's foot: not part of the design.
-    await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
     // The sidebar's counts load after the page.
     const sections = page.locator("#sidebar").getByRole("navigation", { name: "Main" });
     if ((await sections.getByRole("link").count()) > 0) {
@@ -66,9 +65,27 @@ test("every page, light and dark", async ({ page }) => {
     await page.keyboard.press("Escape");
   });
 
-  await test.step("Instances, as a list, at 768", async () => {
+  await test.step("The top bar's bell and user menu, open on the Overview", async () => {
+    await openPage(page, entries.find((entry) => entry.name === "Overview")!.path);
+    const topBar = page.getByRole("banner", { name: "Top bar" });
+    await topBar.getByRole("button", { name: /^Notifications/ }).click();
+    await expect(page.getByRole("dialog", { name: "Notifications" })).toBeVisible();
+    await shoot("notifications-open", 1440);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Notifications" })).toBeHidden();
+    await topBar.getByRole("button", { name: admin.name }).click();
+    await expect(page.getByRole("menuitem", { name: "Log out" })).toBeVisible();
+    await shoot("user-menu-open", 1440);
+    await page.keyboard.press("Escape");
+  });
+
+  await test.step("Instances, as a list, at 768, then at 390, where the search is an icon", async () => {
+    const instances = entries.find((entry) => entry.name === "Instances, as a list")!.path;
     await page.setViewportSize({ width: 768, height: 900 });
-    await openPage(page, entries.find((entry) => entry.name === "Instances, as a list")!.path);
+    await openPage(page, instances);
     await shoot("instances-as-a-list", 768);
+    await page.setViewportSize({ width: 390, height: 900 });
+    await openPage(page, instances);
+    await shoot("instances-as-a-list", 390);
   });
 });

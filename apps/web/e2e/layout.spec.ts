@@ -2,16 +2,19 @@ import { expect, test, type Page } from "@playwright/test";
 import { fileNameOf, openPage, pagesToWalk, type Entry } from "./pages";
 import { admin } from "./test-user";
 
-// The layout's fixed positions (the compact design's shell, page bar and kit) and the
-// full-width rule (decision 0004, point 13, as M15 amends it), checked on every page an
-// owner reaches (e2e/pages.ts). Runs last, on what the projects before it leave.
+// The layout's fixed positions (the compact design's shell, with T-078's top bar, the
+// page bar and the kit) and the full-width rule (decision 0004, point 13, as M15
+// amends it), checked on every page an owner reaches (e2e/pages.ts). Runs last, on
+// what the projects before it leave.
 
 /** The full-width rule's viewport first, then the other widths everything must line up at. */
 const widths = [1440, 1280, 1920];
-/** Below 1024px the sidebar is hidden; below `lg` sections stack; nothing may overflow sideways. */
+/** Below 1024px the sidebar is hidden and the top bar has its menu button; below `lg` sections stack; nothing may overflow sideways. */
 const narrow = 768;
-/** Each band's inset from 768px: 24px. */
+/** Each band's inset from 768px: 24px. The top bar's too. */
 const inset = 24;
+/** The top bar's and the page bar's height, and the sidebar's team switcher row's. */
+const barHeight = 44;
 
 test("every page keeps the layout's positions", async ({ page }) => {
   test.setTimeout(30 * 60_000); // about 35 pages, each compiled on its first visit by next dev
@@ -115,7 +118,9 @@ async function check(page: Page, { name, path, paginated, prepare }: Entry) {
   await test.step(name, async () => {
     await page.setViewportSize({ width: widths[0], height: 900 });
     await openPage(page, path);
-    await expect(sidebar(page).getByRole("button", { name: admin.name })).toBeVisible();
+    await expect(topBar(page).getByRole("button", { name: admin.name })).toBeVisible();
+    // Live shows once the team's stream first answers.
+    if (inTeam(page)) await expect(topBar(page).getByRole("status")).toBeVisible();
     if (prepare) await prepare(page);
 
     // One page bar, and one h1; at most one primary action.
@@ -180,7 +185,10 @@ async function check(page: Page, { name, path, paginated, prepare }: Entry) {
   });
 }
 
-const sidebar = (page: Page) => page.getByRole("banner", { name: "Sidebar" });
+const sidebar = (page: Page) => page.getByRole("complementary", { name: "Sidebar" });
+const topBar = (page: Page) => page.getByRole("banner", { name: "Top bar" });
+/** Whether the page is a team's, with Live and the bell in the top bar; the teams list and New team are not. */
+const inTeam = (page: Page) => /^\/teams\/[0-9a-f-]{36}/.test(new URL(page.url()).pathname);
 
 /** The content area's edges: from the sidebar's right edge to the window's, scrollbar aside. */
 function contentEdges(page: Page) {
@@ -252,12 +260,17 @@ async function checkFullWidth(page: Page, name: string) {
 
 /**
  * The shell's positions at `width` (from 1024px): the sidebar at the left, 224px and
- * full height; the page bar at the top of the content, 44px and spanning it, its crumb
- * on the content's left line (24px in) and its last action at the content's right
- * padding; the record header, toolbars, lists, form sections and footers and the stat
- * strip edge to edge, a list's first column on the same left line, a section's fields
- * ending on the right line, list rows one 36px line. The primary action is the last
- * action, or only "⋯" follows it.
+ * full height; beside it, at the top of the content, the top bar, 44px and spanning
+ * the content, its Line on the same line as the one under the sidebar's team
+ * switcher row; in it, the search field centered in the content area and the widest
+ * thing there, and Live, the bell and the avatar on one 28px line, the avatar ending
+ * 24px from the window's edge. Directly under it the page bar, 44px and spanning the
+ * content, its crumb on the content's left line (24px in) and its last action at the
+ * content's right padding, under the avatar. Scrolled, both stay put. The record
+ * header, toolbars, lists, form sections and footers and the stat strip run edge to
+ * edge, a list's first column on the same left line, a section's fields ending on the
+ * right line, list rows one 36px line. The primary action is the last action, or
+ * only "⋯" follows it.
  */
 async function checkPositions(page: Page, name: string, width: number) {
   await page.setViewportSize({ width, height: 900 });
@@ -284,8 +297,22 @@ async function checkPositions(page: Page, name: string, width: number) {
     const bar = [...document.querySelectorAll("[data-page-bar]")].find(shown);
     const actions = bar?.querySelector("[data-page-actions]");
     const primary = actions?.querySelector("[data-primary-action]");
+    const top = document.querySelector("[data-top-bar]");
+    const end = top?.querySelector("[data-top-bar-end]");
     return {
       sidebar: box(document.getElementById("sidebar")),
+      sidebarTop: box(document.querySelector("[data-sidebar-top]")),
+      topBar: box(top),
+      search: box(top?.querySelector('button[aria-haspopup="dialog"]')),
+      // The top bar's controls but the search: none may be wider.
+      others: [...(top?.querySelectorAll("button, [role=status]") ?? [])]
+        .filter((element) => shown(element) && !element.matches('[aria-haspopup="dialog"]'))
+        .map((element) => element.getBoundingClientRect().width),
+      // Live, the bell and the avatar, in order.
+      end: [...(end?.children ?? [])].filter(shown).map((element) => ({
+        name: element.getAttribute("aria-label") ?? element.textContent?.trim(),
+        ...box(element)!,
+      })),
       bar: box(bar),
       crumb: box(bar?.querySelector('nav[aria-label="Breadcrumb"] li')),
       lastAction: box(actions?.lastElementChild),
@@ -321,7 +348,35 @@ async function checkPositions(page: Page, name: string, width: number) {
   expect.soft(near(measured.sidebar?.height, 900), `${at}: the sidebar is full height`).toBe(true);
   expect.soft(near(measured.sidebar?.right, edges.left), `${at}: the content starts at the sidebar's edge`).toBe(true);
 
-  expect.soft(near(measured.bar?.top, 0), `${at}: the page bar at the top of the content`).toBe(true);
+  // The top bar beside the sidebar, at the top of the content area.
+  const top = measured.topBar;
+  expect.soft(near(top?.top, 0), `${at}: the top bar at the top of the content`).toBe(true);
+  expect.soft(near(top?.height, barHeight), `${at}: the top bar is 44px`).toBe(true);
+  expect.soft(near(top?.left, edges.left), `${at}: the top bar starts at the sidebar's edge`).toBe(true);
+  expect.soft(near(top?.right, edges.right), `${at}: the top bar ends at the content's right edge`).toBe(true);
+  const rowBottom = measured.sidebarTop && measured.sidebarTop.top + measured.sidebarTop.height;
+  expect.soft(near(rowBottom, barHeight), `${at}: the sidebar's team switcher row ends on the top bar's Line`).toBe(true);
+  // The search field centered in it, at most 480px, the widest thing in it.
+  const search = measured.search;
+  const middle = top && top.left + top.width / 2;
+  expect.soft(near(search && search.left + search.width / 2, middle ?? -1), `${at}: the search centered in the content area`).toBe(true);
+  expect.soft(near(search?.height, 28) && search!.width <= 480, `${at}: the search is 28px tall, at most 480px wide`).toBe(true);
+  expect.soft(measured.others.every((other) => other < (search?.width ?? 0)), `${at}: the search is the widest thing in the top bar`).toBe(true);
+  // At its end Live, the bell and the avatar on one 28px line, the avatar 24px from the
+  // window's edge. Outside a team (the teams list, New team), the avatar alone.
+  const avatar = measured.end.at(-1);
+  expect.soft(measured.end.map((element) => element.name), `${at}: Live, the bell and the avatar`).toEqual([
+    ...(inTeam(page) ? [expect.stringMatching(/^(Live|Reconnecting)$/), expect.stringMatching(/^Notifications/)] : []),
+    admin.name,
+  ]);
+  expect.soft(near(avatar?.right, edges.right - inset), `${at}: the avatar ends 24px from the window's edge`).toBe(true);
+  for (const element of measured.end) {
+    expect.soft(near(element.height, 28), `${at}: ${element.name} is 28px tall`).toBe(true);
+    expect.soft(near(element.top, avatar!.top), `${at}: ${element.name} on the avatar's line`).toBe(true);
+  }
+
+  // The page bar directly under the top bar.
+  expect.soft(near(measured.bar?.top, barHeight), `${at}: the page bar directly under the top bar`).toBe(true);
   expect.soft(near(measured.bar?.height, 44), `${at}: the page bar is 44px`).toBe(true);
   expect.soft(near(measured.bar?.left, edges.left), `${at}: the page bar's left edge`).toBe(true);
   expect.soft(near(measured.bar?.right, edges.right), `${at}: the page bar's right edge`).toBe(true);
@@ -329,6 +384,7 @@ async function checkPositions(page: Page, name: string, width: number) {
   if (measured.lastAction) {
     const right = near(measured.lastAction.right, edges.right - inset);
     expect.soft(right, `${at}: the bar's last action at the content's right padding`).toBe(true);
+    expect.soft(near(measured.lastAction.right, avatar?.right ?? -1), `${at}: the bar's last action under the avatar`).toBe(true);
   }
   expect.soft(measured.afterPrimary, `${at}: the primary action is rightmost, then only "⋯"`).toEqual(
     measured.afterPrimary.length ? ["More actions"] : [],
@@ -346,10 +402,26 @@ async function checkPositions(page: Page, name: string, width: number) {
     expect.soft(right, `${at}: the "${panel.title}" section's fields end on the content's right line`).toBe(true);
   }
   expect.soft(await tallRows(page), `${at}: every list row is one 36px line`).toEqual([]);
+
+  // Both bars stick: scrolled to the bottom, the top bar stays at the top, the page bar under it.
+  const scrolled = await page.evaluate(() => {
+    const root = document.documentElement;
+    if (root.scrollHeight <= root.clientHeight) return undefined; // nothing to scroll
+    window.scrollTo({ top: root.scrollHeight, behavior: "instant" });
+    const top = (selector: string) =>
+      [...document.querySelectorAll(selector)].find((element) => element.getClientRects().length > 0)?.getBoundingClientRect().top;
+    const tops = { scrollY: window.scrollY, topBar: top("[data-top-bar]"), bar: top("[data-page-bar]") };
+    window.scrollTo({ top: 0, behavior: "instant" });
+    return tops;
+  });
+  if (scrolled && scrolled.scrollY > 0) {
+    expect.soft(near(scrolled.topBar, 0), `${at}: scrolled, the top bar stays at the top`).toBe(true);
+    expect.soft(near(scrolled.bar, barHeight), `${at}: scrolled, the page bar stays under the top bar`).toBe(true);
+  }
 }
 
 /**
- * At 768px: the sidebar hidden, with the page bar's menu button to open it; each
+ * At 768px: the sidebar hidden, with the top bar's menu button at its start to open it; each
  * section's fields under its title; nothing overflows sideways (a wide list scrolls
  * inside itself), and list rows stay one 36px line.
  */
@@ -363,8 +435,25 @@ async function checkNarrow(page: Page, name: string) {
     .catch(() => {}); // measured, and reported, below
   const at = `${name} at ${narrow}px`;
   await expect.soft(sidebar(page), `${at}: the sidebar is hidden`).toBeHidden();
-  const menu = page.locator("[data-page-bar]:visible").getByRole("button", { name: "Open navigation" });
-  await expect.soft(menu, `${at}: the page bar's menu button`).toBeVisible();
+  const menu = topBar(page).getByRole("button", { name: "Open navigation" });
+  await expect.soft(menu, `${at}: the top bar's menu button`).toBeVisible();
+  await expect
+    .soft(page.locator("[data-page-bar]:visible").getByRole("button", { name: "Open navigation" }), `${at}: none in the page bar`)
+    .toHaveCount(0);
+  // At the top bar's start: its icon on the content's left line, as the crumb below it.
+  const starts = await page.evaluate(() => {
+    const top = document.querySelector("[data-top-bar]")!.getBoundingClientRect();
+    const icon = document.querySelector('[data-top-bar] button[aria-label="Open navigation"] svg')?.getBoundingClientRect();
+    const crumb = [...document.querySelectorAll('[data-page-bar] nav[aria-label="Breadcrumb"] li')]
+      .find((element) => element.getClientRects().length > 0)
+      ?.getBoundingClientRect();
+    return { top: top.left, icon: icon?.left, crumb: crumb?.left };
+  });
+  expect.soft(
+    starts.icon !== undefined && Math.abs(starts.icon - (starts.top + inset)) <= 1,
+    `${at}: the menu button at the top bar's start (its icon ${starts.icon}px, the bar's left ${starts.top}px)`,
+  ).toBe(true);
+  expect.soft(starts.icon !== undefined && Math.abs(starts.icon - (starts.crumb ?? -1)) <= 1, `${at}: its icon over the crumb`).toBe(true);
   const measured = await page.evaluate(() => {
     const shown = (element: Element) => element.getClientRects().length > 0;
     const describe = (element: Element) =>

@@ -11,7 +11,8 @@ const bar = () => document.querySelector("[data-page-bar]") as HTMLElement;
 
 test("a 44px sticky band: the breadcrumb on the left, its last crumb the page's heading", () => {
   render(<PageBar breadcrumb={[{ label: "Instances" }]} />);
-  expect(bar().className).toEqual(expect.stringContaining("sticky top-0"));
+  // Sticky directly under the 44px top bar.
+  expect(bar().className).toEqual(expect.stringContaining("sticky top-11"));
   expect(bar().className).toEqual(expect.stringContaining("h-11"));
   expect(bar().className).toEqual(expect.stringContaining("border-b"));
   // Edge to edge in the content, its content on the page's left and right lines.

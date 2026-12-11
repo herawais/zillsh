@@ -6,7 +6,6 @@ import {
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
-  Search,
   Server,
   Settings,
   type LucideIcon,
@@ -18,6 +17,7 @@ import { CommandsProvider } from "@/components/kit/commands";
 import { ShellContent, SidebarProvider, useSidebar } from "@/components/kit/shell";
 import { StatusGlyph } from "@/components/kit/status-pill";
 import { useLiveEvents } from "@/components/live/use-live-events";
+import { TopBar } from "@/components/top-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "@/lib/api/client";
@@ -25,11 +25,13 @@ import { totalOf } from "@/lib/paging";
 import { cn } from "@/lib/utils";
 
 /**
- * The shell of every page with a session: the sidebar on the left, and the page
- * (`children`, the <main>) in the rest of the window. The slots may be server
- * components that read the request: each waits behind its own Suspense boundary,
- * so the rest of the sidebar shows at once. `commandMenu` is ⌘K's menu and the
- * shortcuts (command-menu.tsx); pages offer it their actions (kit/commands.tsx).
+ * The shell of every page with a session: the sidebar on the left, full height,
+ * and beside it the content area: the top bar (top-bar.tsx), then the page
+ * (`children`, the <main>). The slots may be server components that read the
+ * request: each waits behind its own Suspense boundary, so the rest of the shell
+ * shows at once. `teamSwitcher` goes in the sidebar; `live`, `notifications` and
+ * `userMenu` in the top bar. `commandMenu` is ⌘K's menu and the shortcuts
+ * (command-menu.tsx); pages offer it their actions (kit/commands.tsx).
  */
 export function AppShell({
   teamSwitcher,
@@ -51,14 +53,11 @@ export function AppShell({
     <SidebarProvider sidebar={sidebar}>
       <CommandsProvider>
         <div className="flex min-h-svh">
-          <AppSidebar
-            ref={sidebar}
-            teamSwitcher={teamSwitcher}
-            live={live}
-            notifications={notifications}
-            userMenu={userMenu}
-          />
-          <ShellContent>{children}</ShellContent>
+          <AppSidebar ref={sidebar} teamSwitcher={teamSwitcher} />
+          <ShellContent>
+            <TopBar live={live} notifications={notifications} userMenu={userMenu} />
+            {children}
+          </ShellContent>
         </div>
         <Suspense>{commandMenu}</Suspense>
       </CommandsProvider>
@@ -67,27 +66,16 @@ export function AppShell({
 }
 
 /**
- * The sidebar, 224px on Rail with a Line at its edge, sticky and full height:
- * the team switcher, the search, the team's sections, then Settings and a row
- * with the Live indicator, the bell and the user menu. From 1024px it collapses
- * to 48px of icons (`[` or the button at its foot); below, it is hidden and opens
- * as a sheet from the page bar's menu button. Outside a team it has no sections.
+ * The sidebar, 224px on Rail with a Line at its edge, sticky and full height: the
+ * team switcher in a 44px row, as tall as the top bar beside it, with a Line under
+ * it that continues the top bar's; then the team's sections, and at the foot
+ * Settings and the collapse button. From 1024px it collapses to 48px of icons (`[`
+ * or that button); below, it is hidden and opens as a sheet from the top bar's
+ * menu button. Outside a team it has no sections.
  *
- * A <header>, so it stays the page's banner landmark, as the top header was.
+ * An <aside> named "Sidebar": the top bar is the page's banner.
  */
-function AppSidebar({
-  ref,
-  teamSwitcher,
-  live,
-  notifications,
-  userMenu,
-}: {
-  ref: Ref<HTMLElement>;
-  teamSwitcher: ReactNode;
-  live?: ReactNode;
-  notifications: ReactNode;
-  userMenu: ReactNode;
-}) {
+function AppSidebar({ ref, teamSwitcher }: { ref: Ref<HTMLElement>; teamSwitcher: ReactNode }) {
   const shell = useSidebar();
   const open = shell?.sheetOpen ?? false;
   return (
@@ -95,7 +83,7 @@ function AppSidebar({
       {open && (
         <div aria-hidden className="fixed inset-0 z-30 bg-black/20 lg:hidden dark:bg-black/50" onClick={shell?.closeSheet} />
       )}
-      <header
+      <aside
         ref={ref}
         id="sidebar"
         aria-label="Sidebar"
@@ -105,51 +93,37 @@ function AppSidebar({
           // Below 1024px: a sheet over the page, hidden until the menu button opens it.
           "max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:invisible max-lg:-translate-x-full max-lg:transition-[translate,visibility] max-lg:duration-200 motion-reduce:transition-none",
           "max-lg:data-[sheet=open]:visible max-lg:data-[sheet=open]:translate-x-0 max-lg:data-[sheet=open]:shadow-popover",
+          // Opening, it is visible at once, so it can take focus: a transition of
+          // visibility would keep it hidden for its first frame. Closing, it stays
+          // visible while it slides out.
+          "max-lg:motion-safe:data-[sheet=open]:transition-[translate]",
           // From 1024px: beside the page, sticky, 48px of icons when collapsed.
           "lg:sticky lg:top-0 lg:h-svh lg:collapsed:w-12 lg:collapsed:px-1.5",
         )}
       >
-        <div className="flex h-11 shrink-0 items-center">
+        {/* Its Line spans the sidebar, so it meets the top bar's. */}
+        <div
+          data-sidebar-top
+          className="-mx-2 mb-1 flex h-11 shrink-0 items-center border-b px-2 lg:collapsed:-mx-1.5 lg:collapsed:px-1.5"
+        >
           <Suspense fallback={<Skeleton className="h-8 w-full" />}>{teamSwitcher}</Suspense>
         </div>
-        <SearchButton onClick={shell?.openSearch} />
         {/* The sections read the URL, which is known only at request time. */}
         <Suspense fallback={<nav aria-label="Main" className="flex-1" />}>
           <Sections />
         </Suspense>
-        <div className="flex shrink-0 items-center gap-0.5 lg:collapsed:flex-col">
-          <div className="min-w-0 flex-1 lg:collapsed:flex-none">{live}</div>
-          <Suspense fallback={<div className="size-7" />}>{notifications}</Suspense>
-          <Suspense fallback={<Skeleton className="size-7 rounded-full" />}>{userMenu}</Suspense>
+        <div className="flex shrink-0 items-center max-lg:hidden">
           <CollapseButton />
         </div>
-      </header>
+      </aside>
     </TooltipProvider>
   );
 }
 
-/** Opens the command menu. A 28px field. */
-function SearchButton({ onClick }: { onClick?: () => void }) {
-  return (
-    <SidebarTip label="Search or jump to…">
-      <button
-        type="button"
-        onClick={onClick}
-        aria-haspopup="dialog"
-        aria-keyshortcuts="Meta+K"
-        className="mb-2 flex h-7 w-full shrink-0 items-center gap-2 rounded-lg border bg-background px-2 text-left text-faint transition-colors outline-none hover:border-input focus-visible:ring-2 focus-visible:ring-ring lg:collapsed:justify-center lg:collapsed:border-transparent lg:collapsed:bg-transparent lg:collapsed:px-0"
-      >
-        <Search aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate lg:collapsed:sr-only">Search or jump to…</span>
-        <kbd aria-hidden className="rounded-sm border px-1 font-sans text-tag text-muted-foreground lg:collapsed:hidden">
-          ⌘K
-        </kbd>
-      </button>
-    </SidebarTip>
-  );
-}
-
-/** The sidebar's own control at its foot: collapse to icons, or expand. From 1024px. */
+/**
+ * The sidebar's own control at its foot, under Settings: collapse to icons, or
+ * expand. From 1024px. Its icon lines up with the sections' icons.
+ */
 function CollapseButton() {
   const shell = useSidebar();
   if (!shell) return null;
@@ -162,7 +136,7 @@ function CollapseButton() {
         onClick={shell.toggleCollapsed}
         aria-label={label}
         aria-keyshortcuts="["
-        className="flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-lg:hidden"
+        className="flex h-7 shrink-0 items-center justify-center rounded-lg px-2 text-muted-foreground transition-colors outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring lg:collapsed:w-full lg:collapsed:px-0"
       >
         <Icon aria-hidden className="size-4" />
       </button>
