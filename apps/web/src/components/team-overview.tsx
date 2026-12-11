@@ -19,7 +19,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { timeAgo } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
 type Overview = components["schemas"]["OverviewDto"];
 type Tiles = components["schemas"]["OverviewTilesDto"];
@@ -283,11 +282,11 @@ export function NeedsAttention({
       ) : (
         <ul aria-label="What needs attention" className={panelRows}>
           {items.map((item) => (
-            <li key={`${item.kind} ${item.link}`} className={cn(panelRow, "flex-wrap gap-y-1")}>
+            <li key={`${item.kind} ${item.link}`} className={panelRow}>
               <span className="w-36 shrink-0">
                 <StatusPill status={problems[item.kind]} />
               </span>
-              <Link href={item.link} className="min-w-0 flex-1 font-medium break-words hover:underline">
+              <Link href={item.link} title={item.details} className="min-w-0 flex-1 truncate font-medium hover:underline">
                 {item.details}
               </Link>
               <time

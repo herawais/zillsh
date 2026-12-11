@@ -44,7 +44,7 @@ export async function InstanceOverview({ teamId, instanceId }: { teamId: string;
           <BackupAndResources instance={instance} base={base} now={now} />
           <Repositories repositories={repositories} base={base} now={now} />
         </div>
-        <aside aria-label="Activity" className="min-w-0 flex-[1_1_320px]">
+        <aside aria-label="Activity" className="min-w-0 flex-[1_1_384px]">
           <ActivityFeed teamId={teamId} instanceId={instanceId} />
         </aside>
       </div>

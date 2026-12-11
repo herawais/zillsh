@@ -137,11 +137,13 @@ export function ActivityItems({ rows, since }: { rows: Activity[]; since?: strin
         >
           <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dotOf(row.kind))} />
           {row.link ? (
-            <Link href={row.link} className="min-w-0 flex-1 break-words hover:underline">
+            <Link href={row.link} title={row.message} className="min-w-0 flex-1 truncate hover:underline">
               {row.message}
             </Link>
           ) : (
-            <span className="min-w-0 flex-1 break-words">{row.message}</span>
+            <span title={row.message} className="min-w-0 flex-1 truncate">
+              {row.message}
+            </span>
           )}
           <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
             {row.actor && `${row.actor.name}, `}
