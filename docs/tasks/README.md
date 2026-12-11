@@ -7,6 +7,7 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 | Task | Area | Depends on |
 |---|---|---|
 | [T-079 The installer also prints the setup link for this machine](T-079-installer-localhost-link.md) | platform | T-078 |
+| [T-080 The bootstrap starts and checks Postgres's own cluster unit](T-080-bootstrap-postgres-check.md) | ansible | T-078 |
 
 ## M15: a compact dashboard
 
