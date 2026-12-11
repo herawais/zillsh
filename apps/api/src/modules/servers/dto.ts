@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
   IsIn,
   IsInt,
@@ -51,6 +51,12 @@ export class NewServerDto {
   @Matches(SSH_USER, { message: 'user must be a Linux user name' })
   user: string;
 }
+
+/**
+ * Any of the fields of a new server, with the same rules. A new host, port
+ * or user clears the trusted host key and makes the server `new` again.
+ */
+export class EditServerDto extends PartialType(NewServerDto) {}
 
 export class BootstrapDto {
   @ApiPropertyOptional({

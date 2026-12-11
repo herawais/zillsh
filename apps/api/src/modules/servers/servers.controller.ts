@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Res,
@@ -13,6 +14,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiAcceptedResponse,
+  ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
@@ -38,6 +40,7 @@ import {
 import type { User } from '../users/user.entity.js';
 import {
   BootstrapDto,
+  EditServerDto,
   NewServerDto,
   RunDto,
   RunSummaryDto,
@@ -89,6 +92,30 @@ export class ServersController {
     @Param('serverId', ParseUUIDPipe) serverId: string,
   ): Promise<ServerDto> {
     return this.servers.get(me.teamId, serverId);
+  }
+
+  @Patch(':serverId')
+  @TeamRoles(...MANAGERS)
+  @ApiOkResponse({
+    type: ServerDto,
+    description:
+      'The server. A new host, port or user clears its trusted host key and makes it `new`: scan, confirm the fingerprint and bootstrap it again. Until then nothing runs on it',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'A field breaks the rules of adding a server, or "This server" was given anything but a name',
+  })
+  @ApiConflictResponse({
+    description:
+      'A run is queued or running, or another server of the team has that name',
+  })
+  @ApiForbiddenResponse()
+  edit(
+    @CurrentMembership() me: Membership,
+    @Param('serverId', ParseUUIDPipe) serverId: string,
+    @Body() body: EditServerDto,
+  ): Promise<ServerDto> {
+    return this.servers.edit(me.teamId, serverId, body, me.userId);
   }
 
   @Post(':serverId/host-key/scan')
