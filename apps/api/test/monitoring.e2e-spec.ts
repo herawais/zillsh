@@ -1,17 +1,9 @@
-import { createHmac } from 'node:crypto';
-import {
-  createServer,
-  type IncomingMessage,
-  type Server as HttpServer,
-} from 'node:http';
-import type { AddressInfo } from 'node:net';
 import request from 'supertest';
 import { AlertsService } from '../src/modules/monitoring/alerts.service.js';
-import { NotificationDelivery } from '../src/modules/monitoring/delivery.js';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
 import { SETUP_TOKEN } from './test-env.js';
 
-// Workers are off in tests: webhook deliveries are run by calling NotificationDelivery.
+// Destinations and their deliveries are in destinations.e2e-spec.ts.
 const password = 'a long enough password';
 
 describe('metrics, alerts and notifications', () => {
@@ -130,13 +122,14 @@ describe('metrics, alerts and notifications', () => {
     await alerts.reachability(serverId, false); // still unreachable: no repeat
     const { items, unread } = await list();
     expect(items.map((n: { kind: string }) => n.kind).sort()).toEqual([
-      'run_failed',
-      'run_failed',
+      'bootstrap_failed',
+      'bootstrap_failed',
       'server_unreachable',
     ]);
     expect(unread).toBe(3);
     expect(
-      items.find((n: { kind: string }) => n.kind === 'run_failed').message,
+      items.find((n: { kind: string }) => n.kind === 'bootstrap_failed')
+        .message,
     ).toBe('Bootstrap of server Box failed');
 
     await alerts.reachability(serverId, true);
@@ -166,88 +159,6 @@ describe('metrics, alerts and notifications', () => {
       'disk_resolved',
       'disk_high',
     ]);
-  });
-
-  it('delivers notifications to the team webhook with a valid signature', async () => {
-    const received: { body: string; signature?: string }[] = [];
-    const receiver: HttpServer = createServer((req: IncomingMessage, res) => {
-      let body = '';
-      req.on('data', (c: Buffer) => (body += c.toString()));
-      req.on('end', () => {
-        received.push({
-          body,
-          signature: req.headers['x-zill-signature'] as string | undefined,
-        });
-        res.writeHead(204).end();
-      });
-    });
-    await new Promise<void>((resolve) =>
-      receiver.listen(0, '127.0.0.1', resolve),
-    );
-    const url = `http://127.0.0.1:${(receiver.address() as AddressInfo).port}/hook`;
-    try {
-      await request(ctx.http)
-        .put(team('/webhook'))
-        .set('Cookie', outsider)
-        .send({ url })
-        .expect(404);
-      const { secret } = (
-        await request(ctx.http)
-          .put(team('/webhook'))
-          .set('Cookie', owner)
-          .send({ url })
-          .expect(200)
-      ).body;
-      // The team shows which URL is set (to owners and admins), never the secret.
-      const shown = await request(ctx.http)
-        .get('/teams')
-        .set('Cookie', owner)
-        .expect(200);
-      expect(
-        shown.body.find((t: { id: string }) => t.id === teamId).webhookUrl,
-      ).toBe(url);
-      expect(shown.text).not.toContain(secret);
-      const { token } = (
-        await request(ctx.http)
-          .post(team('/invites'))
-          .set('Cookie', owner)
-          .send({ role: 'developer' })
-      ).body;
-      const developer = sessionCookie(
-        await request(ctx.http)
-          .post(`/invites/${token}/accept`)
-          .send({ name: 'D', email: 'dev-hook@example.test', password }),
-      );
-      expect(
-        (await request(ctx.http).get('/teams').set('Cookie', developer)).body[0]
-          .webhookUrl,
-      ).toBeNull();
-      const notification = await alerts.notify(
-        teamId,
-        'test',
-        'info',
-        'Hello from Zillsh',
-        null,
-      );
-      await ctx.app.get(NotificationDelivery).deliver(notification.id);
-
-      expect(received).toHaveLength(1);
-      expect(JSON.parse(received[0].body)).toMatchObject({
-        text: 'Hello from Zillsh',
-        kind: 'test',
-        severity: 'info',
-      });
-      expect(received[0].signature).toBe(
-        `sha256=${createHmac('sha256', secret).update(received[0].body).digest('hex')}`,
-      );
-      const [row] = await ctx.dataSource.query(
-        'SELECT webhook_secret FROM teams WHERE id = $1',
-        [teamId],
-      );
-      expect(row.webhook_secret).toMatch(/^v1\./);
-    } finally {
-      receiver.close();
-    }
   });
 
   it('keeps notifications within the team, and tracks reads per user', async () => {

@@ -1,14 +1,11 @@
 import {
-  Body,
   Controller,
-  Delete,
   Get,
   HttpCode,
   NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
-  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -23,18 +20,12 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { IsString, Matches, MaxLength } from 'class-validator';
-import { randomBytes } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { CurrentUser } from '../auth/guards.js';
-import { SecretBox } from '../secrets/secret-box.js';
-import { Team, type Membership } from '../teams/entities.js';
-import {
-  CurrentMembership,
-  TeamGuard,
-  TeamRoles,
-} from '../teams/team.guard.js';
+import type { Membership } from '../teams/entities.js';
+import { CurrentMembership, TeamGuard } from '../teams/team.guard.js';
 import type { User } from '../users/user.entity.js';
+import { QUIET_KINDS } from './events.js';
 
 const RANGES = { '1h': 3600, '24h': 86400, '7d': 604800 } as const;
 type Range = keyof typeof RANGES;
@@ -75,22 +66,6 @@ class NotificationListDto {
   @ApiProperty() unread: number;
 }
 
-class WebhookInputDto {
-  @ApiProperty({ example: 'https://hooks.example.com/zill' })
-  @IsString()
-  @MaxLength(500)
-  @Matches(/^https?:\/\/[^\s]+$/, { message: 'url must be an http(s) URL' })
-  url: string;
-}
-
-class WebhookDto {
-  @ApiProperty() url: string;
-  @ApiProperty({
-    description: 'Verify X-Zill-Signature with it. Shown only here.',
-  })
-  secret: string;
-}
-
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const rangeOf = (range?: string): Range =>
   range && range in RANGES ? (range as Range) : '1h';
@@ -102,10 +77,7 @@ const rangeOf = (range?: string): Range =>
 @Controller('teams/:teamId')
 @UseGuards(TeamGuard)
 export class MonitoringController {
-  constructor(
-    private readonly dataSource: DataSource,
-    private readonly secrets: SecretBox,
-  ) {}
+  constructor(private readonly dataSource: DataSource) {}
 
   @Get('servers/:serverId/metrics')
   @ApiQuery({ name: 'range', enum: Object.keys(RANGES), required: false })
@@ -183,7 +155,8 @@ export class MonitoringController {
   @Get('notifications')
   @ApiOkResponse({
     type: NotificationListDto,
-    description: 'Newest first, at most 100',
+    description:
+      'The bell: newest first, at most 100. Successes (update, backup and restore succeeded, server ready) reach destinations only, never this list or its unread count',
   })
   async notifications(
     @CurrentMembership() me: Membership,
@@ -192,13 +165,14 @@ export class MonitoringController {
     const rows: Record<string, unknown>[] = await this.dataSource.query(
       `SELECT n.id, n.kind, n.severity, n.message, n.link, n.created_at, (r.user_id IS NOT NULL) AS read
        FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.user_id = $2
-       WHERE n.team_id = $1 ORDER BY n.created_at DESC LIMIT 100`,
-      [me.teamId, user.id],
+       WHERE n.team_id = $1 AND n.kind <> ALL($3) ORDER BY n.created_at DESC LIMIT 100`,
+      [me.teamId, user.id, QUIET_KINDS],
     );
     const [{ unread }] = await this.dataSource.query(
       `SELECT count(*)::int AS unread FROM notifications n
-       WHERE n.team_id = $1 AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_id = $2)`,
-      [me.teamId, user.id],
+       WHERE n.team_id = $1 AND n.kind <> ALL($3)
+         AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id AND r.user_id = $2)`,
+      [me.teamId, user.id, QUIET_KINDS],
     );
     return {
       items: rows.map((r) => ({
@@ -246,37 +220,8 @@ export class MonitoringController {
   ): Promise<void> {
     await this.dataSource.query(
       `INSERT INTO notification_reads (notification_id, user_id)
-       SELECT id, $2 FROM notifications WHERE team_id = $1 ON CONFLICT DO NOTHING`,
-      [me.teamId, user.id],
+       SELECT id, $2 FROM notifications WHERE team_id = $1 AND kind <> ALL($3) ON CONFLICT DO NOTHING`,
+      [me.teamId, user.id, QUIET_KINDS],
     );
-  }
-
-  @Put('webhook')
-  @TeamRoles('owner')
-  @ApiOkResponse({
-    type: WebhookDto,
-    description: 'A new secret, shown only here',
-  })
-  async setWebhook(
-    @CurrentMembership() me: Membership,
-    @Body() body: WebhookInputDto,
-  ): Promise<WebhookDto> {
-    const secret = randomBytes(32).toString('hex');
-    await this.dataSource.manager.update(Team, me.teamId, {
-      webhookUrl: body.url,
-      webhookSecret: this.secrets.encrypt(secret),
-    });
-    return { url: body.url, secret };
-  }
-
-  @Delete('webhook')
-  @HttpCode(204)
-  @TeamRoles('owner')
-  @ApiNoContentResponse()
-  async removeWebhook(@CurrentMembership() me: Membership): Promise<void> {
-    await this.dataSource.manager.update(Team, me.teamId, {
-      webhookUrl: null,
-      webhookSecret: null,
-    });
   }
 }
