@@ -66,18 +66,18 @@ Every path below is under `/teams/:teamId`, and another team's instance or repos
 **Branches** answer `{branches, defaultBranch, truncated}`: the names under `refs/heads/`, sorted, at most 500 (`truncated` is true when there are more), and the branch the repository's `HEAD` points to, or null. Names the branch rule refuses are left out. Zillsh reads them itself, from the control plane, with no git binary and nothing written to disk:
 
 - **HTTPS:** git's smart HTTP ref advertisement, `<url>/info/refs?service=git-upload-pack`, under delivery's address rules: in production HTTPS only and no private address, the host resolved once and the connection made to the address checked. 10 s in all, and redirects only within the same origin.
-- **SSH:** `git-upload-pack` over SSH with the repository's deploy key, held in memory. **Not built yet:** this answers 501 until the `ssh2` package is a dependency (T-081's Notes).
+- **SSH:** the system `ssh` client runs `git-upload-pack '<path>'` with the repository's deploy key, written for the listing only to a private temporary folder (as the Ansible runner does) and deleted however it ends. The same address rules apply: the host resolved once, no private address in production, and ssh connects to the address checked. An unknown git host's key is accepted on first contact, as the deploy playbook does (`StrictHostKeyChecking=accept-new`). 10 s in all.
 
 A listing that fails is a 422 whose message says what to do, one of:
 
 | Message | When |
 |---|---|
 | Zillsh can't read this repository. Add the deploy key to it, then try again. | SSH: the git host refused the deploy key |
-| The repository wasn't found. | 404 or 410, no git repository at that address (a web page, a dumb server, a broken reply, an `ERR` line), a host that doesn't resolve, or a redirect to another host |
+| The repository wasn't found. | 404 or 410, no git repository at that address (a web page, a dumb server, a broken reply, an `ERR` line, "Repository not found", "does not appear to be a git repository"), a host that doesn't resolve, or a redirect to another host |
 | The git host didn't answer in 10 seconds. | |
 | Zillsh can't read this repository over HTTPS. Attach it with its SSH address and a deploy key. | 401 or 403: a private repository, which HTTPS can't read |
-| Zillsh doesn't read HTTPS repositories on private addresses. Attach it with its SSH address. | Production only |
-| The git host couldn't be reached. Try again later. | A refused connection, a TLS error, another status |
+| Zillsh doesn't list repositories on private addresses. Type the branch's name. | Production only, HTTPS and SSH |
+| The git host couldn't be reached. Try again later. | A refused connection, a TLS error, another status, or ssh failing otherwise |
 
 **A server in status `new`** (never bootstrapped, or its connection edited since) gets no run: an update (Update now, a copy, a change that queues one, a push), a settings save, a restart, a backup, a restore or a removal of one of its instances answers 409 with `code` `server_not_ready`, and stores nothing.
 

@@ -6,6 +6,7 @@ import { ENGINE_QUEUE } from '../src/engine/engine.module.js';
 import { SecretBox } from '../src/modules/secrets/secret-box.js';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
 import { SETUP_TOKEN } from './test-env.js';
+import { fixture } from './testserver.js';
 
 // Workers are off in tests (test-env.ts), so queued jobs stay queued.
 const password = 'a long enough password';
@@ -1184,6 +1185,35 @@ describe('instances, repositories, updates and the push webhook', () => {
       .set('Cookie', outsider)
       .expect(404);
   });
+
+  it("lists an SSH repository's branches with its deploy key, once the key is added", async () => {
+    // Needs the test server: its sample repository has one branch, main. On a
+    // fresh test server, the first publish installs git, which takes a while.
+    fixture('publish');
+    const repository = (
+      await attach(later.id, {
+        url: 'git@testserver:/srv/git/sample_addons.git',
+      }).expect(201)
+    ).body as Repo;
+    const branches = () =>
+      request(ctx.http)
+        .get(api(`/${later.id}/repositories/${repository.id}/branches`))
+        .set('Cookie', developer);
+
+    const refused = await branches().expect(422);
+    expect(refused.body.message).toBe(
+      "Zillsh can't read this repository. Add the deploy key to it, then try again.",
+    );
+    expect(refused.text).not.toMatch(/PRIVATE KEY|Permission denied/);
+
+    fixture('authorize', repository.deployKey);
+    const res = await branches().expect(200);
+    expect(res.body).toEqual({
+      branches: ['main'],
+      defaultBranch: 'main',
+      truncated: false,
+    });
+  }, 120_000);
 
   it('queues nothing on a server whose connection changed, until it is bootstrapped again', async () => {
     // Nothing runs: the server can be edited.
