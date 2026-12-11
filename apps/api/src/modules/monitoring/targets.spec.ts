@@ -71,6 +71,64 @@ describe('target rules', () => {
       expect(isPrivateAddress(ip), ip).toBe(false);
   });
 
+  it('refuses multicast, reserved and special-purpose ranges, and a refused IPv4 address inside NAT64 or 6to4', () => {
+    for (const ip of [
+      // Each IPv4 range, plain and mapped.
+      '224.0.0.1',
+      '239.255.255.255',
+      '::ffff:224.0.0.1',
+      '240.0.0.1',
+      '255.255.255.255',
+      '::ffff:255.255.255.255',
+      '198.18.0.1',
+      '198.19.255.255',
+      '::ffff:198.18.0.1',
+      '192.0.0.1',
+      '192.0.0.255',
+      '::ffff:192.0.0.1',
+      // IPv6: multicast, discard, Teredo.
+      'ff02::1',
+      'ffff::1',
+      '100::1',
+      '100::ffff:ffff:ffff:ffff',
+      '2001::1',
+      '2001:0:ffff:ffff::1',
+      // NAT64, in either spelling.
+      '64:ff9b::10.0.0.1',
+      '64:ff9b::a00:1', // 10.0.0.1
+      '64:ff9b::127.0.0.1',
+      '64:ff9b::224.0.0.1',
+      '64:ff9b::198.18.0.1',
+      // 6to4: the IPv4 address follows 2002:, whatever comes after it.
+      '2002:a00:1::', // 10.0.0.1
+      '2002:a00:1:1234::5',
+      '2002:7f00:1::1', // 127.0.0.1
+      '2002:c0a8:101::1', // 192.168.1.1
+      '2002:e000:1::1', // 224.0.0.1
+      '2002:ffff:ffff::1', // 255.255.255.255
+      '2002:c612:1::1', // 198.18.0.1
+      '2002:c000:1::1', // 192.0.0.1
+    ])
+      expect(isPrivateAddress(ip), ip).toBe(true);
+    for (const ip of [
+      '223.255.255.255', // just below multicast; nothing lies above 240.0.0.0/4
+      '198.17.255.255',
+      '198.20.0.1',
+      '192.0.1.1',
+      'fe00::1', // below ff00::/8
+      '100:0:0:1::1',
+      '2001:1::1',
+      '2001:4860:4860::8888',
+      // Through NAT64 and 6to4, a public IPv4 host is fine.
+      '64:ff9b::8.8.8.8',
+      '64:ff9b::808:808',
+      '64:ff9b::1.1.1.1',
+      '2002:808:808::1', // 8.8.8.8
+      '2002:101:101::1', // 1.1.1.1
+    ])
+      expect(isPrivateAddress(ip), ip).toBe(false);
+  });
+
   it('in production, needs HTTPS', () => {
     expect(() => parseTarget('http://hooks.example.com/x', true)).toThrow(
       new DeliveryError('Must use HTTPS'),

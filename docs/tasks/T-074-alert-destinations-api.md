@@ -172,7 +172,7 @@ Every path is under `/teams/:teamId/destinations`. Another team's destination is
 - **On save in development,** only the URL's form and scheme are checked, without DNS, as before. Sending resolves once and pins the address in development too, so tests run the same path.
 - **The path parameter is `:destinationId`,** after the API's other routes.
 - **`fe80::/10`** in place of today's textual `fe80:` prefix, and `::` is refused.
-- **For the owner, not done:** the spec's list doesn't cover NAT64 (`64:ff9b::/96`) or 6to4 (`2002::/16`), which can embed a private IPv4 address, nor multicast or 198.18.0.0/15. I kept to the spec.
+- **For the owner:** the spec's list didn't cover NAT64 (`64:ff9b::/96`) or 6to4 (`2002::/16`), which can embed a private IPv4 address, nor multicast or 198.18.0.0/15. Added after review, see below.
 - **The TLS unit test** makes a certificate with `openssl`, which the dev image has through `ca-certificates`, and trusts it with Node's `tls.setDefaultCACertificates` for that file only.
 
 ### Criteria
@@ -230,3 +230,7 @@ Nothing else failed, so nothing else was rerun. No other deploy spec and no brow
 - **The dashboard's webhook settings break until T-075:** `apps/web/src/components/webhook-settings.tsx` calls `PUT` and `DELETE /teams/:teamId/webhook`, and `apps/web/src/app/(app)/teams/[teamId]/settings/notifications/page.tsx` reads `team.webhookUrl`, all three gone. T-075 should regenerate the web client (`schema.d.ts`) from `openapi.json` first. The `webhookUrl` in the repository components is a repository's, unchanged.
 - **Delivery jobs queued before this change** carry only `notificationId`. They now do nothing and complete, so a webhook message in flight during the upgrade is dropped. The migration moved the URLs, not those jobs.
 - **For the engine, not done:** the removal job records its run's success before it deletes the instance (`instance-jobs.ts`), so for a moment the run says `success` while the instance is still there. That is what `backup-jobs.spec.ts` tripped on. A client that reloads on the run's end could still see the instance. I only made the spec wait, since the task allows no other engine change.
+
+### After review
+
+- **Address ranges added, as the coordinator asked:** `targets.ts` refuses the IPv4 ranges 224.0.0.0/4, 240.0.0.0/4, 198.18.0.0/15 and 192.0.0.0/24, and the IPv6 ranges ff00::/8, 100::/64 and 2001::/32. Every refused IPv4 range is also refused inside NAT64 (`64:ff9b::<v4>`) and 6to4 (`2002:<v4>::`), on top of `::ffff:`; through NAT64 or 6to4 a public IPv4 host stays allowed. Checked in `dc run --rm -T dev`: `pnpm lint` (0 warnings, 0 errors) and `pnpm exec tsc --noEmit -p tsconfig.json` (passed), then `pnpm exec vitest run src/modules/monitoring/targets.spec.ts`: 10 tests passed, 1 new. 10:25:06 to 10:25:19.

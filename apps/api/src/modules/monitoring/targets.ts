@@ -1,7 +1,7 @@
 // Where a destination's messages may go, and how they get there. A URL is
 // chosen by a team owner and fetched from the control plane, so in production
-// it must be HTTPS and must not reach a private, loopback or link-local
-// address. The host is resolved once, and the connection goes to the address
+// it must be HTTPS and must not reach a private, loopback, link-local,
+// multicast or reserved address. The host is resolved once, and the connection goes to the address
 // that was checked: a DNS answer that changes in between can't redirect it.
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { request as httpRequest } from 'node:http';
@@ -23,19 +23,38 @@ const V4_RANGES: [string, number][] = [
   ['169.254.0.0', 16],
   ['0.0.0.0', 8],
   ['100.64.0.0', 10],
+  ['224.0.0.0', 4], // multicast
+  ['240.0.0.0', 4], // reserved, 255.255.255.255 included
+  ['198.18.0.0', 15], // benchmarking
+  ['192.0.0.0', 24], // IETF protocol assignments
 ];
+/** An IPv4 address as the two hex groups it takes inside an IPv6 address. */
+const hexGroups = (ipv4: string) => {
+  const [a, b, c, d] = ipv4.split('.').map(Number);
+  return `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+};
 const blocked = new BlockList();
 for (const [network, prefix] of V4_RANGES) {
   blocked.addSubnet(network, prefix, 'ipv4');
-  // The same range as an IPv4-mapped IPv6 address, in any spelling (::ffff:a.b.c.d or ::ffff:xxxx:xxxx).
+  // The same range inside IPv6, which BlockList compares as bytes, so any spelling is caught:
+  // IPv4-mapped (::ffff:a.b.c.d), NAT64 (64:ff9b::a.b.c.d) and 6to4 (2002:, then the IPv4 in bits 16 to 47).
+  // NAT64 and 6to4 are refused only for these ranges: through them, a public IPv4 host is fine.
   blocked.addSubnet(`::ffff:${network}`, 96 + prefix, 'ipv6');
+  blocked.addSubnet(`64:ff9b::${hexGroups(network)}`, 96 + prefix, 'ipv6');
+  blocked.addSubnet(`2002:${hexGroups(network)}::`, 16 + prefix, 'ipv6');
 }
 blocked.addAddress('::', 'ipv6');
 blocked.addAddress('::1', 'ipv6');
 blocked.addSubnet('fc00::', 7, 'ipv6');
 blocked.addSubnet('fe80::', 10, 'ipv6');
+blocked.addSubnet('ff00::', 8, 'ipv6'); // multicast
+blocked.addSubnet('100::', 64, 'ipv6'); // discard
+blocked.addSubnet('2001::', 32, 'ipv6'); // Teredo
 
-/** Private, loopback, link-local or unspecified. Anything that isn't an IP address counts too. */
+/**
+ * Private, loopback, link-local, multicast, reserved or unspecified, or such
+ * an IPv4 address inside IPv6. Anything that isn't an IP address counts too.
+ */
 export function isPrivateAddress(ip: string): boolean {
   const family = isIP(ip);
   try {
