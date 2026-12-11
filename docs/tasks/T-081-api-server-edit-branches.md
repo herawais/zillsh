@@ -2,7 +2,7 @@
 id: T-081
 title: Server edit and a repository's branches in the API
 area: api
-status: ready
+status: in_progress
 depends_on: [T-080]
 ---
 
