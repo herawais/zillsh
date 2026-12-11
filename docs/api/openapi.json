@@ -1352,6 +1352,7 @@
                 "restore.queued",
                 "restore.succeeded",
                 "restore.failed",
+                "server.edited",
                 "server.bootstrap_queued",
                 "server.bootstrap_succeeded",
                 "server.bootstrap_failed",
@@ -2129,6 +2130,70 @@
           },
           "404": {
             "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "servers"
+        ]
+      },
+      "patch": {
+        "operationId": "ServersController_edit",
+        "parameters": [
+          {
+            "name": "serverId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditServerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The server. A new host, port or user clears its trusted host key and makes it `new`: scan, confirm the fingerprint and bootstrap it again. Until then nothing runs on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field breaks the rules of adding a server, or \"This server\" was given anything but a name"
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "A run is queued or running, or another server of the team has that name"
           }
         },
         "security": [
@@ -2973,6 +3038,130 @@
           },
           "409": {
             "description": "A second Enterprise repository, or the instance is being removed"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/repositories/branches": {
+      "get": {
+        "operationId": "InstancesController_branchesOf",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "url",
+            "required": true,
+            "in": "query",
+            "description": "A public HTTPS repository, not attached yet",
+            "schema": {
+              "example": "https://github.com/OCA/web.git",
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A public HTTPS repository's branches, before it is attached, read from git's smart HTTP ref advertisement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "url is not an HTTPS repository URL"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "422": {
+            "description": "The branches couldn't be read: the message says what to do (not found, private, no answer in 10 seconds, unreachable)"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/instances/{instanceId}/repositories/{repositoryId}/branches": {
+      "get": {
+        "operationId": "InstancesController_branches",
+        "parameters": [
+          {
+            "name": "instanceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repositoryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An attached repository's branches: over SSH with its deploy key, or over HTTPS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The Enterprise repository: its branch is the instance's Odoo version"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "422": {
+            "description": "The branches couldn't be read: the message says what to do (add the deploy key, not found, no answer in 10 seconds, unreachable)"
           }
         },
         "security": [
@@ -5098,6 +5287,7 @@
               "restore.queued",
               "restore.succeeded",
               "restore.failed",
+              "server.edited",
               "server.bootstrap_queued",
               "server.bootstrap_succeeded",
               "server.bootstrap_failed",
@@ -5601,6 +5791,32 @@
           "facts",
           "latestRun"
         ]
+      },
+      "EditServerDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "host": {
+            "type": "string",
+            "description": "Host name or IP address",
+            "maxLength": 253
+          },
+          "port": {
+            "type": "number",
+            "default": 22,
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "user": {
+            "type": "string",
+            "description": "The Linux user Zillsh logs in as",
+            "maxLength": 32
+          }
+        }
       },
       "ScannedHostKeyDto": {
         "type": "object",
@@ -6602,6 +6818,37 @@
           "createdAt"
         ]
       },
+      "BranchesDto": {
+        "type": "object",
+        "properties": {
+          "branches": {
+            "example": [
+              "17.0",
+              "main"
+            ],
+            "description": "Branch names (refs/heads), sorted, at most 500. Names Zillsh couldn't deploy are left out",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "defaultBranch": {
+            "type": "string",
+            "nullable": true,
+            "example": "main",
+            "description": "The branch the repository's HEAD points to"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the repository has more branches than the 500 listed"
+          }
+        },
+        "required": [
+          "branches",
+          "defaultBranch",
+          "truncated"
+        ]
+      },
       "RepositoryOrderDto": {
         "type": "object",
         "properties": {
@@ -6651,7 +6898,7 @@
         "properties": {
           "branch": {
             "type": "string",
-            "description": "Not for enterprise. Queues an update that brings the repository to the new branch's head"
+            "description": "Not for enterprise. Once the repository was deployed, queues an update that brings it to the new branch's head. Before, it queues nothing, as attaching doesn't"
           },
           "updateOnPush": {
             "type": "boolean"
@@ -6917,9 +7164,10 @@
               "conflict",
               "no_database",
               "busy",
-              "removing"
+              "removing",
+              "server_not_ready"
             ],
-            "description": "conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed"
+            "description": "conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed"
           }
         },
         "required": [

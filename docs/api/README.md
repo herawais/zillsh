@@ -49,7 +49,9 @@ Every path below is under `/teams/:teamId`, and another team's instance or repos
 | `PATCH /instances/:id` | `{domain?, production?}`: 200 `{instance, update}`, `update` null when nothing queued |
 | `DELETE /instances/:id` | 202 `{runId}`: the run of `instance_remove`. A production instance needs the body `{confirmName}` equal to its name, typed to confirm, else 400; other instances need nothing |
 | `GET`, `POST /instances/:id/repositories` | In order, the Enterprise repository last. Attaching answers 201 with the public `deployKey`, `webhookUrl` and `webhookSecret`. The secret is shown to owners and admins only, null for developers |
-| `PATCH`, `DELETE /instances/:id/repositories/:repositoryId` | `{branch?, updateOnPush?}`; detach. Each answers with the update it queued, or null |
+| `PATCH`, `DELETE /instances/:id/repositories/:repositoryId` | `{branch?, updateOnPush?}`; detach. Each answers with the update it queued, or null. A new branch queues an update only once the repository was deployed; before, it queues nothing, as attaching doesn't |
+| `GET /instances/:id/repositories/branches?url=` | A public HTTPS repository's branches, before it is attached, for every role: see "Branches" below. 400 for a URL that isn't `https://` |
+| `GET /instances/:id/repositories/:repositoryId/branches` | An attached repository's branches, for every role: over HTTPS, or over SSH with its deploy key. 400 for the Enterprise repository, whose branch is the instance's version |
 | `PUT /instances/:id/repositories/order` | `{ids}`: every Addons repository's id, each once; anything else is 400 |
 | `GET /instances/:id/updates`, `GET /instances/:id/updates/:updateId?logOffset=` | Updates, newest first; one with its log from `logOffset` and `logLength`, to follow it as [logs.md](logs.md) says for runs |
 | `POST /instances/:id/updates` | Update now, `{upgrade?}` (`none` by default, `all`, or a list of module names): 202 `{update}`. 409 while the instance is being removed |
@@ -61,7 +63,37 @@ Every path below is under `/teams/:teamId`, and another team's instance or repos
 
 **The webhook** answers 401 for a missing or wrong `X-Hub-Signature-256`, or a repository id it doesn't know, and creates nothing. It answers 200 `{updateId}`: null for `ping`, a push to another branch, a branch deletion, or Update on push off; otherwise the update the push queued, or the queued one it joined. Only GitHub's format is read.
 
+**Branches** answer `{branches, defaultBranch, truncated}`: the names under `refs/heads/`, sorted, at most 500 (`truncated` is true when there are more), and the branch the repository's `HEAD` points to, or null. Names the branch rule refuses are left out. Zillsh reads them itself, from the control plane, with no git binary and nothing written to disk:
+
+- **HTTPS:** git's smart HTTP ref advertisement, `<url>/info/refs?service=git-upload-pack`, under delivery's address rules: in production HTTPS only and no private address, the host resolved once and the connection made to the address checked. 10 s in all, and redirects only within the same origin.
+- **SSH:** `git-upload-pack` over SSH with the repository's deploy key, held in memory. **Not built yet:** this answers 501 until the `ssh2` package is a dependency (T-081's Notes).
+
+A listing that fails is a 422 whose message says what to do, one of:
+
+| Message | When |
+|---|---|
+| Zillsh can't read this repository. Add the deploy key to it, then try again. | SSH: the git host refused the deploy key |
+| The repository wasn't found. | 404 or 410, no git repository at that address (a web page, a dumb server, a broken reply, an `ERR` line), a host that doesn't resolve, or a redirect to another host |
+| The git host didn't answer in 10 seconds. | |
+| Zillsh can't read this repository over HTTPS. Attach it with its SSH address and a deploy key. | 401 or 403: a private repository, which HTTPS can't read |
+| Zillsh doesn't read HTTPS repositories on private addresses. Attach it with its SSH address. | Production only |
+| The git host couldn't be reached. Try again later. | A refused connection, a TLS error, another status |
+
+**A server in status `new`** (never bootstrapped, or its connection edited since) gets no run: an update (Update now, a copy, a change that queues one, a push), a settings save, a restart, a backup, a restore or a removal of one of its instances answers 409 with `code` `server_not_ready`, and stores nothing.
+
 **Re-rooted endpoints:** an instance's log, mail, shell and metrics sit under `/teams/:teamId/instances/:instanceId/…` as before, and its backups at `…/instances/:instanceId/backups` (`GET` lists, `POST` backs up).
+
+## Servers
+
+Every path below is under `/teams/:teamId`, and another team's server is 404. Adding, editing, scanning, bootstrapping and deleting are for owners and admins (403 for developers).
+
+| Path | What |
+|---|---|
+| `PATCH /servers/:serverId` | `{name?, host?, port?, user?}`, each with the rules of `POST /servers`: 200 with the server. 400 for a blank name, 409 when another server of the team has that name, ignoring case, or while a run of the server is queued or running ("Wait for the current run to finish.") |
+
+- **A new `host`, `port` or `user`** clears the trusted host key and the scanned one, and makes the server `new`. It then takes the steps of a new server: `POST …/host-key/scan`, then `POST …/bootstrap` with the fingerprint confirmed. The key trusted for the old connection is never trusted for the new one, and until the bootstrap is queued nothing runs on the server (see "A server in status `new`" above). Its instances' domains must point to the new address in DNS.
+- **"This server"** (`thisServer`) takes only `name`: any of `host`, `port` or `user` is 400.
+- **Activity** records `server.edited`, naming the fields that changed ("Server web-1 edited: host, SSH port"), never their values. An edit that changes nothing records nothing.
 
 ## Settings files
 
