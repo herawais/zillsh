@@ -77,6 +77,14 @@ test("every page keeps the layout's positions", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Team Watch" })).toBeVisible();
   const watch = await firstCardLink(page, `${teamPathOf(page.url())}/instances`);
   entries.push({ name: "Instance off production: Mail", path: `${watch}/mail` });
+  // Ops has no destination: "receiver", in team Webhooks (e2e/monitoring.spec.ts), is one.
+  await page.goto("/teams");
+  await page.getByRole("link", { name: "Webhooks", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Team Webhooks" })).toBeVisible();
+  entries.push({
+    name: "Team settings: Notifications, with a destination",
+    path: `${teamPathOf(page.url())}/settings/notifications`,
+  });
   entries.push({ name: "A server", path: await firstRowLink(page, `${team}/servers`), paginated: true });
   entries.push(...(await recordTabs(page, `${team}/settings/general`, "Team settings", ["Members"])));
   // Form pages, in two-column sections like every Settings tab above.
