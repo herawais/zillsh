@@ -2,7 +2,7 @@
 id: T-080
 title: The bootstrap starts and checks Postgres's own cluster unit
 area: ansible
-status: ready
+status: in_progress
 depends_on: [T-078]
 ---
 
