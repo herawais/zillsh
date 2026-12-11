@@ -32,10 +32,13 @@ export function TopBar({
 }) {
   const shell = useSidebar();
   return (
+    // Three columns, the sides equal, so the search sits in the middle of the content
+    // area. From 768px each side keeps at least 120px, the width of Live, the bell and
+    // the avatar, so the search narrows before it moves off center.
     <header
       aria-label="Top bar"
       data-top-bar
-      className="sticky top-0 z-20 grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b bg-background px-(--inset) md:grid-cols-[1fr_minmax(0,30rem)_1fr]"
+      className="sticky top-0 z-20 grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b bg-background px-(--inset) md:grid-cols-[minmax(7.5rem,1fr)_minmax(0,30rem)_minmax(7.5rem,1fr)]"
     >
       <div className="flex min-w-0 items-center">
         <SidebarMenuButton />

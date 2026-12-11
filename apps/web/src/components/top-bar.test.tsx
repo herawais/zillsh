@@ -92,7 +92,9 @@ test("in the middle, the search field opens the command menu; below 768px it is 
   // The middle of three columns whose sides are equal: centered in the content
   // area, 28px tall and up to 480px wide; just its icon below 768px.
   expect(topBar.children[1]).toBe(search);
-  expect(classes(topBar)).toEqual(expect.arrayContaining(["grid", "grid-cols-[1fr_auto_1fr]", "md:grid-cols-[1fr_minmax(0,30rem)_1fr]"]));
+  expect(classes(topBar)).toEqual(
+    expect.arrayContaining(["grid", "grid-cols-[1fr_auto_1fr]", "md:grid-cols-[minmax(7.5rem,1fr)_minmax(0,30rem)_minmax(7.5rem,1fr)]"]),
+  );
   expect(classes(search)).toEqual(expect.arrayContaining(["h-7", "md:w-full", "max-md:w-7"]));
   expect(classes(within(search).getByText("Search or jump to…"))).toContain("max-md:sr-only");
   expect(classes(within(search).getByText("⌘K"))).toContain("max-md:hidden");
