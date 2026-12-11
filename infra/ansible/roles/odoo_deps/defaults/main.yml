@@ -9,7 +9,7 @@ odoo_deps_python_versions:
 odoo_deps_python_dir: /opt/zill/python
 
 # wkhtmltopdf with patched Qt from github.com/wkhtmltopdf/packaging. There is no
-# build for Ubuntu 24.04, so the jammy package is used.
+# build for Ubuntu 24.04 or 26.04, so the jammy package is used on both.
 odoo_deps_wkhtmltopdf_version: "0.12.6.1-3"
 odoo_deps_wkhtmltopdf_sha256: # by Debian architecture
   amd64: 4f723b2691ad8638a9df960e0421d346d7315083e3583a334f33362280ddba15

@@ -1,2 +1,3 @@
-# Open decision 1 in docs/decisions/open.md.
-common_ubuntu_releases: ["24.04"]
+# Open decision 1 in docs/decisions/open.md. Kept on one line: the installer test
+# (infra/docker/installer-test.sh, case 16) reads it.
+common_ubuntu_releases: ["24.04", "26.04"]
