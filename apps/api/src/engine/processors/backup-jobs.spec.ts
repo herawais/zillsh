@@ -475,19 +475,24 @@ describe('backup and restore jobs', () => {
           .expect(202)
       ).body as { runId: string };
       expect((await settled(removal, 5)).status).toBe('success');
-      expect(
-        await db.query(
-          'SELECT instance_id, source_instance_id, source_name, source_hostname FROM backups WHERE id = $1',
-          [backup.id],
-        ),
-      ).toEqual([
-        {
-          instance_id: null,
-          source_instance_id: id,
-          source_name: 'shop',
-          source_hostname: hostname,
-        },
-      ]);
+      // The job records its run's success before it deletes the instance.
+      await vi.waitFor(
+        async () =>
+          expect(
+            await db.query(
+              'SELECT instance_id, source_instance_id, source_name, source_hostname FROM backups WHERE id = $1',
+              [backup.id],
+            ),
+          ).toEqual([
+            {
+              instance_id: null,
+              source_instance_id: id,
+              source_name: 'shop',
+              source_hostname: hostname,
+            },
+          ]),
+        { timeout: 10_000, interval: 200 },
+      );
     },
     40 * MINUTE,
   );
