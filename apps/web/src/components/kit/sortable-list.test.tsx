@@ -117,6 +117,11 @@ test("rows that can't move stay last without a handle; without onReorder nothing
   ]);
   expect(screen.getByRole("button", { name: "Actions for odoo/enterprise" })).toBeDefined();
   expect(document.querySelector("[data-list]")!.getAttribute("data-list")).toBe("secondary");
+  // No cell wraps, so every row stays one 36px line, as in a DataList.
+  // Each row's first cell is its handle's.
+  const cells = [...document.querySelectorAll("tbody tr")].flatMap((row) => [...row.children].slice(1));
+  expect(cells.length).toBeGreaterThan(0);
+  for (const cell of cells) expect(cell.className).toEqual(expect.stringContaining("whitespace-nowrap"));
   unmount();
 
   renderList(undefined);

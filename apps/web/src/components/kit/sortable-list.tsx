@@ -38,7 +38,7 @@ type Moving = { key: string; by: "pointer" | "keyboard"; order: string[]; from: 
  * key in the new order; the parent then shows that order through `rows` (or puts
  * it back). Rows that `movable` refuses stay after the others, without a handle.
  * Without `onReorder` the list is read-only: no handles. Laid out like a
- * DataList (`data-list="secondary"`): put a ListHeading above it.
+ * DataList (`data-list="secondary"`), no cell wrapping: put a ListHeading above it.
  */
 export function SortableList<T>({
   label,
@@ -242,13 +242,13 @@ export function SortableList<T>({
                   {columns.map((column) => (
                     <td
                       key={column.header}
-                      className={cn("h-9 border-b py-1", listCell, column.align === "end" && "text-right")}
+                      className={cn("h-9 border-b py-1 whitespace-nowrap", listCell, column.align === "end" && "text-right")}
                     >
                       {column.cell(row)}
                     </td>
                   ))}
                   {rowMenu && (
-                    <td className={cn("h-9 border-b py-1 text-right", listCell)}>
+                    <td className={cn("h-9 border-b py-1 text-right whitespace-nowrap", listCell)}>
                       <RowMenu label={`Actions for ${rowLabel(row)}`} items={rowMenu(row)} />
                     </td>
                   )}
