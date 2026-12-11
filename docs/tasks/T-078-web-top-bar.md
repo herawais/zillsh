@@ -2,7 +2,7 @@
 id: T-078
 title: A top bar with search, the bell and the profile menu
 area: web
-status: ready
+status: in_progress
 depends_on: [T-077]
 ---
 
