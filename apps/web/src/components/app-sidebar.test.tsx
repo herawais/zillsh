@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { SidebarMenuButton, useSidebar } from "@/components/kit/shell";
 import { emitLiveEvent } from "@/components/live/use-live-events";
 import { AppShell } from "./app-sidebar";
 
@@ -32,12 +31,6 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-/** Stands in for the command menu: says whether the shell has it open. */
-function MenuProbe() {
-  const shell = useSidebar();
-  return <output aria-label="Command menu">{shell?.searchOpen ? "open" : "closed"}</output>;
-}
-
 async function renderShell(at: { teamId?: string; pathname: string }) {
   route.params = at.teamId ? { teamId: at.teamId } : {};
   route.pathname = at.pathname;
@@ -47,17 +40,15 @@ async function renderShell(at: { teamId?: string; pathname: string }) {
       live={<span>Live</span>}
       notifications={<button type="button">Notifications</button>}
       userMenu={<button type="button">Account</button>}
-      commandMenu={<MenuProbe />}
     >
       <main>
-        <SidebarMenuButton />
         <input aria-label="Name" />
       </main>
     </AppShell>,
   );
   // The counts load after the first render.
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-  return screen.getByRole("banner", { name: "Sidebar" });
+  return screen.getByRole("complementary", { name: "Sidebar" });
 }
 
 const sectionLinks = (sidebar: HTMLElement) =>
@@ -65,17 +56,20 @@ const sectionLinks = (sidebar: HTMLElement) =>
     .getAllByRole("link")
     .map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("aria-current")]);
 
-test("inside a team: the switcher, the search field, Overview, Instances, Servers and Activity with their counts, Settings at the foot", async () => {
+test("inside a team: the switcher, Overview, Instances, Servers and Activity with their counts, Settings at the foot", async () => {
   const sidebar = await renderShell({ teamId: "t1", pathname: "/teams/t1/instances/k3x9m2pa/logs" });
-  // 224px on Rail, with a Line at its edge.
+  // 224px on Rail, with a Line at its edge; not the page's banner, which the top bar is.
+  expect(sidebar.tagName).toBe("ASIDE");
   expect(sidebar.className).toEqual(expect.stringContaining("w-56"));
   expect(sidebar.className).toEqual(expect.stringContaining("bg-rail"));
   expect(sidebar.className).toEqual(expect.stringContaining("border-r"));
 
-  expect(within(sidebar).getByRole("button", { name: "Team Ops" })).toBeDefined();
-  const search = within(sidebar).getByRole("button", { name: /Search or jump to…/ });
-  expect(search.textContent).toBe("Search or jump to…⌘K");
-  expect(search.getAttribute("aria-keyshortcuts")).toBe("Meta+K");
+  // The switcher in a 44px row with a Line under it across the sidebar, which meets the top bar's.
+  const switcher = within(sidebar).getByRole("button", { name: "Team Ops" });
+  const top = switcher.closest("[data-sidebar-top]")!;
+  expect(top).toBe(sidebar.firstElementChild);
+  for (const name of ["h-11", "border-b", "-mx-2", "px-2", "lg:collapsed:-mx-1.5"])
+    expect(top.className.split(" ")).toContain(name);
 
   expect(sectionLinks(sidebar)).toEqual([
     ["Overview", "/teams/t1", null],
@@ -99,9 +93,17 @@ test("inside a team: the switcher, the search field, Overview, Instances, Server
     ["/teams/{teamId}/servers", { params: { path, query: { limit: 1, status: "unreachable" } } }],
   ]);
 
-  // The foot row: Live, the bell, the user menu, the collapse button.
-  for (const name of ["Notifications", "Account", "Collapse sidebar"])
-    expect(within(sidebar).getByRole("button", { name })).toBeDefined();
+  // The foot: Settings, then the collapse button, its icon under the sections' icons.
+  const collapse = within(sidebar).getByRole("button", { name: "Collapse sidebar" });
+  expect(collapse.className.split(" ")).toEqual(expect.arrayContaining(["h-7", "px-2"]));
+  expect(sidebar.lastElementChild!.contains(collapse)).toBe(true);
+  expect(sidebar.lastElementChild!.className).toContain("max-lg:hidden");
+
+  // What moved to the top bar is not in the sidebar.
+  expect(within(sidebar).queryByRole("button", { name: /Search or jump to/ })).toBeNull();
+  for (const name of ["Notifications", "Account"]) expect(within(sidebar).queryByRole("button", { name })).toBeNull();
+  expect(within(sidebar).queryByText("Live")).toBeNull();
+  expect(within(screen.getByRole("banner", { name: "Top bar" })).getByRole("button", { name: "Notifications" })).toBeDefined();
 });
 
 test("Servers shows a red glyph when one has failed or is unreachable, failed first", async () => {
@@ -140,7 +142,7 @@ test("the counts load again, once, after a burst of instance or server events", 
 test("outside a team: no sections, the same shell", async () => {
   const sidebar = await renderShell({ pathname: "/teams" });
   expect(within(within(sidebar).getByRole("navigation", { name: "Main" })).queryAllByRole("link")).toHaveLength(0);
-  expect(within(sidebar).getByRole("button", { name: /Search or jump to…/ })).toBeDefined();
+  expect(within(sidebar).getByRole("button", { name: "Team Ops" })).toBeDefined();
   expect(within(sidebar).getByRole("button", { name: "Collapse sidebar" })).toBeDefined();
   expect(get).not.toHaveBeenCalled();
 });
@@ -178,9 +180,10 @@ test("collapsed in the cookie, it starts collapsed", async () => {
   expect(within(sidebar).getByRole("button", { name: "Expand sidebar" })).toBeDefined();
 });
 
-test("below 1024px the page bar's menu button opens it as a sheet: the page inert, Escape closes it and focus goes back", async () => {
+test("below 1024px the top bar's menu button opens it as a sheet: the page and the top bar inert, Escape closes it and focus goes back", async () => {
   const sidebar = await renderShell({ teamId: "t1", pathname: "/teams/t1" });
-  const menu = screen.getByRole("button", { name: "Open navigation" });
+  const topBar = screen.getByRole("banner", { name: "Top bar" });
+  const menu = within(topBar).getByRole("button", { name: "Open navigation" });
   expect(menu.getAttribute("aria-controls")).toBe("sidebar");
   expect(menu.getAttribute("aria-expanded")).toBe("false");
   expect(sidebar.id).toBe("sidebar");
@@ -189,6 +192,7 @@ test("below 1024px the page bar's menu button opens it as a sheet: the page iner
   fireEvent.click(menu);
   expect(sidebar.getAttribute("data-sheet")).toBe("open");
   expect(document.querySelector("[data-content]")!.hasAttribute("inert")).toBe(true);
+  expect(document.querySelector("[data-content]")!.contains(topBar)).toBe(true);
   expect(sidebar.contains(document.activeElement)).toBe(true);
 
   act(() => {
@@ -197,25 +201,4 @@ test("below 1024px the page bar's menu button opens it as a sheet: the page iner
   expect(sidebar.hasAttribute("data-sheet")).toBe(false);
   expect(document.querySelector("[data-content]")!.hasAttribute("inert")).toBe(false);
   expect(document.activeElement).toBe(menu);
-});
-
-test("the search field opens the command menu; in the sheet, it closes the sheet first and focus goes to its button", async () => {
-  const sidebar = await renderShell({ teamId: "t1", pathname: "/teams/t1" });
-  const search = within(sidebar).getByRole("button", { name: /Search or jump to…/ });
-  expect(search.getAttribute("aria-haspopup")).toBe("dialog");
-  const probe = screen.getByRole("status", { name: "Command menu" });
-  expect(probe.textContent).toBe("closed");
-  fireEvent.click(search);
-  expect(probe.textContent).toBe("open");
-  cleanup();
-
-  const again = await renderShell({ teamId: "t1", pathname: "/teams/t1" });
-  const menu = screen.getByRole("button", { name: "Open navigation" });
-  menu.focus();
-  fireEvent.click(menu);
-  expect(again.getAttribute("data-sheet")).toBe("open");
-  fireEvent.click(within(again).getByRole("button", { name: /Search or jump to…/ }));
-  expect(again.hasAttribute("data-sheet")).toBe(false);
-  expect(document.activeElement).toBe(menu);
-  expect(screen.getByRole("status", { name: "Command menu" }).textContent).toBe("open");
 });

@@ -24,9 +24,10 @@ const severities: Record<Notification["severity"], { label: string; icon: Lucide
 };
 
 /**
- * The current team's notifications: the unread count, the list, and marking them
- * read. It loads them again when the team's stream says one was raised, and after
- * a reconnect.
+ * The top bar's bell, between Live and the avatar: the current team's
+ * notifications, with the unread count, the list, and marking them read. It loads
+ * them again when the team's stream says one was raised, and after a reconnect.
+ * Nothing outside a team.
  */
 export function NotificationBell() {
   const { teamId } = useParams<{ teamId?: string }>();
@@ -80,7 +81,7 @@ export function NotificationBell() {
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-96 max-w-[calc(100vw-2rem)] p-0">
+      <PopoverContent align="end" side="bottom" className="w-96 max-w-[calc(100vw-2rem)] p-0">
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
           <PopoverTitle className="text-emphasis font-semibold">Notifications</PopoverTitle>
           {unread > 0 && (

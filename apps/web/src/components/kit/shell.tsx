@@ -54,7 +54,7 @@ type SidebarState = {
   sheetOpen: boolean;
   openSheet(trigger: HTMLElement | null): void;
   closeSheet(): void;
-  /** The command menu (⌘K), opened from the sidebar's search field or the keyboard. */
+  /** The command menu (⌘K), opened from the top bar's search field or the keyboard. */
   searchOpen: boolean;
   /** Opens the command menu; below 1024px it closes the sheet first, so focus comes back to its button. */
   openSearch(): void;
@@ -176,17 +176,26 @@ function Pathname({ onChange }: { onChange: (pathname: string) => void }) {
   return null;
 }
 
-/** The page beside the sidebar: inert while the sidebar is open as a sheet over it. */
+/**
+ * The content area beside the sidebar: the top bar, then the page. Inert while the
+ * sidebar is open as a sheet over it. It sets `--inset`, 24px, or 16px below 768px:
+ * the top bar and every band of the page (the page bar, a list, a form section)
+ * span its full width and inset their content by it.
+ */
 export function ShellContent({ children }: { children: ReactNode }) {
   const sheetOpen = useSidebar()?.sheetOpen ?? false;
   return (
-    <div data-content inert={sheetOpen} className="flex min-w-0 flex-1 flex-col">
+    <div
+      data-content
+      inert={sheetOpen}
+      className="flex min-w-0 flex-1 flex-col [--inset:--spacing(4)] md:[--inset:--spacing(6)]"
+    >
       {children}
     </div>
   );
 }
 
-/** At the start of the page bar below 1024px: opens the sidebar as a sheet. */
+/** At the start of the top bar below 1024px: opens the sidebar as a sheet. */
 export function SidebarMenuButton() {
   const sidebar = useSidebar();
   const hydrated = useHydrated();

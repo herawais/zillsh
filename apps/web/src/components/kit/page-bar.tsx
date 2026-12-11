@@ -8,7 +8,6 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { cn } from "@/lib/utils";
 import { ActionsMenu, type Action, type MenuItem } from "./actions-menu";
 import { usePageActions } from "./commands";
-import { SidebarMenuButton } from "./shell";
 
 export type Crumb = { label: string; href?: string };
 
@@ -36,12 +35,12 @@ export type PageBarProps = {
 };
 
 /**
- * The top of every page, exactly one per page: 44px, sticky, with the breadcrumb on
- * the left (the last crumb is the page's title) and the actions on the right, all
- * 28px. Below 1024px it starts with the button that opens the sidebar. Its
- * content is inset like every band's, so the crumb starts on the page's left line
- * and the last action ends at its right padding. Its actions are the page's
- * actions in the command menu too, in the same order.
+ * The top of every page, exactly one per page, directly under the top bar: 44px,
+ * sticky just under it (`top-11`), with the breadcrumb on the left (the last crumb
+ * is the page's title) and the actions on the right, all 28px. Its content is
+ * inset like every band's, so the crumb starts on the page's left line and the
+ * last action ends at its right padding, under the top bar's avatar. Its actions
+ * are the page's actions in the command menu too, in the same order.
  */
 export function PageBar({ breadcrumb, heading = true, controls, actions }: PageBarProps) {
   usePageActions([
@@ -55,9 +54,8 @@ export function PageBar({ breadcrumb, heading = true, controls, actions }: PageB
   return (
     <div
       data-page-bar
-      className="sticky top-0 z-20 -mx-(--inset) flex h-11 shrink-0 items-center gap-2 border-b bg-background px-(--inset)"
+      className="sticky top-11 z-20 -mx-(--inset) flex h-11 shrink-0 items-center gap-2 border-b bg-background px-(--inset)"
     >
-      <SidebarMenuButton />
       <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
         <ol className="flex min-w-0 items-center gap-1.5">
           {breadcrumb.map((crumb, index) => {

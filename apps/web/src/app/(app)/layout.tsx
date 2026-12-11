@@ -14,7 +14,7 @@ import { getCurrentUser } from "@/lib/current-user";
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
-      {/* The sidebar waits for each of these behind its own Suspense boundary. */}
+      {/* The sidebar and the top bar wait for each of these behind its own Suspense boundary. */}
       <AppShell
         teamSwitcher={<CurrentTeamSwitcher />}
         live={<LiveIndicator />}
@@ -23,18 +23,19 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         commandMenu={<CurrentCommandMenu />}
       >
         {/*
-          The content area: every band in it (the page bar, a list, a form section)
-          spans its full width and insets its content by --inset, 24px, or 16px
-          below 768px; main pads the rest by the same.
+          The page, under the top bar: every band in it (the page bar, a list, a form
+          section) spans its full width and insets its content by --inset, 24px, or
+          16px below 768px, which the shell's content area sets; main pads the rest
+          by the same.
         */}
-        <main className="flex flex-1 flex-col px-(--inset) [--inset:--spacing(4)] md:[--inset:--spacing(6)]">
+        <main className="flex flex-1 flex-col px-(--inset)">
           {children}
         </main>
       </AppShell>
       {/*
         The current team's event stream, which keeps every page here live. It reads the
         team from the URL, so it waits behind its own boundary; it renders nothing, and
-        shares its state through a store the sidebar's indicator and the bell read.
+        shares its state through a store the top bar's indicator and the bell read.
       */}
       <Suspense>
         <TeamLiveProvider />
