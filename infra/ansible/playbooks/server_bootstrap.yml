@@ -1,6 +1,6 @@
-# Turns a fresh Ubuntu LTS server into a Zill-managed server.
+# Turns a fresh Ubuntu LTS server into a Zillsh-managed server.
 # Contract: docs/architecture/playbook-contract.md, section server_bootstrap.
-- name: Bootstrap a Zill-managed server
+- name: Bootstrap a Zillsh-managed server
   hosts: target
   become: true
   gather_facts: false
@@ -10,6 +10,25 @@
       ansible.builtin.assert:
         that: zill_result_file | default('') | length > 0
         fail_msg: zill_result_file is required; the engine passes it in vars.json
+        quiet: true
+
+    # Before anything runs as root, and without become: a sudo that asks for a
+    # password would otherwise fail inside Ansible's own sudo call, with a raw error.
+    # sudo -n never asks (sudo-rs on 26.04 alike). One command, over the SSH
+    # connection the next tasks reuse.
+    - name: Check the login user can act as root
+      become: false
+      ansible.builtin.raw: id -un && { [ "$(id -u)" -eq 0 ] || sudo -n true; }
+      register: server_bootstrap_sudo
+      changed_when: false
+      failed_when: false
+
+    - name: Check the login user is root or has sudo without a password
+      ansible.builtin.assert:
+        that: server_bootstrap_sudo.rc == 0
+        fail_msg: >-
+          The user {{ server_bootstrap_sudo.stdout_lines | first | default(ansible_user) }}
+          needs sudo without a password, or log in as root.
         quiet: true
 
     - name: Gather facts about the server
