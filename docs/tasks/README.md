@@ -11,7 +11,9 @@ From the roadmap's "Next: M14". Decision: [0006](../decisions/0006-alert-destina
 | [T-074 Alert destinations, delivery and the new events in the API](T-074-alert-destinations-api.md) | api | T-073 |
 | [T-075 The Notifications settings page lists destinations](T-075-alert-destinations-web.md) | web | T-074 |
 
-How M14 runs (lean mode): T-074, then T-075, each merged on its own. Each builds everything first and runs its slow checks once at the end. T-074 runs the three deploy specs of the jobs it edits (bootstrap, instance jobs, backups). T-075 runs the milestone's full browser suite.
+**Also in this run:** [T-064 Managed servers on Ubuntu 26.04, and a bootstrap that explains sudo](T-064-ubuntu-2604-servers.md) (ansible, depends on T-073). The owner revived it on 2026-12-11, after "This server" on a 26.04 native install stopped at the release check.
+
+How M14 runs (lean mode): T-074, then T-064, then T-075, each merged on its own. Each builds everything first and runs its slow checks once at the end. T-074 runs the three deploy specs of the jobs it edits (bootstrap, instance jobs, backups). T-075 runs the milestone's full browser suite.
 
 ## M13: install without Docker
 
@@ -49,7 +51,7 @@ Deploy specs run in T-066 (directly against the test server), T-067 and T-068, w
 
 ## M11: Ubuntu 26.04 (cut to the installer)
 
-T-063 is merged. The owner dropped T-064 on 2026-12-10 to start M12; its findings are in the roadmap's "Ubuntu 26.04 LTS".
+T-063 is merged. The owner dropped T-064 on 2026-12-10 to start M12, and revived it on 2026-12-11 (listed under M14); its findings are in the roadmap's "Ubuntu 26.04 LTS".
 
 | Task | Area | Depends on |
 |---|---|---|

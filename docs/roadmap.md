@@ -100,7 +100,7 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 5. Backups record their Odoo version (a follow-up below).
 6. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
 
-Managed servers on Ubuntu 26.04 come back when the owner asks for them.
+Managed servers on Ubuntu 26.04 came back on 2026-12-11 (T-064, run between T-074 and T-075): a native install on 26.04 offered "This server", whose bootstrap then stopped at the release check.
 
 ## On hold: M9 Releases and updates
 
@@ -159,6 +159,7 @@ The owner rejected [decision 0003](decisions/0003-versions-and-updates.md)'s ima
 
      Python for Odoo comes from `uv`, so it shouldn't change. 26.04 is supported once the full deploy suite passes on that test server.
   - **Areas:** platform (installer, test images), ansible (roles).
+  - **State (2026-12-11):** step 2 (T-064) is revived, to run after T-074. Its new scope also covers a sudo check with a plain message, "Zillsh" in the playbooks' messages, and a clear refusal to restore onto an older Postgres.
   - **State (2026-12-10):** step 1 is done (T-063). Step 2 (T-064) was dropped by the owner for M12, after these findings on a 26.04 test server:
     - bootstrap works, and Ubuntu 26.04 ships Postgres 18, so a backup taken there restores only onto 18 or newer
     - the jammy patched wkhtmltopdf installs, and Odoo 17.0's PDF report rendered its header and footer
