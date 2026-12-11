@@ -25,7 +25,8 @@ These are the words Zillsh uses. Use them exactly, in code, API paths, UI text a
 | **Python requirements** | The instance's own `requirements.txt`, kept as a text file with versions |
 | **Settings version** | One saved state of either file: `pending` while its run applies it, then `applied` or `failed`. The current file is the latest applied version |
 | **Backup** | A stored copy of an instance's database and filestore |
-| **Notification** | Something a team should know: a failed run, a server down or recovered, high disk or memory. Read state is per user |
+| **Notification** | Something a team should know: a failed run, a server down or recovered, high disk or memory, and since M14 a success (an update, backup or restore succeeded, a server ready). Successes reach destinations, never the bell. Read state is per user |
+| **Destination** | Where a team's notifications are sent: a Slack-format or signed JSON webhook, with the events it takes. Replaces the team's single webhook (M14) |
 | **Alert** | An open problem on a server (unreachable, disk, memory), raised once and resolved once |
 
 ## Entities
@@ -37,6 +38,7 @@ erDiagram
   TEAM ||--o{ SERVER : owns
   TEAM ||--o{ INSTANCE : owns
   TEAM ||--o| BACKUP_STORAGE : owns
+  TEAM ||--o{ DESTINATION : "notifies through"
   SERVER ||--o{ INSTANCE : hosts
   INSTANCE ||--o{ REPOSITORY : "has attached"
   INSTANCE ||--o{ UPDATE : has
@@ -52,7 +54,7 @@ erDiagram
 | User | email (stored lower-case, unique), password hash (scrypt), name |
 | Session | user, SHA-256 of the cookie's token, expires at |
 | SetupToken | SHA-256 of the link's token, expires at, created at; at most one, deleted when the first account is created |
-| Team | name, webhook URL and secret (encrypted), base domain (instances without a domain get `<name>.<base domain>`), certificates (`none` or `letsencrypt`) and their email |
+| Team | name, base domain (instances without a domain get `<name>.<base domain>`), certificates (`none` or `letsencrypt`) and their email |
 | Membership | user, team, role; one per user and team |
 | Invite | team, role, SHA-256 of the link's token, created by, expires at, accepted at and by |
 | Server | team, name, host, SSH port, SSH user, private key (encrypted), public key, host key (trusted), scanned host key (offered, not yet trusted), status (`new`, `bootstrapping`, `ready`, `unreachable`, `failed`), facts reported by bootstrap, this server (the machine Zillsh runs on: true for one server at most, across all teams) |
@@ -62,7 +64,8 @@ erDiagram
 | Repository | id (8 lowercase letters and digits, unique across Zillsh), instance, kind (`addons` or `enterprise`), position (1, 2, … among the instance's Addons repositories; none for Enterprise, which always comes last), URL (SSH or public HTTPS), name (derived from the URL's path, for example `acme/addons`), branch (a git branch; for Enterprise always the Odoo version), deploy key (an ed25519 pair: public part, private part encrypted; unused for HTTPS), webhook secret (encrypted), Update on push, deployed commit, its first line and when (empty until an update includes it), target (the commit the next update brings it to; empty means the branch head), requirements (its `requirements.txt` at the last update), created at |
 | Update | id, instance, run (which holds status, log, times and who queued it), trigger (`create`, `manual`, `push`, `repository`, `copy`, `domain`, `production`), upgrade (`none`, `all`, or a list of module names), database (`create`, `keep` or `copy`), copy from (the source instance of a copy), to heads (whether it brings every repository to its branch head), admin password (for a create: random, encrypted, and only until its run ends), repositories (what it deployed: per repository its id, name, branch, commit and commit message), duplicates (modules found in more than one repository), skipped upgrades, created at |
 | SettingsVersion | id, instance, kind (`odoo_conf` or `requirements`), text (the whole file; `odoo_conf` encrypted, `requirements` plain), status (`pending`, `applied`, `failed`), run (its `instance_configure` run), error (why the run failed), created by, created at. At most 50 per instance and kind |
-| Notification | team, kind, severity (`info`, `warning`, `critical`, `resolved`), message, link, created at; reads per user |
+| Notification | team, kind (below), severity (`info`, `warning`, `critical`, `resolved`), message, link, the instance it is about (no foreign key; null for server events), created at; reads per user |
+| Destination | team, name (1 to 60 characters, unique in the team), type (`slack` or `webhook`), URL (at most 500 characters, encrypted, never returned), URL hint (scheme, host and the URL's last 4 characters, shown in its place), secret (`webhook` only: 32 random bytes as hex, encrypted, shown once when created), events (a non-empty set of the nine kinds below plus `server_problems`), Production only (default off), last success at, last failure at and last error (a few words, never the URL, its query string or a response body), created at. At most 10 per team |
 | Activity | team, kind (`update.*`, `instance.created`, `instance.production_changed`, `instance.removal_*`, `repository.attached`, `repository.detached`, `settings.*`, `backup.*`, `restore.*`, `server.*`, `alert.*`, `member.*`; the list is in [events.md](../api/events.md)), instance, related instance, server, actor, message, link, created at; kept 90 days. Every event worth showing a person, and the stream's replay source |
 | Alert | server, kind (`unreachable`, `disk`, `memory`), opened at, resolved at; one open per server and kind |
 | Metric | server, instance id (null for the server itself), time, load, memory, disk, CPU seconds, the server's CPU count; kept 7 days |
@@ -70,6 +73,19 @@ erDiagram
 | Backup | team, instance (null once removed), the instance's id, name and host name (kept after removal), kind (`scheduled`, `manual`), object key (`<prefix>/<team>/<instance id>/<UTC time>`, holding `database.dump` and `filestore.tar.gz`), status, run, sizes, created by and at |
 
 The instance's Linux user, database, Postgres role, systemd unit and vhost names are all derived from its id, and each repository's checkout and key from the repository's id. See [server-layout.md](server-layout.md).
+
+**Notification kinds** (M14). Failures are raised where a run fails; each success by its own job, once it has recorded the success.
+
+| Kind | When | About | In the bell |
+|---|---|---|---|
+| `update_failed`, `update_succeeded` | An update (`instance_deploy`) failed, or succeeded (any trigger, creation included) | instance | failed only |
+| `backup_failed`, `backup_succeeded` | A backup failed, or succeeded (scheduled or manual) | instance | failed only |
+| `restore_failed`, `restore_succeeded` | A restore failed, or succeeded | instance | failed only |
+| `removal_failed` | An instance's removal failed | instance | yes |
+| `bootstrap_failed`, `server_ready` | A server's bootstrap failed, or succeeded | server | failed only |
+| `server_unreachable`, `disk_high`, `memory_high`, and their recoveries `unreachable_resolved`, `disk_resolved`, `memory_resolved` | Server problems; `server_problems` on a destination takes all six | server | yes |
+
+Rows from before M14 keep their kind `run_failed`, and stay in the bell.
 
 ## Roles
 
@@ -93,6 +109,10 @@ The instance's Linux user, database, Postgres role, systemd unit and vhost names
 | Change them | yes | yes, production included | no |
 | Open a shell | yes | yes | yes, if not production |
 | See caught mail | yes | yes | yes, only when not production |
+| See the team's destinations (names, types, URL hints, events, last results) | yes | yes | no |
+| Add, edit, test and delete destinations | yes | no | no |
+
+No role ever sees a destination's full URL or secret after saving.
 
 **Masked** means every value in `odoo.conf` whose key contains `pass`, `secret`, `token` or `key` (case-insensitive) reads `********`.
 
@@ -118,4 +138,5 @@ A team always keeps at least one owner. Anyone may leave a team, except its last
 - **Copying a database:** the source is another instance of the team, on the same server, at the same Odoo version, with a database. The target is never production. The copy is neutralized and its mail is caught.
 - **Production:** daily scheduled backups, mail sent, no Mail tab, no shell for developers. Off production, mail goes to the server's mail catcher. A production instance only takes its own backups on restore.
 - **Removing** runs `instance_remove`, then deletes the instance with its repositories, updates and settings versions. Its backups and activity stay. Removing a production instance takes its name, typed. A removal that fails, or that a restart of Zillsh cuts off, leaves the instance `failed`, to remove again.
+- **Destinations:** a notification goes to every destination of its team that takes it: its kind is among the destination's events, or it is a server problem and `server_problems` is ticked. With Production only on, an event about an instance passes only if that instance has Production on when the event is raised; server events always pass. Each delivery is a job of its own, tried 3 times; the last failure is recorded on the destination, and a later success doesn't clear it. In production the URL must use HTTPS and none of its host's addresses may be private, loopback or link-local, checked on save and on every send; the host is resolved once and the connection goes to the address checked, with no redirects and a 10 s timeout. Development allows any address.
 - **Instance status follows its runs:** an update makes it `creating` (no database yet) or `updating`; a success makes it `running`; a failure leaves it `running` if it had a database, else `failed`. A failed removal makes it `failed`; removing it again finishes the job.
