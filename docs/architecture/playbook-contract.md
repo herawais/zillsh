@@ -61,17 +61,19 @@ Present in every run.
 
 ### `server_bootstrap`
 
-Turns a fresh Ubuntu LTS server into a Zillsh-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx, and what every supported Odoo version needs: build packages, wkhtmltopdf, certbot, Python in `/opt/zill/python` and the `zill-odoo@.service` template; and Mailpit, the server's mail catcher.
+Turns a fresh Ubuntu 24.04 or 26.04 server into a Zillsh-managed server: base packages, the `zill` group, the `/opt/zill` tree, `uv`, Postgres and Nginx, and what every supported Odoo version needs: build packages, wkhtmltopdf, certbot, Python in `/opt/zill/python` and the `zill-odoo@.service` template; and Mailpit, the server's mail catcher.
 It also installs rclone, which copies backups between the server and S3-compatible storage.
 
 Variables: none beyond the common ones.
+
+Its first task on the server checks, without sudo, that the login user is root or has sudo without a password ("Check the login user can act as root"). If neither, the run fails before anything runs as root, with `The user <user> needs sudo without a password, or log in as root.` A run that passes the check returns the same result as before.
 
 Result:
 
 | Field | Example |
 |---|---|
-| `ubuntu_version` | `"24.04"` |
-| `postgres_version` | `"16"` |
+| `ubuntu_version` | `"24.04"`, or `"26.04"` |
+| `postgres_version` | `"16"` on 24.04, `"18"` on 26.04: the Postgres Ubuntu ships |
 | `nginx_version` | `"1.24.0"` |
 | `uv_version` | `"0.13.5"` |
 | `python_versions` | `["3.10.22", "3.12.16"]`: every Python installed for Odoo, full versions, sorted |
@@ -269,6 +271,7 @@ Variables: those of `instance_backup`. `zill_instance_id` is the instance to res
 What it does:
 
 1. Checks both of the backup's objects are in the storage. If the storage cannot be read ("Report a storage that cannot be read") or an object is missing ("Check the backup is complete"), it fails here, before it changes anything.
+   - Then checks the server's Postgres can restore the backup: the same Postgres version as the backup's or a newer one, read from the header of `database.dump`. A backup from a newer Postgres, such as one taken on Ubuntu 26.04 (Postgres 18) restored onto 24.04 (Postgres 16), fails here too ("Check this server's Postgres can restore the backup"), with a message naming both versions.
 2. Unpacks the backup beside the instance's own database and filestore while the instance keeps running: `pg_restore` as the instance's role, `tar` as its user. The server needs free disk for a second copy of both.
 3. Checks the restored database is of the instance's Odoo version ("Check the backup is of Odoo …").
 4. Stops the instance, swaps in the backup's database (both renames in one transaction) and filestore, and starts the instance. It waits until `/web/login` answers (up to 3 minutes), or fails with Odoo's last 40 log lines.
