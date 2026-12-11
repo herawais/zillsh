@@ -63,3 +63,24 @@ test("says so when it cannot be loaded, and when there is no activity yet", asyn
   act(() => emitLiveEvent({ type: "reset" }));
   expect(await screen.findByText("No activity yet.")).toBeDefined();
 });
+
+test("a row ends in a short time; its title has the whole message, who and when", async () => {
+  const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000 - 1_000).toISOString();
+  const long = "Change to odoo.conf of shop applied: workers 4, max_cron_threads 2, limit_time_real 600";
+  get.mockResolvedValue({
+    data: [activity({ id: "7", message: long, createdAt: fiveMinutesAgo }), activity({ id: "6", actor: null })],
+  });
+  render(<ActivityFeed teamId="t1" />);
+
+  const link = await screen.findByRole("link", { name: long });
+  const row = link.closest("li")!;
+  // Only the short time shows at the end; the actor is there for screen readers only.
+  expect(row.querySelector("time")!.textContent).toBe("5 min");
+  expect(row.querySelector(".sr-only")!.textContent).toBe("Mia, ");
+  expect(row.title).toBe(`${long}\nMia, ${new Date(fiveMinutesAgo).toLocaleString("en")}`);
+  expect(link.className).toContain("truncate");
+  // Without an actor, the title says when.
+  const other = screen.getByRole("link", { name: "Update of shop succeeded" }).closest("li")!;
+  expect(other.querySelector("time")!.textContent).toBe("now");
+  expect(other.title).toMatch(/^Update of shop succeeded\n\d/);
+});

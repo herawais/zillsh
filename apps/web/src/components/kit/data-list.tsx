@@ -12,7 +12,8 @@ export const listCell = "px-3 first:pl-(--inset) last:pr-(--inset)";
 
 /**
  * A list as a table, edge to edge in the content area with no box: a 32px header
- * on Rail, then 36px rows with a Line between them. With `rowHref`, the first cell
+ * on Rail, then 36px rows with a Line between them. No cell wraps: each stays on
+ * one line, so every row stays 36px. With `rowHref`, the first cell
  * links to the row's record and a click anywhere on the row opens it; with
  * `rowMenu`, the row's own actions sit in a "⋯" at its end, shown on hover and on
  * keyboard focus. Empty, loading and error states are a centered block inside the
@@ -91,7 +92,7 @@ export function DataList<T>({
                   {columns.map((column, columnIndex) => (
                     <td
                       key={column.header}
-                      className={cn("h-9 border-b py-1", listCell, column.align === "end" && "text-right")}
+                      className={cn("h-9 border-b py-1 whitespace-nowrap", listCell, column.align === "end" && "text-right")}
                     >
                       {columnIndex === 0 && href ? (
                         <Link href={href} className="font-medium text-foreground hover:underline">
@@ -103,7 +104,7 @@ export function DataList<T>({
                     </td>
                   ))}
                   {rowMenu && (
-                    <td className={cn("h-9 border-b py-1 text-right", listCell)}>
+                    <td className={cn("h-9 border-b py-1 text-right whitespace-nowrap", listCell)}>
                       <RowMenu
                         label={rowLabel ? `Actions for ${rowLabel(row)}` : `Actions for row ${index + 1}`}
                         items={rowMenu(row)}

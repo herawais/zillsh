@@ -11,7 +11,8 @@ export function formatPercent(percent: number): string {
  * an instance card. Without a reading (`percent` null) the bar is empty and the
  * share reads "–". `detail` ("191 MB of 2 GB") shows on hover and is read with
  * the share. `label` names the meter; the caller shows it, beside the bar or as
- * a column header. `compact` narrows the bar, for a table cell.
+ * a column header, which starts where the bar does. `compact` narrows the bar,
+ * for a table cell.
  */
 export function UsageBar({
   label,
@@ -29,7 +30,7 @@ export function UsageBar({
   const spoken = share === null ? "No reading yet" : detail ? `${text}, ${detail}` : text;
 
   return (
-    <div data-usage-bar className={cn("flex items-center gap-3", compact && "justify-end gap-2")} title={detail}>
+    <div data-usage-bar className={cn("flex items-center gap-3", compact && "gap-2")} title={detail}>
       <div
         role="meter"
         aria-label={label}

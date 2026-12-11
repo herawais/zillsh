@@ -6,7 +6,7 @@ import { Panel, panelRow, panelRows } from "@/components/kit/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { cn, timeAgo } from "@/lib/utils";
+import { cn, shortTimeAgo } from "@/lib/utils";
 import { useLiveEvents } from "./use-live-events";
 
 type Activity = components["schemas"]["ActivityDto"];
@@ -118,41 +118,42 @@ export function ActivityFeed({
 
 /**
  * Activity rows in a panel, newest first, 36px each: a dot, the message (a link
- * when it has one), then who and when. Rows newer than `since` slide in. Shared
- * by the feed and the team's Overview, which gets its last 10 with the rest of
- * the dashboard.
+ * when it has one), then a short time ("5 min"), so the message keeps the room.
+ * The row's title holds the whole message, who did it and when; screen readers
+ * hear who too. Rows newer than `since` slide in. Shared by the feed and the
+ * team's Overview, which gets its last 10 with the rest of the dashboard.
  */
 export function ActivityItems({ rows, since }: { rows: Activity[]; since?: string }) {
   return (
     <ol className={panelRows}>
-      {rows.map((row) => (
-        <li
-          key={row.id}
-          className={cn(
-            panelRow,
-            since !== undefined &&
-              newer(row.id, since) &&
-              "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1",
-          )}
-        >
-          <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dotOf(row.kind))} />
-          {row.link ? (
-            <Link href={row.link} title={row.message} className="min-w-0 flex-1 truncate hover:underline">
-              {row.message}
-            </Link>
-          ) : (
-            <span title={row.message} className="min-w-0 flex-1 truncate">
-              {row.message}
+      {rows.map((row) => {
+        const when = new Date(row.createdAt).toLocaleString("en");
+        return (
+          <li
+            key={row.id}
+            title={`${row.message}\n${row.actor ? `${row.actor.name}, ` : ""}${when}`}
+            className={cn(
+              panelRow,
+              since !== undefined &&
+                newer(row.id, since) &&
+                "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1",
+            )}
+          >
+            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dotOf(row.kind))} />
+            {row.link ? (
+              <Link href={row.link} className="min-w-0 flex-1 truncate hover:underline">
+                {row.message}
+              </Link>
+            ) : (
+              <span className="min-w-0 flex-1 truncate">{row.message}</span>
+            )}
+            <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+              {row.actor && <span className="sr-only">{row.actor.name}, </span>}
+              <time dateTime={row.createdAt}>{shortTimeAgo(row.createdAt)}</time>
             </span>
-          )}
-          <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
-            {row.actor && `${row.actor.name}, `}
-            <time dateTime={row.createdAt} title={new Date(row.createdAt).toLocaleString("en")}>
-              {timeAgo(row.createdAt)}
-            </time>
-          </span>
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ol>
   );
 }

@@ -106,7 +106,7 @@ The owner's hard rule: the same thing is always in the same place, so every page
 - **Delete and remove** appear only as the last, red item of a "⋯" menu (`destructive: true`), in a `DangerZone`, or in a `ConfirmDialog`, never as a button beside other actions.
 - **Lists:**
   - a page has one primary list (`DataList`, or `CardGrid` for cards, `data-list="primary"`), under a `ListToolbar` directly under the bar or the tabs: a 40px band with the 28px search first, then filters as 28px menus, then the count, or on a paginated list the pager at its right end; "/" focuses the search
-  - a `DataList` runs edge to edge with no box: a 32px header on Rail, 36px rows with a Line between them, its first and last cells inset; a wide list scrolls sideways inside itself, never the page
+  - a `DataList` runs edge to edge with no box: a 32px header on Rail, 36px rows with a Line between them, its first and last cells inset; no cell wraps, so a row is always one line (put a second value beside the first, not under it); a wide list scrolls sideways inside itself, never the page
   - a record's tab may add secondary lists (pending invites on Members): `kind="secondary"`, under a `ListHeading` with their count instead of a toolbar
   - a row opens its record, and its own actions are in a "⋯" at its end, shown on hover and on keyboard focus
   - empty, loading and error states are a centered 120px block inside the list (`EmptyState`), never bare text; a page that is all message (not found, not allowed) uses `PageMessage`

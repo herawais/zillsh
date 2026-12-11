@@ -92,6 +92,14 @@ test("as a list: Name, Status, Server, Version, Edition, Last update, Last backu
   expect(cells(second)).toEqual(["staging", "Updating", "web-1", "17.0", "Community", "–", "Never", "–", "–"]);
   expect(within(first).getByRole("link", { name: /^shop/ }).getAttribute("href")).toBe("/teams/t1/instances/k3x9m2pa");
   expect(within(first).getByRole("meter", { name: "RAM" }).getAttribute("aria-valuetext")).toBe("50 %, 1 GB of 2 GB");
+  // CPU and RAM: each header starts where its bar does, over the bar and its number.
+  for (const name of ["CPU", "RAM"]) {
+    const header = within(table).getByRole("columnheader", { name });
+    expect(header.className).not.toContain("text-right");
+    const meter = within(first).getByRole("meter", { name }).closest("[data-usage-bar]")!;
+    expect(meter.className).not.toContain("justify-end");
+    expect(meter.closest("td")!.className).not.toContain("text-right");
+  }
 });
 
 test("CPU and RAM are asked again every minute", async () => {

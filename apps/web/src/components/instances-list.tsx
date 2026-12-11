@@ -94,16 +94,9 @@ export function InstancesList({
                 instance.firstRepository?.deployedAt ? timeAgo(instance.firstRepository.deployedAt, now) : "–",
             },
             { header: "Last backup", cell: (instance) => lastBackupText(instance, now) },
-            {
-              header: "CPU",
-              cell: (instance) => <UsageBar label="CPU" percent={instance.cpuPercent} compact />,
-              align: "end",
-            },
-            {
-              header: "RAM",
-              cell: (instance) => <UsageBar label="RAM" {...ramOf(instance)} compact />,
-              align: "end",
-            },
+            // Each header starts where its meter's bar does and spans the bar and its number.
+            { header: "CPU", cell: (instance) => <UsageBar label="CPU" percent={instance.cpuPercent} compact /> },
+            { header: "RAM", cell: (instance) => <UsageBar label="RAM" {...ramOf(instance)} compact /> },
           ]}
           rows={instances}
           rowKey={(instance) => instance.id}
