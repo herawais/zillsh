@@ -28,6 +28,7 @@ import {
 import { ActivityService } from '../activity/activity.service.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import type {
+  EditServerDto,
   FactsDto,
   NewServerDto,
   RunDto,
@@ -38,6 +39,7 @@ import type {
   ServerSummaryDto,
 } from './dto.js';
 import { ACTIVE_RUN, Run, Server } from './entities.js';
+import { planServerEdit } from './server-edit.js';
 
 const text = (value: unknown) =>
   typeof value === 'string' ? value : undefined;
@@ -129,6 +131,61 @@ export class ServersService {
       order: { createdAt: 'DESC' },
     });
     return this.toDto(server, latest);
+  }
+
+  /**
+   * Changes the name or the connection, owners and admins only, never during
+   * a run. A new host, port or user forgets the trusted host key and makes
+   * the server `new`: until it is scanned, confirmed and bootstrapped again,
+   * nothing runs on it. Activity names the changed fields, never their values.
+   */
+  async edit(
+    teamId: string,
+    serverId: string,
+    input: EditServerDto,
+    userId: string,
+  ): Promise<ServerDto> {
+    const edit = await this.dataSource.transaction(async (manager) => {
+      const server = await manager.findOne(Server, {
+        where: { id: serverId, teamId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!server) throw new NotFoundException('Server not found');
+      const busy = await manager.existsBy(Run, {
+        serverId,
+        status: In(ACTIVE_RUN),
+      });
+      const edit = planServerEdit(server, input, busy);
+      if (
+        edit.changes.name !== undefined &&
+        (await manager
+          .createQueryBuilder(Server, 's')
+          .where('s.team_id = :teamId AND s.id <> :serverId', {
+            teamId,
+            serverId,
+          })
+          .andWhere('lower(s.name) = lower(:name)', { name: edit.changes.name })
+          .getExists())
+      )
+        throw new ConflictException(
+          `This team already has a server named ${edit.changes.name}`,
+        );
+      if (edit.fields.length)
+        await manager.update(Server, serverId, edit.changes);
+      return { ...edit, name: edit.changes.name ?? server.name };
+    });
+    if (edit.fields.length) {
+      await this.activity.record({
+        teamId,
+        kind: 'server.edited',
+        message: `Server ${edit.name} edited: ${edit.fields.join(', ')}`,
+        link: `/teams/${teamId}/servers/${serverId}`,
+        serverId,
+        actorId: userId,
+      });
+      await this.activity.changed(teamId, { kind: 'server', id: serverId });
+    }
+    return this.get(teamId, serverId);
   }
 
   async scanHostKey(

@@ -30,6 +30,7 @@ import {
   type UpdateTrigger,
 } from './entities.js';
 import { GIT_URL } from './git.js';
+import { MAX_BRANCHES } from './git-refs.js';
 import { FILE_PATHS, type FilePath, MAX_FILE_BYTES } from './settings-files.js';
 import { COUNTRY, INSTANCE_NAME, LANGUAGE } from './rules.js';
 import { IsUpgrade } from './upgrade.js';
@@ -202,7 +203,7 @@ export class AttachRepositoryDto {
 export class ChangeRepositoryDto {
   @ApiPropertyOptional({
     description:
-      "Not for enterprise. Queues an update that brings the repository to the new branch's head",
+      "Not for enterprise. Once the repository was deployed, queues an update that brings it to the new branch's head. Before, it queues nothing, as attaching doesn't",
   })
   @IsOptional()
   @IsString()
@@ -629,6 +630,40 @@ export class DetachedDto {
   update: UpdateDto | null;
 }
 
+export class BranchesQuery {
+  @ApiProperty({
+    example: 'https://github.com/OCA/web.git',
+    description: 'A public HTTPS repository, not attached yet',
+  })
+  @IsString()
+  @MaxLength(300)
+  @Matches(GIT_URL, { message: 'url must be a repository URL' })
+  @Matches(/^https:\/\//, { message: 'url must be an HTTPS repository URL' })
+  url: string;
+}
+
+export class BranchesDto {
+  @ApiProperty({
+    type: [String],
+    example: ['17.0', 'main'],
+    description: `Branch names (refs/heads), sorted, at most ${MAX_BRANCHES}. Names Zillsh couldn't deploy are left out`,
+  })
+  branches: string[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'main',
+    description: "The branch the repository's HEAD points to",
+  })
+  defaultBranch: string | null;
+
+  @ApiProperty({
+    description: `True when the repository has more branches than the ${MAX_BRANCHES} listed`,
+  })
+  truncated: boolean;
+}
+
 export class WebhookResultDto {
   @ApiProperty({
     type: String,
@@ -850,13 +885,15 @@ export class SavedSettingsDto {
  * Why a settings save or a restart answers 409: `conflict`, the file changed
  * since the editor loaded it (a stale basedOn); `no_database`, no update has
  * created the database yet; `busy`, a run is active on the instance;
- * `removing`, it is being removed.
+ * `removing`, it is being removed; `server_not_ready`, its server is `new`
+ * (its connection was edited, and it waits for a bootstrap).
  */
 export const CONFLICT_CODES = [
   'conflict',
   'no_database',
   'busy',
   'removing',
+  'server_not_ready',
 ] as const;
 export type ConflictCode = (typeof CONFLICT_CODES)[number];
 
@@ -872,7 +909,7 @@ export class InstanceConflictDto {
   @ApiProperty({
     enum: CONFLICT_CODES,
     description:
-      'conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed',
+      'conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed',
   })
   code: ConflictCode;
 }

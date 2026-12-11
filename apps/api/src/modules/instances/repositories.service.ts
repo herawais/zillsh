@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
@@ -15,6 +16,7 @@ import { MANAGERS } from '../teams/roles.js';
 import type {
   AttachedRepositoryDto,
   AttachRepositoryDto,
+  BranchesDto,
   ChangeRepositoryDto,
   DetachedDto,
   RepositoryChangeDto,
@@ -23,9 +25,17 @@ import type {
   UpdateDto,
 } from './dto.js';
 import { type Instance, Repository } from './entities.js';
-import { isBranchName, repositoryName } from './git.js';
+import { isBranchName, isHttpsUrl, repositoryName } from './git.js';
+import { listHttpBranches } from './git-http.js';
+import { listSshBranches } from './git-ssh.js';
+import { type BranchListing, ListingError } from './git-refs.js';
 import { inOrder } from './convergence.js';
-import { branchProblem, newId, orderProblem } from './rules.js';
+import {
+  branchProblem,
+  newId,
+  orderProblem,
+  repositoryChangeQueues,
+} from './rules.js';
 import { type Inserted, UpdatesService } from './updates.service.js';
 import { instanceLink, toRepositoryDto } from './views.js';
 
@@ -38,6 +48,7 @@ const isUniqueViolation = (error: unknown) =>
 @Injectable()
 export class RepositoriesService {
   private readonly publicUrl = loadConfig().publicUrl;
+  private readonly production = loadConfig().production;
 
   constructor(
     private readonly dataSource: DataSource,
@@ -58,6 +69,57 @@ export class RepositoriesService {
       instanceId: instance.id,
     });
     return inOrder(repositories).map((r) => this.toDto(r, role));
+  }
+
+  /** A public HTTPS repository's branches, before it is attached, for anyone who sees the instance. */
+  async branchesOf(
+    teamId: string,
+    instanceId: string,
+    url: string,
+  ): Promise<BranchesDto> {
+    await this.updates.find(teamId, instanceId);
+    return this.listing(() => listHttpBranches(url, this.production));
+  }
+
+  /**
+   * An attached repository's branches: over HTTPS, or over SSH with its
+   * deploy key. Not the Enterprise one's, which is the instance's version.
+   */
+  async branches(
+    teamId: string,
+    instanceId: string,
+    repositoryId: string,
+  ): Promise<BranchesDto> {
+    const instance = await this.updates.find(teamId, instanceId);
+    const repository = await this.find(
+      this.dataSource.manager,
+      instance,
+      repositoryId,
+    );
+    if (repository.kind === 'enterprise')
+      throw new BadRequestException(
+        `The Enterprise repository's branch is the instance's Odoo version, ${instance.odooVersion}`,
+      );
+    return this.listing(() =>
+      isHttpsUrl(repository.url)
+        ? listHttpBranches(repository.url, this.production)
+        : listSshBranches(
+            repository.url,
+            this.secrets.decrypt(repository.deployPrivateKey), // in memory, then a 0600 file for the listing
+            this.production,
+          ),
+    );
+  }
+
+  /** A failed listing is a 422 with one line saying what to do. */
+  private async listing(list: () => Promise<BranchListing>) {
+    try {
+      return await list();
+    } catch (error) {
+      if (error instanceof ListingError)
+        throw new UnprocessableEntityException(error.message);
+      throw error;
+    }
   }
 
   /** Stores it with a new deploy key and webhook secret. Queues nothing: "Deploy it" is an Update now. */
@@ -140,7 +202,11 @@ export class RepositoriesService {
     };
   }
 
-  /** The branch (not the Enterprise one's) and Update on push. A new branch queues an update. */
+  /**
+   * The branch (not the Enterprise one's) and Update on push. A new branch
+   * queues an update once the repository was deployed; before, it queues
+   * nothing, as attaching doesn't.
+   */
   async change(
     teamId: string,
     instanceId: string,
@@ -159,7 +225,12 @@ export class RepositoriesService {
           repository.branch = input.branch;
           // The next update brings it to the new branch's head.
           repository.target = null;
-          if (await this.updates.follows(manager, instance))
+          if (
+            repositoryChangeQueues(
+              repository,
+              await this.updates.follows(manager, instance),
+            )
+          )
             inserted = await this.updates.insert(manager, instance, {
               trigger: 'repository',
               upgrade: 'none',
@@ -263,16 +334,17 @@ export class RepositoriesService {
            WHERE r.id = o.id`,
           [instance.id],
         );
-        const inserted =
-          repository.deployedCommit !== null &&
-          (await this.updates.follows(manager, instance))
-            ? await this.updates.insert(manager, instance, {
-                trigger: 'repository',
-                upgrade: 'none',
-                database: 'keep',
-                userId,
-              })
-            : null;
+        const inserted = repositoryChangeQueues(
+          repository,
+          await this.updates.follows(manager, instance),
+        )
+          ? await this.updates.insert(manager, instance, {
+              trigger: 'repository',
+              upgrade: 'none',
+              database: 'keep',
+              userId,
+            })
+          : null;
         return { repository, instance, inserted };
       });
     let update: UpdateDto | null = null;

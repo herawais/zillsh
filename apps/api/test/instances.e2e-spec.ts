@@ -6,6 +6,7 @@ import { ENGINE_QUEUE } from '../src/engine/engine.module.js';
 import { SecretBox } from '../src/modules/secrets/secret-box.js';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
 import { SETUP_TOKEN } from './test-env.js';
+import { fixture } from './testserver.js';
 
 // Workers are off in tests (test-env.ts), so queued jobs stay queued.
 const password = 'a long enough password';
@@ -1082,5 +1083,200 @@ describe('instances, repositories, updates and the push webhook', () => {
       'shop',
       'staging',
     ]);
+  });
+
+  // After the list above: these add instances of their own.
+  let later: { id: string };
+
+  it('a branch change before the first deploy queues nothing; after it, an update', async () => {
+    later = (await create({ name: 'later' }).expect(201)).body.instance;
+    await deployed(later.id); // the instance has a database
+    const repository = (
+      await attach(later.id, { url: 'git@h:late.git' }).expect(201)
+    ).body as Repo;
+    const change = (branch: string) =>
+      request(ctx.http)
+        .patch(api(`/${later.id}/repositories/${repository.id}`))
+        .set('Cookie', owner)
+        .send({ branch })
+        .expect(200);
+    const updates = await count('updates');
+    const runs = await count('runs');
+    const jobs = await queue.getJobCountByTypes('waiting', 'prioritized');
+
+    let res = await change('dev');
+    expect(res.body).toMatchObject({
+      repository: { branch: 'dev', target: null, deployedCommit: null },
+      update: null,
+    });
+    expect(await count('updates')).toBe(updates);
+    expect(await count('runs')).toBe(runs);
+    expect(await queue.getJobCountByTypes('waiting', 'prioritized')).toBe(jobs);
+
+    await deployed(later.id); // now deployed
+    res = await change('main');
+    expect(res.body.update).toMatchObject({
+      trigger: 'repository',
+      database: 'keep',
+    });
+    expect(await count('updates')).toBe(updates + 1);
+  });
+
+  it("lists branches: an HTTPS address before attaching, an attached repository, never the Enterprise one's", async () => {
+    const branchesOf = (url: string | null, cookie = owner, team = teamId) =>
+      request(ctx.http)
+        .get(api(`/${later.id}/repositories/branches`, team))
+        .query(url === null ? {} : { url })
+        .set('Cookie', cookie);
+    for (const url of [
+      null,
+      'http://example.test/acme/addons.git',
+      'git@github.com:acme/addons.git',
+      'file:///etc/passwd',
+    ])
+      await branchesOf(url).expect(400);
+
+    // Nothing listens on port 1. The success path, over a local smart HTTP
+    // responder, is git-http.spec.ts: the API takes https:// only, and
+    // wouldn't trust a test certificate.
+    const unreachable = "The git host couldn't be reached. Try again later.";
+    for (const cookie of [owner, developer]) {
+      const res = await branchesOf(
+        'https://127.0.0.1:1/acme/addons.git',
+        cookie,
+      ).expect(422);
+      expect(res.body.message).toBe(unreachable);
+    }
+    await branchesOf('https://127.0.0.1:1/acme/addons.git', outsider).expect(
+      404,
+    );
+    await branchesOf(
+      'https://127.0.0.1:1/acme/addons.git',
+      outsider,
+      otherTeamId,
+    ).expect(404);
+
+    const attached = (
+      await attach(later.id, {
+        url: 'https://127.0.0.1:1/acme/tools.git',
+      }).expect(201)
+    ).body as Repo;
+    const enterprise = (
+      await attach(later.id, {
+        url: 'https://github.com/odoo/enterprise.git',
+        kind: 'enterprise',
+      }).expect(201)
+    ).body as Repo;
+    const branches = (repositoryId: string, cookie = owner) =>
+      request(ctx.http)
+        .get(api(`/${later.id}/repositories/${repositoryId}/branches`))
+        .set('Cookie', cookie);
+    expect(
+      (await branches(attached.id, developer).expect(422)).body.message,
+    ).toBe(unreachable);
+    expect((await branches(enterprise.id).expect(400)).body.message).toBe(
+      "The Enterprise repository's branch is the instance's Odoo version, 17.0",
+    );
+    await branches('zzzzzzzz').expect(404);
+    await request(ctx.http)
+      .get(
+        api(`/${later.id}/repositories/${attached.id}/branches`, otherTeamId),
+      )
+      .set('Cookie', outsider)
+      .expect(404);
+  });
+
+  it("lists an SSH repository's branches with its deploy key, once the key is added", async () => {
+    // Needs the test server: its sample repository has one branch, main. On a
+    // fresh test server, the first publish installs git, which takes a while.
+    fixture('publish');
+    const repository = (
+      await attach(later.id, {
+        url: 'git@testserver:/srv/git/sample_addons.git',
+      }).expect(201)
+    ).body as Repo;
+    const branches = () =>
+      request(ctx.http)
+        .get(api(`/${later.id}/repositories/${repository.id}/branches`))
+        .set('Cookie', developer);
+
+    const refused = await branches().expect(422);
+    expect(refused.body.message).toBe(
+      "Zillsh can't read this repository. Add the deploy key to it, then try again.",
+    );
+    expect(refused.text).not.toMatch(/PRIVATE KEY|Permission denied/);
+
+    fixture('authorize', repository.deployKey);
+    const res = await branches().expect(200);
+    expect(res.body).toEqual({
+      branches: ['main'],
+      defaultBranch: 'main',
+      truncated: false,
+    });
+  }, 120_000);
+
+  it('queues nothing on a server whose connection changed, until it is bootstrapped again', async () => {
+    // Nothing runs: the server can be edited.
+    await ctx.dataSource.query(
+      `UPDATE runs SET status = 'success' WHERE status IN ('queued', 'running')`,
+    );
+    const server = await request(ctx.http)
+      .patch(`/teams/${teamId}/servers/${serverId}`)
+      .set('Cookie', owner)
+      .send({ host: 'box2.example.test' })
+      .expect(200);
+    expect(server.body).toMatchObject({
+      status: 'new',
+      hostKeyFingerprint: null,
+    });
+
+    const updates = await count('updates');
+    const runs = await count('runs');
+    const deployedRepository = (
+      await request(ctx.http)
+        .get(api(`/${later.id}/repositories`))
+        .set('Cookie', owner)
+        .expect(200)
+    ).body.find(
+      (r: { deployedCommit: string | null }) => r.deployedCommit,
+    ) as Repo;
+    for (const send of [
+      () =>
+        request(ctx.http)
+          .post(api(`/${later.id}/updates`))
+          .send({}),
+      () =>
+        request(ctx.http)
+          .post(api(`/${later.id}/restart`))
+          .send({}),
+      () =>
+        request(ctx.http)
+          .patch(api(`/${later.id}/repositories/${deployedRepository.id}`))
+          .send({ branch: 'dev' }),
+      () =>
+        request(ctx.http)
+          .delete(api(`/${later.id}`))
+          .send({}),
+    ]) {
+      const res = await send().set('Cookie', owner).expect(409);
+      expect(res.body).toMatchObject({
+        code: 'server_not_ready',
+        message:
+          'Server Box is not ready: check its connection and bootstrap it first',
+      });
+    }
+    expect(await count('updates')).toBe(updates);
+    expect(await count('runs')).toBe(runs);
+
+    // Once bootstrapped again, it is ready, and updates queue.
+    await ctx.dataSource.query(
+      `UPDATE servers SET status = 'ready' WHERE id = $1`,
+      [serverId],
+    );
+    await request(ctx.http)
+      .post(api(`/${later.id}/updates`))
+      .set('Cookie', owner)
+      .send({})
+      .expect(202);
   });
 });

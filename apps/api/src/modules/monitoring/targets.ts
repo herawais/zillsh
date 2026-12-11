@@ -15,6 +15,9 @@ export class DeliveryError extends Error {
 
 const TIMEOUT_MS = 10_000;
 
+/** resolveTarget's refusal of a private address, which callers may tell apart. */
+export const PRIVATE_ADDRESS = 'Points at a private address';
+
 const V4_RANGES: [string, number][] = [
   ['127.0.0.0', 8],
   ['10.0.0.0', 8],
@@ -101,7 +104,23 @@ export async function resolveTarget(
   resolve: Resolve = resolveAll,
 ): Promise<Target> {
   const parsed = parseTarget(url, production);
-  const host = parsed.hostname.replace(/^\[|\]$/g, '');
+  return {
+    url: parsed,
+    address: await resolveHost(parsed.hostname, production, resolve),
+  };
+}
+
+/**
+ * Resolves a host name once, and returns the address to connect to. In
+ * production, refuses it when any of its addresses is private. Also used for
+ * the SSH hosts of git repositories (instances/git-ssh.ts).
+ */
+export async function resolveHost(
+  hostname: string,
+  production: boolean,
+  resolve: Resolve = resolveAll,
+): Promise<string> {
+  const host = hostname.replace(/^\[|\]$/g, '');
   let addresses: string[];
   try {
     addresses = isIP(host) ? [host] : await resolve(host);
@@ -110,12 +129,12 @@ export async function resolveTarget(
   }
   if (!addresses.length) throw new DeliveryError('Could not resolve the host');
   if (production && addresses.some(isPrivateAddress))
-    throw new DeliveryError('Points at a private address');
-  return { url: parsed, address: addresses[0] };
+    throw new DeliveryError(PRIVATE_ADDRESS);
+  return addresses[0];
 }
 
 /** Hands the connection the checked address, whatever the host name would resolve to now. */
-const pinned =
+export const pinned =
   (address: string): LookupFunction =>
   (_host, options, callback) => {
     const family = isIPv6(address) ? 6 : 4;

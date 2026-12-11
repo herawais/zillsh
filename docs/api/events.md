@@ -74,6 +74,7 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 | `backup.succeeded`, `backup.failed` | engine | the same |
 | `restore.queued` | api | the target instance and its server; the backup's instance as related, when it is another |
 | `restore.succeeded`, `restore.failed` | engine | the same |
+| `server.edited` | api: an owner or admin edited its name or connection (actor). The message names the fields that changed, never their values: "Server web-1 edited: host, SSH port" | server |
 | `server.bootstrap_queued` | api | server |
 | `server.bootstrap_succeeded`, `server.bootstrap_failed` | engine | server |
 | `server.unreachable`, `server.recovered` | alerts (engine → `AlertsService`) | server |
@@ -81,7 +82,7 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 | `member.joined` | api: an invite accepted (the actor is the new member) | none |
 | `member.removed` | api: removed, or left (the actor is who removed them) | none |
 
-**Toast kinds** (`TOAST_KINDS` in `apps/api/src/modules/activity/kinds.ts`): `update.succeeded`, `update.failed`, `instance.created`, `instance.restarted`, `instance.restart_failed`, `settings.applied`, `settings.failed`, `backup.succeeded`, `backup.failed`, `restore.succeeded`, `restore.failed`, `alert.raised`, `server.unreachable`. Queued kinds, and the echoes of a click (`instance.production_changed`, `repository.attached`, `repository.detached`), update the page and toast nothing.
+**Toast kinds** (`TOAST_KINDS` in `apps/api/src/modules/activity/kinds.ts`): `update.succeeded`, `update.failed`, `instance.created`, `instance.restarted`, `instance.restart_failed`, `settings.applied`, `settings.failed`, `backup.succeeded`, `backup.failed`, `restore.succeeded`, `restore.failed`, `alert.raised`, `server.unreachable`. Queued kinds, and the echoes of a click (`instance.production_changed`, `repository.attached`, `repository.detached`, `server.edited`), update the page and toast nothing.
 
 ### Changed
 
@@ -93,7 +94,7 @@ A `changed` frame says "refetch what shows this". It carries no id and is never 
 | `update` | the update's id, with `instanceId` | its current step changes, at most every 3 s (engine) |
 | `repository` | the repository's id, with `instanceId` | it is attached, changed, reordered or detached (api), or an update deployed it (engine) |
 | `settings` | the settings version's id, with `instanceId` | a version of `odoo.conf` or `requirements.txt` is saved (api), or its run applied it or failed (engine): refetch the instance's settings files |
-| `server` | the server's id | its status changes during a bootstrap (engine) |
+| `server` | the server's id | its status changes during a bootstrap (engine), or it is edited (api) |
 | `backup` | the backup's id | its status changes (engine) |
 | `notification` | the notification's id | a notification for the bell is raised: refresh the bell. Never for a success, which reaches destinations only |
 | `member` | the user's id | a member is removed or leaves |
