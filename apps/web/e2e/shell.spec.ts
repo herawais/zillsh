@@ -22,12 +22,14 @@ test("the home page opens the first team, with the sidebar beside it", async ({ 
   // The page bar's crumb is the page's title; the sidebar names the team.
   await expect(page.locator("[data-page-bar]").getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
 
-  // It collapses to its icons with [, and stays so after a reload.
+  // It collapses to its icons with [, and stays so after a reload. (Its button at the
+  // foot is under next dev's own badge here; the unit tests click it.)
   await page.locator("body").press("[");
   await expect(sidebar).toHaveCSS("width", "48px");
   await page.reload();
   await expect(sidebar).toHaveCSS("width", "48px");
-  await sidebar.getByRole("button", { name: "Expand sidebar" }).click();
+  await expect(sidebar.getByRole("button", { name: "Expand sidebar" })).toBeAttached();
+  await page.locator("body").press("[");
   await expect(sidebar).toHaveCSS("width", "224px");
 
   // Every team is listed at /teams, from the switcher's All teams.
