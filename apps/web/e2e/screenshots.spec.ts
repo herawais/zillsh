@@ -1,8 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { sharedInstance } from "./helpers";
 import { fileNameOf, openPage, pagesToWalk } from "./pages";
 
 // Screenshots of every page e2e/layout.spec.ts walks, in light and dark at 1440×900,
-// and the Instances list at 768, for a design review. Skipped unless
+// the Instances list at 768, and the command menu and the shortcuts dialog open on
+// shop's page, for a design review. Skipped unless
 // ZILL_E2E_SCREENSHOTS names the folder under test-results/ to save them in. Run it
 // after the full suite, while its stack still has its data, on its own, so no later
 // run clears test-results/:
@@ -44,6 +46,25 @@ test("every page, light and dark", async ({ page }) => {
       await shoot(fileNameOf(name), 1440);
     });
   }
+
+  await test.step("The command menu and the keyboard shortcuts, on shop's page", async () => {
+    await openPage(page, sharedInstance("shop").path);
+    await page.keyboard.press("ControlOrMeta+k");
+    const menu = page.getByRole("dialog", { name: "Command menu" });
+    await expect(menu.locator("[cmdk-group-heading]").first()).toHaveText("Actions");
+    await expect(menu.locator("[cmdk-group-heading]", { hasText: "Servers" })).toHaveCount(1);
+    await shoot("command-menu", 1440);
+    // A search: servers with their status glyphs, and teams.
+    await menu.getByRole("combobox").fill("web");
+    await expect(menu.getByRole("option", { name: /^web-1/ })).toBeVisible();
+    await shoot("command-menu-search", 1440);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await page.keyboard.press("?");
+    await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+    await shoot("keyboard-shortcuts", 1440);
+    await page.keyboard.press("Escape");
+  });
 
   await test.step("Instances, as a list, at 768", async () => {
     await page.setViewportSize({ width: 768, height: 900 });
