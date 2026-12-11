@@ -52,14 +52,24 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  /* 8px for buttons and fields (rounded-lg), 12px for cards and surfaces (rounded-xl). */
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.5);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  /* The compact design's surfaces (M15): the sidebar and list headers, row hover, a selected item, tertiary text. */
+  --color-rail: var(--rail);
+  --color-hover: var(--hover);
+  --color-selected: var(--selected);
+  --color-faint: var(--faint);
+  /*
+   * Corners: 6px on controls, tags and pills (rounded-lg), 8px on menus, popovers,
+   * dialogs, panels and cards (rounded-xl); none on lists, which run edge to edge.
+   */
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --radius-3xl: 12px;
+  --radius-4xl: 9999px;
+  /* The one shadow: menus, popovers and dialogs. Nothing else casts one. */
+  --shadow-popover: var(--popover-shadow);
   /* The header's Live dot: a ring that grows and fades. */
   --animate-live-pulse: live-pulse 2s infinite;
   @keyframes live-pulse {
@@ -72,6 +82,41 @@
     }
   }
 }
+
+/*
+ * The type scale (M15): 13px text. `text-sm` is Base (13 / 20), `text-xs` Small
+ * (12 / 16); Tag, Emphasis, Title and Stat are their own steps. No 700 weight.
+ */
+@theme {
+  --text-tag: 11px;
+  --text-tag--line-height: 16px;
+  --text-tag--font-weight: 500;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-emphasis: 14px;
+  --text-emphasis--line-height: 20px;
+  --text-title: 20px;
+  --text-title--line-height: 28px;
+  --text-title--letter-spacing: -0.01em;
+  --text-title--font-weight: 600;
+  --text-stat: 22px;
+  --text-stat--line-height: 28px;
+  --text-stat--font-weight: 600;
+  --text-mono: 12px;
+  --text-mono--line-height: 18px;
+  /* A busy status's quarter arc: one turn per 1.2 s. Still under reduced motion. */
+  --animate-status-turn: status-turn 1.2s linear infinite;
+  @keyframes status-turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+/* The sidebar collapsed to its icons: <html data-sidebar="collapsed">, set before the first paint. */
+@custom-variant collapsed (&:where([data-sidebar="collapsed"] *));
 
 /* A bar that moves without claiming how far along it is: a build in progress. */
 @theme {
@@ -87,28 +132,35 @@
 }
 
 /*
- * The mockups' look: a neutral grey ground, white surfaces with 1px borders, and one
- * accent, indigo #4338CA, as --primary. Every token has a dark-mode pair below.
+ * The compact design's look (M15, docs/superpowers/specs/2026-12-11-compact-dashboard-design.md):
+ * Paper for the content, dialogs and menus; Rail for the sidebar, list headers and code;
+ * Line for every hairline; Ink, Ink 2 and Ink 3 for text; one accent, indigo #4338CA, as
+ * --primary. Every token has a dark-mode pair below. Ink 2 meets 4.5:1 on Paper, Rail,
+ * Hover and Selected in both themes; Ink 3 is for placeholders and disabled text only.
  */
 :root {
-  --background: #f6f7f9;
-  --foreground: #101828;
+  --background: #ffffff; /* Paper */
+  --foreground: #171a21; /* Ink */
   --card: #ffffff;
-  --card-foreground: #101828;
+  --card-foreground: #171a21;
   --popover: #ffffff;
-  --popover-foreground: #101828;
-  --primary: #4338ca;
+  --popover-foreground: #171a21;
+  --primary: #4338ca; /* Indigo */
   --primary-foreground: #ffffff;
-  --secondary: #f2f4f7;
-  --secondary-foreground: #344054;
-  --muted: #f2f4f7;
-  --muted-foreground: #475467;
-  --accent: #f2f4f7;
-  --accent-foreground: #101828;
+  --secondary: #f0f1f4;
+  --secondary-foreground: #171a21;
+  --muted: #f5f6f8;
+  --muted-foreground: #5b6170; /* Ink 2 */
+  --accent: #f0f1f4;
+  --accent-foreground: #171a21;
   --destructive: #b42318;
-  --border: #e4e7ec;
-  --input: #d0d5dd;
+  --border: #e6e8ec; /* Line */
+  --input: #d0d5dd; /* a field's edge: stronger than Line, so fields stay findable */
   --ring: #4338ca;
+  --rail: #f5f6f8; /* Rail */
+  --hover: #f0f1f4; /* Hover */
+  --selected: #eef0ff; /* Selected */
+  --faint: #8c92a0; /* Ink 3 */
   --chart-1: #257de0; /* validated for the light card surface (dataviz) */
   /* Status colors (dataviz palette), the same in both themes; always shown with an icon and words. */
   --status-good: #0aac23;
@@ -116,7 +168,7 @@
   --status-critical: #dc3c3d;
   --status-neutral: #98a2b3;
   --on-status: #ffffff;
-  /* Status pills and tags (Production, Enterprise): a tinted surface with darker text, always with the word. */
+  /* Status words and tags (Production, Enterprise): darker text, and for tags a tinted surface. */
   --status-good-surface: #ecfdf3;
   --status-good-text: #067647;
   --status-warning-surface: #fffaeb;
@@ -141,28 +193,34 @@
   --chart-6: #008a17;
   --chart-7: #6a4ce2;
   --chart-8: #ec4647;
-  --radius: 0.5rem;
+  --popover-shadow: 0 4px 16px -2px rgb(16 24 40 / 10%), 0 2px 4px -2px rgb(16 24 40 / 6%);
+  --radius: 6px;
 }
 
 .dark {
-  --background: #0c0e14;
-  --foreground: #f2f4f7;
-  --card: #161922;
-  --card-foreground: #f2f4f7;
-  --popover: #1c202b;
-  --popover-foreground: #f2f4f7;
-  --primary: #818cf8;
-  --primary-foreground: #0c0e14;
-  --secondary: #232837;
-  --secondary-foreground: #e4e7ec;
-  --muted: #232837;
-  --muted-foreground: #98a2b3;
-  --accent: #232837;
-  --accent-foreground: #f2f4f7;
+  --background: #111318;
+  --foreground: #e8eaee;
+  --card: #111318;
+  --card-foreground: #e8eaee;
+  --popover: #111318;
+  --popover-foreground: #e8eaee;
+  --primary: #8b93f8;
+  --primary-foreground: #111318;
+  --secondary: #1a1d24;
+  --secondary-foreground: #e8eaee;
+  --muted: #0c0e12;
+  --muted-foreground: #9ba1ad;
+  --accent: #1a1d24;
+  --accent-foreground: #e8eaee;
   --destructive: #f97066;
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: #818cf8;
+  --border: rgb(255 255 255 / 7%);
+  --input: rgb(255 255 255 / 14%);
+  --ring: #8b93f8;
+  --rail: #0c0e12;
+  --hover: #1a1d24;
+  --selected: #1e2140;
+  --faint: #6b717d;
+  --popover-shadow: 0 4px 16px -2px rgb(0 0 0 / 50%), 0 2px 4px -2px rgb(0 0 0 / 40%);
   --chart-1: #338ced; /* validated for the dark card surface (dataviz) */
   --status-neutral: #667085;
   --status-good-surface: #0d2a1c;
@@ -196,5 +254,29 @@
   }
   html {
     @apply font-sans;
+  }
+  /* Keyboard focus, wherever a component sets none of its own: the indigo ring. */
+  :where(a, summary, [tabindex]):focus-visible {
+    @apply rounded-md outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+/* A list row's own "⋯": shown on hover and keyboard focus where a pointer hovers, always on touch screens. */
+@media (hover: hover) {
+  [data-row-menu] {
+    opacity: 0;
+    transition: opacity 100ms;
+  }
+  [data-row]:hover [data-row-menu],
+  [data-row]:focus-within [data-row-menu],
+  [data-row-menu]:has([aria-expanded="true"]) {
+    opacity: 1;
+  }
+}
+
+/* The status arc and the live dot are the only decorative motion; reduced motion stills both. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-status-turn {
+    animation: none;
   }
 }
