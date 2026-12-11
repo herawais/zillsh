@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addServer, attachRepository, createInstance, instanceStatus, instanceTab, onTestServer, trustAndBootstrap } from "./helpers";
+import { addServer, attachRepository, createInstance, instanceStatus, instanceTab, newMember, onTestServer, trustAndBootstrap } from "./helpers";
 import { teamUrl, teamPathOf } from "./test-user";
 
 // Runs in the "monitor" project, after "instances": it bootstraps the test server too,
@@ -86,18 +86,108 @@ test("a failed update shows a notification in the bell; marking it read clears t
   await expect(bell(/unread/)).toHaveCount(0);
 });
 
-test("saving a webhook URL shows its secret once", async ({ page }) => {
+test("owners add, edit, test and delete destinations; admins see them read-only", async ({ page, browser }) => {
+  test.setTimeout(3 * 60_000);
   await newTeam(page, "Webhooks");
+  const teamId = teamPathOf(page.url()).split("/")[2];
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("link", { name: "Notifications" }).click();
-  await page.getByRole("textbox", { name: "Webhook URL" }).fill("https://hooks.example.com/zill");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Destinations" })).toBeVisible();
+  await expect(
+    page.getByText("No destinations: notifications show in the bell only.").filter({ visible: true }),
+  ).toBeVisible();
+  const row = (name: string) => page.getByRole("row").filter({ hasText: name });
 
-  const secret = page.getByRole("textbox", { name: "Webhook secret" });
-  await expect(secret).toHaveValue(/\S{16,}/);
+  await test.step("a Slack destination, which takes the problems by default", async () => {
+    await page.getByRole("button", { name: "Add destination" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add destination" });
+    await expect(dialog.getByRole("radio", { name: /^Slack/ })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "Update failed" })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "Server problems" })).toBeChecked();
+    await expect(dialog.getByRole("checkbox", { name: "Update succeeded" })).not.toBeChecked();
+    await expect(dialog.getByRole("switch", { name: "Production instances only" })).not.toBeChecked();
+    await dialog.getByRole("textbox", { name: "Name" }).fill("#prod-alerts");
+    await dialog.getByRole("textbox", { name: "URL" }).fill("https://hooks.slack.com/services/T000/B000/x9Qa");
+    await dialog.getByRole("button", { name: "Add destination" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row("#prod-alerts")).toContainText("https://hooks.slack.com/…/x9Qa");
+    await expect(row("#prod-alerts")).toContainText("Slack");
+    await expect(row("#prod-alerts")).toContainText("6 events");
+    await expect(row("#prod-alerts")).toContainText("Nothing sent yet");
+    await expect(page.getByRole("textbox", { name: "Webhook secret" })).toHaveCount(0);
+  });
 
-  // Afterwards the URL is shown, the secret never again.
-  await page.reload();
-  await expect(page.getByRole("textbox", { name: "Webhook URL" })).toHaveValue("https://hooks.example.com/zill");
-  await expect(page.getByRole("textbox", { name: "Webhook secret" })).toHaveCount(0);
+  await test.step("a Webhook, whose secret shows once", async () => {
+    await page.getByRole("button", { name: "Add destination" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add destination" });
+    await dialog.getByRole("radio", { name: /^Webhook/ }).click();
+    await dialog.getByRole("textbox", { name: "Name" }).fill("receiver");
+    // Nothing listens there, so the API's connection is refused; development allows any address.
+    await dialog.getByRole("textbox", { name: "URL" }).fill("http://127.0.0.1:9/");
+    await dialog.getByRole("button", { name: "Add destination" }).click();
+    const shown = page.getByRole("dialog", { name: "Copy the secret of receiver" });
+    await expect(shown.getByRole("textbox", { name: "Webhook secret" })).toHaveValue(/^[0-9a-f]{64}$/);
+    await shown.getByRole("button", { name: "Done" }).click();
+    await expect(shown).toHaveCount(0);
+    await expect(row("receiver")).toContainText("Webhook");
+
+    // Afterwards only the URL's hint shows, which leaves out a bare "/", and the secret never again.
+    await page.reload();
+    await expect(row("receiver")).toContainText("http://127.0.0.1:9");
+    await expect(page.getByRole("textbox", { name: "Webhook secret" })).toHaveCount(0);
+  });
+
+  await test.step("Edit changes the events and the Production switch, and keeps the URL", async () => {
+    await row("#prod-alerts").getByRole("button", { name: "Actions for #prod-alerts" }).click();
+    await page.getByRole("menuitem", { name: "Edit…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit #prod-alerts" });
+    const url = dialog.getByRole("textbox", { name: "URL" });
+    await expect(url).toHaveValue("");
+    await expect(url).toHaveAttribute("placeholder", "https://hooks.slack.com/…/x9Qa");
+    await dialog.getByRole("checkbox", { name: "Update succeeded" }).click();
+    await dialog.getByRole("checkbox", { name: "Server ready" }).click();
+    await dialog.getByRole("switch", { name: "Production instances only" }).click();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row("#prod-alerts")).toContainText("8 events");
+    await expect(row("#prod-alerts")).toContainText("Production only");
+    await expect(row("#prod-alerts")).toContainText("https://hooks.slack.com/…/x9Qa");
+
+    await page.getByRole("button", { name: "8 events of #prod-alerts" }).click();
+    const events = page.getByRole("dialog", { name: "Events of #prod-alerts" });
+    await expect(events).toContainText("Update succeeded");
+    await expect(events).toContainText("Server ready");
+    await page.keyboard.press("Escape");
+    await expect(events).toHaveCount(0);
+  });
+
+  await test.step("Send test to an address that refuses shows the error in a toast and on the row", async () => {
+    await row("receiver").getByRole("button", { name: "Send test to receiver" }).click();
+    const toast = page.getByRole("region", { name: "Updates" }).getByRole("listitem");
+    await expect(toast.filter({ hasText: "Test message to receiver failed: Could not connect" })).toBeVisible();
+    await expect(row("receiver")).toContainText(/Failed (just now|1 min ago): Could not connect/);
+  });
+
+  await test.step("Delete asks first, naming the destination", async () => {
+    await row("#prod-alerts").getByRole("button", { name: "Actions for #prod-alerts" }).click();
+    await page.getByRole("menuitem", { name: "Delete…" }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Delete #prod-alerts?" });
+    await confirm.getByRole("button", { name: "Delete destination" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(row("#prod-alerts")).toHaveCount(0);
+    await expect(row("receiver")).toBeVisible();
+  });
+
+  await test.step("an admin sees the list without its buttons", async () => {
+    const context = await newMember(page, browser, teamId, { name: "Nia Notify", email: "nia@example.com" }, "admin");
+    const other = await context.newPage();
+    await other.goto(`/teams/${teamId}/settings/notifications`);
+    const adminRow = other.getByRole("row").filter({ hasText: "receiver" });
+    await expect(adminRow).toContainText("http://127.0.0.1:9");
+    await expect(adminRow).toContainText("Webhook");
+    await expect(adminRow).toContainText(/Failed .+: Could not connect/);
+    await expect(other.getByText(/Only owners change them/)).toBeVisible();
+    await expect(other.getByRole("button", { name: /^(Add destination|Send test|Actions for)/ })).toHaveCount(0);
+    await context.close();
+  });
 });

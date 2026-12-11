@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { Setup } from "./setup-form";
 
@@ -23,14 +23,19 @@ function fill(confirm: string) {
   fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 }
 
-/** The card for a missing or bad link: how to get a new one, and no form. */
+/** The card for a missing or bad link: both ways to get a new one, and no form. */
 function expectNoForm() {
-  expect(screen.getByText(/curl -fsSL \S+\/install\.sh \| sudo bash/)).toBeDefined();
+  const docker = screen.getByRole("region", { name: "With Docker" });
   expect(
-    screen.getByText(
+    within(docker).getByText(
       "sudo docker compose -f /opt/zillsh/compose.prod.yml exec api node dist/cli.js setup-token",
     ),
   ).toBeDefined();
+  expect(docker.textContent).not.toContain("install.sh");
+  const native = screen.getByRole("region", { name: "Without Docker" });
+  expect(within(native).getByText("Run the installer again: it prints a fresh link.")).toBeDefined();
+  expect(within(native).getByText(/curl -fsSL \S+\/install\.sh \| sudo bash/)).toBeDefined();
+  expect(native.textContent).not.toContain("docker compose");
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
 }

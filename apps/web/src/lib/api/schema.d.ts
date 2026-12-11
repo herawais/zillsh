@@ -84,7 +84,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/teams/{teamId}/webhook": {
+    "/teams/{teamId}/destinations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DestinationsController_list"];
+        put?: never;
+        post: operations["DestinationsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/destinations/{destinationId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -92,9 +108,25 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put: operations["MonitoringController_setWebhook"];
+        put?: never;
         post?: never;
-        delete: operations["MonitoringController_removeWebhook"];
+        delete: operations["DestinationsController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["DestinationsController_update"];
+        trace?: never;
+    };
+    "/teams/{teamId}/destinations/{destinationId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DestinationsController_test"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -883,14 +915,114 @@ export interface components {
             items: components["schemas"]["NotificationDto"][];
             unread: number;
         };
-        WebhookInputDto: {
-            /** @example https://hooks.example.com/zill */
-            url: string;
+        DestinationDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            type: "slack" | "webhook";
+            /**
+             * @description Shown in place of the URL: scheme, host and its last 4 characters
+             * @example https://hooks.slack.com/…/x9Qa
+             */
+            urlHint: string;
+            events: ("update_failed" | "update_succeeded" | "backup_failed" | "backup_succeeded" | "restore_failed" | "restore_succeeded" | "removal_failed" | "bootstrap_failed" | "server_ready" | "server_problems")[];
+            productionOnly: boolean;
+            /**
+             * Format: date-time
+             * @description When a delivery or a test last succeeded
+             */
+            lastSuccessAt: string | null;
+            /**
+             * Format: date-time
+             * @description When a delivery last failed after all its retries, or a test failed. A later success does not clear it
+             */
+            lastFailureAt: string | null;
+            /**
+             * @description Why the last failure failed, in a few words
+             * @example Answered 404
+             */
+            lastError: string | null;
+            /** Format: date-time */
+            createdAt: string;
         };
-        WebhookDto: {
+        CreateDestinationDto: {
+            /** @example #prod-alerts */
+            name: string;
+            /**
+             * @description `slack`: Slack's incoming-webhook format, which Mattermost, Rocket.Chat and Discord's `/slack` URLs read too. `webhook`: Zillsh's JSON, signed
+             * @enum {string}
+             */
+            type: "slack" | "webhook";
+            /**
+             * @description Checked against the target rules, then stored encrypted and never returned: `urlHint` shows it
+             * @example https://hooks.slack.com/services/T000/B000/XXXX
+             */
             url: string;
-            /** @description Verify X-Zill-Signature with it. Shown only here. */
-            secret: string;
+            /** @description The kinds it takes; `server_problems` takes the three server problems and their recoveries. Not empty */
+            events: ("update_failed" | "update_succeeded" | "backup_failed" | "backup_succeeded" | "restore_failed" | "restore_succeeded" | "removal_failed" | "bootstrap_failed" | "server_ready" | "server_problems")[];
+            /**
+             * @description Events about an instance pass only if it has Production on. Server events always pass
+             * @default false
+             */
+            productionOnly: boolean;
+        };
+        CreatedDestinationDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            type: "slack" | "webhook";
+            /**
+             * @description Shown in place of the URL: scheme, host and its last 4 characters
+             * @example https://hooks.slack.com/…/x9Qa
+             */
+            urlHint: string;
+            events: ("update_failed" | "update_succeeded" | "backup_failed" | "backup_succeeded" | "restore_failed" | "restore_succeeded" | "removal_failed" | "bootstrap_failed" | "server_ready" | "server_problems")[];
+            productionOnly: boolean;
+            /**
+             * Format: date-time
+             * @description When a delivery or a test last succeeded
+             */
+            lastSuccessAt: string | null;
+            /**
+             * Format: date-time
+             * @description When a delivery last failed after all its retries, or a test failed. A later success does not clear it
+             */
+            lastFailureAt: string | null;
+            /**
+             * @description Why the last failure failed, in a few words
+             * @example Answered 404
+             */
+            lastError: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description `webhook` only: verify X-Zill-Signature with it. Shown only here, never again. Null for `slack` */
+            secret: string | null;
+        };
+        UpdateDestinationDto: {
+            /** @example #prod-alerts */
+            name?: string;
+            /**
+             * @description Checked against the target rules, then stored encrypted and never returned: `urlHint` shows it
+             * @example https://hooks.slack.com/services/T000/B000/XXXX
+             */
+            url?: string;
+            /** @description The kinds it takes; `server_problems` takes the three server problems and their recoveries. Not empty */
+            events?: ("update_failed" | "update_succeeded" | "backup_failed" | "backup_succeeded" | "restore_failed" | "restore_succeeded" | "removal_failed" | "bootstrap_failed" | "server_ready" | "server_problems")[];
+            /**
+             * @description Events about an instance pass only if it has Production on. Server events always pass
+             * @default false
+             */
+            productionOnly: boolean;
+        };
+        DestinationTestDto: {
+            ok: boolean;
+            /**
+             * @description Why it failed, in a few words; null when it worked
+             * @example Answered 404
+             */
+            error: string | null;
         };
         TeamDto: {
             /** Format: uuid */
@@ -905,8 +1037,6 @@ export interface components {
             /** @enum {string} */
             tls: "none" | "letsencrypt";
             tlsEmail: string | null;
-            /** @description Where notifications are sent. Shown to owners and admins only: a webhook URL is often a secret itself */
-            webhookUrl: string | null;
         };
         TeamNameDto: {
             name: string;
@@ -2065,7 +2195,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Newest first, at most 100 */
+            /** @description The bell: newest first, at most 100. Successes (update, backup and restore succeeded, server ready) reach destinations only, never this list or its unread count */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2136,40 +2266,7 @@ export interface operations {
             };
         };
     };
-    MonitoringController_setWebhook: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WebhookInputDto"];
-            };
-        };
-        responses: {
-            /** @description A new secret, shown only here */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WebhookDto"];
-                };
-            };
-            /** @description Not in your team */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    MonitoringController_removeWebhook: {
+    DestinationsController_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -2180,7 +2277,196 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description At most 10, by name. Never a URL or a secret */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DestinationDto"][];
+                };
+            };
+            /** @description Not allowed for your role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DestinationsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDestinationDto"];
+            };
+        };
+        responses: {
+            /** @description The new destination, with its secret for `webhook`, once */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedDestinationDto"];
+                };
+            };
+            /** @description Invalid fields, or a URL the target rules refuse: in production it must use HTTPS and not point at a private address */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not allowed for your role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The team has 10 already, or one with this name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DestinationsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destinationId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not allowed for your role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DestinationsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destinationId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDestinationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DestinationDto"];
+                };
+            };
+            /** @description Invalid fields, or a URL the target rules refuse: in production it must use HTTPS and not point at a private address */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not allowed for your role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another one has this name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DestinationsController_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destinationId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sent now, once, not queued. The result is recorded as the last success or failure */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DestinationTestDto"];
+                };
+            };
+            /** @description Not allowed for your role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

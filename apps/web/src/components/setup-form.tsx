@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useId, useState, type FormEvent } from "react";
 import { NewAccountFields, readNewAccount } from "@/components/new-account-fields";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -11,8 +11,10 @@ import { useApiCall } from "@/hooks/use-api-call";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 
-// How to get a new setup link (decision 0002). The installer is install.sh at
-// the root of the repository its --repo flag defaults to (T-051).
+// How to get a new setup link (decision 0002). With Docker, the API's CLI in its
+// container. Without Docker (decision 0005), running the installer again, which
+// prints a fresh link while no account exists (T-073). The installer is install.sh
+// at the root of the repository its --repo flag defaults to (T-051).
 const RUN_INSTALLER = "curl -fsSL https://raw.githubusercontent.com/herawais/zillsh/main/install.sh | sudo bash";
 const NEW_LINK = "sudo docker compose -f /opt/zillsh/compose.prod.yml exec api node dist/cli.js setup-token";
 
@@ -78,6 +80,7 @@ function SetupForm({ token, onRefused }: { token: string; onRefused: () => void 
 }
 
 function SetupLinkNotValid({ hasToken }: { hasToken: boolean }) {
+  const id = useId();
   return (
     <Card className="w-full">
       <CardHeader>
@@ -90,11 +93,22 @@ function SetupLinkNotValid({ hasToken }: { hasToken: boolean }) {
             : "The first account is created from a one-time link, which the installer printed when it finished."}
         </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <p>To get a new link, run the installer again:</p>
-        <CodeBlock>{RUN_INSTALLER}</CodeBlock>
-        <p>Or run this on the server:</p>
-        <CodeBlock>{NEW_LINK}</CodeBlock>
+      <CardContent className="flex flex-col gap-4">
+        <p>To get a new link, on the server Zillsh runs on:</p>
+        <section aria-labelledby={`${id}-docker`} className="flex flex-col gap-2">
+          <h2 id={`${id}-docker`} className="font-semibold">
+            With Docker
+          </h2>
+          <p>Run this command:</p>
+          <CodeBlock>{NEW_LINK}</CodeBlock>
+        </section>
+        <section aria-labelledby={`${id}-native`} className="flex flex-col gap-2">
+          <h2 id={`${id}-native`} className="font-semibold">
+            Without Docker
+          </h2>
+          <p>Run the installer again: it prints a fresh link.</p>
+          <CodeBlock>{RUN_INSTALLER}</CodeBlock>
+        </section>
       </CardContent>
     </Card>
   );

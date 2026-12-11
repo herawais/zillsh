@@ -1,13 +1,18 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Suspense } from "react";
-import { FormSection } from "@/components/kit/form-section";
 import { SectionSkeleton } from "@/components/kit/page-skeleton";
-import { WebhookSettings } from "@/components/webhook-settings";
+import { NotificationSettings } from "@/components/notification-settings";
+import { serverApi } from "@/lib/api/client";
 import { getTeam } from "@/lib/current-user";
+import { requestTime } from "@/lib/request-time";
+import { canSeeDestinations } from "@/lib/roles";
 
 export const metadata: Metadata = { title: "Notifications" };
 
-export default function NotificationsPage({ params }: PageProps<"/teams/[teamId]/settings/notifications">) {
+type Props = Pick<PageProps<"/teams/[teamId]/settings/notifications">, "params">;
+
+export default function NotificationsPage({ params }: Props) {
   return (
     <Suspense fallback={<SectionSkeleton />}>
       <Notifications params={params} />
@@ -15,23 +20,17 @@ export default function NotificationsPage({ params }: PageProps<"/teams/[teamId]
   );
 }
 
-async function Notifications({ params }: Pick<PageProps<"/teams/[teamId]/settings/notifications">, "params">) {
+async function Notifications({ params }: Props) {
   const team = await getTeam((await params).teamId);
-  if (team.role === "owner") return <WebhookSettings teamId={team.id} url={team.webhookUrl} />;
-  return (
-    <FormSection title="Webhook" description="Only owners can change where notifications are sent.">
-      {/* The API shows the webhook's URL to owners and admins only: it is often a secret itself. */}
-      <p>
-        {team.role === "developer" ? (
-          "The bell at the top shows this team's notifications."
-        ) : team.webhookUrl ? (
-          <>
-            Notifications are also posted to <span className="font-mono">{team.webhookUrl}</span>.
-          </>
-        ) : (
-          "No webhook is set: notifications show in the dashboard only."
-        )}
-      </p>
-    </FormSection>
-  );
+  if (!canSeeDestinations(team.role)) {
+    return <NotificationSettings teamId={team.id} role={team.role} destinations={null} now={0} />;
+  }
+  const [destinations, now] = await Promise.all([
+    serverApi((await cookies()).toString()).GET("/teams/{teamId}/destinations", {
+      params: { path: { teamId: team.id } },
+    }),
+    requestTime(),
+  ]);
+  if (!destinations.data) throw new Error(`GET destinations answered ${destinations.response.status}`);
+  return <NotificationSettings teamId={team.id} role={team.role} destinations={destinations.data} now={now} />;
 }

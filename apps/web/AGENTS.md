@@ -67,6 +67,7 @@ apps/web/
    │  ├─ team-overview.tsx  the team's Overview, a dashboard: stat tiles, overview-charts.tsx, attention, activity, production cards
    │  ├─ backups-list.tsx  an instance's backups, with backup-controls.tsx
    │  ├─ instance-settings.tsx  the Settings tab: instance-general.tsx, then a settings-file.tsx each for odoo.conf and requirements.txt, with settings-history.tsx
+   │  ├─ notification-settings.tsx  the team's Settings → Notifications: its destinations, added and edited in destination-dialog.tsx
    │  └─ ui/             shadcn/ui components
    ├─ hooks/             use-api-call.ts, use-hydrated.ts, use-dirty-form.ts, use-run-log.ts (a run's log, followed to its end)
    └─ lib/

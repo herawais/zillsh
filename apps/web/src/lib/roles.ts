@@ -64,6 +64,16 @@ export function canOpenShell(me: Role, production: boolean): boolean {
   return me !== "developer" || !production;
 }
 
+/** Whether `me` may see the team's destinations: names, types, URL hints, events and last results (M14). */
+export function canSeeDestinations(me: Role): boolean {
+  return me !== "developer";
+}
+
+/** Whether `me` may add, edit, test and delete the team's destinations. */
+export function canManageDestinations(me: Role): boolean {
+  return me === "owner";
+}
+
 /** "an admin", "a developer": for sentences like "You are invited as an admin". */
 export function withArticle(role: Role): string {
   return `${role === "owner" || role === "admin" ? "an" : "a"} ${role}`;
