@@ -2,7 +2,7 @@
 id: T-077
 title: ⌘K and keyboard shortcuts
 area: web
-status: ready
+status: in_progress
 depends_on: [T-076]
 ---
 
