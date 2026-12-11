@@ -4,7 +4,7 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 
 ## M15: a compact dashboard
 
-From the roadmap's "Next: M15". Decision: [0007](../decisions/0007-compact-dashboard.md). Design: [the M15 spec](../superpowers/specs/2026-12-11-compact-dashboard-design.md), the only design reference.
+From the roadmap's "Next: M15". Decision: [0007](../decisions/0007-compact-dashboard.md). Design: [the M15 spec](../superpowers/specs/2026-12-11-compact-dashboard-design.md), the only design reference. M15 is done: T-076, T-077 and T-078 are on `main` (2026-12-11).
 
 | Task | Area | Depends on |
 |---|---|---|

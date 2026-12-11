@@ -18,7 +18,7 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M11 Ubuntu 26.04** (cut to the installer) | Zillsh installs on Ubuntu 26.04. Managing 26.04 servers was dropped on 2026-12-10, and managed servers stay on 24.04 |
 | **M12 Instances first** (done) | Create an Odoo instance, then attach repositories to it, Enterprise included, as on CloudPepper. Edit `odoo.conf` and `requirements.txt` as files with a diff. Every page uses the full width, and the Overview is a dashboard |
 | **M14 Slack and webhook alerts** (done) | Send notifications to several destinations, Slack or signed JSON, each choosing its events and optionally only Production instances. Successes too, without filling the bell |
-| **M15 A compact dashboard** | A left sidebar, a slim page bar, 13px text and 36px rows, hairline lists, a glyph and a word for each status, Instances as a list, and ⌘K with shortcuts, like Linear |
+| **M15 A compact dashboard** (done) | A left sidebar, a slim page bar, 13px text and 36px rows, hairline lists, a glyph and a word for each status, Instances as a list, and ⌘K with shortcuts, like Linear |
 | **M13 Install without Docker** (done) | `install.sh --mode native` installs Zillsh on the host: Node, PostgreSQL 18 and Redis 8 pinned from upstream, systemd units, Nginx with a domain |
 
 ## Status
@@ -38,7 +38,7 @@ M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062,
   - Recent activity, and a summary of the servers.
   - Needs a small API summary endpoint, then the page on the kit.
 
-## Next: M15 A compact dashboard (planned: T-076, T-077)
+## M15 A compact dashboard (done: T-076 to T-078)
 
 The owner asked for a compact dashboard, like Linear, on 2026-12-11, ahead of cloud integrations. Decided in [decision 0007](decisions/0007-compact-dashboard.md) and designed in [the M15 spec](superpowers/specs/2026-12-11-compact-dashboard-design.md):
 
@@ -55,6 +55,13 @@ T-076 is on `main` (2026-12-11):
   - One of its own specs needed a locator fix.
   - A clone from GitHub failed on the network once, and passed on the rerun.
 - **Four fixes from the coordinator's screenshot review ride on T-077:** the Overview's bottom row, activity rows, cells wrapping at 768px, and the CPU and RAM headers.
+
+M15 is done (2026-12-11): T-077 and T-078 are on `main` too.
+- **T-077:** ⌘K and the shortcuts, with the four fixes. Its browser spec passed first time, with the 50 tests it depends on. A new row-height check caught two more lists that wrapped, which it fixed.
+- **T-078:** the top bar the owner asked for after using T-076. 52 browser tests passed:
+  - a new keyboard check found three bugs in the narrow-screen sidebar sheet, left from T-076, which were fixed and rerun
+  - the rest then ran project by project
+- **The Next.js development badge** is hidden, at the owner's request.
 
 ## M14 Slack and webhook alerts (done: T-074, T-075, with T-064)
 
@@ -122,8 +129,8 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 1. ~~Instances first (M12).~~ Done.
 2. ~~Install Zillsh without Docker (M13).~~ Done.
 3. ~~Slack and webhook alerts (M14).~~ Done, with managed servers on Ubuntu 26.04 (T-064).
-4. A compact dashboard, like Linear (M15; owner, 2026-12-11). **Next.**
-5. Cloud provider integrations, after a brainstorm.
+4. ~~A compact dashboard, like Linear (M15; owner, 2026-12-11).~~ Done.
+5. Cloud provider integrations, after a brainstorm. **Next.**
 6. Backups record their Odoo version (a follow-up below), and their Postgres version, so the API can refuse a restore onto an older Postgres before queueing it. T-064's restore playbook already refuses one before changing anything.
 7. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
 
@@ -256,10 +263,10 @@ Start with 1 and 2 for Hetzner and DigitalOcean, the most common hosts for Odoo,
 
 Found while building v1, none blocking. Each becomes a task when the owner plans it.
 
-- **The Next.js development badge covers the sidebar's foot row** in development only. Moving it with `devIndicators` is a one-line change (T-076).
 - **A team's base domain can't be cleared once set,** so `instances.spec.ts` can't rerun on a stack where it already ran (T-076).
 - **An Odoo clone from GitHub sometimes fails on the network,** and the update fails with no retry. An engine or ansible task (T-076).
 - **The sidebar's counts take four list calls.** One counts endpoint in the API would replace them (T-076).
+- **Focus moves need browser tests:** jsdom ignores `inert` and CSS transitions, so T-076's sheet bugs passed its unit tests (T-078).
 - **The Notifications page doesn't update live** when a delivery fails in the background; the row shows it on the next load (T-075).
 - **`overview.spec.ts` races `settings.spec.ts`** for shop's memory reading while Odoo restarts. Reload until a reading shows, or have the API take the newest reading with memory (T-075).
 - **The web shell on Ubuntu 26.04 prints systemd's OSC 3008 sequences** from the instance's login shell (found in T-064). The dashboard's xterm.js should ignore them. Web area.
