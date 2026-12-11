@@ -86,13 +86,19 @@ export function SidebarProvider({
   children: ReactNode;
 }) {
   const collapsed = useSyncExternalStore(subscribe, readCollapsed, () => false);
-  const [sheet, setSheet] = useState<{ open: boolean; at: string }>({ open: false, at: "" });
-  const [pathname, setPathname] = useState("");
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const trigger = useRef<HTMLElement | null>(null);
-  // A navigation closes the sheet: it was open on another page.
-  const sheetOpen = sheet.open && sheet.at === pathname;
+  const pathname = useRef<string | null>(null);
+
+  // A navigation closes the sheet: it was open on another page. The first path the
+  // shell hears of is no navigation: its boundary may resolve after hydration, once
+  // the menu button already works, and the sheet opened meanwhile stays open.
+  const onPathname = useCallback((next: string) => {
+    if (pathname.current !== null && pathname.current !== next) setSheetOpen(false);
+    pathname.current = next;
+  }, []);
 
   // A soft navigation into the app (after logging in) never ran the root layout's script.
   useLayoutEffect(() => {
@@ -101,17 +107,14 @@ export function SidebarProvider({
 
   const toggleCollapsed = useCallback(() => setSidebarCollapsed(!readCollapsed()), []);
   const closeSheet = useCallback(() => {
-    setSheet((current) => ({ ...current, open: false }));
+    setSheetOpen(false);
     trigger.current?.focus();
     trigger.current = null;
   }, []);
-  const openSheet = useCallback(
-    (from: HTMLElement | null) => {
-      trigger.current = from;
-      setSheet({ open: true, at: pathname });
-    },
-    [pathname],
-  );
+  const openSheet = useCallback((from: HTMLElement | null) => {
+    trigger.current = from;
+    setSheetOpen(true);
+  }, []);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -136,7 +139,7 @@ export function SidebarProvider({
     if (!sheetOpen) return;
     sidebar.current?.querySelector<HTMLElement>("button, a[href]")?.focus();
     const wide = window.matchMedia("(min-width: 1024px)");
-    const onWide = () => wide.matches && setSheet((current) => ({ ...current, open: false }));
+    const onWide = () => wide.matches && setSheetOpen(false);
     wide.addEventListener("change", onWide);
     return () => wide.removeEventListener("change", onWide);
   }, [sheetOpen, sidebar]);
@@ -162,7 +165,7 @@ export function SidebarProvider({
     <SidebarContext.Provider value={state}>
       {/* The URL is known only at request time: read behind a boundary, so the shell prerenders. */}
       <Suspense>
-        <Pathname onChange={setPathname} />
+        <Pathname onChange={onPathname} />
       </Suspense>
       {children}
     </SidebarContext.Provider>

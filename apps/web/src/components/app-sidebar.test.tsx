@@ -3,10 +3,18 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { emitLiveEvent } from "@/components/live/use-live-events";
 import { AppShell } from "./app-sidebar";
 
-const route = vi.hoisted(() => ({ params: {} as { teamId?: string }, pathname: "/teams" }));
+const route = vi.hoisted(() => ({
+  params: {} as { teamId?: string },
+  pathname: "/teams",
+  /** While set, the path is not known yet: what reads it suspends, as at request time. */
+  pending: undefined as Promise<void> | undefined,
+}));
 vi.mock("next/navigation", () => ({
   useParams: () => route.params,
-  usePathname: () => route.pathname,
+  usePathname: () => {
+    if (route.pending) throw route.pending;
+    return route.pathname;
+  },
 }));
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api: { GET: get } }));
@@ -31,21 +39,24 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const shell = () => (
+  <AppShell
+    teamSwitcher={<button type="button">Team Ops</button>}
+    live={<span>Live</span>}
+    notifications={<button type="button">Notifications</button>}
+    userMenu={<button type="button">Account</button>}
+  >
+    <main>
+      <input aria-label="Name" />
+    </main>
+  </AppShell>
+);
+let view: ReturnType<typeof render>;
+
 async function renderShell(at: { teamId?: string; pathname: string }) {
   route.params = at.teamId ? { teamId: at.teamId } : {};
   route.pathname = at.pathname;
-  render(
-    <AppShell
-      teamSwitcher={<button type="button">Team Ops</button>}
-      live={<span>Live</span>}
-      notifications={<button type="button">Notifications</button>}
-      userMenu={<button type="button">Account</button>}
-    >
-      <main>
-        <input aria-label="Name" />
-      </main>
-    </AppShell>,
-  );
+  view = render(shell());
   // The counts load after the first render.
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   return screen.getByRole("complementary", { name: "Sidebar" });
@@ -201,4 +212,28 @@ test("below 1024px the top bar's menu button opens it as a sheet: the page and t
   expect(sidebar.hasAttribute("data-sheet")).toBe(false);
   expect(document.querySelector("[data-content]")!.hasAttribute("inert")).toBe(false);
   expect(document.activeElement).toBe(menu);
+});
+
+test("a sheet opened before the shell knows the page's path stays open when it learns it; a navigation closes it", async () => {
+  // Hydrated, but the boundary that reads the path has not resolved yet.
+  let known!: () => void;
+  route.pending = new Promise<void>((resolve) => {
+    known = () => {
+      route.pending = undefined;
+      resolve();
+    };
+  });
+  const sidebar = await renderShell({ teamId: "t1", pathname: "/teams/t1" });
+  fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+  expect(sidebar.getAttribute("data-sheet")).toBe("open");
+
+  // The path arrives: that is not a navigation.
+  await act(async () => known());
+  expect(sidebar.getAttribute("data-sheet")).toBe("open");
+
+  // A navigation is.
+  route.pathname = "/teams/t1/servers";
+  act(() => view.rerender(shell()));
+  expect(sidebar.hasAttribute("data-sheet")).toBe(false);
+  expect(document.querySelector("[data-content]")!.hasAttribute("inert")).toBe(false);
 });
