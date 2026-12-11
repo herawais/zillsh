@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { AppHeader } from "@/components/app-header";
+import { AppShell } from "@/components/app-sidebar";
 import { LiveIndicator } from "@/components/live/live-indicator";
 import { TeamLiveProvider } from "@/components/live/live-provider";
 import { LiveToasts } from "@/components/live/toasts";
@@ -12,25 +12,33 @@ import { getCurrentUser } from "@/lib/current-user";
 // visitors without a session cookie to /login before they get here.
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
-    <div className="flex min-h-svh flex-col">
-      {/* The header waits for each of these behind its own Suspense boundary. */}
-      <AppHeader
+    <>
+      {/* The sidebar waits for each of these behind its own Suspense boundary. */}
+      <AppShell
         teamSwitcher={<CurrentTeamSwitcher />}
         live={<LiveIndicator />}
         notifications={<NotificationBell />}
         userMenu={<CurrentUserMenu />}
-      />
-      <main className="mx-auto w-full max-w-[1240px] flex-1 px-4 pt-7 pb-12 sm:px-6">{children}</main>
+      >
+        {/*
+          The content area: every band in it (the page bar, a list, a form section)
+          spans its full width and insets its content by --inset, 24px, or 16px
+          below 768px; main pads the rest by the same.
+        */}
+        <main className="flex flex-1 flex-col px-(--inset) [--inset:--spacing(4)] md:[--inset:--spacing(6)]">
+          {children}
+        </main>
+      </AppShell>
       {/*
         The current team's event stream, which keeps every page here live. It reads the
         team from the URL, so it waits behind its own boundary; it renders nothing, and
-        shares its state through a store the header's indicator and the bell read.
+        shares its state through a store the sidebar's indicator and the bell read.
       */}
       <Suspense>
         <TeamLiveProvider />
       </Suspense>
       <LiveToasts />
-    </div>
+    </>
   );
 }
 

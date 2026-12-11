@@ -38,8 +38,10 @@ test("it remembers the current team as the one / opens, but not a team the user 
   expect(document.cookie).toContain("zill_team=t2");
 });
 
-test("outside a team, it asks for one", () => {
+test("outside a team, it reads Zillsh and asks for one", () => {
   params.value = {};
   render(<TeamSwitcher teams={teams} />);
-  expect(screen.getByRole("button", { name: "Choose a team" })).toBeDefined();
+  const button = screen.getByRole("button", { name: "Zillsh, choose a team" });
+  expect(button.textContent).toBe("Zillsh, choose a team");
+  expect(button.querySelector("svg rect")).not.toBeNull(); // the mark
 });

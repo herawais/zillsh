@@ -41,7 +41,7 @@ export function LoginForm() {
   return (
     <Card className="mx-auto w-full max-w-sm">
       <CardHeader>
-        <CardTitle className="text-xl font-bold tracking-tight">
+        <CardTitle className="text-title">
           <h1>Log in to Zillsh</h1>
         </CardTitle>
       </CardHeader>

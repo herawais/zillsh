@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { FormFooter } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
-import { PageHeader } from "@/components/kit/page-header";
+import { PageIntro } from "@/components/kit/page-intro";
 import { NewAccountFields, readNewAccount } from "@/components/new-account-fields";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useApiCall } from "@/hooks/use-api-call";
@@ -61,14 +61,13 @@ export function JoinTeam({
   );
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader
-        breadcrumb={[]}
+    <InviteCard>
+      <PageIntro
         title={`Join ${teamName}`}
-        meta={`You are invited as ${withArticle(role)}. The link expires on ${expires}.`}
+        description={`You are invited as ${withArticle(role)}. The link expires on ${expires}.`}
       />
       {/* POST, so that even a native submit never puts the password in the URL. */}
-      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
+      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
         {userName ? (
           <FormSection title="Your account">
             {failed}
@@ -82,7 +81,7 @@ export function JoinTeam({
                 Already have an account?{" "}
                 <Link
                   href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`}
-                  className="font-semibold text-primary hover:underline"
+                  className="font-medium text-primary hover:underline"
                 >
                   Log in
                 </Link>{" "}
@@ -103,17 +102,25 @@ export function JoinTeam({
           requireChanges={!userName}
         />
       </form>
-    </div>
+    </InviteCard>
   );
 }
 
 /** An invite link that cannot be used: the API's reason, and what to do. */
 export function InviteNotValid({ message }: { message: string }) {
   return (
-    <PageHeader
-      breadcrumb={[]}
-      title={message}
-      meta="An invite link works once and expires after 7 days. Ask the person who sent it for a new one."
-    />
+    <InviteCard>
+      <div className="pb-6">
+        <PageIntro
+          title={message}
+          description="An invite link works once and expires after 7 days. Ask the person who sent it for a new one."
+        />
+      </div>
+    </InviteCard>
   );
+}
+
+/** The invite's card in the narrow centered column: its sections and footer are bands across it. */
+function InviteCard({ children }: { children: ReactNode }) {
+  return <div className="overflow-clip rounded-xl border bg-card px-(--inset) [--inset:--spacing(5)]">{children}</div>;
 }

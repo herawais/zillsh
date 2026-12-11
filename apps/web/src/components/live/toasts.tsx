@@ -53,7 +53,7 @@ export function LiveToasts() {
           href={link}
           aria-label={`View ${message}`}
           onClick={() => toast.dismiss(id)}
-          className="ml-auto shrink-0 text-[13px] font-semibold text-primary underline-offset-4 hover:underline"
+          className="ml-auto shrink-0 text-xs font-medium text-primary underline-offset-4 hover:underline"
         >
           View
         </Link>

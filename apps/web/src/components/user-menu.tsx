@@ -17,7 +17,7 @@ import {
 import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 
-/** The header's user menu: who is logged in, the theme, and logging out. */
+/** The sidebar's user menu, at its foot: who is logged in, the theme, and logging out. */
 export function UserMenu({ name, email }: { name: string; email: string }) {
   const hydrated = useHydrated();
   const { theme, setTheme } = useTheme();
@@ -34,19 +34,19 @@ export function UserMenu({ name, email }: { name: string; email: string }) {
     <DropdownMenu>
       {/* Disabled until hydrated, so an early click is not silently lost. */}
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon-lg" className="rounded-full" />}
+        render={<Button variant="ghost" size="icon" className="rounded-full" />}
         aria-label={name}
         title={name}
         disabled={!hydrated}
       >
         <span
           aria-hidden
-          className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-[13px] font-semibold text-primary"
+          className="flex size-6 items-center justify-center rounded-full bg-selected text-xs font-semibold text-foreground"
         >
           {name.trim().charAt(0).toUpperCase() || "?"}
         </span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto min-w-56">
+      <DropdownMenuContent align="start" side="top" className="w-auto min-w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="text-sm text-foreground">
             {name}
