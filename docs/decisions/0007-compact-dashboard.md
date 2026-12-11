@@ -29,6 +29,7 @@ The owner's answers are marked (owner). The rest are the coordinator's calls, li
 3. **⌘K and shortcuts, in this milestone (owner).** The command menu jumps to pages, instances, servers and teams, and runs the current page's actions. Shortcuts: `G` then a section's letter, `C`, `/`, `[` and `?`.
 4. **Instances open as a list by default (owner),** with the cards one click away. This reverses M12's cards default, which came from the owner's reference.
 5. **A status is a glyph and its word,** with no tinted pill. Each word keeps today's color, and each kind of status has its own shape.
+6. **A top bar comes back, beside the sidebar (owner, after using T-076's dashboard).** It holds the search in the middle and, at the right, Live, the bell and the profile menu. Each page keeps its own page bar under it. See the spec's amendment.
 
 ## Consequences
 
@@ -42,3 +43,4 @@ The owner's answers are marked (owner). The rest are the coordinator's calls, li
 - **New work, milestone M15** (see the roadmap and [tasks](../tasks/README.md)):
   - T-076 (web): the compact design
   - T-077 (web): ⌘K and shortcuts
+  - T-078 (web): the top bar

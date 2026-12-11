@@ -10,8 +10,9 @@ From the roadmap's "Next: M15". Decision: [0007](../decisions/0007-compact-dashb
 |---|---|---|
 | [T-076 A compact dashboard with a left sidebar](T-076-web-compact-design.md) | web | T-075 |
 | [T-077 ⌘K and keyboard shortcuts](T-077-web-command-menu.md) | web | T-076 |
+| [T-078 A top bar with search, the bell and the profile menu](T-078-web-top-bar.md) | web | T-077 |
 
-How M15 runs (lean mode): T-076, then T-077, each merged on its own. Each builds everything first and runs its slow checks once at the end. T-076 runs the milestone's full browser suite and takes screenshots for the coordinator's review. T-077 runs its own spec.
+How M15 runs (lean mode): T-076, then T-077, each merged on its own. Each builds everything first and runs its slow checks once at the end. T-076 runs the milestone's full browser suite and takes screenshots for the coordinator's review. T-077 runs its own spec. T-078, added by the owner after using T-076, runs the shell's specs and retakes the screenshots.
 
 ## M14: Slack and webhook alerts
 

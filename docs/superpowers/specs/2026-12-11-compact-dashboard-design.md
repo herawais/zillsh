@@ -288,6 +288,46 @@ Every page keeps its content and behavior. Notable changes:
   - **One browser spec:** open ⌘K, jump to a server by name, go to Instances with `G I`, and run an action from it. It runs in its own project after `setup`, or after `instances` if it needs the deployed instance.
   - **No full suite:** T-076's run is the milestone's.
 
+## Amendment, 2026-12-11: a top bar (owner)
+
+After using T-076's dashboard, the owner asked for the top bar back. This amends "The shell" and "The page bar". Built in T-078.
+
+**The owner's answers:**
+1. **The top bar sits beside the sidebar.** The sidebar stays full height, with the team switcher at its top. The top bar starts at the sidebar's edge and spans the content area.
+2. **Both bars stay.** The top bar is global. Under it, each page keeps its own page bar with the breadcrumb and the actions, unchanged.
+
+```
+┌────────────┬──────────────────────────────────────────────────────────┐
+│ [Z] Ops  ▾ │            [⌕ Search or jump to…        ⌘K]    ● Live 🔔 (A)│  top bar, 44px
+│            ├──────────────────────────────────────────────────────────┤
+│ Overview   │ Instances                                 [New instance] │  page bar, 44px
+│ Instances 1├──────────────────────────────────────────────────────────┤
+│ Servers   2│ ⌕ Search instances   Status ▾                    1 of 1  │  toolbar
+│ Activity   │ Name      Status      Version  Server                    │
+│            │ shop      ● Running   17.0     build-server              │
+│ Settings   │                                                          │
+│ «          │                                                          │
+└────────────┴──────────────────────────────────────────────────────────┘
+```
+
+**The top bar:**
+- 44px tall, the same height as the sidebar's team switcher row, so the two read as one line. It's Paper colored, with a Line under it.
+- **In the middle,** the search field, centered in the content area: 28px tall, up to 480px wide, reading "Search or jump to…" with its `⌘K` hint. It opens the command menu, as the sidebar's field did.
+- **At the right,** 24px in from the window's edge: the Live indicator, the notification bell, then the profile avatar, which opens today's user menu.
+- **The left is empty above 1024px.** Below 1024px it holds the menu button that opens the sidebar sheet, which moves here from the page bar.
+- **Below 768px,** the search field shrinks to a 28px search icon button, still opening the command menu.
+
+**What moves:**
+- **The sidebar** loses its search field, and its foot row loses Live, the bell and the user menu. Its foot keeps Settings and the collapse button.
+- **Sticky:** the top bar and the page bar both stick, the page bar just under the top bar. The record header still scrolls away.
+
+**`layout.spec.ts`** checks:
+- the top bar beside the sidebar, at the top of the content area
+- the search field centered in it
+- the avatar ending 24px from the window's edge
+- the page bar directly under the top bar
+- below 1024px, the menu button at the top bar's start
+
 ## Calls made after the builder check (coordinator's)
 
 - Status is a glyph and a word, without a tinted pill; tags keep theirs.

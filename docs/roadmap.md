@@ -48,7 +48,7 @@ The owner asked for a compact dashboard, like Linear, on 2026-12-11, ahead of cl
 - Instances as a list by default
 - ⌘K to jump anywhere and run the page's actions, and a few shortcuts
 
-T-076 builds the design and runs the milestone's full browser suite. T-077 adds ⌘K and the shortcuts. No API change.
+T-076 builds the design and runs the milestone's full browser suite. T-077 adds ⌘K and the shortcuts. T-078 brings back a top bar beside the sidebar: the owner asked for it after using T-076. No API change.
 
 T-076 is on `main` (2026-12-11):
 - **Its browser suite passed all 50 tests,** project by project after a first-run failure.
