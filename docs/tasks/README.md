@@ -2,6 +2,17 @@
 
 The backlog. One file per task. Only the current milestone gets new task files; see [roadmap.md](../roadmap.md). Finished milestones keep theirs as a record.
 
+## M14: Slack and webhook alerts
+
+From the roadmap's "Next: M14". Decision: [0006](../decisions/0006-alert-destinations.md). Design: [the M14 spec](../superpowers/specs/2026-12-11-alert-destinations-design.md). M14 is done when T-075's full browser suite passes.
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-074 Alert destinations, delivery and the new events in the API](T-074-alert-destinations-api.md) | api | T-073 |
+| [T-075 The Notifications settings page lists destinations](T-075-alert-destinations-web.md) | web | T-074 |
+
+How M14 runs (lean mode): T-074, then T-075, each merged on its own. Each builds everything first and runs its slow checks once at the end. T-074 runs the three deploy specs of the jobs it edits (bootstrap, instance jobs, backups). T-075 runs the milestone's full browser suite.
+
 ## M13: install without Docker
 
 From the roadmap's "Next: M13". Decision: [0005](../decisions/0005-install-without-docker.md). M13 is done: T-072 and T-073 are on `main`, and every installer case, Docker and native, passed on 2026-12-11.

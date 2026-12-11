@@ -17,11 +17,12 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M10 Instance settings** (done) | An instance's Settings tab edits its Odoo configuration and its extra Python packages. "Save and restart" applies them at once, and deploys keep them |
 | **M11 Ubuntu 26.04** (cut to the installer) | Zillsh installs on Ubuntu 26.04. Managing 26.04 servers was dropped on 2026-12-10, and managed servers stay on 24.04 |
 | **M12 Instances first** (done) | Create an Odoo instance, then attach repositories to it, Enterprise included, as on CloudPepper. Edit `odoo.conf` and `requirements.txt` as files with a diff. Every page uses the full width, and the Overview is a dashboard |
+| **M14 Slack and webhook alerts** | Send notifications to several destinations, Slack or signed JSON, each choosing its events and optionally only Production instances. Successes too, without filling the bell |
 | **M13 Install without Docker** (done) | `install.sh --mode native` installs Zillsh on the host: Node, PostgreSQL 18 and Redis 8 pinned from upstream, systemd units, Nginx with a domain |
 
 ## Status
 
-M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062, except the on-hold M9 (T-057 to T-059), is on `main`. M11 was cut to the installer: T-063 is on `main`, and T-064 was dropped on 2026-12-10. M12 is done ([decision 0004](decisions/0004-instances-first.md)): T-065 to T-071 are on `main`. Its full API suite passed 288 of 288, every deploy spec included, in 39 minutes, and its full browser suite 50 of 50 in 50 minutes. Each suite needed one fix to an outdated test and a rerun of that spec alone. M13 is done ([decision 0005](decisions/0005-install-without-docker.md)): T-072 and T-073 are on `main`. `install.sh --mode native` installs Zillsh without Docker on 24.04 and 26.04. Every installer case passed: the Docker cases and the native ones on 24.04, and a native fresh install on 26.04. Failed cases were fixed and rerun on their own, as the owner's rule asks. M10 (T-060 to T-062) added instance settings: Odoo options and extra Python packages, applied with a restart and kept by deploys; its full browser suite passed 45 of 45 in 30 minutes. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
+M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062, except the on-hold M9 (T-057 to T-059), is on `main`. M11 was cut to the installer: T-063 is on `main`, and T-064 was dropped on 2026-12-10. M12 is done ([decision 0004](decisions/0004-instances-first.md)): T-065 to T-071 are on `main`. Its full API suite passed 288 of 288, every deploy spec included, in 39 minutes, and its full browser suite 50 of 50 in 50 minutes. Each suite needed one fix to an outdated test and a rerun of that spec alone. M13 is done ([decision 0005](decisions/0005-install-without-docker.md)): T-072 and T-073 are on `main`. `install.sh --mode native` installs Zillsh without Docker on 24.04 and 26.04. Every installer case passed: the Docker cases and the native ones on 24.04, and a native fresh install on 26.04. Failed cases were fixed and rerun on their own, as the owner's rule asks. M14, Slack and webhook alerts, is next ([decision 0006](decisions/0006-alert-destinations.md)). M10 (T-060 to T-062) added instance settings: Odoo options and extra Python packages, applied with a restart and kept by deploys; its full browser suite passed 45 of 45 in 30 minutes. M8 (T-049 to T-054) added the one-line installer with a setup token, the team overview and the name Zillsh. M7 (T-040 to T-048) made the dashboard live and consistent. M0 to M6 were each proven by its end-to-end test against the test server (a real Ubuntu container with systemd), real Odoo 17.0 deploys and T-029's S3-compatible storage. Tasks and dependencies are in [tasks/](tasks/README.md).
 
 ## M8 (done)
 
@@ -35,6 +36,18 @@ M0 to M8 and M10 are done, plus T-055 and T-056: every task from T-001 to T-062,
   - **Production:** each production instance with its status, memory and last backup.
   - Recent activity, and a summary of the servers.
   - Needs a small API summary endpoint, then the page on the kit.
+
+## Next: M14 Slack and webhook alerts (planned: T-074, T-075)
+
+The owner's next priority after M13, decided in [decision 0006](decisions/0006-alert-destinations.md) and designed in [the M14 spec](superpowers/specs/2026-12-11-alert-destinations-design.md):
+
+- **Destinations replace the team's single webhook.** Up to 10 per team, each Slack-format or signed JSON. Slack's format also serves Mattermost, Rocket.Chat and Discord.
+- **Each destination chooses its events,** and can take only events about Production instances.
+- **New success events reach destinations, never the bell:** update succeeded, backup succeeded, restore succeeded, server ready.
+- **"Send test", and the last result on each destination.**
+- **Webhook URLs are stored encrypted,** and delivery connects only to the address it checked.
+
+T-074 (api) builds destinations, delivery and the events. T-075 (web) rebuilds the Notifications settings page. M14 is done when T-075's full browser suite passes.
 
 ## M13 Install without Docker (done: T-072, T-073)
 
@@ -82,7 +95,7 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 
 1. ~~Instances first (M12).~~ Done.
 2. ~~Install Zillsh without Docker (M13).~~ Done.
-3. Slack and webhook alerts. **Next.**
+3. Slack and webhook alerts (M14). **Next.**
 4. Cloud provider integrations, after a brainstorm.
 5. Backups record their Odoo version (a follow-up below).
 
@@ -167,7 +180,7 @@ The owner rejected [decision 0003](decisions/0003-versions-and-updates.md)'s ima
   - **Same rules as the Odoo configuration:** owners and admins edit (production only by owners), and developers read. Packages are validated as requirement lines, never passed through a shell, and installed only into that instance's venv.
   - **Areas:** api (stored per instance, validation), ansible (the install playbook, and deploys honouring the list), web (the section).
 
-- **Slack and webhook alerts** (owner's request, 2026-12-09). What exists since M6: each team can set one webhook URL, which receives every notification as signed JSON (`X-Zill-Signature`). Slack can't read that format without a relay. To build:
+- **Slack and webhook alerts** (owner's request, 2026-12-09; **planned as M14**, [decision 0006](decisions/0006-alert-destinations.md)). What exists since M6: each team can set one webhook URL, which receives every notification as signed JSON (`X-Zill-Signature`). Slack can't read that format without a relay. To build:
   - **Slack:** a destination that posts Slack's own message format to an incoming webhook, with a link back to the dashboard.
   - **Webhooks:** several destinations per team. Each is a Slack or a signed JSON webhook, with the kinds of notifications it receives. Each has a "Send test" button and shows its last delivery error.
   - **More events can be chosen,** beyond today's alerts: build succeeded, backup failed and restore finished.

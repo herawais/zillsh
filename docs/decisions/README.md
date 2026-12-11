@@ -7,6 +7,7 @@ Decisions that shape Zillsh, so nobody has to rediscover or re-argue them.
 - [0003-versions-and-updates.md](0003-versions-and-updates.md): SemVer releases from v0.9.0, prebuilt images on GHCR, `zillsh update` on the server, and the dashboard's update notice.
 - [0004-instances-first.md](0004-instances-first.md): instances first with attached repositories and a Production switch, `odoo.conf` and requirements as versioned files, full-width pages, and the Overview as a dashboard (M12).
 - [0005-install-without-docker.md](0005-install-without-docker.md): the native install path, with pinned upstream Node, PostgreSQL 18 and Redis 8, systemd units under a `zillsh` user, Nginx only, and the mode chosen once (M13).
+- [0006-alert-destinations.md](0006-alert-destinations.md): notifications go to destinations, Slack-format or signed JSON, each choosing its events and optionally only Production instances; successes skip the bell; URLs encrypted (M14).
 - [open.md](open.md): decisions nobody has made yet, each with a default to use meanwhile.
 
 ## Who decides
