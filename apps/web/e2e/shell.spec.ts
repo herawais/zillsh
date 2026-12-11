@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { admin, firstTeam, teamUrl, teamPathOf } from "./test-user";
 
-test("the home page opens the first team under the header", async ({ page }) => {
+test("the home page opens the first team, with the sidebar beside it", async ({ page }) => {
   await page.goto("/");
 
   await expect(page).toHaveURL(teamUrl);
-  await expect(page.getByRole("link", { name: "Zillsh", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: `Team ${firstTeam}` })).toBeVisible();
-  const sections = page.getByRole("navigation", { name: "Main" });
+  const sidebar = page.getByRole("banner", { name: "Sidebar" });
+  await expect(sidebar.getByRole("button", { name: `Team ${firstTeam}` })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: /Search or jump to/ })).toBeVisible();
+  const sections = sidebar.getByRole("navigation", { name: "Main" });
   for (const name of ["Overview", "Instances", "Servers", "Activity", "Settings"]) {
     await expect(sections.getByRole("link", { name })).toBeVisible();
   }
@@ -17,13 +18,25 @@ test("the home page opens the first team under the header", async ({ page }) => 
   await expect(
     page.getByRole("heading", { name: "Needs attention" }).or(page.getByRole("region", { name: "Get started" })),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Notifications" })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Notifications" })).toBeVisible();
+  // The page bar's crumb is the page's title; the sidebar names the team.
+  await expect(page.locator("[data-page-bar]").getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+
+  // It collapses to its icons with [, and stays so after a reload.
+  await page.locator("body").press("[");
+  await expect(sidebar).toHaveCSS("width", "48px");
+  await page.reload();
+  await expect(sidebar).toHaveCSS("width", "48px");
+  await sidebar.getByRole("button", { name: "Expand sidebar" }).click();
+  await expect(sidebar).toHaveCSS("width", "224px");
 
   // Every team is listed at /teams, from the switcher's All teams.
   await page.getByRole("button", { name: `Team ${firstTeam}` }).click();
   await page.getByRole("menuitem", { name: "All teams" }).click();
   await expect(page).toHaveURL("/teams");
-  await expect(page.getByRole("heading", { name: "Teams" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Teams" })).toBeVisible();
+  // Outside a team: the same shell, without the team's sections.
+  await expect(sections.getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("link", { name: firstTeam, exact: true })).toBeVisible();
 
   // The theme is in the user menu.
@@ -45,6 +58,6 @@ test("the old Members and Settings URLs open the team's settings tabs", async ({
 
   await page.goto(`${teamPath}/settings`);
   await expect(page).toHaveURL(`${teamPath}/settings/general`);
-  await expect(page.getByRole("heading", { name: "Team settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await expect(page.getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
 });

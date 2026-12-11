@@ -57,7 +57,7 @@ test("an owner bootstraps the test server and creates an instance, seeing its ad
   await test.step("create shop, with demo data, and keep its admin login", async () => {
     const shop = await createInstance(page, { name: "shop", server: "build-server", demo: true });
     saveInstance(shop);
-    await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText("Community");
+    await expect(page.locator("[data-record-header]").filter({ visible: true })).toContainText("Community");
     await expect(page.getByRole("link", { name: "http://shop.zill.test" })).toBeVisible();
   });
 
@@ -158,23 +158,40 @@ test("Open Odoo opens shop's login page, where its admin login works", async ({ 
   await odooPage.close();
 });
 
-test("the Instances list shows shop as a card and as a row", async ({ page }) => {
+test("the Instances list shows shop as a row, and as a card once chosen, which it remembers", async ({ page }) => {
   const shop = sharedInstance("shop");
-  await page.goto(shop.path.replace(/\/[^/]+$/, ""));
+  const list = shop.path.replace(/\/[^/]+$/, "");
+  await page.goto(list);
+  const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: "shop", exact: true }) });
+  await expect(row).toContainText("Running");
+  await expect(row).toContainText("build-server");
+  await expect(row).toContainText("17.0");
+  const view = page.locator("[data-page-bar]").getByRole("group", { name: "View" });
+  await expect(view.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+
+  await view.getByRole("button", { name: "Cards" }).click();
+  await expect(page).toHaveURL(/\?view=cards$/);
   const card = page.getByRole("article", { name: "shop" });
-  await expect(card).toContainText("build-server · Odoo 17.0 · shop.zill.test");
+  await expect(card.getByRole("list", { name: "Where it runs" }).getByRole("listitem")).toHaveText([
+    "build-server",
+    "Odoo 17.0",
+    "shop.zill.test",
+  ]);
   await expect(card).toContainText("Running");
   await expect(card).toContainText("Community");
-  await expect(card).toContainText("main · updated");
+  await expect(card).toContainText("main, updated");
   await expect(card.getByRole("link", { name: "Mail" })).toHaveAttribute("href", `${shop.path}/mail`);
   await expect(card.getByRole("link", { name: "Open Odoo" })).toHaveAttribute("href", "http://shop.zill.test");
 
-  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "List" }).click();
-  await expect(page).toHaveURL(/\?view=list$/);
-  const row = page.getByRole("row").filter({ hasText: "shop" });
-  await expect(row).toContainText("build-server");
-  await expect(row).toContainText("17.0");
-  await row.getByRole("link", { name: "shop" }).click();
+  // The choice is kept: the list opens as cards; a ?view= in the URL wins.
+  await page.goto(list);
+  await expect(page.getByRole("article", { name: "shop" })).toBeVisible();
+  await page.goto(`${list}?view=list`);
+  await expect(row).toBeVisible();
+  await page.goto(list);
+  await view.getByRole("button", { name: "List" }).click();
+  await expect(page).toHaveURL(list);
+  await row.getByRole("link", { name: "shop", exact: true }).click();
   await expect(page).toHaveURL(shop.path);
 });
 
@@ -186,9 +203,9 @@ test("a developer sees the instance and its repositories, but changes nothing", 
   const devPage = await other.newPage();
 
   await devPage.goto(`/teams/${teamId}/instances`);
-  await expect(devPage.getByRole("article", { name: "shop" })).toBeVisible();
+  await expect(devPage.getByRole("link", { name: "shop", exact: true })).toBeVisible();
   await expect(devPage.getByRole("link", { name: "New instance" })).toHaveCount(0);
-  await devPage.getByRole("article", { name: "shop" }).getByRole("link", { name: "shop" }).click();
+  await devPage.getByRole("link", { name: "shop", exact: true }).click();
   await expect(devPage.getByRole("heading", { level: 1, name: "shop" })).toBeVisible();
   await expect(devPage.locator("[data-primary-action]")).toHaveText("Open Odoo");
   await expect(devPage.getByRole("button", { name: "Update now" })).toHaveCount(0);

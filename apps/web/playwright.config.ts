@@ -17,7 +17,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /(instances|monitoring|devtools|instance|production|backups|settings|overview|layout)\.spec\.ts/,
+      testIgnore: /(instances|monitoring|devtools|instance|production|backups|settings|overview|layout|screenshots)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -85,6 +85,14 @@ export default defineConfig({
       testMatch: /(layout|overview)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["settings"],
+    },
+    // Screenshots of every page for a design review, only when ZILL_E2E_SCREENSHOTS names
+    // their folder (e2e/screenshots.spec.ts). After "layout", on the same data.
+    {
+      name: "screenshots",
+      testMatch: /screenshots\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["layout"],
     },
   ],
 });

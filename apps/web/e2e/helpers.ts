@@ -115,7 +115,7 @@ export async function createInstance(
 
 /** On an instance's record: waits for its status pill to read `status`. */
 export async function instanceStatus(page: Page, status: string, minutes: number) {
-  await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText(status, {
+  await expect(page.locator("[data-record-header]").filter({ visible: true })).toContainText(status, {
     timeout: minutes * 60_000,
   });
 }

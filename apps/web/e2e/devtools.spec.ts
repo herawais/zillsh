@@ -19,12 +19,12 @@ let instanceId = "";
 const tab = instanceTab;
 
 test.beforeAll(async ({ browser }) => {
-  // Opens the instance the way a user does: from its card on the Instances list.
+  // Opens the instance the way a user does: from its row on the Instances list.
   const page = await browser.newPage({ baseURL: process.env.ZILL_E2E_BASE_URL, storageState: adminState });
   await page.goto("/");
   await expect(page).toHaveURL(teamUrl);
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Instances" }).click();
-  await page.getByRole("article", { name: "shop" }).getByRole("link", { name: "shop" }).click();
+  await page.getByRole("row").getByRole("link", { name: "shop", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "shop", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: `http://${instanceHost}` })).toBeVisible();
   instancePath = new URL(page.url()).pathname;
