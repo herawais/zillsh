@@ -14,8 +14,8 @@ test("⌘K jumps to a server by name, G then I opens Instances, and an instance'
   const menu = page.getByRole("dialog", { name: "Command menu" });
   const input = menu.getByRole("combobox", { name: "Search or jump to…" });
 
-  await test.step("the sidebar's search field opens it; Esc closes it and focus goes back", async () => {
-    const search = page.getByRole("banner", { name: "Sidebar" }).getByRole("button", { name: /^Search or jump to…/ });
+  await test.step("the top bar's search field opens it; Esc closes it and focus goes back", async () => {
+    const search = page.getByRole("banner", { name: "Top bar" }).getByRole("button", { name: /^Search or jump to…/ });
     await search.click();
     await expect(input).toBeFocused();
     // Its groups, in order: the Overview has no actions; Teams only if other teams exist by now.

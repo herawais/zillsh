@@ -17,8 +17,8 @@ async function newTeam(page: Page, name: string) {
   await expect(page.getByRole("button", { name: `Team ${name}` })).toBeVisible();
 }
 
-/** The sidebar's word for the live connection. */
-const live = (page: Page) => page.getByRole("banner").getByRole("status");
+/** The top bar's word for the live connection. */
+const live = (page: Page) => page.getByRole("banner", { name: "Top bar" }).getByRole("status");
 
 /** The live layer's `router.refresh()` of the page at `path`: a flight request that isn't a prefetch. */
 const refreshOf = (path: string) => (request: Request) => {

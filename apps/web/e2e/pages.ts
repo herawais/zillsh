@@ -98,7 +98,7 @@ export async function pagesToWalk(page: Page): Promise<Entry[]> {
   return entries;
 }
 
-/** Opens a page and waits until it has loaded: its page bar shows, nothing is busy, the sidebar's user menu is there. */
+/** Opens a page and waits until it has loaded: its page bar shows and nothing is busy. */
 export async function openPage(page: Page, path: string) {
   await page.goto(path);
   await page.locator("[data-page-bar]:visible").first().waitFor();
