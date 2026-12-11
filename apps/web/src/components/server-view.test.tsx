@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ServerView } from "./server-view";
 
@@ -36,7 +36,7 @@ const ready = {
 test("a developer sees the status, facts and log, but no controls", () => {
   render(
     <ServerView
-      team={{ id: "t1", name: "Ops" }}
+      team={{ id: "t1" }}
       initialServer={ready}
       initialRun={{ ...ready.latestRun, log: "PLAY RECAP\n", logLength: 11 }}
       canManage={false}
@@ -64,7 +64,7 @@ test("while a run is active it asks every 2 seconds, appends only new lines, and
 
   render(
     <ServerView
-      team={{ id: "t1", name: "Ops" }}
+      team={{ id: "t1" }}
       initialServer={{ ...server, status: "bootstrapping", facts: null, latestRun: running }}
       initialRun={{ ...running, log: "line 1\n", logLength: 7 }}
       canManage
@@ -85,10 +85,10 @@ test("while a run is active it asks every 2 seconds, appends only new lines, and
   expect(get).not.toHaveBeenCalled();
 });
 
-test("an owner bootstraps again from the header; deleting is in its ⋯ menu and the danger zone", async () => {
+test("an owner bootstraps again from the page bar; deleting is in its ⋯ menu and the danger zone", async () => {
   render(
     <ServerView
-      team={{ id: "t1", name: "Ops" }}
+      team={{ id: "t1" }}
       initialServer={ready}
       initialRun={{ ...ready.latestRun, log: "PLAY RECAP\n", logLength: 11 }}
       canManage
@@ -97,7 +97,11 @@ test("an owner bootstraps again from the header; deleting is in its ⋯ menu and
 
   const primary = document.querySelectorAll("[data-primary-action]");
   expect(Array.from(primary).map((button) => button.textContent)).toEqual(["Bootstrap again"]);
-  expect(screen.getByRole("navigation", { name: "Breadcrumb" }).textContent).toBe("Ops/Servers/web-1");
+  expect(screen.getByRole("navigation", { name: "Breadcrumb" }).textContent).toBe("Servers/web-1");
+  // The record header: its name is the page's one heading, its SSH address a property.
+  expect(screen.getAllByRole("heading", { level: 1 }).map((heading) => heading.textContent)).toEqual(["web-1"]);
+  const header = document.querySelector("[data-record-header]") as HTMLElement;
+  expect(within(header).getByRole("definition").textContent).toBe("ubuntu@testserver:22");
 
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "More actions" })));
   expect(screen.getByRole("menuitem", { name: "Delete server…" }).hasAttribute("data-destructive")).toBe(true);
@@ -109,14 +113,19 @@ test("an owner bootstraps again from the header; deleting is in its ⋯ menu and
 test("the server Zillsh runs on says so, and that the installer installed its key", () => {
   render(
     <ServerView
-      team={{ id: "t1", name: "Ops" }}
+      team={{ id: "t1" }}
       initialServer={{ ...ready, host: "host.docker.internal", user: "root", thisServer: true }}
       initialRun={{ ...ready.latestRun, log: "PLAY RECAP\n", logLength: 11 }}
       canManage
     />,
   );
 
-  expect(screen.getByText("This server (where Zillsh runs) · root")).toBeDefined();
+  // Properties, spaced apart: where it is, and as whom.
+  const header = document.querySelector("[data-record-header]") as HTMLElement;
+  expect(within(header).getAllByRole("definition").map((value) => value.textContent)).toEqual([
+    "This server (where Zillsh runs)",
+    "root",
+  ]);
   expect(screen.queryByText(/root@host\.docker\.internal/)).toBeNull();
   expect(screen.getByText("Trusted host key:", { exact: false }).textContent).toBe("Trusted host key: SHA256:abc");
   expect(screen.getByRole("textbox", { name: "Zillsh's public key" })).toHaveProperty("readOnly", true);

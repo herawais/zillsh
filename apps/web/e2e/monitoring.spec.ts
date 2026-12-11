@@ -10,7 +10,7 @@ import { teamUrl, teamPathOf } from "./test-user";
 async function newTeam(page: Page, name: string) {
   await page.goto("/teams/new");
   // Type once the form is hydrated, or it takes the name for its starting value and
-  // keeps Create team disabled. The header's switcher is enabled once it is.
+  // keeps Create team disabled. The sidebar's switcher is enabled once it is.
   await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
   await page.getByRole("textbox", { name: "Team name" }).fill(name);
   await page.getByRole("button", { name: "Create team" }).click();

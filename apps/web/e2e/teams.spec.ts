@@ -9,7 +9,7 @@ const developer = {
 
 const row = (page: Page, name: string) => page.getByRole("row").filter({ hasText: name });
 
-/** Opens the team's Members tab, under the header's Settings. */
+/** Opens the team's Members tab, under the sidebar's Settings. */
 async function openMembers(page: Page) {
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" }).click();
   await page.getByRole("link", { name: "Members" }).click();
@@ -56,7 +56,8 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
 
     await expect(devPage).toHaveURL(teamPath);
     // A team opens on its Overview; a developer gets no "New instance".
-    await expect(devPage.getByRole("heading", { name: firstTeam, level: 1 })).toBeVisible();
+    await expect(devPage.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+    await expect(devPage.getByRole("button", { name: `Team ${firstTeam}` })).toBeVisible();
     await expect(devPage.getByRole("link", { name: "New instance" })).toHaveCount(0);
   });
 
@@ -142,7 +143,7 @@ test("an invited developer joins, sees no controls and becomes an admin", async 
 test("an owner renames a team, and deletes it after typing its name", async ({ page }) => {
   await page.goto("/teams/new");
   // Type once the form is hydrated, or it takes the name for its starting value and
-  // keeps Create team disabled. The header's switcher is enabled once it is.
+  // keeps Create team disabled. The sidebar's switcher is enabled once it is.
   await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
   await page.getByRole("textbox", { name: "Team name" }).fill("Temp");
   await page.getByRole("button", { name: "Create team" }).click();

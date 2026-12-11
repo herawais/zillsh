@@ -89,26 +89,26 @@ export function InstanceRepositories({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 pt-6">
       <ListHeading
         title="Repositories"
         count={repositories.length}
         description="In the order Odoo looks for modules: a module in two repositories loads from the first."
         action={
           canManage && (
-            <Button variant="outline" className="h-9 px-3.5 font-semibold" onClick={() => setAttaching(true)}>
+            <Button variant="outline" onClick={() => setAttaching(true)}>
               Attach repository
             </Button>
           )
         }
       />
       {queued && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="text-muted-foreground">
           {queued.text}
           {queued.update && (
             <>
               {" "}
-              <Link href={`${base}/updates/${queued.update.id}`} className="font-semibold text-primary hover:underline">
+              <Link href={`${base}/updates/${queued.update.id}`} className="font-medium text-primary hover:underline">
                 View the update
               </Link>
             </>
@@ -149,8 +149,8 @@ export function InstanceRepositories({
             header: "Repository",
             cell: (repository) => (
               <div className="flex min-w-0 flex-col">
-                <span className="font-semibold">{repository.name}</span>
-                <span className="truncate font-mono text-xs text-muted-foreground" title={repository.url}>
+                <span className="font-medium">{repository.name}</span>
+                <span className="truncate font-mono text-mono text-muted-foreground" title={repository.url}>
                   {repository.url}
                 </span>
               </div>

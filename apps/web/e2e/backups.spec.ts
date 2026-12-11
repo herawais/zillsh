@@ -61,8 +61,8 @@ test("an owner backs up production, changes it, restores it and sees the earlier
 
   await test.step("open the production instance's backups, from the Instances list", async () => {
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Instances" }).click();
-    await page.getByRole("article", { name: "shop" }).getByRole("link", { name: "shop" }).click();
-    await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText("Production");
+    await page.getByRole("row").getByRole("link", { name: "shop Production", exact: true }).click();
+    await expect(page.locator("[data-record-header]").filter({ visible: true })).toContainText("Production");
     instancePath = new URL(page.url()).pathname;
     await openBackups(page);
   });
@@ -70,7 +70,7 @@ test("an owner backs up production, changes it, restores it and sees the earlier
 
   await test.step("back up now", async () => {
     expect(instance().count("res.partner", [["name", "=", partner]])).toBe(0);
-    // The record's actions are in its header; "Back up now" is in the "⋯".
+    // The record's actions are in its page bar; "Back up now" is in the "⋯".
     await page.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Back up now" }).click();
     // Runs on a server go one at a time: the backup waits for any still running.
@@ -133,7 +133,7 @@ test("a developer sees the backups but no buttons to make, download or restore t
 
   await expect(manualBackup(devPage)).toContainText("Succeeded");
   await expect(devPage.getByRole("button", { name: /Back up|Download|Restore|^Actions for / })).toHaveCount(0);
-  // Nor in the record's header: a developer has no "⋯" at all.
+  // Nor in the page bar: a developer has no "⋯" at all.
   await expect(devPage.getByRole("button", { name: "More actions" })).toHaveCount(0);
   await other.close();
 });

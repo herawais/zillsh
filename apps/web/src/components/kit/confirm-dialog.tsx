@@ -93,10 +93,7 @@ export function ConfirmDialog({
         ) : (
           <AlertDialogTrigger
             render={
-              <Button
-                variant={destructive ? "destructive-outline" : "outline"}
-                className="h-9 px-3.5 font-semibold"
-              />
+              <Button variant={destructive ? "destructive-outline" : "outline"} />
             }
             disabled={!hydrated}
           >
@@ -120,7 +117,7 @@ export function ConfirmDialog({
           </Field>
         )}
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-destructive">
             {error}
           </p>
         )}

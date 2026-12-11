@@ -33,12 +33,15 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
+          "--border-radius": "var(--radius-xl)",
+          "--width": "320px",
         } as React.CSSProperties
       }
+      // Zillsh (M15): compact, 13px, at the bottom right.
+      position="bottom-right"
       toastOptions={{
         classNames: {
-          toast: "cn-toast",
+          toast: "cn-toast text-sm! leading-5! px-3! py-2.5! gap-2! shadow-popover!",
         },
       }}
       {...props}

@@ -3,18 +3,25 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { ActionsMenu, type MenuItem } from "./actions-menu";
 import { ClickableRow } from "./clickable-row";
+import { EmptyState, LIST_ERROR } from "./empty-state";
 
 export type Column<T> = { header: string; cell(row: T): ReactNode; align?: "end" };
 
+/** A list's band: edge to edge in the content area, its first and last cells inset like every band's content. */
+export const listCell = "px-3 first:pl-(--inset) last:pr-(--inset)";
+
 /**
- * A list as a table. With `rowHref`, the first cell links to the row's record
- * and a click anywhere on the row opens it; with `rowMenu`, the row's own
- * actions sit in a "⋯" at its end. Empty, loading and error states show in the
- * list's own area.
+ * A list as a table, edge to edge in the content area with no box: a 32px header
+ * on Rail, then 36px rows with a Line between them. With `rowHref`, the first cell
+ * links to the row's record and a click anywhere on the row opens it; with
+ * `rowMenu`, the row's own actions sit in a "⋯" at its end, shown on hover and on
+ * keyboard focus. Empty, loading and error states are a centered block inside the
+ * list. A wide list scrolls sideways inside itself, never the page.
  *
  * A page has one primary list, the default, under its ListToolbar. A record's
  * tab may add secondary lists (pending invites on Members), each under a
- * ListHeading with its count instead of a toolbar.
+ * ListHeading with its count instead of a toolbar; a secondary list draws the
+ * Line above itself.
  *
  * Works in server and client components alike. From a server component, menu
  * items can only be links (`href`): a list whose rows have buttons belongs in a
@@ -46,32 +53,31 @@ export function DataList<T>({
 }) {
   return (
     // relative: the sr-only header is positioned inside the scrolling area, not past the page.
-    <div data-list={kind} className="relative overflow-x-auto rounded-xl border bg-card">
+    <div
+      data-list={kind}
+      className={cn("relative -mx-(--inset) overflow-x-auto border-b", kind === "secondary" && "border-t")}
+    >
       {state === "loading" ? (
-        <p role="status" className="px-4 py-10 text-center text-muted-foreground">
-          Loading…
-        </p>
+        <EmptyState state="loading">Loading…</EmptyState>
       ) : state === "error" ? (
-        <p role="alert" className="px-4 py-10 text-center text-destructive">
-          This list could not be loaded. Reload the page to try again.
-        </p>
+        <EmptyState state="error">{LIST_ERROR}</EmptyState>
       ) : rows.length === 0 ? (
-        <div className="px-4 py-10 text-center text-muted-foreground">{empty}</div>
+        <EmptyState>{empty}</EmptyState>
       ) : (
-        <table className="w-full border-collapse">
+        <table className="w-full border-collapse tabular-nums">
           <thead>
-            <tr className="bg-muted/50 text-left text-xs text-muted-foreground">
+            <tr className="bg-rail text-left text-xs text-muted-foreground">
               {columns.map((column) => (
                 <th
                   key={column.header}
                   scope="col"
-                  className={cn("border-b px-4 py-2.5 font-medium", column.align === "end" && "text-right")}
+                  className={cn("h-8 border-b font-medium whitespace-nowrap", listCell, column.align === "end" && "text-right")}
                 >
                   {column.header}
                 </th>
               ))}
               {rowMenu && (
-                <th scope="col" className="w-13 border-b">
+                <th scope="col" className={cn("w-12 border-b", listCell)}>
                   <span className="sr-only">Actions</span>
                 </th>
               )}
@@ -85,10 +91,10 @@ export function DataList<T>({
                   {columns.map((column, columnIndex) => (
                     <td
                       key={column.header}
-                      className={cn("border-b px-4 py-3", column.align === "end" && "text-right")}
+                      className={cn("h-9 border-b py-1", listCell, column.align === "end" && "text-right")}
                     >
                       {columnIndex === 0 && href ? (
-                        <Link href={href} className="font-semibold text-foreground hover:underline">
+                        <Link href={href} className="font-medium text-foreground hover:underline">
                           {column.cell(row)}
                         </Link>
                       ) : (
@@ -97,9 +103,8 @@ export function DataList<T>({
                     </td>
                   ))}
                   {rowMenu && (
-                    <td className="border-b px-2 py-1.5 text-right">
-                      <ActionsMenu
-                        appearance="ghost"
+                    <td className={cn("h-9 border-b py-1 text-right", listCell)}>
+                      <RowMenu
                         label={rowLabel ? `Actions for ${rowLabel(row)}` : `Actions for row ${index + 1}`}
                         items={rowMenu(row)}
                       />
@@ -108,13 +113,13 @@ export function DataList<T>({
                 </>
               );
               const key = rowKey?.(row) ?? String(index);
-              const className = "transition-colors last:[&>td]:border-0 hover:bg-muted/40";
+              const className = "transition-colors last:[&>td]:border-b-0 hover:bg-hover";
               return href ? (
-                <ClickableRow key={key} href={href} className={className}>
+                <ClickableRow key={key} href={href} className={className} data-row>
                   {cells}
                 </ClickableRow>
               ) : (
-                <tr key={key} className={className}>
+                <tr key={key} className={className} data-row>
                   {cells}
                 </tr>
               );
@@ -123,5 +128,17 @@ export function DataList<T>({
         </table>
       )}
     </div>
+  );
+}
+
+/**
+ * A row's "⋯" (in a `data-row`), shown on hover and on keyboard focus where a
+ * pointer can hover, and always on touch screens (globals.css).
+ */
+export function RowMenu({ label, items }: { label: string; items: MenuItem[] }) {
+  return (
+    <span data-row-menu className="inline-flex">
+      <ActionsMenu appearance="ghost" label={label} items={items} />
+    </span>
   );
 }

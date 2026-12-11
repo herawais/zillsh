@@ -1,5 +1,10 @@
-import { PageHeader } from "@/components/kit/page-header";
+import { PageMessage } from "@/components/kit/empty-state";
+import { ListPage } from "@/components/kit/list-page";
 
 export default function ServerNotFound() {
-  return <PageHeader breadcrumb={[]} title="Server not found" meta="This server does not exist in this team." />;
+  return (
+    <ListPage bar={{ breadcrumb: [{ label: "Server not found" }] }}>
+      <PageMessage>This server does not exist in this team.</PageMessage>
+    </ListPage>
+  );
 }

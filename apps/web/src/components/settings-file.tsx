@@ -341,7 +341,7 @@ export function SettingsFile({
           tone="critical"
           title="Someone else changed this file"
           action={
-            <Button type="button" variant="outline" className="h-8 px-3 font-semibold" onClick={() => void reload()}>
+            <Button type="button" variant="outline" onClick={() => void reload()}>
               Reload
             </Button>
           }
@@ -426,11 +426,11 @@ export function SettingsFile({
         aria-labelledby={`${id}-label`}
         aria-describedby={helpId}
       />
-      <p id={helpId} className="text-[13px] text-muted-foreground">
+      <p id={helpId} className="text-xs text-muted-foreground">
         {canEdit ? meta.help : meta.readOnlyHelp}
       </p>
       {kind === "odoo-conf" && !instance.production && SMTP_LINE.test(shownText) && (
-        <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Info aria-hidden className="size-3.5 shrink-0" />
           <span>
             <span className="font-mono">smtp_*</span> lines apply once Production is on
@@ -462,7 +462,7 @@ export function SettingsFile({
       <>
         {notices}
         {repositories ? (
-          <div className="grid gap-5 xl:grid-cols-2">
+          <div className="grid gap-4 xl:grid-cols-2">
             {editor}
             <RepositoriesRequirements repositories={repositories} />
           </div>
@@ -568,7 +568,7 @@ export function SettingsFile({
 
   return (
     <>
-      <form method="post" onSubmit={onSubmit} data-settings-file={kind} className="flex flex-col gap-5">
+      <form method="post" onSubmit={onSubmit} data-settings-file={kind} className="flex flex-col">
         <FormSection title={title} description={sectionDescription} wide={wide}>
           {panel}
         </FormSection>
@@ -663,7 +663,7 @@ function RepositoriesRequirements({ repositories }: { repositories: RepositoryRe
         <span className="text-sm font-medium">The repositories&apos; own</span>
       </div>
       {repositories.length === 0 ? (
-        <p className="rounded-lg border border-dashed px-3 py-4 text-[13px] text-muted-foreground">
+        <p className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
           No repository is attached. An attached repository&apos;s own requirements.txt shows here.
         </p>
       ) : (
@@ -672,23 +672,23 @@ function RepositoriesRequirements({ repositories }: { repositories: RepositoryRe
             key={repository.id}
             role="group"
             aria-label={`requirements.txt of ${repository.name}`}
-            className="min-w-0 overflow-hidden rounded-lg border bg-muted/40"
+            className="min-w-0 overflow-hidden rounded-lg border bg-rail"
           >
             <div className="flex min-w-0 items-center gap-2 border-b px-3 py-2">
-              <span className="truncate font-mono text-[13px] font-medium">{repository.name}</span>
+              <span className="truncate font-mono text-mono font-medium">{repository.name}</span>
               <RepositoryKindPill kind={repository.kind} />
             </div>
             {repository.requirements === null ? (
-              <p className="px-3 py-2.5 text-[13px] text-muted-foreground">Not in an update yet</p>
+              <p className="px-3 py-2.5 text-xs text-muted-foreground">Not in an update yet</p>
             ) : repository.requirements.trim() === "" ? (
-              <p className="px-3 py-2.5 text-[13px] text-muted-foreground">None</p>
+              <p className="px-3 py-2.5 text-xs text-muted-foreground">None</p>
             ) : (
-              <pre className="overflow-x-auto px-3 py-2.5 font-mono text-[13px] whitespace-pre-wrap">{repository.requirements}</pre>
+              <pre className="overflow-x-auto px-3 py-2.5 font-mono text-mono whitespace-pre-wrap">{repository.requirements}</pre>
             )}
           </div>
         ))
       )}
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Read-only: each repository&apos;s requirements.txt at its last update, installed with yours.
       </p>
     </div>

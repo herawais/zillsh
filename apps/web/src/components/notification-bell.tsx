@@ -66,7 +66,7 @@ export function NotificationBell() {
   return (
     <Popover onOpenChange={(open) => open && load()}>
       <PopoverTrigger
-        render={<Button variant="ghost" size="icon" className="relative" />}
+        render={<Button variant="ghost" size="icon" className="relative text-muted-foreground" />}
         disabled={!hydrated}
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
       >
@@ -74,15 +74,15 @@ export function NotificationBell() {
         {unread > 0 && (
           <span
             aria-hidden
-            className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-status-critical px-1 text-[10px] leading-4 font-semibold text-on-status"
+            className="absolute -top-1 -right-1 min-w-4 rounded-full bg-status-critical px-1 text-tag text-on-status"
           >
             {unread > 99 ? "99+" : unread}
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)] p-0">
+      <PopoverContent align="start" side="top" className="w-96 max-w-[calc(100vw-2rem)] p-0">
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
-          <PopoverTitle className="text-sm font-medium">Notifications</PopoverTitle>
+          <PopoverTitle className="text-emphasis font-semibold">Notifications</PopoverTitle>
           {unread > 0 && (
             <Button
               variant="ghost"
@@ -99,19 +99,19 @@ export function NotificationBell() {
           )}
         </div>
         {!current ? (
-          <p className="px-3 py-6 text-center text-sm text-muted-foreground">Loading…</p>
+          <p className="px-3 py-6 text-center text-muted-foreground">Loading…</p>
         ) : current.items.length === 0 ? (
-          <p className="px-3 py-6 text-center text-sm text-muted-foreground">No notifications.</p>
+          <p className="px-3 py-6 text-center text-muted-foreground">No notifications.</p>
         ) : (
           <ul className="max-h-96 divide-y overflow-auto">
             {current.items.map((item) => {
               const { label, icon: Icon, tone } = severities[item.severity];
               return (
-                <li key={item.id} className={item.read ? "px-3 py-2" : "bg-muted/50 px-3 py-2"}>
+                <li key={item.id} className={item.read ? "px-3 py-2" : "bg-selected/60 px-3 py-2"}>
                   <div className="flex items-start gap-2">
                     <Icon className={`mt-0.5 size-4 shrink-0 ${tone}`} aria-hidden />
                     <div className="min-w-0 flex-1 space-y-1">
-                      <p className="text-sm">
+                      <p>
                         <span className="sr-only">{label}: </span>
                         {item.message}
                       </p>

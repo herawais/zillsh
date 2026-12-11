@@ -88,7 +88,7 @@ function DestinationsList({
   const [, startTransition] = useTransition();
 
   const addButton = (
-    <Button variant="outline" className="h-9 px-3.5 font-semibold" disabled={!hydrated} onClick={() => setAdding(true)}>
+    <Button variant="outline" disabled={!hydrated} onClick={() => setAdding(true)}>
       Add destination
     </Button>
   );
@@ -112,7 +112,7 @@ function DestinationsList({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 pt-6">
       <ListHeading
         title="Destinations"
         count={destinations.length}
@@ -130,8 +130,8 @@ function DestinationsList({
             header: "Destination",
             cell: (destination) => (
               <div className="flex min-w-0 flex-col">
-                <span className="font-semibold">{destination.name}</span>
-                <span className="truncate font-mono text-xs text-muted-foreground" title={destination.urlHint}>
+                <span className="font-medium">{destination.name}</span>
+                <span className="truncate font-mono text-mono text-muted-foreground" title={destination.urlHint}>
                   {destination.urlHint}
                 </span>
               </div>

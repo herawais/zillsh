@@ -4,12 +4,14 @@ import { Search } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Pager } from "@/components/kit/pager";
 import { Input } from "@/components/ui/input";
+import { typing } from "./shell";
 
 /**
- * The toolbar of every list, directly under the page header or the tabs: the
- * search first, on the left, then filters, then the count on the right, or on a
- * paginated list the pager in its place. "/" anywhere outside a field focuses the
- * search.
+ * The toolbar of every list, a 40px band directly under the page bar or the tabs
+ * (or a ListHeading, when the page has more than its list):
+ * a 28px search first, then filters as 28px menus, then the count on the right,
+ * or on a paginated list the pager in its place. "/" anywhere outside a field
+ * focuses the search.
  */
 export function ListToolbar({
   search,
@@ -38,41 +40,36 @@ export function ListToolbar({
   }, []);
 
   return (
-    <div data-list-toolbar className="flex flex-wrap items-center gap-3">
-      <label className="relative flex min-w-[200px] flex-[0_1_320px] items-center">
-        <Search aria-hidden className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
+    <div
+      data-list-toolbar
+      className="-mx-(--inset) flex min-h-10 flex-wrap items-center gap-2 border-b px-(--inset) py-1.5 [[data-list-heading]+&]:border-t"
+    >
+      <label className="relative flex min-w-[180px] flex-[0_1_280px] items-center">
+        <Search aria-hidden className="pointer-events-none absolute left-2 size-3.5 text-muted-foreground" />
         <Input
           ref={input}
           type="search"
           aria-label={search.placeholder}
+          aria-keyshortcuts="/"
           placeholder={search.placeholder}
           value={search.value}
           onChange={(event) => search.onChange(event.target.value)}
-          className="pr-9 pl-9"
+          className="h-7 pr-7 pl-7"
         />
         <kbd
           aria-hidden
-          className="pointer-events-none absolute right-2 rounded border px-1.5 font-sans text-xs leading-[18px] text-muted-foreground"
+          className="pointer-events-none absolute right-1.5 rounded-sm border px-1 font-sans text-tag text-muted-foreground"
         >
           /
         </kbd>
       </label>
-      {filters}
+      {/* Filters are 28px, whatever the select's own size. */}
+      {filters && <div className="flex flex-wrap items-center gap-2 [&_select]:h-7">{filters}</div>}
       {pager ? (
         <Pager {...pager} />
       ) : (
-        count && <span className="ml-auto text-[13px] text-muted-foreground">{count}</span>
+        count && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{count}</span>
       )}
     </div>
-  );
-}
-
-/** Whether a key press is someone typing: in a field, or inside an open dialog or menu. */
-function typing(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
-    target.closest('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null
   );
 }

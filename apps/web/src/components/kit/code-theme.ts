@@ -101,12 +101,13 @@ export const kitEditorTheme = EditorView.theme({
     color: "var(--foreground)",
     // The editor's frame paints it: a card, or muted while read-only.
     backgroundColor: "transparent",
-    fontSize: "13px",
+    // Mono 12/18, as every piece of code in the dashboard.
+    fontSize: "12px",
   },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": {
     fontFamily: "var(--font-mono), ui-monospace, monospace",
-    lineHeight: "1.6",
+    lineHeight: "18px",
   },
   ".cm-content": { padding: "8px 0", caretColor: "var(--foreground)" },
   ".cm-line": { padding: "0 12px 0 8px" },
@@ -115,7 +116,7 @@ export const kitEditorTheme = EditorView.theme({
     backgroundColor: "color-mix(in oklab, var(--ring) 22%, transparent)",
   },
   ".cm-gutters": {
-    backgroundColor: "var(--muted)",
+    backgroundColor: "var(--rail)",
     color: "var(--muted-foreground)",
     borderRight: "1px solid var(--border)",
   },
@@ -130,8 +131,8 @@ export const kitEditorTheme = EditorView.theme({
     backgroundColor: "var(--popover)",
     color: "var(--popover-foreground)",
     border: "1px solid var(--border)",
-    borderRadius: "var(--radius)",
-    boxShadow: "0 4px 12px rgb(16 24 40 / 0.12)",
+    borderRadius: "var(--radius-xl)",
+    boxShadow: "var(--popover-shadow)",
   },
   // CodeMirror makes a tooltip's own element the .cm-tooltip.
   ".cm-tooltip.cm-kitTip": {

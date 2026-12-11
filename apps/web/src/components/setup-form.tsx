@@ -53,7 +53,7 @@ function SetupForm({ token, onRefused }: { token: string; onRefused: () => void 
   return (
     <Card className="mx-auto w-full max-w-sm">
       <CardHeader>
-        <CardTitle className="text-xl font-bold tracking-tight">
+        <CardTitle className="text-title">
           <h1>Set up Zillsh</h1>
         </CardTitle>
         <CardDescription>Create the first account. You can invite others later.</CardDescription>
@@ -84,7 +84,7 @@ function SetupLinkNotValid({ hasToken }: { hasToken: boolean }) {
   return (
     <Card className="w-full">
       <CardHeader>
-        <CardTitle className="text-xl font-bold tracking-tight">
+        <CardTitle className="text-title">
           <h1>{hasToken ? "This setup link is invalid or has expired" : "Open the setup link the installer printed"}</h1>
         </CardTitle>
         <CardDescription>
@@ -117,7 +117,7 @@ function SetupLinkNotValid({ hasToken }: { hasToken: boolean }) {
 /** A command to copy. A long one may also break after a slash, as a URL does. */
 function CodeBlock({ children }: { children: string }) {
   return (
-    <pre className="rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap wrap-break-word">
+    <pre className="rounded-lg border bg-rail p-3 font-mono text-mono whitespace-pre-wrap wrap-break-word">
       <code>
         {children.split(/(?<=\/)(?!\/)/).map((part, i) => (
           <Fragment key={i}>

@@ -1,10 +1,10 @@
 "use client";
 
-import { Check, ChevronDown, Plus, Users } from "lucide-react";
+import { Check, ChevronsUpDown, Plus, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect } from "react";
-import { Button } from "@/components/ui/button";
+import { ZillshMark } from "@/components/kit/zillsh-mark";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,7 +18,8 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { rememberTeam } from "@/lib/last-team";
 
 /**
- * The header's team switcher. The current team comes from the URL; it is
+ * The sidebar's team switcher, at its top: Zillsh's mark and the current team's
+ * name, or "Zillsh" outside a team. The current team comes from the URL; it is
  * remembered as the team used last, which / opens.
  */
 export function TeamSwitcher({ teams }: { teams: { id: string; name: string }[] }) {
@@ -35,19 +36,24 @@ export function TeamSwitcher({ teams }: { teams: { id: string; name: string }[] 
     <DropdownMenu>
       {/* Disabled until hydrated, so an early click is not silently lost. */}
       <DropdownMenuTrigger
-        render={<Button variant="outline" className="h-8 max-w-56 gap-1.5 px-2.5 font-medium" />}
+        className="flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-1.5 text-left font-medium text-foreground transition-colors outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none aria-expanded:bg-hover lg:collapsed:justify-center lg:collapsed:px-0"
         disabled={!hydrated}
       >
-        {current ? (
-          <span className="truncate">
-            <span className="sr-only">Team</span> {current.name}
-          </span>
-        ) : (
-          "Choose a team"
-        )}
-        <ChevronDown />
+        <ZillshMark />
+        <span className="min-w-0 flex-1 truncate lg:collapsed:sr-only">
+          {current ? (
+            <>
+              <span className="sr-only">Team</span> {current.name}
+            </>
+          ) : (
+            <>
+              Zillsh<span className="sr-only">, choose a team</span>
+            </>
+          )}
+        </span>
+        <ChevronsUpDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground lg:collapsed:hidden" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
+      <DropdownMenuContent align="start" className="min-w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Teams</DropdownMenuLabel>
           {teams.map((team) => (

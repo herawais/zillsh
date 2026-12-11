@@ -17,10 +17,10 @@ export type Run = components["schemas"]["RunDto"];
 export function InstallKey({ server }: { server: Server }) {
   const command = `mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '${server.publicKey}' >> ~/.ssh/authorized_keys`;
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       <CopyField label="Zillsh's public key" value={server.publicKey} />
       <CopyField label="Command that installs it" value={command} />
-      <p className="text-sm text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Run the command on {server.host} as {server.user}. Zillsh made this key for this server
         only.
       </p>
@@ -74,7 +74,7 @@ export function ConnectServer({
         {fingerprint && (
           <>
             <CopyField label="Host key fingerprint" value={fingerprint} />
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               To confirm it, run{" "}
               <code className="font-mono">ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>{" "}
               on the server: it must show the same fingerprint.

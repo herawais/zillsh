@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { ThemeProvider } from "next-themes";
+import { sidebarScript } from "@/lib/sidebar";
 import "./globals.css";
 
 // Fonts are downloaded at build time and served by the app; browsers never contact Google.
@@ -30,6 +31,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${inter.variable} ${jetbrainsMono.variable} antialiased`}
     >
       <body>
+        {/* The sidebar's collapsed state, from its cookie, before the first paint. */}
+        <script dangerouslySetInnerHTML={{ __html: sidebarScript }} />
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

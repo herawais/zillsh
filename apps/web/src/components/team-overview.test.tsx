@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { emitLiveEvent } from "@/components/live/use-live-events";
 import type { components } from "@/lib/api/schema";
-import { NeedsAttention, OverviewTiles, ProductionInstances, RecentActivity, TeamOverview } from "./team-overview";
+import { NeedsAttention, OverviewStats, ProductionInstances, RecentActivity, TeamOverview } from "./team-overview";
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api: { GET: get } }));
@@ -97,11 +97,11 @@ const ok = (data: Overview) => ({ data, response: { ok: true, status: 200 } });
 
 function renderOverview(role: "owner" | "developer" = "owner") {
   return render(
-    <TeamOverview teamId="t1" teamName="Ops" canAddServers={role === "owner"} canAddInstances={role === "owner"} />,
+    <TeamOverview teamId="t1" canAddServers={role === "owner"} canAddInstances={role === "owner"} />,
   );
 }
 
-test("every part loads inside its own panel, then the dashboard: tiles, charts, attention beside activity, production cards", async () => {
+test("every part loads inside its own panel, then the dashboard: the stat strip, charts, attention beside activity, production cards", async () => {
   let answer: (value: unknown) => void = () => {};
   get.mockReturnValue(new Promise((resolve) => (answer = resolve)));
   renderOverview();
@@ -109,17 +109,19 @@ test("every part loads inside its own panel, then the dashboard: tiles, charts, 
   await vi.waitFor(() =>
     expect(get).toHaveBeenCalledWith("/teams/{teamId}/overview", { params: { path: { teamId: "t1" } } }),
   );
-  expect(screen.getByRole("heading", { level: 1, name: "Ops" })).toBeDefined();
+  // The page bar's crumb is the title; the team's name is in the sidebar.
+  expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeDefined();
   const glance = screen.getByRole("region", { name: "At a glance" });
-  expect(glance.querySelectorAll('[data-stat-tile][aria-busy="true"]')).toHaveLength(5);
+  expect(glance.hasAttribute("data-stat-strip")).toBe(true);
+  expect(glance.querySelectorAll('[data-stat][aria-busy="true"]')).toHaveLength(5);
   for (const name of ["Servers, last 24 hours", "Updates, last 14 days", "Needs attention", "Recent activity"])
     expect(screen.getByRole("region", { name }).getAttribute("aria-busy")).toBe("true");
   const production = screen.getByRole("region", { name: "Production instances" });
   expect(within(production).getByRole("status").textContent).toBe("Loading…");
 
   await act(async () => answer(ok(overview)));
-  const header = document.querySelector("[data-page-header]") as HTMLElement;
-  expect(header.textContent).toContain("4 instances · 2 servers");
+  // No line of counts under the bar: the stat strip shows them.
+  expect((document.querySelector("[data-page-bar]") as HTMLElement).textContent).toBe("Overview");
   expect(document.querySelectorAll('[aria-busy="true"]')).toHaveLength(0);
   expect(within(glance).getByRole("link", { name: "Instances 3 of 4 running" })).toBeDefined();
   expect(within(screen.getByRole("region", { name: "Servers, last 24 hours" })).getAllByRole("figure")).toHaveLength(2);
@@ -130,16 +132,17 @@ test("every part loads inside its own panel, then the dashboard: tiles, charts, 
   expect(within(production).getByRole("article", { name: "acme" })).toBeDefined();
 });
 
-test("the tiles: big numbers, links where the spec says, and a small line red or amber only when bad", () => {
-  const { unmount } = render(<OverviewTiles base="/teams/t1" tiles={tiles} />);
+test("the stat strip: five numbers, links where the spec says, and a note line red or amber only when bad", () => {
+  const { unmount } = render(<OverviewStats base="/teams/t1" tiles={tiles} />);
   const glance = screen.getByRole("region", { name: "At a glance" });
-  const tileTexts = Array.from(glance.querySelectorAll("[data-stat-tile]"), (tile) => tile.textContent);
-  expect(tileTexts).toEqual([
+  // The label first for screen readers; the value shows above it.
+  const statTexts = Array.from(glance.querySelectorAll("[data-stat]"), (stat) => stat.textContent);
+  expect(statTexts).toEqual([
     "Instances3of 4 running",
     "Servers2of 2 ready",
     "Backups1of 1 production",
     "Alerts01 raised in 24 hours",
-    "Updates12in 7 days · none failed",
+    "Updates12in 7 days, none failed",
   ]);
   const links = within(glance).getAllByRole("link").map((link) => link.getAttribute("href"));
   expect(links).toEqual(["/teams/t1/instances", "/teams/t1/servers", "/teams/t1/activity?kind=alert"]);
@@ -147,7 +150,7 @@ test("the tiles: big numbers, links where the spec says, and a small line red or
   unmount();
 
   render(
-    <OverviewTiles
+    <OverviewStats
       base="/teams/t1"
       tiles={{
         instances: { running: 2, total: 4, failed: 2 },
@@ -167,9 +170,9 @@ test("the tiles: big numbers, links where the spec says, and a small line red or
   ]);
   expect(screen.getByText("2 failed").className).toContain("text-status-critical-text");
   expect(screen.getByText("2 overdue").className).toContain("text-status-warning-text");
-  // The rest of the line, and the tile, stay as they are.
+  // The rest of the line, and the stat, stay as they are.
   expect(screen.getByText("of 4 running").className).not.toMatch(/status-/);
-  for (const tile of document.querySelectorAll("[data-stat-tile]")) expect(tile.className).not.toMatch(/status-/);
+  for (const stat of document.querySelectorAll("[data-stat]")) expect(stat.className).not.toMatch(/status-/);
 });
 
 test("what needs attention: kind pill, details linking where to act, since; nothing, in words and green", () => {
@@ -201,6 +204,7 @@ test("what needs attention: kind pill, details linking where to act, since; noth
   const panel = screen.getByRole("region", { name: "Needs attention" });
   expect(panel.textContent).toContain("Needs attention2");
   const rows = within(within(panel).getByRole("list", { name: "What needs attention" })).getAllByRole("listitem");
+  for (const row of rows) expect(row.className).toContain("min-h-9"); // 36px rows
   expect(rows.map((row) => row.textContent)).toEqual([
     "UnreachableServer db-1 does not answer4 min ago",
     "Update failedUpdate of acme failed3 h ago",
@@ -252,7 +256,7 @@ test("production instances: T-069's cards, with memory; none links owners to New
   expect(screen.queryByRole("link", { name: "New instance" })).toBeNull();
 });
 
-test("an empty team gets one card: add a server, then an instance; a developer's says who adds them", async () => {
+test("an empty team gets one panel: add a server, then an instance; a developer's says who adds them", async () => {
   const none: Overview = {
     ...overview,
     tiles: {
@@ -273,7 +277,6 @@ test("an empty team gets one card: add a server, then an instance; a developer's
   expect(within(card).getByRole("link", { name: "Add server" }).getAttribute("href")).toBe("/teams/t1/servers/new");
   expect(within(card).getByRole("link", { name: "New instance" }).getAttribute("href")).toBe("/teams/t1/instances/new");
   expect(screen.queryByRole("region", { name: "At a glance" })).toBeNull();
-  expect((document.querySelector("[data-page-header]") as HTMLElement).textContent).toContain("0 instances · 0 servers");
   cleanup();
 
   renderOverview("developer");

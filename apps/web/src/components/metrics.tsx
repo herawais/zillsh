@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useState } from "react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Panel } from "@/components/kit/panel";
 import { Button } from "@/components/ui/button";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -134,7 +135,7 @@ export function InstanceCpu({ teamId, instanceId }: { teamId: string; instanceId
 
   return (
     <figure aria-labelledby={titleId} className="flex flex-col gap-1.5">
-      <figcaption className="flex justify-between gap-2 text-[13px]">
+      <figcaption className="flex justify-between gap-2">
         <span id={titleId} className="font-medium">
           CPU, last hour
         </span>
@@ -143,7 +144,7 @@ export function InstanceCpu({ teamId, instanceId }: { teamId: string; instanceId
       {!points ? (
         <Skeleton className="h-12" />
       ) : points.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           No readings in the last hour yet. Zillsh reads them every minute.
         </p>
       ) : (
@@ -207,7 +208,6 @@ function Metrics({
   const [range, setRange] = useState<Range>("1h");
   const [loaded, setLoaded] = useState<{ range: Range; points: Point[] }>();
   const [asTable, setAsTable] = useState(false);
-  const headingId = useId();
 
   useEffect(() => {
     let stopped = false;
@@ -226,34 +226,35 @@ function Metrics({
   const points = loaded?.points.filter((p) => charts.some((chart) => chart.value(p) != null));
 
   return (
-    <section aria-labelledby={headingId} className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 id={headingId} className="text-lg font-semibold">
-          Metrics
-        </h2>
-        <ToggleGroup
-          aria-label="Time range"
-          variant="outline"
-          size="sm"
-          spacing={0}
-          value={[range]}
-          onValueChange={(value) => value[0] && setRange(value[0] as Range)}
-        >
-          {ranges.map(({ value, label }) => (
-            <ToggleGroupItem key={value} value={value}>
-              {label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setAsTable(!asTable)}>
-          {asTable ? "Show charts" : "Show as a table"}
-        </Button>
-      </div>
+    <Panel
+      title="Metrics"
+      action={
+        <>
+          <ToggleGroup
+            aria-label="Time range"
+            variant="outline"
+            size="sm"
+            spacing={0}
+            value={[range]}
+            onValueChange={(value) => value[0] && setRange(value[0] as Range)}
+          >
+            {ranges.map(({ value, label }) => (
+              <ToggleGroupItem key={value} value={value}>
+                {label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <Button variant="ghost" size="sm" onClick={() => setAsTable(!asTable)}>
+            {asTable ? "Show charts" : "Show as a table"}
+          </Button>
+        </>
+      }
+    >
 
       {!points ? (
         <Skeleton className="h-48" />
       ) : points.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground">
           No readings in this range yet. Zillsh reads them every minute.
         </p>
       ) : (
@@ -261,7 +262,7 @@ function Metrics({
           {asTable ? (
             <ValuesTable charts={charts} points={points} range={range} />
           ) : (
-            <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2">
               {charts.map((chart) => (
                 <MetricChart key={chart.title} chart={chart} points={points} range={range} />
               ))}
@@ -269,7 +270,7 @@ function Metrics({
           )}
         </div>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -289,9 +290,9 @@ function MetricChart({ chart, points, range }: { chart: Chart; points: Point[]; 
   const latest = [...points].reverse().find((point) => chart.value(point) != null);
 
   return (
-    <figure aria-labelledby={titleId} className="space-y-2">
+    <figure aria-labelledby={titleId} className="flex flex-col gap-2">
       <figcaption className="flex items-baseline justify-between gap-2">
-        <h3 id={titleId} className="text-sm font-medium">
+        <h3 id={titleId} className="font-medium">
           {chart.title}
         </h3>
         {latest && <span className="text-xs text-muted-foreground">Now {chart.full(latest)}</span>}
@@ -355,15 +356,15 @@ function MetricChart({ chart, points, range }: { chart: Chart; points: Point[]; 
 function ValuesTable({ charts, points, range }: { charts: Chart[]; points: Point[]; range: Range }) {
   return (
     <div className="max-h-96 overflow-auto rounded-lg border">
-      <table className="w-full text-sm tabular-nums">
+      <table className="w-full tabular-nums">
         <caption className="sr-only">Readings of the last {ranges.find((r) => r.value === range)?.label}</caption>
-        <thead className="sticky top-0 bg-background">
+        <thead className="sticky top-0 bg-rail text-xs text-muted-foreground">
           <tr className="border-b text-left">
-            <th scope="col" className="px-3 py-2 font-medium">
+            <th scope="col" className="h-8 px-3 font-medium">
               Time
             </th>
             {charts.map((chart) => (
-              <th key={chart.title} scope="col" className="px-3 py-2 font-medium">
+              <th key={chart.title} scope="col" className="h-8 px-3 font-medium">
                 {chart.title}
               </th>
             ))}

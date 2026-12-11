@@ -44,7 +44,8 @@ export function InstanceLog({ teamId, instanceId }: { teamId: string; instanceId
   }, [teamId, instanceId]);
 
   return (
-    <div className="space-y-3">
+    // The log fills the content's height under the tabs.
+    <div className="flex flex-1 flex-col gap-3 py-6">
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
@@ -54,6 +55,7 @@ export function InstanceLog({ teamId, instanceId }: { teamId: string; instanceId
         log={(lines ?? []).join("\n")}
         label="Odoo log"
         empty={lines ? "The log is empty." : "Loading the log…"}
+        fill
       />
     </div>
   );

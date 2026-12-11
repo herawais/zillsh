@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, type FormEvent } from "react";
 import { FormFooter } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
-import { PageHeader } from "@/components/kit/page-header";
+import { FormPage } from "@/components/kit/form-page";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -32,17 +32,16 @@ export function NewTeam({ first = false }: { first?: boolean }) {
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader
-        breadcrumb={[{ label: "Teams", href: "/teams" }, { label: "New team" }]}
-        title={first ? "Create your first team" : "New team"}
-        meta={
-          first
-            ? "Servers and instances belong to a team. You can invite others to it later."
-            : "You become its owner, and can invite others to it."
-        }
-      />
-      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
+    <FormPage
+      bar={{ breadcrumb: [{ label: "Teams", href: "/teams" }, { label: "New team" }] }}
+      title={first ? "Create your first team" : "New team"}
+      description={
+        first
+          ? "Servers and instances belong to a team. You can invite others to it later."
+          : "You become its owner, and can invite others to it."
+      }
+    >
+      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
         <FormSection title="The team" description="Its servers, instances and members are its own.">
           {error && (
             <Alert variant="destructive">
@@ -62,6 +61,6 @@ export function NewTeam({ first = false }: { first?: boolean }) {
           savingLabel="Creating…"
         />
       </form>
-    </div>
+    </FormPage>
   );
 }

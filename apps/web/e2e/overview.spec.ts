@@ -10,24 +10,25 @@ import { firstTeam } from "./test-user";
 async function openOverview(page: Page, team: string) {
   await page.goto("/teams");
   await page.getByRole("link", { name: team, exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: team })).toBeVisible();
+  // The sidebar names the team; the page bar's crumb is the page's title.
+  await expect(page.getByRole("button", { name: `Team ${team}` })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   await expect(page.locator('main [aria-busy="true"]:visible')).toHaveCount(0);
 }
 
-test("Ops: the tiles, both charts, recent activity and shop's card, with its memory", async ({ page }) => {
+test("Ops: the stat strip, both charts, recent activity and shop's card, with its memory", async ({ page }) => {
   await openOverview(page, firstTeam);
-  await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText(/\d+ instances? · \d+ servers?/);
 
   const glance = page.getByRole("region", { name: "At a glance" });
-  const tiles = glance.locator("[data-stat-tile]");
+  const tiles = glance.locator("[data-stat]");
   await expect(tiles).toHaveCount(5);
-  await expect(tiles.locator(":scope > div:first-child")).toHaveText(["Instances", "Servers", "Backups", "Alerts", "Updates"]);
+  await expect(tiles.locator("[data-stat-label]")).toHaveText(["Instances", "Servers", "Backups", "Alerts", "Updates"]);
   await expect(glance.getByRole("link", { name: /^Instances \d+ of \d+ running/ })).toHaveAttribute("href", /\/instances$/);
   await expect(glance.getByRole("link", { name: /^Servers \d+ of \d+ ready/ })).toHaveAttribute("href", /\/servers$/);
   // shop was backed up by e2e/backups.spec.ts, within 26 hours.
   await expect(tiles.nth(2)).toContainText(/of \d+ production/);
-  expect(Number(await tiles.nth(2).locator("[data-tile-value]").textContent())).toBeGreaterThan(0);
-  expect(Number(await tiles.nth(4).locator("[data-tile-value]").textContent())).toBeGreaterThan(0);
+  expect(Number(await tiles.nth(2).locator("[data-stat-value]").textContent())).toBeGreaterThan(0);
+  expect(Number(await tiles.nth(4).locator("[data-stat-value]").textContent())).toBeGreaterThan(0);
 
   const servers = page.getByRole("region", { name: "Servers, last 24 hours" });
   await expect(servers.getByRole("list", { name: "Legend" })).toContainText("web-1");

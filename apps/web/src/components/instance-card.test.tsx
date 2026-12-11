@@ -42,16 +42,26 @@ test("a running instance: name, edition and status; where it runs; backup, CPU a
   expect(within(article).getByText("Community")).toBeDefined();
   expect(within(article).queryByText("Production")).toBeNull();
   expect(within(article).getByText("Running")).toBeDefined();
-  expect(within(article).getByText("web-1 · Odoo 17.0 · shop.zill.test")).toBeDefined();
+  // Where it runs: properties, each an icon and a value, spaced apart (no middle dots).
+  const places = within(article).getByRole("list", { name: "Where it runs" });
+  expect(within(places).getAllByRole("listitem").map((item) => [item.getAttribute("title"), item.textContent])).toEqual([
+    ["Server", "web-1"],
+    ["Version", "Odoo 17.0"],
+    ["Host name", "shop.zill.test"],
+  ]);
+  expect(article.textContent).not.toContain("·");
+  // Paper, a Line border, 8px corners, 12px padding and no shadow.
+  expect(article.className).toEqual(expect.stringContaining("rounded-xl border bg-card"));
+  expect(article.className).not.toMatch(/shadow/);
 
-  expect(valueOf(article, "Last backup").textContent).toBe("3 h ago · s3.eu-central-1.amazonaws.com");
+  expect(valueOf(article, "Last backup").textContent).toBe("3 h ago, s3.eu-central-1.amazonaws.com");
   const cpu = within(article).getByRole("meter", { name: "CPU" });
   expect(cpu.getAttribute("aria-valuetext")).toBe("13 %");
   const ram = within(article).getByRole("meter", { name: "RAM" });
   expect(ram.getAttribute("aria-valuetext")).toBe("9.3 %, 191 MB of 2 GB");
   expect(ram.closest("[data-usage-bar]")!.getAttribute("title")).toBe("191 MB of 2 GB");
 
-  expect(within(article).getByText("main · updated 2 d ago")).toBeDefined();
+  expect(within(article).getByText("main, updated 2 d ago")).toBeDefined();
   expect(within(article).getByRole("link", { name: "Mail" }).getAttribute("href")).toBe(
     "/teams/t1/instances/k3x9m2pa/mail",
   );
@@ -67,7 +77,7 @@ test("no repository attached: the footer says so", () => {
 
 test("a repository not deployed yet", () => {
   const article = card({ firstRepository: { branch: "17.0-dev", deployedAt: null } });
-  expect(within(article).getByText("17.0-dev · not updated yet")).toBeDefined();
+  expect(within(article).getByText("17.0-dev, not updated yet")).toBeDefined();
 });
 
 test("no reading yet: both bars are empty and read a dash", () => {

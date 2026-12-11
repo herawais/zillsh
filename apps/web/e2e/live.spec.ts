@@ -9,7 +9,7 @@ import { teamUrl, teamPathOf } from "./test-user";
 async function newTeam(page: Page, name: string) {
   await page.goto("/teams/new");
   // Type once the form is hydrated, or it takes the name for its starting value and
-  // keeps Create team disabled. The header's switcher is enabled once it is.
+  // keeps Create team disabled. The sidebar's switcher is enabled once it is.
   await expect(page.getByRole("button", { name: "Choose a team" })).toBeEnabled();
   await page.getByRole("textbox", { name: "Team name" }).fill(name);
   await page.getByRole("button", { name: "Create team" }).click();
@@ -17,7 +17,7 @@ async function newTeam(page: Page, name: string) {
   await expect(page.getByRole("button", { name: `Team ${name}` })).toBeVisible();
 }
 
-/** The header's word for the live connection. */
+/** The sidebar's word for the live connection. */
 const live = (page: Page) => page.getByRole("banner").getByRole("status");
 
 /** The live layer's `router.refresh()` of the page at `path`: a flight request that isn't a prefetch. */
@@ -60,8 +60,8 @@ test("the bell shows a failed bootstrap without a reload", async ({ page }) => {
 test("typing in an open dialog survives an incoming event", async ({ page, browser }) => {
   await newTeam(page, "Quill");
   const teamId = new URL(page.url()).pathname.split("/")[2];
-  await page.getByRole("link", { name: "Settings" }).click();
-  await expect(page.getByRole("heading", { name: "Team settings" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await expect(live(page)).toHaveText("Live");
   const path = new URL(page.url()).pathname;
 

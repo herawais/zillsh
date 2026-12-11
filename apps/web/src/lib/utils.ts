@@ -1,4 +1,13 @@
-export { cn } from "cn"
+import { createCn } from "cn/config"
+
+/**
+ * clsx and tailwind-merge in one. It knows the type scale's own sizes in
+ * globals.css, which would otherwise read as colors: `cn("text-tag",
+ * "text-status-good-text")` keeps both.
+ */
+export const cn = createCn({
+  extend: { classGroups: { "font-size": [{ text: ["tag", "emphasis", "title", "stat", "mono"] }] } },
+})
 
 /** A date as "Dec 15, 2026". */
 export function formatDate(iso: string): string {

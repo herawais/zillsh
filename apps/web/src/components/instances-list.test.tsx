@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "@/lib/api/schema";
 import { InstancesList } from "./instances-list";
@@ -55,25 +55,23 @@ const staging = {
   firstRepository: null,
 };
 
-function renderList(search = "") {
-  route.search = search;
-  render(<InstancesList teamId="t1" instances={[shop, staging]} total={2} searching={false} now={now} />);
+function renderList(view: "list" | "cards" = "list") {
+  render(<InstancesList teamId="t1" instances={[shop, staging]} view={view} total={2} searching={false} now={now} />);
 }
 
-test("cards by default: one card per instance, two to a row from lg", () => {
-  renderList();
+test("as cards: one card per instance, two to a row from lg", () => {
+  renderList("cards");
   const grid = screen.getByRole("list", { name: "Instances" });
   expect(grid.className).toContain("lg:grid-cols-2");
   expect(within(grid).getAllByRole("article").map((card) => card.getAttribute("aria-label"))).toEqual([
     "shop",
     "staging",
   ]);
-  expect(screen.getByRole("button", { name: "Cards" }).getAttribute("aria-pressed")).toBe("true");
   expect(screen.queryByRole("table")).toBeNull();
 });
 
-test("the list view: Name, Status, Server, Version, Edition, Last update, Last backup, CPU and RAM; a row opens the instance", () => {
-  renderList("view=list");
+test("as a list: Name, Status, Server, Version, Edition, Last update, Last backup, CPU and RAM; a row opens the instance", () => {
+  renderList("list");
   const table = screen.getByRole("table");
   const headers = within(table).getAllByRole("columnheader").map((header) => header.textContent);
   expect(headers).toEqual(["Name", "Status", "Server", "Version", "Edition", "Last update", "Last backup", "CPU", "RAM"]);
@@ -87,21 +85,13 @@ test("the list view: Name, Status, Server, Version, Edition, Last update, Last b
     "17.0",
     "Enterprise",
     "1 d ago",
-    "5 h ago · s3.example.com",
+    "5 h ago, s3.example.com",
     "4.2 %",
     "50 %",
   ]);
   expect(cells(second)).toEqual(["staging", "Updating", "web-1", "17.0", "Community", "–", "Never", "–", "–"]);
   expect(within(first).getByRole("link", { name: /^shop/ }).getAttribute("href")).toBe("/teams/t1/instances/k3x9m2pa");
   expect(within(first).getByRole("meter", { name: "RAM" }).getAttribute("aria-valuetext")).toBe("50 %, 1 GB of 2 GB");
-});
-
-test("the toggle keeps the view in ?view=, cards being no parameter", async () => {
-  vi.useFakeTimers();
-  renderList();
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "List" })));
-  await act(() => vi.advanceTimersByTimeAsync(0));
-  expect(route.replace).toHaveBeenLastCalledWith("/teams/t1/instances?view=list", { scroll: false });
 });
 
 test("CPU and RAM are asked again every minute", async () => {
@@ -111,8 +101,8 @@ test("CPU and RAM are asked again every minute", async () => {
   expect(route.refresh).toHaveBeenCalledOnce();
 });
 
-test("a search that finds nothing says so inside the list's card", () => {
+test("a search that finds nothing says so inside the list", () => {
   route.search = "q=nothing";
-  render(<InstancesList teamId="t1" instances={[]} total={0} searching now={now} />);
-  expect(document.querySelector("[data-card-grid]")!.textContent).toBe("No instances match the search.");
+  render(<InstancesList teamId="t1" instances={[]} view="list" total={0} searching now={now} />);
+  expect(document.querySelector("[data-list]")!.textContent).toBe("No instances match the search.");
 });

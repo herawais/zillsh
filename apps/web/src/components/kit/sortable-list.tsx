@@ -11,8 +11,9 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "@/lib/utils";
-import { ActionsMenu, type MenuItem } from "./actions-menu";
-import type { Column } from "./data-list";
+import type { MenuItem } from "./actions-menu";
+import { listCell, RowMenu, type Column } from "./data-list";
+import { EmptyState } from "./empty-state";
 
 /** `keys` with `key` moved to position `to` (from 0), the others keeping their order. */
 export function moveKey(keys: string[], key: string, to: number): string[] {
@@ -155,7 +156,7 @@ export function SortableList<T>({
   }
 
   return (
-    <div data-list="secondary" className="relative overflow-x-auto rounded-xl border bg-card">
+    <div data-list="secondary" className="relative -mx-(--inset) overflow-x-auto border-y">
       {sortable && (
         <p id={`${id}-how`} className="sr-only">
           Space or Enter picks up a row, the arrow keys move it, Space or Enter drops it, Escape cancels.
@@ -165,13 +166,13 @@ export function SortableList<T>({
         {said}
       </p>
       {rows.length === 0 ? (
-        <div className="px-4 py-10 text-center text-muted-foreground">{empty}</div>
+        <EmptyState>{empty}</EmptyState>
       ) : (
-        <table className="w-full border-collapse" aria-label={label}>
+        <table className="w-full border-collapse tabular-nums" aria-label={label}>
           <thead>
-            <tr className="bg-muted/50 text-left text-xs text-muted-foreground">
+            <tr className="bg-rail text-left text-xs text-muted-foreground">
               {sortable && (
-                <th scope="col" className="w-11 border-b">
+                <th scope="col" className="h-8 w-11 border-b pl-(--inset)">
                   <span className="sr-only">Order</span>
                 </th>
               )}
@@ -179,13 +180,13 @@ export function SortableList<T>({
                 <th
                   key={column.header}
                   scope="col"
-                  className={cn("border-b px-4 py-2.5 font-medium", column.align === "end" && "text-right")}
+                  className={cn("h-8 border-b font-medium whitespace-nowrap", listCell, column.align === "end" && "text-right")}
                 >
                   {column.header}
                 </th>
               ))}
               {rowMenu && (
-                <th scope="col" className="w-13 border-b">
+                <th scope="col" className={cn("w-12 border-b", listCell)}>
                   <span className="sr-only">Actions</span>
                 </th>
               )}
@@ -204,13 +205,11 @@ export function SortableList<T>({
                     else rowRefs.current.delete(key);
                   }}
                   data-moving={lifted || undefined}
-                  className={cn(
-                    "transition-colors last:[&>td]:border-0",
-                    lifted ? "bg-accent shadow-sm" : "hover:bg-muted/40",
-                  )}
+                  data-row
+                  className={cn("transition-colors last:[&>td]:border-0", lifted ? "bg-selected" : "hover:bg-hover")}
                 >
                   {sortable && (
-                    <td className="border-b py-1.5 pl-2">
+                    <td className="h-9 border-b py-1 pl-[calc(var(--inset)-6px)]">
                       {canMove && (
                         <button
                           type="button"
@@ -222,7 +221,7 @@ export function SortableList<T>({
                           aria-describedby={`${id}-how`}
                           aria-pressed={lifted && moving?.by === "keyboard"}
                           className={cn(
-                            "inline-flex size-8 touch-none items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+                            "inline-flex size-7 touch-none items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
                             lifted ? "cursor-grabbing" : "cursor-grab",
                           )}
                           onKeyDown={(event) => onKeyDown(event, key)}
@@ -243,14 +242,14 @@ export function SortableList<T>({
                   {columns.map((column) => (
                     <td
                       key={column.header}
-                      className={cn("border-b px-4 py-3", column.align === "end" && "text-right")}
+                      className={cn("h-9 border-b py-1", listCell, column.align === "end" && "text-right")}
                     >
                       {column.cell(row)}
                     </td>
                   ))}
                   {rowMenu && (
-                    <td className="border-b px-2 py-1.5 text-right">
-                      <ActionsMenu appearance="ghost" label={`Actions for ${rowLabel(row)}`} items={rowMenu(row)} />
+                    <td className={cn("h-9 border-b py-1 text-right", listCell)}>
+                      <RowMenu label={`Actions for ${rowLabel(row)}`} items={rowMenu(row)} />
                     </td>
                   )}
                 </tr>

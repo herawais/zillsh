@@ -5,7 +5,8 @@ import { useId, useState, useTransition, type FormEvent } from "react";
 import { AdminPasswordDialog } from "@/components/admin-password-dialog";
 import { FormFooter } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
-import { PageHeader, type Crumb } from "@/components/kit/page-header";
+import { FormPage } from "@/components/kit/form-page";
+import type { Crumb } from "@/components/kit/page-bar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -122,15 +123,14 @@ export function NewInstanceForm({
     error(field) && <FieldError id={`${id}-${field}-error`}>{error(field)}</FieldError>;
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader
-        breadcrumb={breadcrumb}
-        title="New instance"
-        meta="An Odoo instance on one of the team's servers, with a new database. Attach repositories once it exists."
-      />
-      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
+    <FormPage
+      bar={{ breadcrumb }}
+      title="New instance"
+      description="An Odoo instance on one of the team's servers, with a new database. Attach repositories once it exists."
+    >
+      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
         {errors.form.length > 0 && (
-          <Alert variant="destructive">
+          <Alert variant="destructive" className="mt-4">
             <AlertDescription>{errors.form.join(" ")}</AlertDescription>
           </Alert>
         )}
@@ -165,7 +165,7 @@ export function NewInstanceForm({
             </FieldDescription>
             {fieldError("name")}
           </Field>
-          <div className="grid gap-[18px] sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field data-invalid={invalid("serverId")}>
               <FieldLabel htmlFor={`${id}-server`}>Server</FieldLabel>
               <NativeSelect
@@ -256,7 +256,7 @@ export function NewInstanceForm({
           title="Database"
           description="Odoo creates it with only base installed. Install the rest from Odoo's Apps."
         >
-          <div className="grid gap-[18px] sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field data-invalid={invalid("language")}>
               <FieldLabel htmlFor={`${id}-language`}>Language</FieldLabel>
               <NativeSelect
@@ -321,6 +321,6 @@ export function NewInstanceForm({
         password={created?.adminPassword ?? null}
         onContinue={() => created && router.push(`/teams/${teamId}/instances/${created.instance.id}`)}
       />
-    </div>
+    </FormPage>
   );
 }

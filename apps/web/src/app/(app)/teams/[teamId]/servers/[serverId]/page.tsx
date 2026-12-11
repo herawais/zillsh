@@ -54,7 +54,7 @@ async function Server({ params, searchParams }: Props) {
 
   return (
     <ServerView
-      team={{ id: teamId, name: team.name }}
+      team={{ id: teamId }}
       initialServer={server}
       initialRun={run ?? null}
       runs={

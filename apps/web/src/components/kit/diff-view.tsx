@@ -84,15 +84,15 @@ export function DiffView({
 
   return (
     <div role="group" aria-label={label} data-diff-view className="min-w-0 overflow-hidden rounded-lg border border-input bg-card dark:bg-input/30">
-      <div className="grid grid-cols-2 border-b bg-muted text-xs font-medium text-muted-foreground">
+      <div className="grid grid-cols-2 border-b bg-rail text-xs font-medium text-muted-foreground">
         <div className="flex min-w-0 items-center gap-1.5 px-3 py-2">
-          <span aria-hidden className="font-mono font-bold text-status-critical-text">
+          <span aria-hidden className="font-mono font-semibold text-status-critical-text">
             −
           </span>
           <span className="truncate">{beforeLabel}</span>
         </div>
         <div className="flex min-w-0 items-center gap-1.5 border-l px-3 py-2">
-          <span aria-hidden className="font-mono font-bold text-status-good-text">
+          <span aria-hidden className="font-mono font-semibold text-status-good-text">
             +
           </span>
           <span className="truncate">{afterLabel}</span>

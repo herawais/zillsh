@@ -37,7 +37,7 @@ test("an owner switches shop to production after a confirm that names what chang
   await expect(dialog).toContainText("restarts Odoo");
   await dialog.getByRole("button", { name: "Make it production" }).click();
   await expect(page.getByRole("status").filter({ hasText: "shop is production now." })).toBeVisible();
-  await expect(page.locator("[data-page-header]").filter({ visible: true })).toContainText("Production");
+  await expect(page.locator("[data-record-header]").filter({ visible: true })).toContainText("Production");
   // Production's mail is sent, so it has no Mail tab.
   await expect(instanceTab(page, "Mail")).toHaveCount(0);
 
@@ -173,8 +173,11 @@ test("removing shop-test is only in the ⋯ menu and the danger zone, and opens 
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Remove instance", exact: true }).click();
   await expect(page).toHaveURL(/\/instances$/);
-  await expect(page.getByRole("article", { name: "shop-test" })).toHaveCount(0, { timeout: 5 * 60_000 });
-  await expect(page.getByRole("article", { name: "shop" })).toBeVisible();
+  // A production instance's link reads "shop Production": its tag is in it.
+  const row = (name: string) =>
+    page.getByRole("row").filter({ has: page.getByRole("link", { name: new RegExp(`^${name}( Production)?$`) }) });
+  await expect(row("shop-test")).toHaveCount(0, { timeout: 5 * 60_000 });
+  await expect(row("shop")).toBeVisible();
 });
 
 test("removing a production instance asks for its name, typed", async ({ page }) => {

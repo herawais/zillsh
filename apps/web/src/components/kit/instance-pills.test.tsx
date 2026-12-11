@@ -4,7 +4,7 @@ import { EditionPill, ProductionPill, RepositoryKindPill } from "./instance-pill
 
 afterEach(cleanup);
 
-test("Production, Enterprise and Community are words in square tags, never statuses", () => {
+test("Production, Enterprise and Community are words in tinted tags, 20px tall with 11px text and 6px corners, never statuses", () => {
   render(
     <>
       <ProductionPill />
@@ -14,8 +14,11 @@ test("Production, Enterprise and Community are words in square tags, never statu
   );
   for (const word of ["Production", "Enterprise", "Community"]) {
     const tag = screen.getByText(word);
-    expect(tag.className).toContain("rounded-md");
+    expect(tag.className).toContain("rounded-lg"); // 6px: --radius-lg
+    expect(tag.className).toContain("h-5");
+    expect(tag.className).toContain("text-tag");
     expect(tag.className).not.toContain("rounded-full");
+    expect(tag.querySelector("svg")).toBeNull(); // no status glyph
   }
   expect(screen.getByText("Production").className).toContain("bg-tag-production-surface");
   expect(screen.getByText("Enterprise").className).toContain("bg-tag-enterprise-surface");

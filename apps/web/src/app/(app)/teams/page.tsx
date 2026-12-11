@@ -33,10 +33,8 @@ async function Teams({ searchParams }: Props) {
 
   return (
     <ListPage
-      header={{
+      bar={{
         breadcrumb: [{ label: "Teams" }],
-        title: "Teams",
-        meta: "Servers, instances and members belong to a team",
         actions: { primary: { label: "New team", href: "/teams/new" } },
       }}
     >

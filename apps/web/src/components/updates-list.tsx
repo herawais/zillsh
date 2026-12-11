@@ -76,7 +76,7 @@ export function UpdatesList({
             header: "Commit",
             cell: (update) => (
               <span className="inline-flex max-w-96 gap-2 truncate">
-                {update.commit && <span className="font-mono text-[13px]">{update.commit}</span>}
+                {update.commit && <span className="font-mono text-mono">{update.commit}</span>}
                 <span className="truncate font-normal">{update.text}</span>
               </span>
             ),

@@ -40,10 +40,8 @@ async function Servers({ params, searchParams }: Props) {
 
   return (
     <ListPage
-      header={{
-        breadcrumb: [{ label: team.name, href: `/teams/${teamId}` }, { label: "Servers" }],
-        title: "Servers",
-        meta: "Ubuntu servers this team runs Odoo on, managed over SSH",
+      bar={{
+        breadcrumb: [{ label: "Servers" }],
         actions: canManage
           ? { primary: { label: "Add server", href: `/teams/${teamId}/servers/new` } }
           : undefined,

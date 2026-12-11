@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { DangerZone } from "@/components/kit/danger-zone";
-import { FormFooter } from "@/components/kit/form-footer";
+import { FormFooter, FormNote } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -61,15 +61,15 @@ export function TeamGeneral({ team, canEdit }: { team: Team; canEdit: boolean })
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
+    <div className="flex flex-col">
+      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
         {save.error && (
-          <Alert variant="destructive">
+          <Alert variant="destructive" className="mt-4">
             <AlertDescription>{save.error}</AlertDescription>
           </Alert>
         )}
         {saved && !dirty && (
-          <Alert>
+          <Alert className="mt-4">
             <AlertDescription>Saved.</AlertDescription>
           </Alert>
         )}
@@ -133,7 +133,7 @@ export function TeamGeneral({ team, canEdit }: { team: Team; canEdit: boolean })
         {canEdit ? (
           <FormFooter dirty={dirty} saving={save.pending} onCancel={cancel} />
         ) : (
-          <p className="text-muted-foreground">Only owners can change this team&apos;s settings.</p>
+          <FormNote>Only owners can change this team&apos;s settings.</FormNote>
         )}
       </form>
 

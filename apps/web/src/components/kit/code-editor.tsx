@@ -195,8 +195,8 @@ export function CodeEditor(props: CodeEditorProps) {
       data-code-editor
       data-readonly={readOnly || undefined}
       className={cn(
-        "min-w-0 overflow-hidden rounded-lg border border-input bg-card transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30",
-        readOnly && "bg-muted/50 dark:bg-muted/40",
+        "min-w-0 overflow-hidden rounded-lg border border-input bg-background transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/40",
+        readOnly && "bg-rail",
         invalid && "border-destructive",
         className,
       )}

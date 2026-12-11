@@ -5,7 +5,8 @@ import { useId, useState, type FormEvent } from "react";
 import { ConnectServer, InstallKey } from "@/components/connect-server";
 import { FormFooter } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
-import { PageHeader, type Crumb } from "@/components/kit/page-header";
+import { FormPage } from "@/components/kit/form-page";
+import type { Crumb } from "@/components/kit/page-bar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -38,10 +39,8 @@ export function AddServer({
   const [created, setCreated] = useState(false);
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader breadcrumb={breadcrumb} title="Add server" meta="An Ubuntu server that Zillsh reaches over SSH." />
-
-      <div className="flex flex-col gap-5">
+    <FormPage bar={{ breadcrumb }} title="Add server" description="An Ubuntu server that Zillsh reaches over SSH.">
+      <div className="flex flex-col">
         {offered && !created && (
           <FormSection title="Which server">
             <RadioGroup aria-label="Which server" value={choice} onValueChange={(value) => setChoice(value as Choice)}>
@@ -77,7 +76,7 @@ export function AddServer({
           <AddAnotherServer teamId={teamId} onCreated={() => setCreated(true)} />
         )}
       </div>
-    </div>
+    </FormPage>
   );
 }
 
@@ -101,7 +100,7 @@ function AddThisServer({ teamId }: { teamId: string }) {
   }
 
   return (
-    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
+    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
       <FormSection
         title="This server"
         description="Zillsh logs in to it as root, from its own containers only, and starts its bootstrap."
@@ -183,7 +182,7 @@ function AddAnotherServer({ teamId, onCreated }: { teamId: string; onCreated(): 
   }
 
   return (
-    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
+    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
       <FormSection title="The server" description="Where Zillsh connects, and as whom.">
         {error && (
           <Alert variant="destructive">

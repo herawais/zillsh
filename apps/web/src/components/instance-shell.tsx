@@ -179,9 +179,10 @@ export function InstanceShell({ teamId, instanceId }: { teamId: string; instance
   }, [teamId, instanceId, generation]);
 
   return (
-    <div className="space-y-3">
+    // The terminal fills the content's height under the tabs, as it is when the session opens.
+    <div className="flex flex-1 flex-col gap-3 py-6">
       {state.status === "opening" && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="text-muted-foreground">
           Opening a shell…
         </p>
       )}
@@ -192,7 +193,7 @@ export function InstanceShell({ teamId, instanceId }: { teamId: string; instance
       )}
       {state.status === "ended" && (
         <div className="flex flex-wrap items-center gap-3">
-          <p role="status" className="text-sm text-muted-foreground">
+          <p role="status" className="text-muted-foreground">
             The shell has ended.
           </p>
           <Button variant="outline" size="sm" onClick={() => setGeneration((value) => value + 1)}>
@@ -204,7 +205,7 @@ export function InstanceShell({ teamId, instanceId }: { teamId: string; instance
         ref={screen}
         role="region"
         aria-label="Shell"
-        className="h-[28rem] overflow-hidden rounded-lg font-mono"
+        className="min-h-80 flex-1 basis-0 overflow-hidden rounded-lg font-mono"
       />
     </div>
   );

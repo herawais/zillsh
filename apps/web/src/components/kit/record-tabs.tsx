@@ -7,27 +7,29 @@ import { cn } from "@/lib/utils";
 export type RecordTab = { label: string; href: string };
 
 /**
- * A record's tabs, directly under its page header: the overview first, Settings
- * last. Each is a link to its own URL, so a tab can be linked to and reloaded;
- * the current one has aria-current="page". A page under a tab's URL belongs to
- * that tab.
+ * A record's tabs, at the foot of its record header, or under the page bar on
+ * Team settings: the overview first, Settings last. 32px, Base weight 500, the
+ * current one underlined in Ink. Each is a link to its own URL, so a tab can be
+ * linked to and reloaded; the current one has aria-current="page". A page under a
+ * tab's URL belongs to that tab. Too many for a narrow window, they scroll inside
+ * themselves.
  */
-export function RecordTabs({ tabs }: { tabs: RecordTab[] }) {
+export function RecordTabs({ tabs, className }: { tabs: RecordTab[]; className?: string }) {
   const pathname = usePathname();
   const current = currentTab(tabs, pathname);
   return (
-    <nav aria-label="Sections" className="border-b">
-      <ul className="flex flex-wrap gap-x-6">
+    <nav aria-label="Sections" className={cn("-mb-px overflow-x-auto [scrollbar-width:thin]", className)}>
+      <ul className="flex gap-x-5">
         {tabs.map((tab) => {
           const active = tab.href === current;
           return (
-            <li key={tab.href}>
+            <li key={tab.href} className="shrink-0">
               <Link
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "-mb-px block border-b-2 border-transparent py-2.5 text-muted-foreground hover:text-foreground",
-                  active && "border-primary font-semibold text-foreground",
+                  "flex h-8 items-center border-b-2 border-transparent font-medium text-muted-foreground hover:text-foreground focus-visible:rounded-none focus-visible:outline-offset-[-2px]",
+                  active && "border-foreground text-foreground",
                 )}
               >
                 {tab.label}
