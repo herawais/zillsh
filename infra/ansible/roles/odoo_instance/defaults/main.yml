@@ -22,6 +22,16 @@ odoo_instance_build_constraints:
   "16.0": ["Cython==3.0.0rc2"]
   "17.0": ["Cython==3.0.0rc2"]
 
+# C flags pip must build with, per Odoo version, from a GCC major version on. GCC 15
+# (Ubuntu 26.04; 24.04 has 13) defaults to C23 and makes errors of old C's warnings, so
+# reportlab 3.5.59, Odoo 16.0's pin, builds only in C17 with those left as warnings.
+odoo_instance_build_cflags:
+  "16.0":
+    gcc: 15
+    cflags: >-
+      -std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=int-conversion
+      -Wno-error=implicit-function-declaration -Wno-error=implicit-int
+
 # Packages an Odoo version needs beyond its requirements.txt. gevent 21.8.0, which serves
 # prefork Odoo's websockets on Python 3.10, imports pkg_resources: setuptools 82 dropped it.
 odoo_instance_runtime_requirements:
