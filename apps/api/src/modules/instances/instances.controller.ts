@@ -16,6 +16,7 @@ import {
 import {
   ApiAcceptedResponse,
   ApiBadRequestResponse,
+  ApiUnprocessableEntityResponse,
   ApiBody,
   ApiConflictResponse,
   ApiCookieAuth,
@@ -38,6 +39,8 @@ import {
 import {
   AttachedRepositoryDto,
   AttachRepositoryDto,
+  BranchesDto,
+  BranchesQuery,
   ChangeRepositoryDto,
   CopyDto,
   CreatedInstanceDto,
@@ -213,6 +216,47 @@ export class InstancesController {
     @Body() body: AttachRepositoryDto,
   ): Promise<AttachedRepositoryDto> {
     return this.repositories.attach(me.teamId, instanceId, body, me.userId);
+  }
+
+  @Get(':instanceId/repositories/branches')
+  @ApiOkResponse({
+    type: BranchesDto,
+    description:
+      "A public HTTPS repository's branches, before it is attached, read from git's smart HTTP ref advertisement",
+  })
+  @ApiBadRequestResponse({ description: 'url is not an HTTPS repository URL' })
+  @ApiUnprocessableEntityResponse({
+    description:
+      "The branches couldn't be read: the message says what to do (not found, private, no answer in 10 seconds, unreachable)",
+  })
+  branchesOf(
+    @CurrentMembership() me: Membership,
+    @Param('instanceId') instanceId: string,
+    @Query() query: BranchesQuery,
+  ): Promise<BranchesDto> {
+    return this.repositories.branchesOf(me.teamId, instanceId, query.url);
+  }
+
+  @Get(':instanceId/repositories/:repositoryId/branches')
+  @ApiOkResponse({
+    type: BranchesDto,
+    description:
+      "An attached repository's branches: over SSH with its deploy key, or over HTTPS",
+  })
+  @ApiBadRequestResponse({
+    description:
+      "The Enterprise repository: its branch is the instance's Odoo version",
+  })
+  @ApiUnprocessableEntityResponse({
+    description:
+      "The branches couldn't be read: the message says what to do (add the deploy key, not found, no answer in 10 seconds, unreachable)",
+  })
+  branches(
+    @CurrentMembership() me: Membership,
+    @Param('instanceId') instanceId: string,
+    @Param('repositoryId') repositoryId: string,
+  ): Promise<BranchesDto> {
+    return this.repositories.branches(me.teamId, instanceId, repositoryId);
   }
 
   @Put(':instanceId/repositories/order')

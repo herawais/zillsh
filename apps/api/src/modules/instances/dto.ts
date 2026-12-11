@@ -30,6 +30,7 @@ import {
   type UpdateTrigger,
 } from './entities.js';
 import { GIT_URL } from './git.js';
+import { MAX_BRANCHES } from './git-refs.js';
 import { FILE_PATHS, type FilePath, MAX_FILE_BYTES } from './settings-files.js';
 import { COUNTRY, INSTANCE_NAME, LANGUAGE } from './rules.js';
 import { IsUpgrade } from './upgrade.js';
@@ -627,6 +628,40 @@ export class DetachedDto {
     description: 'The update that deletes it from the server, if any',
   })
   update: UpdateDto | null;
+}
+
+export class BranchesQuery {
+  @ApiProperty({
+    example: 'https://github.com/OCA/web.git',
+    description: 'A public HTTPS repository, not attached yet',
+  })
+  @IsString()
+  @MaxLength(300)
+  @Matches(GIT_URL, { message: 'url must be a repository URL' })
+  @Matches(/^https:\/\//, { message: 'url must be an HTTPS repository URL' })
+  url: string;
+}
+
+export class BranchesDto {
+  @ApiProperty({
+    type: [String],
+    example: ['17.0', 'main'],
+    description: `Branch names (refs/heads), sorted, at most ${MAX_BRANCHES}. Names Zillsh couldn't deploy are left out`,
+  })
+  branches: string[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'main',
+    description: "The branch the repository's HEAD points to",
+  })
+  defaultBranch: string | null;
+
+  @ApiProperty({
+    description: `True when the repository has more branches than the ${MAX_BRANCHES} listed`,
+  })
+  truncated: boolean;
 }
 
 export class WebhookResultDto {

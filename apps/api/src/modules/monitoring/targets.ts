@@ -15,6 +15,9 @@ export class DeliveryError extends Error {
 
 const TIMEOUT_MS = 10_000;
 
+/** resolveTarget's refusal of a private address, which callers may tell apart. */
+export const PRIVATE_ADDRESS = 'Points at a private address';
+
 const V4_RANGES: [string, number][] = [
   ['127.0.0.0', 8],
   ['10.0.0.0', 8],
@@ -110,12 +113,12 @@ export async function resolveTarget(
   }
   if (!addresses.length) throw new DeliveryError('Could not resolve the host');
   if (production && addresses.some(isPrivateAddress))
-    throw new DeliveryError('Points at a private address');
+    throw new DeliveryError(PRIVATE_ADDRESS);
   return { url: parsed, address: addresses[0] };
 }
 
 /** Hands the connection the checked address, whatever the host name would resolve to now. */
-const pinned =
+export const pinned =
   (address: string): LookupFunction =>
   (_host, options, callback) => {
     const family = isIPv6(address) ? 6 : 4;
