@@ -229,6 +229,7 @@ Start with 1 and 2 for Hetzner and DigitalOcean, the most common hosts for Odoo,
 
 Found while building v1, none blocking. Each becomes a task when the owner plans it.
 
+- **A removal marks its run succeeded before it deletes the instance** (found in T-074). For a moment the instance still exists after its removal says it's done. `backup-jobs.spec.ts` waits for it. Swap the order in the engine's removal job.
 - **Rolling out an Odoo source update** (open decision 9) is not built. Odoo Enterprise is covered by M12: it is attached to an instance as a repository.
 - **Development instances accept `admin` / `admin`.** Fixed by M12: every created database gets a random admin password, shown once.
 - **Mailpit's API has no authentication.** Any user on a server can read every caught mail there and send with any tag. A server belongs to one team, and every member may read its caught mail anyway, so the exposure stays inside the team. Fix: Mailpit's `--ui-auth-file` with root-only credentials, sent by the devtools API.
