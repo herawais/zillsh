@@ -97,7 +97,7 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 2. ~~Install Zillsh without Docker (M13).~~ Done.
 3. Slack and webhook alerts (M14). **Next.**
 4. Cloud provider integrations, after a brainstorm.
-5. Backups record their Odoo version (a follow-up below).
+5. Backups record their Odoo version (a follow-up below), and their Postgres version, so the API can refuse a restore onto an older Postgres before queueing it. T-064's restore playbook already refuses one before changing anything.
 6. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
 
 Managed servers on Ubuntu 26.04 came back on 2026-12-11 (T-064, run between T-074 and T-075): a native install on 26.04 offered "This server", whose bootstrap then stopped at the release check.
@@ -229,6 +229,7 @@ Start with 1 and 2 for Hetzner and DigitalOcean, the most common hosts for Odoo,
 
 Found while building v1, none blocking. Each becomes a task when the owner plans it.
 
+- **The web shell on Ubuntu 26.04 prints systemd's OSC 3008 sequences** from the instance's login shell (found in T-064). The dashboard's xterm.js should ignore them. Web area.
 - **A removal marks its run succeeded before it deletes the instance** (found in T-074). For a moment the instance still exists after its removal says it's done. `backup-jobs.spec.ts` waits for it. Swap the order in the engine's removal job.
 - **Rolling out an Odoo source update** (open decision 9) is not built. Odoo Enterprise is covered by M12: it is attached to an instance as a repository.
 - **Development instances accept `admin` / `admin`.** Fixed by M12: every created database gets a random admin password, shown once.
