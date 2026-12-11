@@ -10,10 +10,11 @@ depends_on: [T-076]
 
 ## Goal
 
-From anywhere in the dashboard, ⌘K jumps to a page, an instance, a server or a team, and runs the current page's actions. A few shortcuts move between sections and create. M15 ends here.
+From anywhere in the dashboard, ⌘K jumps to a page, an instance, a server or a team, and runs the current page's actions. A few shortcuts move between sections and create. Four fixes from the coordinator's review of T-076's screenshots ride along. M15 ends here.
 
 ## Context
 
+- T-076's screenshots, which the review fixes come from: `test-results/T-076/` in the main checkout, git-ignored.
 - [Decision 0007](../decisions/0007-compact-dashboard.md) and the M15 spec's "⌘K and shortcuts" section, [`docs/superpowers/specs/2026-12-11-compact-dashboard-design.md`](../superpowers/specs/2026-12-11-compact-dashboard-design.md). Build it exactly as written.
 - T-076's sidebar search field, which opens the menu from now on, and its Notes.
 - The instance and server pages' actions: `components/instance-record.tsx`, `components/update-now.tsx`, and `components/server-view.tsx`.
@@ -45,6 +46,11 @@ From anywhere in the dashboard, ⌘K jumps to a page, an instance, a server or a
    - from an instance's page, run an action that opens its dialog, such as Copy database from…, then cancel it
 
    It runs in its own project, after `instances`.
+5. **Fixes from the review of T-076's screenshots:**
+   - **The Overview's bottom row:** "Needs attention" and "Recent activity" take equal widths and size to their content. An empty "Needs attention" is one row, "Nothing needs attention", not a tall empty panel.
+   - **Activity rows,** on the Overview and in an instance's Activity column, cut the message too early, because the actor and "5 minutes ago" take about 170px. Show only a short time on the right, such as "5 min". The actor and the full message go in the row's title.
+   - **No list cell wraps.** At 768px the Instances list wraps "build-server" and "10 min ago, s3:7070" onto two lines, so rows grow past 36px. Cells stay on one line, and a wide list scrolls sideways inside itself. `layout.spec.ts` checks the row height at 768px too.
+   - **The Instances list's CPU and RAM headers** sit over the numbers, and the bars have no header. Each header spans its whole meter, the bar and the number, and starts where the bar does.
 
 ## Acceptance criteria
 
@@ -56,7 +62,7 @@ From anywhere in the dashboard, ⌘K jumps to a page, an instance, a server or a
    - the debounce
 2. Lint, `tsc`, the unit tests and the build pass.
 3. **The new browser spec passes,** with `setup` and the projects it depends on, on a fresh stack. T-076's run was the milestone's full suite, so no full suite here.
-4. **T-076's screenshots taken again,** plus the command menu open, in light and dark.
+4. **T-076's screenshots taken again,** plus the command menu open, in light and dark. They show the four fixes.
 
 ## Out of scope
 

@@ -50,6 +50,12 @@ The owner asked for a compact dashboard, like Linear, on 2026-12-11, ahead of cl
 
 T-076 builds the design and runs the milestone's full browser suite. T-077 adds ⌘K and the shortcuts. No API change.
 
+T-076 is on `main` (2026-12-11):
+- **Its browser suite passed all 50 tests,** project by project after a first-run failure.
+  - One of its own specs needed a locator fix.
+  - A clone from GitHub failed on the network once, and passed on the rerun.
+- **Four fixes from the coordinator's screenshot review ride on T-077:** the Overview's bottom row, activity rows, cells wrapping at 768px, and the CPU and RAM headers.
+
 ## M14 Slack and webhook alerts (done: T-074, T-075, with T-064)
 
 The owner's next priority after M13, decided in [decision 0006](decisions/0006-alert-destinations.md) and designed in [the M14 spec](superpowers/specs/2026-12-11-alert-destinations-design.md):
@@ -250,6 +256,10 @@ Start with 1 and 2 for Hetzner and DigitalOcean, the most common hosts for Odoo,
 
 Found while building v1, none blocking. Each becomes a task when the owner plans it.
 
+- **The Next.js development badge covers the sidebar's foot row** in development only. Moving it with `devIndicators` is a one-line change (T-076).
+- **A team's base domain can't be cleared once set,** so `instances.spec.ts` can't rerun on a stack where it already ran (T-076).
+- **An Odoo clone from GitHub sometimes fails on the network,** and the update fails with no retry. An engine or ansible task (T-076).
+- **The sidebar's counts take four list calls.** One counts endpoint in the API would replace them (T-076).
 - **The Notifications page doesn't update live** when a delivery fails in the background; the row shows it on the next load (T-075).
 - **`overview.spec.ts` races `settings.spec.ts`** for shop's memory reading while Odoo restarts. Reload until a reading shows, or have the API take the newest reading with memory (T-075).
 - **The web shell on Ubuntu 26.04 prints systemd's OSC 3008 sequences** from the instance's login shell (found in T-064). The dashboard's xterm.js should ignore them. Web area.
