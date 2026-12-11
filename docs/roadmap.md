@@ -98,6 +98,7 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 3. Slack and webhook alerts (M14). **Next.**
 4. Cloud provider integrations, after a brainstorm.
 5. Backups record their Odoo version (a follow-up below).
+6. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
 
 Managed servers on Ubuntu 26.04 come back when the owner asks for them.
 
@@ -119,6 +120,30 @@ The owner rejected [decision 0003](decisions/0003-versions-and-updates.md)'s ima
   - **Ports 80 and 443:** with the installer's Nginx option, the dashboard is one more site on the host's Nginx, next to the Odoo sites. Bootstrap must leave that site alone. With Caddy, the two clash, so "This server" should require Nginx or no domain.
   - **Trade-off to state in the UI:** an instance that escapes its Linux user on this host reaches Zillsh too, and the SSH keys of every other server.
   - **Areas:** platform (installer, `extra_hosts`), api ("This server" in Add server), ansible (the dashboard's site in Nginx), web (the option).
+
+- **Debian support** (owner's request, 2026-12-11; not planned yet).
+  - **To decide when it's planned:**
+    - Which part: the control plane's installer, managed servers, or both.
+    - Which releases: Debian 13 (trixie, stable) and 12 (bookworm, oldstable).
+  - **The installer, today:**
+    - `install.sh` accepts only Ubuntu 24.04 and 26.04, by `ID` and `VERSION_ID` in `/etc/os-release`.
+    - Docker mode adds Docker's Ubuntu apt repository. Docker publishes a Debian one too.
+    - Native mode's sources all publish for Debian: the Node tarball, uv's CPython, PostgreSQL's apt repository and Redis'. Two pieces were written against Ubuntu's packages and need checking on Debian:
+      - the pin that keeps PGDG's `postgresql` metapackage away
+      - the Redis drop-in
+    - `infra/docker/installer-test.sh` runs Ubuntu containers only.
+  - **Managed servers, today:**
+    - The `common` role refuses anything but Ubuntu (`common_ubuntu_releases`).
+    - Odoo's Python comes from uv, so it doesn't depend on the distribution.
+    - wkhtmltopdf uses the jammy package. wkhtmltopdf's packaging project publishes bookworm builds.
+    - The postgres role installs the distribution's `postgresql`: 15 on Debian 12, 17 on Debian 13.
+    - The package names in `odoo_deps` need checking.
+    - The test server image is Ubuntu only. Debian would need a variant, as `ZILL_TESTSERVER_UBUNTU` gives 26.04.
+  - **Docs to change with it:**
+    - open decision 1, the supported releases
+    - the README's requirements
+    - "Ubuntu LTS only" in `infra/ansible/AGENTS.md`
+  - **Areas:** platform (the installer, the test server, the installer test) and ansible (the roles).
 
 - **Ubuntu 26.04 LTS** (owner's call, 2026-12-09; open decision 1 is 24.04 only until then). Two steps:
   1. **The installer:**
