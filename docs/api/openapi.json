@@ -143,7 +143,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Newest first, at most 100",
+            "description": "The bell: newest first, at most 100. Successes (update, backup and restore succeeded, server ready) reach destinations only, never this list or its unread count",
             "content": {
               "application/json": {
                 "schema": {
@@ -238,9 +238,52 @@
         ]
       }
     },
-    "/teams/{teamId}/webhook": {
-      "put": {
-        "operationId": "MonitoringController_setWebhook",
+    "/teams/{teamId}/destinations": {
+      "get": {
+        "operationId": "DestinationsController_list",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "At most 10, by name. Never a URL or a secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DestinationDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed for your role"
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "destinations"
+        ]
+      },
+      "post": {
+        "operationId": "DestinationsController_create",
         "parameters": [
           {
             "name": "teamId",
@@ -257,24 +300,33 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WebhookInputDto"
+                "$ref": "#/components/schemas/CreateDestinationDto"
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "description": "A new secret, shown only here",
+          "201": {
+            "description": "The new destination, with its secret for `webhook`, once",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WebhookDto"
+                  "$ref": "#/components/schemas/CreatedDestinationDto"
                 }
               }
             }
           },
+          "400": {
+            "description": "Invalid fields, or a URL the target rules refuse: in production it must use HTTPS and not point at a private address"
+          },
+          "403": {
+            "description": "Not allowed for your role"
+          },
           "404": {
             "description": "Not in your team"
+          },
+          "409": {
+            "description": "The team has 10 already, or one with this name"
           }
         },
         "security": [
@@ -283,12 +335,88 @@
           }
         ],
         "tags": [
-          "monitoring"
+          "destinations"
+        ]
+      }
+    },
+    "/teams/{teamId}/destinations/{destinationId}": {
+      "patch": {
+        "operationId": "DestinationsController_update",
+        "parameters": [
+          {
+            "name": "destinationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDestinationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DestinationDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields, or a URL the target rules refuse: in production it must use HTTPS and not point at a private address"
+          },
+          "403": {
+            "description": "Not allowed for your role"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "Another one has this name"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "destinations"
         ]
       },
       "delete": {
-        "operationId": "MonitoringController_removeWebhook",
+        "operationId": "DestinationsController_remove",
         "parameters": [
+          {
+            "name": "destinationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
           {
             "name": "teamId",
             "required": true,
@@ -303,6 +431,9 @@
           "204": {
             "description": ""
           },
+          "403": {
+            "description": "Not allowed for your role"
+          },
           "404": {
             "description": "Not in your team"
           }
@@ -313,7 +444,58 @@
           }
         ],
         "tags": [
-          "monitoring"
+          "destinations"
+        ]
+      }
+    },
+    "/teams/{teamId}/destinations/{destinationId}/test": {
+      "post": {
+        "operationId": "DestinationsController_test",
+        "parameters": [
+          {
+            "name": "destinationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sent now, once, not queued. The result is recorded as the last success or failure",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DestinationTestDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed for your role"
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "destinations"
         ]
       }
     },
@@ -4229,32 +4411,282 @@
           "unread"
         ]
       },
-      "WebhookInputDto": {
+      "DestinationDto": {
         "type": "object",
         "properties": {
-          "url": {
+          "id": {
             "type": "string",
-            "example": "https://hooks.example.com/zill"
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "slack",
+              "webhook"
+            ]
+          },
+          "urlHint": {
+            "type": "string",
+            "example": "https://hooks.slack.com/…/x9Qa",
+            "description": "Shown in place of the URL: scheme, host and its last 4 characters"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "update_failed",
+                "update_succeeded",
+                "backup_failed",
+                "backup_succeeded",
+                "restore_failed",
+                "restore_succeeded",
+                "removal_failed",
+                "bootstrap_failed",
+                "server_ready",
+                "server_problems"
+              ]
+            }
+          },
+          "productionOnly": {
+            "type": "boolean"
+          },
+          "lastSuccessAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When a delivery or a test last succeeded"
+          },
+          "lastFailureAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When a delivery last failed after all its retries, or a test failed. A later success does not clear it"
+          },
+          "lastError": {
+            "type": "string",
+            "nullable": true,
+            "example": "Answered 404",
+            "description": "Why the last failure failed, in a few words"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
-          "url"
+          "id",
+          "name",
+          "type",
+          "urlHint",
+          "events",
+          "productionOnly",
+          "lastSuccessAt",
+          "lastFailureAt",
+          "lastError",
+          "createdAt"
         ]
       },
-      "WebhookDto": {
+      "CreateDestinationDto": {
         "type": "object",
         "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "example": "#prod-alerts"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "slack",
+              "webhook"
+            ],
+            "description": "`slack`: Slack's incoming-webhook format, which Mattermost, Rocket.Chat and Discord's `/slack` URLs read too. `webhook`: Zillsh's JSON, signed"
+          },
           "url": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "https://hooks.slack.com/services/T000/B000/XXXX",
+            "description": "Checked against the target rules, then stored encrypted and never returned: `urlHint` shows it"
+          },
+          "events": {
+            "type": "array",
+            "description": "The kinds it takes; `server_problems` takes the three server problems and their recoveries. Not empty",
+            "items": {
+              "type": "string",
+              "enum": [
+                "update_failed",
+                "update_succeeded",
+                "backup_failed",
+                "backup_succeeded",
+                "restore_failed",
+                "restore_succeeded",
+                "removal_failed",
+                "bootstrap_failed",
+                "server_ready",
+                "server_problems"
+              ]
+            }
+          },
+          "productionOnly": {
+            "type": "boolean",
+            "default": false,
+            "description": "Events about an instance pass only if it has Production on. Server events always pass"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "url",
+          "events"
+        ]
+      },
+      "CreatedDestinationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "slack",
+              "webhook"
+            ]
+          },
+          "urlHint": {
+            "type": "string",
+            "example": "https://hooks.slack.com/…/x9Qa",
+            "description": "Shown in place of the URL: scheme, host and its last 4 characters"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "update_failed",
+                "update_succeeded",
+                "backup_failed",
+                "backup_succeeded",
+                "restore_failed",
+                "restore_succeeded",
+                "removal_failed",
+                "bootstrap_failed",
+                "server_ready",
+                "server_problems"
+              ]
+            }
+          },
+          "productionOnly": {
+            "type": "boolean"
+          },
+          "lastSuccessAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When a delivery or a test last succeeded"
+          },
+          "lastFailureAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When a delivery last failed after all its retries, or a test failed. A later success does not clear it"
+          },
+          "lastError": {
+            "type": "string",
+            "nullable": true,
+            "example": "Answered 404",
+            "description": "Why the last failure failed, in a few words"
+          },
+          "createdAt": {
+            "format": "date-time",
             "type": "string"
           },
           "secret": {
             "type": "string",
-            "description": "Verify X-Zill-Signature with it. Shown only here."
+            "nullable": true,
+            "description": "`webhook` only: verify X-Zill-Signature with it. Shown only here, never again. Null for `slack`"
           }
         },
         "required": [
-          "url",
+          "id",
+          "name",
+          "type",
+          "urlHint",
+          "events",
+          "productionOnly",
+          "lastSuccessAt",
+          "lastFailureAt",
+          "lastError",
+          "createdAt",
           "secret"
+        ]
+      },
+      "UpdateDestinationDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "example": "#prod-alerts"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "https://hooks.slack.com/services/T000/B000/XXXX",
+            "description": "Checked against the target rules, then stored encrypted and never returned: `urlHint` shows it"
+          },
+          "events": {
+            "type": "array",
+            "description": "The kinds it takes; `server_problems` takes the three server problems and their recoveries. Not empty",
+            "items": {
+              "type": "string",
+              "enum": [
+                "update_failed",
+                "update_succeeded",
+                "backup_failed",
+                "backup_succeeded",
+                "restore_failed",
+                "restore_succeeded",
+                "removal_failed",
+                "bootstrap_failed",
+                "server_ready",
+                "server_problems"
+              ]
+            }
+          },
+          "productionOnly": {
+            "type": "boolean",
+            "default": false,
+            "description": "Events about an instance pass only if it has Production on. Server events always pass"
+          }
+        }
+      },
+      "DestinationTestDto": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true,
+            "example": "Answered 404",
+            "description": "Why it failed, in a few words; null when it worked"
+          }
+        },
+        "required": [
+          "ok",
+          "error"
         ]
       },
       "TeamDto": {
@@ -4290,11 +4722,6 @@
           "tlsEmail": {
             "type": "string",
             "nullable": true
-          },
-          "webhookUrl": {
-            "type": "string",
-            "nullable": true,
-            "description": "Where notifications are sent. Shown to owners and admins only: a webhook URL is often a secret itself"
           }
         },
         "required": [
@@ -4303,8 +4730,7 @@
           "role",
           "baseDomain",
           "tls",
-          "tlsEmail",
-          "webhookUrl"
+          "tlsEmail"
         ]
       },
       "TeamNameDto": {
