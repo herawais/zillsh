@@ -17,7 +17,7 @@ test("FormSection is a titled region with its description", () => {
   expect(screen.getByRole("textbox", { name: "Base domain" })).toBeDefined();
 });
 
-test("FormSection: from lg, the title on the left third and the fields in a panel across the right two", () => {
+test("FormSection: from lg, the title on the left third and the fields across the right two, without a panel", () => {
   render(
     <FormSection title="Team" description="Its name.">
       <input aria-label="Team name" />
@@ -39,7 +39,10 @@ test("FormSection: from lg, the title on the left third and the fields in a pane
   expect(heading.textContent).toContain("Its name.");
   expect(panel.matches("[data-form-panel]")).toBe(true);
   expect(classes(panel)).toContain("lg:@3xl:col-span-2");
-  expect(classes(panel)).toEqual(expect.arrayContaining(["rounded-xl", "border", "bg-card"]));
+  expect(classes(panel).filter((name) => /^(rounded|border|bg-|shadow|p-|px-|py-)/.test(name))).toEqual([]);
+  // A band: edge to edge in the content, its content inset, 24px above and below.
+  expect(classes(section)).toEqual(expect.arrayContaining(["-mx-(--inset)", "px-(--inset)", "py-6"]));
+  expect(classes(heading.querySelector("h2")!)).toContain("text-emphasis");
   expect(panel.contains(screen.getByRole("textbox", { name: "Team name" }))).toBe(true);
 
   // Nothing narrows it: it is as wide as the page.

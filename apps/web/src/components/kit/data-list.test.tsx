@@ -85,6 +85,36 @@ test("ListHeading links to the full list with View all, at the right of its coun
   render(<ListHeading title="Servers" count={31} more={{ href: "/teams/t1/servers", name: "View every server" }} />);
   const link = screen.getByRole("link", { name: "View every server" });
   expect(link.getAttribute("href")).toBe("/teams/t1/servers");
-  expect(link.textContent).toBe("View all →");
+  expect(link.textContent).toBe("View all");
   expect(link.previousElementSibling?.textContent).toBe("31");
+});
+
+test("DataList runs edge to edge with no box: a 32px header on Rail, 36px rows, its first and last cells inset", () => {
+  const { rerender } = render(
+    <DataList
+      columns={columns}
+      rows={rows}
+      rowLabel={(row) => row.name}
+      rowMenu={() => [{ label: "Edit", onClick: () => {} }]}
+      empty="No servers yet."
+    />,
+  );
+  const list = document.querySelector("[data-list]")!;
+  expect([...list.classList]).toEqual(expect.arrayContaining(["-mx-(--inset)", "border-b", "overflow-x-auto"]));
+  expect([...list.classList].filter((name) => /rounded|shadow|bg-card/.test(name))).toEqual([]);
+  expect(screen.getAllByRole("row")[0].className).toContain("bg-rail");
+  const headers = screen.getAllByRole("columnheader");
+  for (const header of headers) expect(header.className).toContain("first:pl-(--inset)");
+  expect(headers[0].className).toContain("h-8");
+  for (const cell of screen.getAllByRole("cell")) expect(cell.className).toContain("h-9");
+  // A row's own "⋯" hides until the row is hovered or focused (globals.css), on rows marked for it.
+  const menu = screen.getByRole("button", { name: "Actions for web-1" });
+  expect(menu.closest("[data-row-menu]")).not.toBeNull();
+  expect(menu.closest("[data-row]")).not.toBeNull();
+
+  // Empty: a centered 120px block inside the list, with one line.
+  rerender(<DataList columns={columns} rows={[]} empty="No servers yet." />);
+  const empty = screen.getByText("No servers yet.");
+  expect(empty.className).toEqual(expect.stringContaining("min-h-30"));
+  expect(empty.className).toEqual(expect.stringContaining("justify-center"));
 });

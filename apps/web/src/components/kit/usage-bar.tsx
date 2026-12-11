@@ -37,13 +37,13 @@ export function UsageBar({
         aria-valuemax={100}
         aria-valuenow={share ?? 0}
         aria-valuetext={spoken}
-        className={cn("h-1.5 overflow-hidden rounded-full bg-muted", compact ? "w-16" : "min-w-0 flex-1")}
+        className={cn("h-1.5 overflow-hidden rounded-full bg-border", compact ? "w-16" : "min-w-0 flex-1")}
       >
         {share !== null && <div className="h-full rounded-full bg-primary" style={{ width: `${share}%` }} />}
       </div>
       <span
         aria-hidden
-        className={cn("shrink-0 text-right text-[13px] tabular-nums", compact ? "w-11" : "w-12", share === null && "text-muted-foreground")}
+        className={cn("shrink-0 text-right tabular-nums", compact ? "w-11" : "w-12", share === null && "text-muted-foreground")}
       >
         {text}
       </span>

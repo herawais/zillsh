@@ -30,12 +30,12 @@ test("a card per row in a named list, two to a row from lg, as the page's primar
   expect(cards.every((card) => card.hasAttribute("data-card"))).toBe(true);
 });
 
-test("empty, loading and error states show in a card of their own", () => {
+test("a primary grid's empty, loading and error states are a band like a list's; a secondary one's a box", () => {
   const props = { label: "Instances", rowKey: (row: (typeof rows)[number]) => row.id, card: () => null };
   const { rerender } = render(<CardGrid {...props} rows={[]} empty="No instances yet." />);
   const state = () => document.querySelector("[data-card-grid]")!;
   expect(state().textContent).toBe("No instances yet.");
-  expect(state().className).toContain("border");
+  expect(state().className).toContain("-mx-(--inset)");
   expect(state().getAttribute("data-list")).toBe("primary");
 
   rerender(<CardGrid {...props} rows={[]} empty="No instances yet." state="loading" />);

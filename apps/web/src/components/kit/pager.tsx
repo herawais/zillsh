@@ -47,11 +47,11 @@ export function Pager({ total, pageSize = PAGE_SIZE }: { total: number; pageSize
     target === null ? null : hrefWith(pathname, params, { page: String(target) });
 
   return (
-    <div data-pager className="ml-auto flex items-center gap-2 text-[13px] text-muted-foreground">
+    <div data-pager className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
       <span className="tabular-nums">
         {range} of {total}
       </span>
-      <span className="flex">
+      <span className="flex gap-0.5">
         <Arrow label="Previous page" href={to(previous)}>
           <ChevronLeft />
         </Arrow>
@@ -64,7 +64,7 @@ export function Pager({ total, pageSize = PAGE_SIZE }: { total: number; pageSize
 }
 
 function Arrow({ label, href, children }: { label: string; href: string | null; children: ReactNode }) {
-  const className = "size-8 text-foreground";
+  const className = "text-foreground";
   return href ? (
     <Link href={href} aria-label={label} className={cn(buttonVariants({ variant: "ghost", size: "icon" }), className)}>
       {children}

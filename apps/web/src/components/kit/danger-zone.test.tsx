@@ -25,7 +25,7 @@ test("DangerZone lists each destructive action with what it does", () => {
   expect(screen.getByRole("button", { name: "Delete team…" })).toBeDefined();
 });
 
-test("DangerZone is the last section, laid out like the others, with a red-bordered panel after a rule", () => {
+test("DangerZone is the last section, laid out like the others, with a red-bordered box after a Line", () => {
   render(
     <>
       <FormSection title="Team">
@@ -39,7 +39,7 @@ test("DangerZone is the last section, laid out like the others, with a red-borde
   const section = screen.getByRole("region", { name: "Team" });
   const zone = screen.getByRole("region", { name: "Danger zone" });
 
-  // The same columns as a FormSection: the title on the left, the panel across the right two thirds.
+  // The same columns as a FormSection: the title on the left, the box across the right two thirds.
   const grid = zone.firstElementChild!;
   expect(classes(grid)).toEqual(classes(section.firstElementChild!));
   const [heading, panel] = [...grid.children];
@@ -47,9 +47,9 @@ test("DangerZone is the last section, laid out like the others, with a red-borde
   expect(classes(heading.querySelector("h2")!)).toContain("text-destructive");
   expect(panel.matches("[data-form-panel]")).toBe(true);
   expect(classes(panel)).toContain("lg:@3xl:col-span-2");
-  expect(classes(panel)).toContain("border-destructive/40");
+  expect(classes(panel)).toEqual(expect.arrayContaining(["rounded-xl", "border", "border-destructive/40"]));
   expect(panel.contains(screen.getByRole("button", { name: "Delete team…" }))).toBe(true);
 
-  // Always after a rule, since it comes last.
-  expect(classes(zone)).toEqual(expect.arrayContaining(["border-t", "pt-6"]));
+  // Always after a Line, since it comes last; 24px above and below, like every section.
+  expect(classes(zone)).toEqual(expect.arrayContaining(["border-t", "py-6"]));
 });

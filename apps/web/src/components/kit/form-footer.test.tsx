@@ -83,11 +83,17 @@ test("FormFooter does not save twice while saving", async () => {
   expect(onSubmit).not.toHaveBeenCalled();
 });
 
-test("FormFooter spans the form's width, with its buttons at the right edge", () => {
-  render(<Form dirty />);
-  const footer = document.querySelector("[data-form-footer]")!;
-  expect(footer.classList.contains("w-full")).toBe(true);
-  expect(footer.classList.contains("justify-end")).toBe(true);
+test("FormFooter is a 44px band across the content, sticky while the form has changes, with its buttons at the right", () => {
+  const { rerender } = render(<Form dirty={false} />);
+  let footer = document.querySelector("[data-form-footer]")!;
+  expect(footer.classList.contains("sticky")).toBe(false);
+  rerender(<Form dirty />);
+  footer = document.querySelector("[data-form-footer]")!;
+  expect([...footer.classList]).toEqual(
+    expect.arrayContaining(["sticky", "bottom-0", "min-h-11", "border-t", "-mx-(--inset)", "px-(--inset)", "justify-end"]),
+  );
+  // No box: a band.
+  expect([...footer.classList].filter((name) => /rounded|shadow/.test(name))).toEqual([]);
   expect([...footer.classList].filter((name) => name.includes("max-w"))).toEqual([]);
   // "Unsaved changes" first, growing to push Cancel and Save to the right edge.
   const [status, ...buttons] = [...footer.children];

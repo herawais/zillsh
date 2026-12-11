@@ -10,10 +10,16 @@ import { cn } from "@/lib/utils";
  * from their portals). The row's first cell also holds a real link, for the
  * keyboard and for opening in a new tab.
  */
-export function ClickableRow({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+export function ClickableRow({
+  href,
+  className,
+  children,
+  ...rest
+}: { href: string; className?: string; children: ReactNode } & Record<`data-${string}`, unknown>) {
   const router = useRouter();
   return (
     <tr
+      {...rest}
       className={cn("cursor-pointer", className)}
       onClick={(event) => {
         const target = event.target as Element;
