@@ -1,6 +1,5 @@
 "use client";
 
-import { LayoutGrid, List } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { InstanceCard, lastBackupText, ramOf } from "@/components/instance-card";
@@ -12,8 +11,8 @@ import { useListParam } from "@/components/kit/pager";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { UsageBar } from "@/components/kit/usage-bar";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { components } from "@/lib/api/schema";
+import type { InstancesView } from "@/lib/instances-view";
 import { timeAgo } from "@/lib/format";
 
 type Instance = components["schemas"]["InstanceDto"];
@@ -23,8 +22,8 @@ const READINGS_EVERY = 60_000;
 
 /**
  * A page of the team's instances, by name: search by name or host name and
- * filter by status (the API does, through ?q= and ?status=), as cards (the
- * default) or as a table (?view=list), page through them, open one. The live
+ * filter by status (the API does, through ?q= and ?status=), as a list (the
+ * default) or as cards (the page bar's switch), page through them, open one. The live
  * layer renders it anew when an instance, update or repository changes; CPU
  * and RAM are asked again every minute.
  */
@@ -34,9 +33,11 @@ export function InstancesList({
   total,
   searching,
   now,
+  view,
 }: {
   teamId: string;
   instances: Instance[];
+  view: InstancesView;
   /** All the instances the search and filter match, on every page. */
   total: number;
   searching: boolean;
@@ -46,7 +47,6 @@ export function InstancesList({
   const router = useRouter();
   const [query, setQuery] = useListParam("q", 300);
   const [status, setStatus] = useListParam("status");
-  const [view, setView] = useListParam("view");
   const asList = view === "list";
   const href = (instance: Instance) => `/teams/${teamId}/instances/${instance.id}`;
   const empty = searching ? "No instances match the search." : "No instances yet.";
@@ -61,32 +61,14 @@ export function InstancesList({
       <ListToolbar
         search={{ placeholder: "Search instances", value: query, onChange: setQuery }}
         filters={
-          <>
-            <NativeSelect aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value)}>
-              <NativeSelectOption value="">All statuses</NativeSelectOption>
-              {Object.entries(statusWords.instance).map(([value, word]) => (
-                <NativeSelectOption key={value} value={value}>
-                  {word}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            <ToggleGroup
-              aria-label="View"
-              variant="outline"
-              spacing={0}
-              value={[asList ? "list" : "cards"]}
-              onValueChange={(value) => value[0] && setView(value[0] === "list" ? "list" : "")}
-            >
-              <ToggleGroupItem value="cards" className="h-9 gap-1.5 px-3">
-                <LayoutGrid aria-hidden />
-                Cards
-              </ToggleGroupItem>
-              <ToggleGroupItem value="list" className="h-9 gap-1.5 px-3">
-                <List aria-hidden />
-                List
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </>
+          <NativeSelect aria-label="Status" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <NativeSelectOption value="">All statuses</NativeSelectOption>
+            {Object.entries(statusWords.instance).map(([value, word]) => (
+              <NativeSelectOption key={value} value={value}>
+                {word}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
         }
         pager={{ total }}
       />
