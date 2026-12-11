@@ -49,7 +49,8 @@ function Command({
       ref={root}
       data-slot="command"
       className={cn(
-        "flex size-full flex-col overflow-hidden bg-popover text-popover-foreground",
+        // A flex child that may shrink: in the dialog, whose height is capped, its list scrolls.
+        "flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-popover text-popover-foreground",
         className
       )}
       {...props}
