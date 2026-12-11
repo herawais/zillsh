@@ -32,6 +32,8 @@ export function planServerEdit(
   input: EditServerDto,
   busy: boolean,
 ): ServerEdit {
+  const name = input.name?.trim();
+  if (name === '') throw new BadRequestException('name must not be blank');
   if (
     server.thisServer &&
     (input.host !== undefined ||
@@ -42,9 +44,6 @@ export function planServerEdit(
       "This server's address, SSH port and SSH user come from Zillsh's installer. Only its name can change.",
     );
   if (busy) throw new ConflictException('Wait for the current run to finish.');
-
-  const name = input.name?.trim();
-  if (name === '') throw new BadRequestException('name must not be blank');
 
   const fields: EditedField[] = [];
   const changes: ServerEdit['changes'] = {};
