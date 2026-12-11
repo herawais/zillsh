@@ -32,7 +32,7 @@ Everything in `apps/web/`.
 - **Tests:** component tests next to the component as `*.test.tsx`, run by Vitest in jsdom. jsdom lacks some browser APIs; stub them in the test file, as `metrics.test.tsx` does for `ResizeObserver`. Other code is tested in `*.test.ts`; start the file with `// @vitest-environment node` when it needs Node rather than a browser, as `route.test.ts` does. Browser tests are Playwright specs in `e2e/`; see End-to-end tests.
 - **Versions:** Next.js 16, React 19, Tailwind 4, shadcn/ui 4 with the `base-nova` style. **These components are built on Base UI, not Radix.** Compose with the `render` prop, not `asChild`. Read a component's file before using it.
 - **Themes:** light, dark and system, through `next-themes`. Style with Tailwind's `dark:` variant and the CSS variables in `globals.css`; never hard-code colors.
-- **Statuses** are words with an icon, colored only as a supplement: `status.tsx` for servers, instances and runs; the `status-good`, `status-warning` and `status-critical` tokens for anything else.
+- **Statuses** are a glyph and a word, without a tinted pill (`StatusPill` in `kit/status-pill.tsx`): each kind of status has a glyph of its own shape (filled, turning, queued, failed, unreachable, attention, hollow), so none depends on color. Where a word has no room (the sidebar's Servers), `StatusGlyph` shows the glyph alone, named by the word. Anything else that is good or bad uses the `status-good`, `status-warning` and `status-critical` tokens. Tags (Production, the edition) keep their tinted surfaces.
 - **Charts** use shadcn/ui's `chart` (Recharts), as `metrics.tsx` does: one series per chart in `--chart-1` (a blue validated against both card surfaces with the dataviz palette check), no second axis, a tooltip, and the same values in a table view. A chart with a series per entity (the Overview's servers) takes `--chart-1` to `--chart-8` in that fixed order, at most eight, with a legend; status series (failed updates) take the status tokens.
 - **Imports** use the `@/` alias for `src/`.
 
@@ -48,23 +48,23 @@ apps/web/
 └─ src/
    ├─ proxy.ts           redirects to /login and /setup before a page renders
    ├─ app/               routes (App Router)
-   │  ├─ (app)/          pages that need a session, under the header
+   │  ├─ (app)/          pages that need a session, beside the sidebar
    │  │  ├─ page.tsx     opens the team used last (lib/last-team.ts), or the first; with none, asks to create one
    │  │  └─ teams/       /teams (the teams list), /teams/new, and /teams/[teamId]/ with instances/ (the list, new, and each instance's tabs), servers/, activity/ and settings/ (General, Members, Backup storage, Notifications)
-   │  ├─ (auth)/         /login, /setup and /invite/[token], centered, without the header
+   │  ├─ (auth)/         /login, /setup and /invite/[token], narrow and centered on Rail, without the sidebar
    │  └─ api/[...path]/  forwards /api/<path> to the API
    ├─ components/
-   │  ├─ app-header.tsx  the header: Zillsh mark and the team's sections; live slot, team-switcher.tsx, bell, user menu
-   │  ├─ kit/            the layout kit: templates, page header, lists, forms, menus, dialogs, pills, stat tiles and panels; CodeEditor and DiffView, on CodeMirror 6
-   │  ├─ notification-bell.tsx  the header's bell: the current team's notifications
-   │  ├─ instances-list.tsx  the Instances list, as instance-card.tsx cards or as rows (`?view=list`)
+   │  ├─ app-sidebar.tsx  the shell (AppShell) and its sidebar: team-switcher.tsx, the search field, the team's sections with their counts, Settings, then the live slot, the bell and the user menu
+   │  ├─ kit/            the layout kit: shell.tsx (the sidebar's state), templates, the page bar and record header, lists, forms, menus, dialogs, status glyphs, tags, the stat strip and panels; CodeEditor and DiffView, on CodeMirror 6
+   │  ├─ notification-bell.tsx  the sidebar's bell: the current team's notifications
+   │  ├─ instances-list.tsx  the Instances list, as rows or as instance-card.tsx cards (`?view=cards`); instances-view-switch.tsx is the page bar's switch
    │  ├─ new-instance.tsx  New instance; admin-password-dialog.tsx shows the admin login once
-   │  ├─ instance-record.tsx  an instance's header, "⋯" menu and tabs; each tab is a page under instances/[instanceId]/, its content an instance-*.tsx
+   │  ├─ instance-record.tsx  an instance's page bar, record header, "⋯" menu and tabs; each tab is a page under instances/[instanceId]/, its content an instance-*.tsx
    │  ├─ update-now.tsx  Update now and its upgrade-choice.tsx; copy-database-dialog.tsx and remove-instance-dialog.tsx are the "⋯" menu's
    │  ├─ instance-repositories.tsx  the Repositories tab, ordered, with attach-repository-dialog.tsx
    │  ├─ updates-list.tsx  the Updates tab's list; update-view.tsx one update, its commits and log
    │  ├─ metrics.tsx     server and instance charts, and an instance Overview's CPU line
-   │  ├─ team-overview.tsx  the team's Overview, a dashboard: stat tiles, overview-charts.tsx, attention, activity, production cards
+   │  ├─ team-overview.tsx  the team's Overview, a dashboard: the stat strip, overview-charts.tsx, attention, activity, production cards
    │  ├─ backups-list.tsx  an instance's backups, with backup-controls.tsx
    │  ├─ instance-settings.tsx  the Settings tab: instance-general.tsx, then a settings-file.tsx each for odoo.conf and requirements.txt, with settings-history.tsx
    │  ├─ notification-settings.tsx  the team's Settings → Notifications: its destinations, added and edited in destination-dialog.tsx
@@ -73,42 +73,58 @@ apps/web/
    └─ lib/
       ├─ current-user.ts getCurrentUser() and getTeam() for server components
       ├─ roles.ts        the role table: what each role may do
+      ├─ sidebar.ts      the sidebar's cookie, and the root layout's script that applies it before the first paint
+      ├─ instances-view.ts  the Instances view: list by default, the last choice in a cookie, ?view= wins
       └─ api/            schema.d.ts, generated from docs/api/openapi.json, and client.ts
 ```
 
 ## Page layout
 
-The owner's hard rule: the same thing is always in the same place, so every page has the same structure. Pages are composed from the kit in `src/components/kit/` (its API is in T-043's Notes). A `page.tsx` or `layout.tsx` under `src/app/` imports kit templates and organisms and feature components, never an atom from `components/ui/`: lint refuses it. `e2e/layout.spec.ts` walks every page and checks the positions below, and the full-width rule: at 1440×900, every `FormSection` panel, `DataList` card and `FormFooter` ends at the page header's right edge, and nothing in `main` has a narrower `max-width`; at 768px, sections stack and nothing overflows sideways.
+The owner's hard rule: the same thing is always in the same place, so every page has the same structure. Pages are composed from the kit in `src/components/kit/`. A `page.tsx` or `layout.tsx` under `src/app/` imports kit templates and organisms and feature components, never an atom from `components/ui/`: lint refuses it. The design is in [the compact dashboard's design](../../docs/superpowers/specs/2026-12-11-compact-dashboard-design.md). `e2e/layout.spec.ts` walks every page and checks the positions below.
 
-- **Templates:** a list is a `ListPage`; a record is a `RecordPage`, in the record's `layout.tsx`; a form is a `PageHeader`, then `FormSection`s, then the `FormFooter`; Settings ends with a `DangerZone`.
-- **Full width,** on every page (decision 0004, point 13): content spans the app header's content width, 1240px, from the Zillsh mark's left edge to the user menu's right edge, as the Updates tab does. No element inside `main` has a narrower `max-width`, except text cut short with an ellipsis. Only `/login`, `/setup` and `/invite/…` are narrow; dialogs, menus and popovers keep their own sizes. Loading skeletons are full width too.
+- **The shell** (`AppShell` in `app-sidebar.tsx`, around every page with a session):
+  - **the sidebar** on the left, 224px on Rail with a Line at its edge, sticky and full height: the team switcher (the Zillsh mark and the team's name, or "Zillsh" outside a team), the search field (`⌘K`; T-077 opens the command menu from it), then Overview, Instances and Servers with their counts (Servers with a red glyph when one has failed or is unreachable), Activity, and at the foot Settings, then Live, the bell, the user menu and the collapse button
+  - outside a team (the teams list, New team) it is the same, without the team's sections
+  - from 1024px it collapses to 48px of icons with tooltips, with `[` or its button; `zill_sidebar` keeps the choice and `lib/sidebar.ts`'s script applies it before the first paint, through `<html data-sidebar>` and Tailwind's `collapsed:` variant
+  - below 1024px it is hidden; the page bar's menu button opens it as a sheet over the page, which is inert meanwhile; Escape, the backdrop or a navigation closes it
+  - `/login`, `/setup` and `/invite/…` have no sidebar: a narrow column centered on Rail
+- **Bands, edge to edge:** `main` has no padding of its own. It sets `--inset` (24px, 16px below 768px); every band bleeds to the content's edges with `-mx-(--inset)` and insets its content with `px-(--inset)`, so its Lines run edge to edge and the crumb, a list's first column and a form's section titles share one left line. The bands: the page bar, the record header, the toolbar, the list, form sections, the footer, the stat strip and a page message. Other content (panels, cards, a tab's own layout) goes in a `PageContent`, 24px from the bands above and below.
+- **Full width** (decision 0004, point 13, as amended by M15): content spans the window beside the sidebar. No element inside `main` has a narrower `max-width`, except text cut short with an ellipsis. Dialogs, menus and popovers keep their own sizes. Loading skeletons are full width too.
+- **The page bar** (`PageBar`), exactly one per page: 44px, sticky, Paper with a Line under it. On the left the breadcrumb, without the team (the sidebar shows it); its last crumb is the page's title at Emphasis, the ones before it Ink 2 links. On the right, all 28px: a control of the page's own (the Instances view switch), the secondary actions, the one primary action, then "⋯". Its last action ends at the content's right padding.
+- **Templates:**
+  - a list is a `ListPage`: the bar's crumb is the page's only title (its h1), then the toolbar, then the list, with no description line
+  - a record (an instance, a server) is a `RecordPage`, in the record's `layout.tsx`: the bar, then a `RecordHeader` that scrolls away: the name at Title (the h1) with its pills, a properties line in Small, Ink 2 (each property an icon and a value, 16px apart, never middle dots), then its tabs
+  - Team settings is a `RecordPage` without a record header: the crumb "Settings" is its h1, its tabs under the bar
+  - a form page (New team, New instance, Add server) is a `FormPage`: the bar, then a short intro (`PageIntro`: a Title and one line in Small, Ink 2), then `FormSection`s and the `FormFooter`; Settings ends with a `DangerZone`
 - **Forms and settings are two-column sections** (`FormSection`):
-  - from `lg`, the section's title and a one- or two-line description take the left third, and its fields a panel across the right two thirds; below `lg` they stack
-  - sections follow each other separated by a rule, not as separate cards
-  - fields take the panel's width; short related fields (soft and hard memory) may sit two to a row
-  - the `FormFooter` spans the content width, its buttons at the right edge; on an instance's Settings tab it shows only once its form has changes (`onlyWhenDirty`)
-  - the `DangerZone` is the last section: "Danger zone" on the left, a red-bordered panel on the right
-  - only a side-by-side diff (`DiffView`) may span the content width: its section is `wide`, the title above the panel
-- **Page header,** exactly one per page: the breadcrumb at top left, the title and its pills below it, one line of meta. Actions on the right: secondary ones, then the one primary action, then "⋯". Its left edge and its last action's right edge line up with the app header's content edges (the Zillsh mark and the user menu).
+  - from `lg`, the section's title (Emphasis) and a one- or two-line description (Small, Ink 2) take the left third, and its fields the right two thirds, on the page, without a panel; below `lg` they stack
+  - sections follow each other separated by a Line, with 24px above and below
+  - fields take the column's width; short related fields (soft and hard memory) may sit two to a row
+  - the `FormFooter` is a 44px band, sticky at the bottom of the content while its form has changes, its buttons at the right; on an instance's Settings tab it shows only once its form has changes (`onlyWhenDirty`); `FormNote` is the same band for a note in place of the footer
+  - the `DangerZone` is the last section: "Danger zone" on the left, a red-bordered box on the right, the one box in a form, since it carries meaning
+  - only a side-by-side diff (`DiffView`) may span the content width: its section is `wide`, the title above
 - **Delete and remove** appear only as the last, red item of a "⋯" menu (`destructive: true`), in a `DangerZone`, or in a `ConfirmDialog`, never as a button beside other actions.
 - **Lists:**
-  - a page has one primary list (`DataList`, or `CardGrid` for cards, `data-list="primary"`), under a `ListToolbar` directly under the header or the tabs: the search first, then filters, then the count, or on a paginated list the pager at its right end; "/" focuses the search
+  - a page has one primary list (`DataList`, or `CardGrid` for cards, `data-list="primary"`), under a `ListToolbar` directly under the bar or the tabs: a 40px band with the 28px search first, then filters as 28px menus, then the count, or on a paginated list the pager at its right end; "/" focuses the search
+  - a `DataList` runs edge to edge with no box: a 32px header on Rail, 36px rows with a Line between them, its first and last cells inset; a wide list scrolls sideways inside itself, never the page
   - a record's tab may add secondary lists (pending invites on Members): `kind="secondary"`, under a `ListHeading` with their count instead of a toolbar
-  - toolbars and list cards, primary and secondary, span the content width
-  - a row opens its record, and its own actions are in a "⋯" at its end
-  - empty, loading and error states show inside the `DataList` card, never as bare text
+  - a row opens its record, and its own actions are in a "⋯" at its end, shown on hover and on keyboard focus
+  - empty, loading and error states are a centered 120px block inside the list (`EmptyState`), never bare text; a page that is all message (not found, not allowed) uses `PageMessage`
+  - cards (the Instances cards view, the Overview's production instances) are Paper with a Line border, 8px corners, 12px padding and no shadow
+- **The Instances list** shows as a list by default; Cards is the option (`?view=cards`). The page bar's two-icon switch changes it and `zill_instances_view` keeps the last choice; a `?view=` in the URL wins over it.
 - **Paginated lists** (25 a page, the page in `?page=`, search and filters on the server): the teams list (`/teams`), Instances (both views), Servers, an instance's Updates and Backups, the team's Activity, Members, a server's runs. Not paginated: an instance's Repositories (a short ordered list), the bell, and an Overview's activity feed.
-- **Record tabs** sit under the header: links with `aria-current="page"`, the overview first, Settings last.
-- **Forms:** labels above the fields, help text below, errors under their field. The footer reads "Unsaved changes", then Cancel, then Save (or "Create …") on the right, enabled once something changed; `⌘S`/`Ctrl+S` saves. Dialogs end the same way.
+- **Record tabs** (`RecordTabs`): 32px links, weight 500, a 2px Ink underline on the current one, with `aria-current="page"`; the overview first, Settings last.
+- **The Overview:** a `StatStrip` of five `Stat`s side by side, separated by Lines, with no cards (value, label, then the note line, colored only when bad); charts and lists in `Panel`s (a Line border, 8px corners, a 14px title); Needs attention and Recent activity are 36px rows (`panelRows`, `panelRow`).
+- **Forms:** labels above the fields, help text below, errors under their field. The footer reads "Unsaved changes", then Cancel, then Save (or "Create …") on the right, enabled once something changed; `⌘S`/`Ctrl+S` saves. Dialogs end the same way, with right-aligned 28px buttons.
 - **Something the kit lacks** is added to `src/components/kit/` with a test, rather than placed in a page by hand.
 
 ## Sessions
 
 New pages go in `src/app/(app)/`. `src/proxy.ts` sends a visitor without a session cookie to `/login?next=<page>`, and the login form returns there. It also shows `/setup` only while the API says setup is needed, and sends `/login` there in that case. These are optimistic checks; the API checks the session on every call.
 
-In a server component, `getCurrentUser()` returns the user and their teams from `GET /auth/me`, and redirects to `/login` when the session is no longer valid. It reads the request, so with Cache Components it must run behind a `<Suspense>` boundary, as the header's user menu does (`AppHeader` waits for each slot behind its own boundary). It is asked once per request however many components call it.
+In a server component, `getCurrentUser()` returns the user and their teams from `GET /auth/me`, and redirects to `/login` when the session is no longer valid. It reads the request, so with Cache Components it must run behind a `<Suspense>` boundary, as the sidebar's user menu does (`AppShell` waits for each slot behind its own boundary). It is asked once per request however many components call it.
 
-**Team pages** live under `src/app/(app)/teams/[teamId]/`. Each starts with `getTeam(teamId)`, which returns the team with the user's role, or shows `not-found.tsx` when the user is not a member. Offer controls by `lib/roles.ts`, which mirrors the API's role table; the API stays the authority. The header's team switcher and sections read the team from the URL, so a new team page needs no wiring; add it to the sections in `app-header.tsx` if it belongs in the header.
+**Team pages** live under `src/app/(app)/teams/[teamId]/`. Each starts with `getTeam(teamId)`, which returns the team with the user's role, or shows `not-found.tsx` when the user is not a member. Offer controls by `lib/roles.ts`, which mirrors the API's role table; the API stays the authority. The sidebar's team switcher and sections read the team from the URL, so a new team page needs no wiring; add it to the sections in `app-sidebar.tsx` if it belongs in the sidebar.
 
 ## Talking to the API
 
@@ -162,9 +178,9 @@ Every spec follows this state convention:
 - **A second browser** is `browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } })`. Without the empty state it inherits the project's and is logged in as the owner.
 - **The test server** is reachable from the `e2e` service as `ubuntu@testserver` with the dev key. `e2e/helpers.ts` runs commands there (`onTestServer`), adds and bootstraps it through the UI (`addServer`, `trustAndBootstrap`), and adds a developer or an admin to a team (`newDeveloper`, `newMember`). Servers that specs bootstrap there stay for the rest of the run.
 - **The fixture repository and Odoo:** `sampleAddons(...)` runs T-018's `sample-addons.sh` (`publish`, `authorize`, `commit`, `branch <name>`). `odoo(hostname, instanceId, password)` calls an instance's XML-RPC as `admin`, with the password New instance showed once, through the test server's Nginx, to create and count records and read system parameters.
-- **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `instances` Playwright project, which starts after `chromium` (see `playwright.config.ts`). The `monitor` project starts after `instances`, for the same reason; it also reads the readings of `web-1` from `e2e/servers.spec.ts`. Then `devtools` and `instance` read shop, `production` makes it production and copies it into a new instance (`e2e/production.spec.ts`), `backups` backs it up and restores it, `settings` edits its odoo.conf and requirements.txt (`e2e/settings.spec.ts`), and the `layout` project, last, walks every page on what they all leave (`e2e/layout.spec.ts`).
+- **One bootstrap at a time.** Two playbook runs on the test server at once fight over its package manager. A spec that bootstraps it besides `e2e/servers.spec.ts` runs in the `instances` Playwright project, which starts after `chromium` (see `playwright.config.ts`). The `monitor` project starts after `instances`, for the same reason; it also reads the readings of `web-1` from `e2e/servers.spec.ts`. Then `devtools` and `instance` read shop, `production` makes it production and copies it into a new instance (`e2e/production.spec.ts`), `backups` backs it up and restores it, `settings` edits its odoo.conf and requirements.txt (`e2e/settings.spec.ts`), and the `layout` project, last, walks every page on what they all leave (`e2e/layout.spec.ts`; the pages are in `e2e/pages.ts`). The `screenshots` project photographs the same pages in light and dark at 1440×900, and the Instances list at 768, for a design review; it is skipped unless `ZILL_E2E_SCREENSHOTS` names a folder under `test-results/`, so run it alone after the suite, while its data is there: `dc run --rm -e ZILL_E2E_SCREENSHOTS=T-076 e2e npx playwright test --project screenshots --no-deps`.
 - **A spec that needs its own notifications or settings** creates a team of its own, named after "Ops" alphabetically, as `e2e/monitoring.spec.ts` does.
-- **A deployed instance** comes from `e2e/instances.spec.ts`, which creates "shop" (17.0, demo data) in the `instances` project, deploys the fixture's `main` into it, and saves its id, path, host name and admin password to `e2e/.auth/instance-shop.json` (git-ignored): `sharedInstance("shop")` reads it. Specs that need it run in a project after `instances` and open it from its card on the Instances list, as `e2e/instance.spec.ts` does.
+- **A deployed instance** comes from `e2e/instances.spec.ts`, which creates "shop" (17.0, demo data) in the `instances` project, deploys the fixture's `main` into it, and saves its id, path, host name and admin password to `e2e/.auth/instance-shop.json` (git-ignored): `sharedInstance("shop")` reads it. Specs that need it run in a project after `instances` and open it from its row on the Instances list, as `e2e/instance.spec.ts` does.
 
 Writing specs against this app:
 
