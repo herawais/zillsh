@@ -59,6 +59,17 @@ export function branchProblem(
   return null;
 }
 
+/**
+ * Whether changing a repository's branch, or detaching it, queues an update:
+ * only once an update deployed it, and only when the instance follows changes
+ * (UpdatesService.follows). A repository never deployed is like one just
+ * attached: the update that deploys it reads its branch then.
+ */
+export const repositoryChangeQueues = (
+  repository: { deployedCommit: string | null },
+  instanceFollows: boolean,
+) => repository.deployedCommit !== null && instanceFollows;
+
 /** A new order must name every Addons repository of the instance exactly once, and nothing else. */
 export function orderProblem(addons: string[], ids: string[]): string | null {
   const known = new Set(addons);

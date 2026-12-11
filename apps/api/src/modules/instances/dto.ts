@@ -202,7 +202,7 @@ export class AttachRepositoryDto {
 export class ChangeRepositoryDto {
   @ApiPropertyOptional({
     description:
-      "Not for enterprise. Queues an update that brings the repository to the new branch's head",
+      "Not for enterprise. Once the repository was deployed, queues an update that brings it to the new branch's head. Before, it queues nothing, as attaching doesn't",
   })
   @IsOptional()
   @IsString()

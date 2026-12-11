@@ -8,6 +8,7 @@ import {
   newAdminPassword,
   newId,
   orderProblem,
+  repositoryChangeQueues,
 } from './rules.js';
 
 describe('instance names', () => {
@@ -132,5 +133,18 @@ describe('ids', () => {
     const passwords = Array.from({ length: 50 }, newAdminPassword);
     for (const p of passwords) expect(p).toMatch(/^[A-Za-z0-9_-]{24}$/);
     expect(new Set(passwords).size).toBe(50);
+  });
+});
+
+describe('changing a repository', () => {
+  it('queues an update for a new branch only once the repository was deployed', () => {
+    const deployed = { deployedCommit: 'a'.repeat(40) };
+    const never = { deployedCommit: null };
+    expect(repositoryChangeQueues(deployed, true)).toBe(true);
+    // Never deployed: like attaching, nothing is queued.
+    expect(repositoryChangeQueues(never, true)).toBe(false);
+    // An instance whose database no update created yet only stores the change.
+    expect(repositoryChangeQueues(deployed, false)).toBe(false);
+    expect(repositoryChangeQueues(never, false)).toBe(false);
   });
 });

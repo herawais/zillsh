@@ -25,7 +25,12 @@ import type {
 import { type Instance, Repository } from './entities.js';
 import { isBranchName, repositoryName } from './git.js';
 import { inOrder } from './convergence.js';
-import { branchProblem, newId, orderProblem } from './rules.js';
+import {
+  branchProblem,
+  newId,
+  orderProblem,
+  repositoryChangeQueues,
+} from './rules.js';
 import { type Inserted, UpdatesService } from './updates.service.js';
 import { instanceLink, toRepositoryDto } from './views.js';
 
@@ -140,7 +145,11 @@ export class RepositoriesService {
     };
   }
 
-  /** The branch (not the Enterprise one's) and Update on push. A new branch queues an update. */
+  /**
+   * The branch (not the Enterprise one's) and Update on push. A new branch
+   * queues an update once the repository was deployed; before, it queues
+   * nothing, as attaching doesn't.
+   */
   async change(
     teamId: string,
     instanceId: string,
@@ -159,7 +168,12 @@ export class RepositoriesService {
           repository.branch = input.branch;
           // The next update brings it to the new branch's head.
           repository.target = null;
-          if (await this.updates.follows(manager, instance))
+          if (
+            repositoryChangeQueues(
+              repository,
+              await this.updates.follows(manager, instance),
+            )
+          )
             inserted = await this.updates.insert(manager, instance, {
               trigger: 'repository',
               upgrade: 'none',
@@ -263,16 +277,17 @@ export class RepositoriesService {
            WHERE r.id = o.id`,
           [instance.id],
         );
-        const inserted =
-          repository.deployedCommit !== null &&
-          (await this.updates.follows(manager, instance))
-            ? await this.updates.insert(manager, instance, {
-                trigger: 'repository',
-                upgrade: 'none',
-                database: 'keep',
-                userId,
-              })
-            : null;
+        const inserted = repositoryChangeQueues(
+          repository,
+          await this.updates.follows(manager, instance),
+        )
+          ? await this.updates.insert(manager, instance, {
+              trigger: 'repository',
+              upgrade: 'none',
+              database: 'keep',
+              userId,
+            })
+          : null;
         return { repository, instance, inserted };
       });
     let update: UpdateDto | null = null;
