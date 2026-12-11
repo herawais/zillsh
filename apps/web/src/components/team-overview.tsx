@@ -2,7 +2,7 @@
 
 import { CircleCheck } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { InstanceCard } from "@/components/instance-card";
 import { CardGrid } from "@/components/kit/card-grid";
 import { EmptyState } from "@/components/kit/empty-state";
@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { timeAgo } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 type Overview = components["schemas"]["OverviewDto"];
 type Tiles = components["schemas"]["OverviewTilesDto"];
@@ -88,13 +89,13 @@ export function TeamOverview({
               <ServersPanel series={overview?.serverSeries} />
               <UpdatesPanel days={overview?.updatesPerDay} />
             </div>
-            <div className="grid gap-4 lg:grid-cols-3">
+            {/* Equal halves, each as tall as its own rows. */}
+            <div className="grid items-start gap-4 lg:grid-cols-2">
               <NeedsAttention
                 base={base}
                 items={overview?.attention}
                 total={overview?.attentionTotal ?? 0}
                 now={now}
-                className="lg:col-span-2"
               />
               <RecentActivity base={base} rows={overview?.activity} />
             </div>
@@ -239,6 +240,15 @@ function RowsSkeleton({ rows = 3 }: { rows?: number }) {
 
 const viewAll = "text-xs font-medium text-primary underline-offset-4 hover:underline";
 
+/** A panel list's one row, for an empty list: "Nothing needs attention", not a tall empty panel. */
+function OneRow({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div className={panelRows}>
+      <p className={cn(panelRow, className)}>{children}</p>
+    </div>
+  );
+}
+
 /**
  * What needs a person, as 36px rows: each item's kind as a status, its details
  * linking where to act, and since when. `items` is undefined while it loads.
@@ -275,10 +285,10 @@ export function NeedsAttention({
       {!items ? (
         <RowsSkeleton />
       ) : items.length === 0 ? (
-        <p className="flex min-h-24 flex-1 items-center justify-center gap-1.5 font-medium text-status-good-text">
+        <OneRow className="gap-1.5 font-medium text-status-good-text">
           <CircleCheck aria-hidden className="size-4" />
           Nothing needs attention
-        </p>
+        </OneRow>
       ) : (
         <ul aria-label="What needs attention" className={panelRows}>
           {items.map((item) => (
@@ -319,7 +329,7 @@ export function RecentActivity({ base, rows }: { base: string; rows?: Activity[]
       {!rows ? (
         <RowsSkeleton />
       ) : rows.length === 0 ? (
-        <p className="flex min-h-24 flex-1 items-center justify-center text-muted-foreground">No activity yet.</p>
+        <OneRow className="text-muted-foreground">No activity yet.</OneRow>
       ) : (
         <ActivityItems rows={rows} />
       )}

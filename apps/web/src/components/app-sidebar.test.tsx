@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { SidebarMenuButton } from "@/components/kit/shell";
+import { SidebarMenuButton, useSidebar } from "@/components/kit/shell";
 import { emitLiveEvent } from "@/components/live/use-live-events";
 import { AppShell } from "./app-sidebar";
 
@@ -32,6 +32,12 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** Stands in for the command menu: says whether the shell has it open. */
+function MenuProbe() {
+  const shell = useSidebar();
+  return <output aria-label="Command menu">{shell?.searchOpen ? "open" : "closed"}</output>;
+}
+
 async function renderShell(at: { teamId?: string; pathname: string }) {
   route.params = at.teamId ? { teamId: at.teamId } : {};
   route.pathname = at.pathname;
@@ -41,6 +47,7 @@ async function renderShell(at: { teamId?: string; pathname: string }) {
       live={<span>Live</span>}
       notifications={<button type="button">Notifications</button>}
       userMenu={<button type="button">Account</button>}
+      commandMenu={<MenuProbe />}
     >
       <main>
         <SidebarMenuButton />
@@ -190,4 +197,25 @@ test("below 1024px the page bar's menu button opens it as a sheet: the page iner
   expect(sidebar.hasAttribute("data-sheet")).toBe(false);
   expect(document.querySelector("[data-content]")!.hasAttribute("inert")).toBe(false);
   expect(document.activeElement).toBe(menu);
+});
+
+test("the search field opens the command menu; in the sheet, it closes the sheet first and focus goes to its button", async () => {
+  const sidebar = await renderShell({ teamId: "t1", pathname: "/teams/t1" });
+  const search = within(sidebar).getByRole("button", { name: /Search or jump to…/ });
+  expect(search.getAttribute("aria-haspopup")).toBe("dialog");
+  const probe = screen.getByRole("status", { name: "Command menu" });
+  expect(probe.textContent).toBe("closed");
+  fireEvent.click(search);
+  expect(probe.textContent).toBe("open");
+  cleanup();
+
+  const again = await renderShell({ teamId: "t1", pathname: "/teams/t1" });
+  const menu = screen.getByRole("button", { name: "Open navigation" });
+  menu.focus();
+  fireEvent.click(menu);
+  expect(again.getAttribute("data-sheet")).toBe("open");
+  fireEvent.click(within(again).getByRole("button", { name: /Search or jump to…/ }));
+  expect(again.hasAttribute("data-sheet")).toBe(false);
+  expect(document.activeElement).toBe(menu);
+  expect(screen.getByRole("status", { name: "Command menu" }).textContent).toBe("open");
 });

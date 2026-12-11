@@ -129,6 +129,13 @@ test("every part loads inside its own panel, then the dashboard: the stat strip,
   expect(screen.getByRole("region", { name: "Needs attention" }).textContent).toContain("Nothing needs attention");
   expect(within(screen.getByRole("region", { name: "Recent activity" })).getByRole("link", { name: "Update of acme succeeded" }))
     .toBeDefined();
+  // Needs attention and Recent activity: equal halves, each as tall as its rows.
+  const attention = screen.getByRole("region", { name: "Needs attention" });
+  const row = attention.parentElement!;
+  expect(row).toBe(screen.getByRole("region", { name: "Recent activity" }).parentElement);
+  expect(row.className).toEqual(expect.stringContaining("lg:grid-cols-2"));
+  expect(row.className).toEqual(expect.stringContaining("items-start"));
+  expect(attention.className).not.toContain("col-span");
   expect(within(production).getByRole("article", { name: "acme" })).toBeDefined();
 });
 
@@ -218,6 +225,9 @@ test("what needs attention: kind pill, details linking where to act, since; noth
   const { unmount: again } = render(<NeedsAttention base="/teams/t1" now={now} total={0} items={[]} />);
   const calm = screen.getByText("Nothing needs attention");
   expect(calm.className).toContain("text-status-good-text");
+  // One 36px row, not a tall empty panel.
+  expect(calm.className).toContain("min-h-9");
+  expect(calm.className).not.toContain("min-h-24");
   again();
 
   // Past the 25 the API lists: View all.

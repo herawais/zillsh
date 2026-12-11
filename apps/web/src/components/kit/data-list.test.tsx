@@ -106,7 +106,9 @@ test("DataList runs edge to edge with no box: a 32px header on Rail, 36px rows, 
   const headers = screen.getAllByRole("columnheader");
   for (const header of headers) expect(header.className).toContain("first:pl-(--inset)");
   expect(headers[0].className).toContain("h-8");
-  for (const cell of screen.getAllByRole("cell")) expect(cell.className).toContain("h-9");
+  // 36px rows, whose cells never wrap: a wide list scrolls sideways inside itself.
+  for (const cell of screen.getAllByRole("cell")) expect(cell.className).toEqual(expect.stringContaining("h-9"));
+  for (const cell of screen.getAllByRole("cell")) expect(cell.className).toEqual(expect.stringContaining("whitespace-nowrap"));
   // A row's own "⋯" hides until the row is hovered or focused (globals.css), on rows marked for it.
   const menu = screen.getByRole("button", { name: "Actions for web-1" });
   expect(menu.closest("[data-row-menu]")).not.toBeNull();

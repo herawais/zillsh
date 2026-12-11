@@ -147,10 +147,11 @@ export function InstanceRepositories({
         columns={[
           {
             header: "Repository",
+            // One line, as every list row: the URL beside the name, cut with its full text as title.
             cell: (repository) => (
-              <div className="flex min-w-0 flex-col">
+              <div className="flex items-baseline gap-2">
                 <span className="font-medium">{repository.name}</span>
-                <span className="truncate font-mono text-mono text-muted-foreground" title={repository.url}>
+                <span className="max-w-72 truncate font-mono text-mono text-muted-foreground" title={repository.url}>
                   {repository.url}
                 </span>
               </div>
@@ -162,8 +163,8 @@ export function InstanceRepositories({
             header: "Deployed",
             cell: (repository) =>
               repository.deployedCommit ? (
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate">
+                <div className="flex items-baseline gap-2">
+                  <span className="max-w-72 truncate" title={repository.deployedMessage ?? undefined}>
                     <span className="font-mono text-muted-foreground">{repository.deployedCommit.slice(0, 7)}</span>{" "}
                     {repository.deployedMessage}
                   </span>

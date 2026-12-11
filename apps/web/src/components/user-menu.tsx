@@ -1,7 +1,8 @@
 "use client";
 
-import { LogOut } from "lucide-react";
+import { Keyboard, LogOut } from "lucide-react";
 import { useTheme } from "next-themes";
+import { useSidebar } from "@/components/kit/shell";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,15 +13,17 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 
-/** The sidebar's user menu, at its foot: who is logged in, the theme, and logging out. */
+/** The sidebar's user menu, at its foot: who is logged in, the theme, the keyboard shortcuts, and logging out. */
 export function UserMenu({ name, email }: { name: string; email: string }) {
   const hydrated = useHydrated();
   const { theme, setTheme } = useTheme();
+  const shell = useSidebar();
 
   async function logOut() {
     await api.POST("/auth/logout");
@@ -63,6 +66,13 @@ export function UserMenu({ name, email }: { name: string; email: string }) {
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        {shell && (
+          <DropdownMenuItem onClick={() => shell.setShortcutsOpen(true)}>
+            <Keyboard />
+            Keyboard shortcuts
+            <DropdownMenuShortcut>?</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={logOut}>
           <LogOut />
           Log out

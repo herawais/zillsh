@@ -40,7 +40,9 @@ export function typing(target: EventTarget | null) {
   return (
     target.isContentEditable ||
     ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
-    target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], .xterm, .cm-editor') !== null
+    target.closest(
+      '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"], [role="dialog"], [role="alertdialog"], [role="menu"], .xterm, .cm-editor',
+    ) !== null
   );
 }
 
@@ -52,8 +54,14 @@ type SidebarState = {
   sheetOpen: boolean;
   openSheet(trigger: HTMLElement | null): void;
   closeSheet(): void;
-  /** Opens the command menu (T-077); nothing yet. */
+  /** The command menu (⌘K), opened from the sidebar's search field or the keyboard. */
+  searchOpen: boolean;
+  /** Opens the command menu; below 1024px it closes the sheet first, so focus comes back to its button. */
   openSearch(): void;
+  setSearchOpen(open: boolean): void;
+  /** The keyboard shortcuts dialog (`?`). */
+  shortcutsOpen: boolean;
+  setShortcutsOpen(open: boolean): void;
 };
 
 const SidebarContext = createContext<SidebarState | null>(null);
@@ -67,7 +75,8 @@ export function useSidebar() {
  * The shell's state, around the sidebar and the page: collapsed or not (kept in a
  * cookie; `[` toggles it), and below 1024px whether it is open as a sheet. While
  * the sheet is open, the page is inert (ShellContent), Escape closes it, and so
- * does any navigation; focus goes back to what opened it.
+ * does any navigation; focus goes back to what opened it. It also says whether
+ * the command menu and the shortcuts dialog are open (`CommandMenu` shows both).
  */
 export function SidebarProvider({
   sidebar,
@@ -79,6 +88,8 @@ export function SidebarProvider({
   const collapsed = useSyncExternalStore(subscribe, readCollapsed, () => false);
   const [sheet, setSheet] = useState<{ open: boolean; at: string }>({ open: false, at: "" });
   const [pathname, setPathname] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const trigger = useRef<HTMLElement | null>(null);
   // A navigation closes the sheet: it was open on another page.
   const sheetOpen = sheet.open && sheet.at === pathname;
@@ -130,13 +141,22 @@ export function SidebarProvider({
     return () => wide.removeEventListener("change", onWide);
   }, [sheetOpen, sidebar]);
 
+  const openSearch = useCallback(() => {
+    if (sheetOpen) closeSheet();
+    setSearchOpen(true);
+  }, [sheetOpen, closeSheet]);
+
   const state: SidebarState = {
     collapsed,
     toggleCollapsed,
     sheetOpen,
     openSheet,
     closeSheet,
-    openSearch: () => {},
+    searchOpen,
+    openSearch,
+    setSearchOpen,
+    shortcutsOpen,
+    setShortcutsOpen,
   };
   return (
     <SidebarContext.Provider value={state}>

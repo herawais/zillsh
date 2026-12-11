@@ -84,6 +84,20 @@ function listsOf(page: Page) {
   });
 }
 
+/**
+ * The rows of every visible table list that are taller than one 36px line (a Line
+ * under each may add a pixel): a cell that wraps makes its row grow.
+ */
+function tallRows(page: Page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll("main [data-list] tbody tr")]
+      .filter((row) => row.getClientRects().length > 0)
+      .map((row) => ({ height: row.getBoundingClientRect().height, text: row.textContent?.trim().slice(0, 60) }))
+      .filter(({ height }) => height > 37)
+      .map(({ height, text }) => `${Math.round(height)}px: ${text}`),
+  );
+}
+
 /** Buttons and menu items that delete or remove, outside a "⋯" menu, a danger zone or a confirm dialog. */
 function misplacedDestructive(page: Page) {
   return page.evaluate(() => {
@@ -242,8 +256,8 @@ async function checkFullWidth(page: Page, name: string) {
  * on the content's left line (24px in) and its last action at the content's right
  * padding; the record header, toolbars, lists, form sections and footers and the stat
  * strip edge to edge, a list's first column on the same left line, a section's fields
- * ending on the right line. The primary action is the last action, or only "⋯"
- * follows it.
+ * ending on the right line, list rows one 36px line. The primary action is the last
+ * action, or only "⋯" follows it.
  */
 async function checkPositions(page: Page, name: string, width: number) {
   await page.setViewportSize({ width, height: 900 });
@@ -331,12 +345,13 @@ async function checkPositions(page: Page, name: string, width: number) {
     const right = near(panel.right, edges.right - inset);
     expect.soft(right, `${at}: the "${panel.title}" section's fields end on the content's right line`).toBe(true);
   }
+  expect.soft(await tallRows(page), `${at}: every list row is one 36px line`).toEqual([]);
 }
 
 /**
  * At 768px: the sidebar hidden, with the page bar's menu button to open it; each
  * section's fields under its title; nothing overflows sideways (a wide list scrolls
- * inside itself).
+ * inside itself), and list rows stay one 36px line.
  */
 async function checkNarrow(page: Page, name: string) {
   await page.setViewportSize({ width: narrow, height: 900 });
@@ -380,4 +395,6 @@ async function checkNarrow(page: Page, name: string) {
   expect
     .soft(measured.scrollWidth, `${at}: nothing overflows sideways: ${measured.overflowing.join("; ")}`)
     .toBeLessThanOrEqual(measured.clientWidth);
+  // No cell wraps: a wide list scrolls sideways inside itself, its rows still 36px.
+  expect.soft(await tallRows(page), `${at}: every list row is one 36px line`).toEqual([]);
 }

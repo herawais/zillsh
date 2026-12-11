@@ -71,6 +71,8 @@ test("the list: handle, repository and URL, kind, branch, deployed commit and Up
   expect(first.textContent).toContain("9f2c1e0 Fix the invoice report");
   expect(first.textContent).toContain("2 h ago");
   expect(first.textContent).toContain("On");
+  // One line: nothing stacks under the name or the commit.
+  expect(first.querySelector(".flex-col")).toBeNull();
   expect(second.textContent).toContain("Not deployed yet");
   expect(second.textContent).toContain("Off");
   // Enterprise stays last, without a handle.

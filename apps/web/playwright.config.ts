@@ -17,7 +17,7 @@ export default defineConfig({
     { name: "setup", testMatch: /.*\.setup\.ts/, use: { ...devices["Desktop Chrome"] } },
     {
       name: "chromium",
-      testIgnore: /(instances|monitoring|devtools|instance|production|backups|settings|overview|layout|screenshots)\.spec\.ts/,
+      testIgnore: /(instances|monitoring|devtools|instance|production|backups|settings|overview|layout|screenshots|command-menu)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -29,6 +29,14 @@ export default defineConfig({
       testMatch: /instances\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["chromium"],
+    },
+    // ⌘K and the shortcuts (e2e/command-menu.spec.ts): after "instances", on web-1 and shop,
+    // which it reads and leaves as they are.
+    {
+      name: "command-menu",
+      testMatch: /command-menu\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["instances"],
     },
     // After "instances": it bootstraps the test server again, and reads the readings of
     // the server that e2e/servers.spec.ts bootstrapped.

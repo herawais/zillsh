@@ -1,11 +1,12 @@
 "use client";
 
-import { Globe, Layers, Server } from "lucide-react";
+import { ArrowUpRight, Copy, DatabaseBackup, Globe, Layers, RefreshCw, RotateCw, Server, Terminal, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { CopyDatabaseDialog } from "@/components/copy-database-dialog";
 import type { MenuItem } from "@/components/kit/actions-menu";
+import { usePageActions } from "@/components/kit/commands";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { EditionPill, ProductionPill } from "@/components/kit/instance-pills";
 import { RecordPage } from "@/components/kit/record-page";
@@ -104,25 +105,39 @@ export function InstanceRecord({
   }
 
   const menu: MenuItem[] = [
-    ...(manage ? [{ label: "Restart", onClick: startRestart, disabled: restart.pending || removing }] : []),
+    ...(manage ? [{ label: "Restart", icon: RotateCw, onClick: startRestart, disabled: restart.pending || removing }] : []),
     ...(manage && !instance.production
-      ? [{ label: "Copy database from…", onClick: () => setOpen("copy"), disabled: removing }]
+      ? [{ label: "Copy database from…", icon: Copy, onClick: () => setOpen("copy"), disabled: removing }]
       : []),
     ...(canBackUp(role)
-      ? [{ label: "Back up now", onClick: startBackup, disabled: backUp.pending || removing }]
+      ? [{ label: "Back up now", icon: DatabaseBackup, onClick: startBackup, disabled: backUp.pending || removing }]
       : []),
     ...(canRemoveInstance(role, instance.production)
-      ? [{ label: "Remove instance…", destructive: true, onClick: () => setOpen("remove"), disabled: removing }]
+      ? [
+          {
+            label: "Remove instance…",
+            icon: Trash2,
+            destructive: true,
+            onClick: () => setOpen("remove"),
+            disabled: removing,
+          },
+        ]
       : []),
   ];
+  // The command menu's Open shell is the Shell tab, where the role may open one.
+  usePageActions(
+    canOpenShell(role, instance.production) ? [{ label: "Open shell", icon: Terminal, href: `${base}/shell` }] : [],
+  );
 
   return (
     <RecordPage
       bar={{
         breadcrumb: [{ label: "Instances", href: `/teams/${teamId}/instances` }, { label: instance.name }],
         actions: {
-          secondary: manage ? [{ label: "Update now", onClick: () => setOpen("update"), disabled: removing }] : [],
-          primary: { label: "Open Odoo", href: instance.url, disabled: removing },
+          secondary: manage
+            ? [{ label: "Update now", icon: RefreshCw, onClick: () => setOpen("update"), disabled: removing }]
+            : [],
+          primary: { label: "Open Odoo", icon: ArrowUpRight, href: instance.url, disabled: removing },
           menu,
         },
       }}

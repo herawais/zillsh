@@ -1,6 +1,6 @@
 "use client";
 
-import { House, Terminal, User } from "lucide-react";
+import { House, Play, Terminal, Trash2, User } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DeleteServerDialog } from "@/components/delete-server-dialog";
 import { DangerZone } from "@/components/kit/danger-zone";
@@ -113,13 +113,14 @@ export function ServerView({
   }
 
   // Bootstrapping again needs the host key trusted; adding it is the connection steps below.
-  const deleteItem = { label: "Delete server…", destructive: true, onClick: () => setDeleting(true) };
+  const deleteItem = { label: "Delete server…", icon: Trash2, destructive: true, onClick: () => setDeleting(true) };
   const actions = !canManage
     ? undefined
     : server.hostKeyFingerprint
       ? {
           primary: {
             label: bootstrap.pending ? "Starting…" : "Bootstrap again",
+            icon: Play,
             onClick: bootstrapAgain,
             disabled: active || bootstrap.pending,
           },

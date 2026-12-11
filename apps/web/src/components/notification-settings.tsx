@@ -129,19 +129,19 @@ function DestinationsList({
           {
             header: "Destination",
             cell: (destination) => (
-              <div className="flex min-w-0 flex-col">
+              <span className="inline-flex items-baseline gap-2">
                 <span className="font-medium">{destination.name}</span>
-                <span className="truncate font-mono text-mono text-muted-foreground" title={destination.urlHint}>
+                <span className="font-mono text-mono text-muted-foreground" title={destination.urlHint}>
                   {destination.urlHint}
                 </span>
-              </div>
+              </span>
             ),
           },
           { header: "Type", cell: (destination) => (destination.type === "slack" ? "Slack" : "Webhook") },
           {
             header: "Events",
             cell: (destination) => (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2">
                 <EventsSummary destination={destination} />
                 {destination.productionOnly && <Badge variant="outline">Production only</Badge>}
               </div>

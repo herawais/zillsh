@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { cn } from "@/lib/utils";
 import { ActionsMenu, type Action, type MenuItem } from "./actions-menu";
+import { usePageActions } from "./commands";
 import { SidebarMenuButton } from "./shell";
 
 export type Crumb = { label: string; href?: string };
@@ -39,9 +40,15 @@ export type PageBarProps = {
  * the left (the last crumb is the page's title) and the actions on the right, all
  * 28px. Below 1024px it starts with the button that opens the sidebar. Its
  * content is inset like every band's, so the crumb starts on the page's left line
- * and the last action ends at its right padding.
+ * and the last action ends at its right padding. Its actions are the page's
+ * actions in the command menu too, in the same order.
  */
 export function PageBar({ breadcrumb, heading = true, controls, actions }: PageBarProps) {
+  usePageActions([
+    ...(actions?.secondary ?? []),
+    ...(actions?.primary ? [actions.primary] : []),
+    ...(actions?.menu ?? []),
+  ]);
   const hasActions = Boolean(controls || actions?.primary || actions?.secondary?.length || actions?.menu?.length);
   const last = breadcrumb.length - 1;
 
@@ -104,7 +111,10 @@ export function PageBar({ breadcrumb, heading = true, controls, actions }: PageB
 function ActionButton({ action, primary = false }: { action: Action; primary?: boolean }) {
   const hydrated = useHydrated();
   const variant = primary ? "default" : "outline";
-  const marks = primary ? { "data-primary-action": "" } : {};
+  const marks = {
+    ...(primary ? { "data-primary-action": "" } : {}),
+    ...(action.shortcut ? { "aria-keyshortcuts": action.shortcut } : {}),
+  };
 
   if (action.href && !action.disabled) {
     if (/^https?:\/\//.test(action.href)) {

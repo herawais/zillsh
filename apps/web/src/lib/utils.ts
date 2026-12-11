@@ -26,3 +26,15 @@ export function timeAgo(iso: string): string {
   if (minutes > -24 * 60) return ago.format(Math.round(minutes / 60), "hour")
   return ago.format(Math.round(minutes / (24 * 60)), "day")
 }
+
+/**
+ * How long ago, short, for the end of a row: "now", "5 min", "3 h", "2 d".
+ * Browser only, as timeAgo.
+ */
+export function shortTimeAgo(iso: string): string {
+  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000)
+  if (minutes < 1) return "now"
+  if (minutes < 60) return `${minutes} min`
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h`
+  return `${Math.floor(minutes / (24 * 60))} d`
+}

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-sidebar";
+import { CommandMenu } from "@/components/command-menu";
 import { LiveIndicator } from "@/components/live/live-indicator";
 import { TeamLiveProvider } from "@/components/live/live-provider";
 import { LiveToasts } from "@/components/live/toasts";
@@ -19,6 +20,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         live={<LiveIndicator />}
         notifications={<NotificationBell />}
         userMenu={<CurrentUserMenu />}
+        commandMenu={<CurrentCommandMenu />}
       >
         {/*
           The content area: every band in it (the page bar, a list, a form section)
@@ -50,4 +52,9 @@ async function CurrentTeamSwitcher() {
 async function CurrentUserMenu() {
   const { name, email } = await getCurrentUser();
   return <UserMenu name={name} email={email} />;
+}
+
+async function CurrentCommandMenu() {
+  const { teams } = await getCurrentUser();
+  return <CommandMenu teams={teams.map(({ id, name, role }) => ({ id, name, role }))} />;
 }

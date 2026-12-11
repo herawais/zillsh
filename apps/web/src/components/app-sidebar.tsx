@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode, type Ref } from "react";
+import { CommandsProvider } from "@/components/kit/commands";
 import { ShellContent, SidebarProvider, useSidebar } from "@/components/kit/shell";
 import { StatusGlyph } from "@/components/kit/status-pill";
 import { useLiveEvents } from "@/components/live/use-live-events";
@@ -27,34 +28,40 @@ import { cn } from "@/lib/utils";
  * The shell of every page with a session: the sidebar on the left, and the page
  * (`children`, the <main>) in the rest of the window. The slots may be server
  * components that read the request: each waits behind its own Suspense boundary,
- * so the rest of the sidebar shows at once.
+ * so the rest of the sidebar shows at once. `commandMenu` is ⌘K's menu and the
+ * shortcuts (command-menu.tsx); pages offer it their actions (kit/commands.tsx).
  */
 export function AppShell({
   teamSwitcher,
   live,
   notifications,
   userMenu,
+  commandMenu,
   children,
 }: {
   teamSwitcher: ReactNode;
   live?: ReactNode;
   notifications: ReactNode;
   userMenu: ReactNode;
+  commandMenu?: ReactNode;
   children: ReactNode;
 }) {
   const sidebar = useRef<HTMLElement>(null);
   return (
     <SidebarProvider sidebar={sidebar}>
-      <div className="flex min-h-svh">
-        <AppSidebar
-          ref={sidebar}
-          teamSwitcher={teamSwitcher}
-          live={live}
-          notifications={notifications}
-          userMenu={userMenu}
-        />
-        <ShellContent>{children}</ShellContent>
-      </div>
+      <CommandsProvider>
+        <div className="flex min-h-svh">
+          <AppSidebar
+            ref={sidebar}
+            teamSwitcher={teamSwitcher}
+            live={live}
+            notifications={notifications}
+            userMenu={userMenu}
+          />
+          <ShellContent>{children}</ShellContent>
+        </div>
+        <Suspense>{commandMenu}</Suspense>
+      </CommandsProvider>
     </SidebarProvider>
   );
 }
@@ -121,13 +128,14 @@ function AppSidebar({
   );
 }
 
-/** Opens the command menu (T-077 builds it). A 28px field. */
+/** Opens the command menu. A 28px field. */
 function SearchButton({ onClick }: { onClick?: () => void }) {
   return (
     <SidebarTip label="Search or jump to…">
       <button
         type="button"
         onClick={onClick}
+        aria-haspopup="dialog"
         aria-keyshortcuts="Meta+K"
         className="mb-2 flex h-7 w-full shrink-0 items-center gap-2 rounded-lg border bg-background px-2 text-left text-faint transition-colors outline-none hover:border-input focus-visible:ring-2 focus-visible:ring-ring lg:collapsed:justify-center lg:collapsed:border-transparent lg:collapsed:bg-transparent lg:collapsed:px-0"
       >
