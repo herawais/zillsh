@@ -2,7 +2,7 @@
 id: T-076
 title: A compact dashboard with a left sidebar
 area: web
-status: ready
+status: in_progress
 depends_on: [T-075]
 ---
 
