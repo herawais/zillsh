@@ -61,7 +61,7 @@ test("an owner backs up production, changes it, restores it and sees the earlier
 
   await test.step("open the production instance's backups, from the Instances list", async () => {
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Instances" }).click();
-    await page.getByRole("row").getByRole("link", { name: "shop", exact: true }).click();
+    await page.getByRole("row").getByRole("link", { name: "shop Production", exact: true }).click();
     await expect(page.locator("[data-record-header]").filter({ visible: true })).toContainText("Production");
     instancePath = new URL(page.url()).pathname;
     await openBackups(page);

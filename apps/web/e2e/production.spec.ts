@@ -173,7 +173,9 @@ test("removing shop-test is only in the ⋯ menu and the danger zone, and opens 
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Remove instance", exact: true }).click();
   await expect(page).toHaveURL(/\/instances$/);
-  const row = (name: string) => page.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
+  // A production instance's link reads "shop Production": its tag is in it.
+  const row = (name: string) =>
+    page.getByRole("row").filter({ has: page.getByRole("link", { name: new RegExp(`^${name}( Production)?$`) }) });
   await expect(row("shop-test")).toHaveCount(0, { timeout: 5 * 60_000 });
   await expect(row("shop")).toBeVisible();
 });
