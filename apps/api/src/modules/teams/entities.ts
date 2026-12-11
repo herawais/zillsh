@@ -29,14 +29,6 @@ export class Team {
   @Column({ name: 'tls_email', type: 'varchar', nullable: true })
   tlsEmail: string | null;
 
-  /** Notifications are POSTed here when set (T-038). */
-  @Column({ name: 'webhook_url', type: 'varchar', nullable: true })
-  webhookUrl: string | null;
-
-  /** Signs webhook bodies. Encrypted with SecretBox; shown once when set. */
-  @Column({ name: 'webhook_secret', type: 'text', nullable: true })
-  webhookSecret: string | null;
-
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 }

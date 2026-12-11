@@ -466,6 +466,32 @@ describe('instance update and remove jobs', () => {
           [serverId],
         ),
       ).toEqual([{ kind: 'server.bootstrap_succeeded', instance_id: null }]);
+      // M14: each job records its success as a notification, naming what it
+      // is about, after its own bookkeeping.
+      const successes = () =>
+        db.query(
+          `SELECT kind, instance_id, message, link FROM notifications
+           WHERE team_id = $1 AND kind IN ('server_ready', 'update_succeeded') ORDER BY created_at`,
+          [teamId],
+        );
+      await vi.waitFor(
+        async () =>
+          expect(await successes()).toEqual([
+            {
+              kind: 'server_ready',
+              instance_id: null,
+              message: 'Server Box is ready',
+              link: team(`/servers/${serverId}`),
+            },
+            {
+              kind: 'update_succeeded',
+              instance_id: instance.id,
+              message: 'Update of sample-addons succeeded (create)',
+              link: team(`/instances/${instance.id}/updates/${shop.update.id}`),
+            },
+          ]),
+        SOON,
+      );
       // Live: the instance's status changes (creating, running), and the
       // update's step signal. The throttle is 3 s; each signal waits for its
       // log write first, which adds jitter, so only a storm fails the gap.
@@ -563,6 +589,21 @@ describe('instance update and remove jobs', () => {
         'update.started',
         'update.succeeded',
       ]);
+      await vi.waitFor(
+        async () =>
+          expect(
+            (await successes())
+              .filter(
+                (n: { instance_id: string }) => n.instance_id === instance.id,
+              )
+              .map((n: { message: string }) => n.message),
+          ).toEqual([
+            'Update of sample-addons succeeded (create)',
+            'Update of sample-addons succeeded (push)',
+            'Update of sample-addons succeeded (manual)',
+          ]),
+        SOON,
+      );
 
       // A copy into a second, non-production instance: neutralized, its mail caught.
       const staging = await newInstance('staging');
@@ -624,10 +665,15 @@ describe('instance update and remove jobs', () => {
         async () =>
           expect(
             await db.query(
-              `SELECT message FROM notifications WHERE team_id = $1 AND kind = 'run_failed'`,
+              `SELECT message, instance_id FROM notifications WHERE team_id = $1 AND kind = 'update_failed'`,
               [teamId],
             ),
-          ).toEqual([{ message: 'Update of broken failed' }]),
+          ).toEqual([
+            {
+              message: 'Update of broken failed',
+              instance_id: broken.instance.id,
+            },
+          ]),
         SOON,
       );
       expect(await kindsOf(broken.instance.id, 4)).toEqual([

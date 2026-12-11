@@ -95,7 +95,7 @@ A `changed` frame says "refetch what shows this". It carries no id and is never 
 | `settings` | the settings version's id, with `instanceId` | a version of `odoo.conf` or `requirements.txt` is saved (api), or its run applied it or failed (engine): refetch the instance's settings files |
 | `server` | the server's id | its status changes during a bootstrap (engine) |
 | `backup` | the backup's id | its status changes (engine) |
-| `notification` | the notification's id | a notification is raised: refresh the bell |
+| `notification` | the notification's id | a notification for the bell is raised: refresh the bell. Never for a success, which reaches destinations only |
 | `member` | the user's id | a member is removed or leaves |
 
 ## Replay and reset

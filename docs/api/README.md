@@ -82,6 +82,23 @@ Each instance has two text files, each with its versions (T-068): `odoo-conf`, t
 - **At most 50 versions** are kept per file: the newest, and always the applied one.
 - **Live changes:** `changed` `settings` (the version's id, with `instanceId`) when a version is saved or its run ends; see [events.md](events.md#changed).
 
+## Destinations
+
+Where a team's notifications are sent (M14): Slack-format or signed JSON webhooks, at most 10 per team. Every path is under `/teams/:teamId/destinations`; another team's destination is 404. Owners manage them; admins only list them; developers get 403. No response ever holds a URL, or a secret except in the creation's 201.
+
+| Path | What |
+|---|---|
+| `GET /` | Owners and admins. By name: `{id, name, type, urlHint, events, productionOnly, lastSuccessAt, lastFailureAt, lastError, createdAt}` |
+| `POST /` | Owners. `{name, type, url, events, productionOnly?}`: 201, the destination plus `secret` (64 hex characters for `webhook`, null for `slack`), shown only here. 400 for invalid fields or a URL the target rules refuse, with the reason as `message` (`Must use HTTPS`, `Points at a private address`, `Could not resolve the host`). 409 when the team has 10, or one with this name |
+| `PATCH /:destinationId` | Owners. Any of `{name, url, events, productionOnly}`; never the type. A new URL is checked again and gets a new hint; the secret stays. 400 and 409 as above |
+| `DELETE /:destinationId` | Owners. 204. Its queued deliveries find nothing to send |
+| `POST /:destinationId/test` | Owners. Sends a test message now, once, not queued: 200 `{ok, error}`. The result is recorded like a delivery's |
+
+- **`type`:** `slack` is Slack's incoming-webhook format, a fallback `text` and one block with an "Open in Zillsh" link; Mattermost, Rocket.Chat and Discord's `/slack` URLs read it too. `webhook` is Zillsh's JSON, `{text, kind, severity, link, createdAt, url}`, `url` being `ZILL_PUBLIC_URL` plus `link`, signed with `X-Zill-Signature: sha256=<HMAC-SHA256 of the body with the secret>`.
+- **`events`:** a non-empty set of `update_failed`, `update_succeeded`, `backup_failed`, `backup_succeeded`, `restore_failed`, `restore_succeeded`, `removal_failed`, `bootstrap_failed`, `server_ready` and `server_problems` (server unreachable, disk or memory high, and their recoveries). The kinds are in the [domain model](../architecture/domain-model.md#entities). The four successes never appear in `GET /teams/:teamId/notifications` or its `unread`.
+- **`lastError`:** a few words, never the URL or a response body: `Answered 404`, `Timed out after 10 s`, `Could not connect`, `Could not resolve the host`, `Certificate not trusted`, `Points at a private address`, `Must use HTTPS`. `lastFailureAt` is set after a delivery's last attempt fails, or a test fails; a later success sets `lastSuccessAt` and leaves them. The newer of the two is the current state.
+- **Before M14** a team had one webhook, `PUT` and `DELETE /teams/:teamId/webhook`, and `webhookUrl` on the team. They are gone: each team's webhook became a `webhook` destination named "Webhook" with the same secret, taking every event in the bell.
+
 ## The team overview
 
 `GET /teams/:teamId/overview` answers the team's dashboard in one request, in a fixed number of queries; counting and bucketing happen in Postgres. Every member may read it; another team's id is 404. Each list holds at most 25 rows, and its total counts them all.

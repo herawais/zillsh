@@ -84,9 +84,14 @@ export const METRICS_COLLECT = 'metrics.collect';
 /** Scheduled daily: delete metrics older than 7 days, and activity older than 90. No payload. */
 export const METRICS_PRUNE = 'metrics.prune';
 
-/** Send one notification to the team's webhook. Retried three times. */
+/**
+ * Send one notification to one of its team's destinations (M14). The api
+ * queues one per matching destination, with 3 attempts; the last failure is
+ * recorded on the destination. A deleted destination makes it a no-op.
+ */
 export const NOTIFICATION_DELIVER = 'notification.deliver';
 
 export interface NotificationDeliverJob {
   notificationId: string;
+  destinationId: string;
 }

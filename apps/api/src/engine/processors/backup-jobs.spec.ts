@@ -437,6 +437,34 @@ describe('backup and restore jobs', () => {
         { kind: 'restore.queued', ...recorded },
         { kind: 'restore.succeeded', ...recorded },
       ]);
+      // M14: each success is a notification naming its instance, a restore's
+      // too, though its run has no link to it.
+      await vi.waitFor(
+        async () =>
+          expect(
+            await db.query(
+              `SELECT kind, instance_id, message, link FROM notifications
+               WHERE team_id = $1 AND kind IN ('backup_succeeded', 'restore_succeeded') ORDER BY created_at`,
+              [teamId],
+            ),
+          ).toEqual([
+            {
+              kind: 'backup_succeeded',
+              instance_id: id,
+              message: expect.stringMatching(
+                /^Backup of shop succeeded \(\d+(\.\d)? (bytes|KB|MB|GB)\)$/,
+              ),
+              link: `/teams/${teamId}/instances/${id}/backups`,
+            },
+            {
+              kind: 'restore_succeeded',
+              instance_id: id,
+              message: 'Restore into shop succeeded',
+              link: `/teams/${teamId}/instances/${id}/backups`,
+            },
+          ]),
+        { timeout: 10_000, interval: 200 },
+      );
 
       // Removed, the instance's backup stays, with its id, name and host name.
       const { runId: removal } = (
@@ -447,19 +475,24 @@ describe('backup and restore jobs', () => {
           .expect(202)
       ).body as { runId: string };
       expect((await settled(removal, 5)).status).toBe('success');
-      expect(
-        await db.query(
-          'SELECT instance_id, source_instance_id, source_name, source_hostname FROM backups WHERE id = $1',
-          [backup.id],
-        ),
-      ).toEqual([
-        {
-          instance_id: null,
-          source_instance_id: id,
-          source_name: 'shop',
-          source_hostname: hostname,
-        },
-      ]);
+      // The job records its run's success before it deletes the instance.
+      await vi.waitFor(
+        async () =>
+          expect(
+            await db.query(
+              'SELECT instance_id, source_instance_id, source_name, source_hostname FROM backups WHERE id = $1',
+              [backup.id],
+            ),
+          ).toEqual([
+            {
+              instance_id: null,
+              source_instance_id: id,
+              source_name: 'shop',
+              source_hostname: hostname,
+            },
+          ]),
+        { timeout: 10_000, interval: 200 },
+      );
     },
     40 * MINUTE,
   );

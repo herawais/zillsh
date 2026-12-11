@@ -110,6 +110,12 @@ export class InstanceBackup {
       filestoreBytes: bytes(outcome.result?.filestore_bytes),
     });
     await this.record(backup, instance, 'succeeded', claimed.actorId);
+    // After the backup's status and sizes are recorded. Never throws.
+    await this.alerts.succeeded({
+      kind: 'backup_succeeded',
+      instanceId: instance.id,
+      backupId: backup.id,
+    });
     if (backup.kind === 'scheduled')
       await this.applyRetention(instance.id, storage).catch((error: Error) =>
         // The backup itself succeeded; the next one retries the clean-up.
@@ -233,13 +239,21 @@ export class InstanceRestore {
     await this.runs.finish(runId, outcome);
     // A failed restore may leave the database half replaced.
     await this.setStatus(instance, outcome.ok ? 'running' : 'failed');
-    if (!outcome.ok) await this.alerts.runFailed(runId);
+    // A restore's run has no link to its instance: the instance goes with it.
+    if (!outcome.ok) await this.alerts.runFailed(runId, instance);
     await this.record(
       instance,
       backup,
       outcome.ok ? 'succeeded' : 'failed',
       claimed.actorId,
     );
+    // After the instance's status is recorded. Never throws.
+    if (outcome.ok)
+      await this.alerts.succeeded({
+        kind: 'restore_succeeded',
+        instanceId: instance.id,
+        backupId: backup.id,
+      });
   }
 
   /** Never over `removing`: the removal queued meanwhile runs next. */

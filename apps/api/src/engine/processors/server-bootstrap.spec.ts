@@ -151,6 +151,22 @@ describe('server bootstrap job', () => {
           { kind: 'server.bootstrap_succeeded', instance_id: null },
         ]),
       );
+      // M14: the success is a notification about the server, after `ready` is recorded.
+      await vi.waitFor(async () =>
+        expect(
+          await db.query(
+            'SELECT kind, instance_id, message, link FROM notifications WHERE team_id = $1',
+            [teamId],
+          ),
+        ).toEqual([
+          {
+            kind: 'server_ready',
+            instance_id: null,
+            message: 'Server Test server is ready',
+            link: `/teams/${teamId}/servers/${server.id}`,
+          },
+        ]),
+      );
     },
     10 * MINUTE,
   );

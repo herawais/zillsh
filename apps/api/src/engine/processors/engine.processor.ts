@@ -118,9 +118,11 @@ export class EngineProcessor extends WorkerHost {
           .then(() => this.activity.prune())
           .then(() => undefined);
       case NOTIFICATION_DELIVER:
-        // Throws when the webhook fails, so BullMQ retries it.
+        // Throws when the destination fails, so BullMQ retries it; the
+        // final attempt's failure is recorded on the destination.
         return this.delivery.deliver(
-          (job.data as NotificationDeliverJob).notificationId,
+          job.data as NotificationDeliverJob,
+          job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
         );
       default:
         this.logger.error(`Unknown job "${job.name}" (${job.id}), skipped`);

@@ -316,6 +316,12 @@ export class InstanceUpdate {
     if (update.database === 'create')
       await record('instance.created', `${instance.name} created`);
     else await record('update.succeeded', `${subject} succeeded`);
+    // After the update's bookkeeping. Never throws.
+    await this.alerts.succeeded({
+      kind: 'update_succeeded',
+      instanceId: instance.id,
+      updateId: update.id,
+    });
   }
 }
 
