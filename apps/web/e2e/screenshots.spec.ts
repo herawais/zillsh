@@ -20,8 +20,6 @@ test("every page, light and dark", async ({ page }) => {
   page.on("dialog", (dialog) => void dialog.accept());
 
   const shoot = async (name: string, width: number) => {
-    // next dev's own badge sits over the sidebar's foot: not part of the design.
-    await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
     // The sidebar's counts load after the page.
     const sections = page.locator("#sidebar").getByRole("navigation", { name: "Main" });
     if ((await sections.getByRole("link").count()) > 0) {

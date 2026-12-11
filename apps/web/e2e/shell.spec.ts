@@ -30,9 +30,9 @@ test("the home page opens the first team, with the sidebar beside it and the top
   // The page bar's crumb is the page's title; the sidebar names the team.
   await expect(page.locator("[data-page-bar]").getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
 
-  // It collapses to its icons with [, and stays so after a reload. (Its button at the
-  // foot is under next dev's own badge here; the unit tests click it.)
-  await page.locator("body").press("[");
+  // It collapses to its icons with its button at the foot, and stays so after a
+  // reload; [ expands it again.
+  await sidebar.getByRole("button", { name: "Collapse sidebar" }).click();
   await expect(sidebar).toHaveCSS("width", "48px");
   // The top bar starts at the sidebar's edge, wherever it is.
   await expect.poll(async () => (await topBar.boundingBox())?.x).toBe(48);
