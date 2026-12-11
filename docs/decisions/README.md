@@ -9,6 +9,7 @@ Decisions that shape Zillsh, so nobody has to rediscover or re-argue them.
 - [0005-install-without-docker.md](0005-install-without-docker.md): the native install path, with pinned upstream Node, PostgreSQL 18 and Redis 8, systemd units under a `zillsh` user, Nginx only, and the mode chosen once (M13).
 - [0006-alert-destinations.md](0006-alert-destinations.md): notifications go to destinations, Slack-format or signed JSON, each choosing its events and optionally only Production instances; successes skip the bell; URLs encrypted (M14).
 - [0007-compact-dashboard.md](0007-compact-dashboard.md): a compact dashboard like Linear: a left sidebar, a page bar, 13px text and 36px rows, hairline lists, status glyphs, Instances as a list, and ⌘K (M15).
+- [0008-owner-batch-2026-12-11.md](0008-owner-batch-2026-12-11.md): the owner's nine features and two bugs of 2026-12-11 as M16 to M19, in that order, with the answers for the later ones, and M16's design: fresh add forms, server edit, a branch list and Retry.
 - [open.md](open.md): decisions nobody has made yet, each with a default to use meanwhile.
 
 ## Who decides

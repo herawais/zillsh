@@ -19,6 +19,10 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M12 Instances first** (done) | Create an Odoo instance, then attach repositories to it, Enterprise included, as on CloudPepper. Edit `odoo.conf` and `requirements.txt` as files with a diff. Every page uses the full width, and the Overview is a dashboard |
 | **M14 Slack and webhook alerts** (done) | Send notifications to several destinations, Slack or signed JSON, each choosing its events and optionally only Production instances. Successes too, without filling the bell |
 | **M15 A compact dashboard** (done) | A left sidebar, a slim page bar, 13px text and 36px rows, hairline lists, a glyph and a word for each status, Instances as a list, and ⌘K with shortcuts, like Linear |
+| **M16 Fixes and quick wins** | Add forms start empty after a delete. Servers can be edited. Attaching a repository offers its branches. A failed server or instance offers Retry |
+| **M17 Domains** | Several domains per instance, each unique across Zillsh, with certificate status, renewal and a DNS check |
+| **M18 Instance tools** | A Database tab, logging in to Odoo as any user, and a log viewer with search, levels, wrapping and download |
+| **M19 Several backup storages** | A team has several storages, and each instance backs up to the one it chooses |
 | **M13 Install without Docker** (done) | `install.sh --mode native` installs Zillsh on the host: Node, PostgreSQL 18 and Redis 8 pinned from upstream, systemd units, Nginx with a domain |
 
 ## Status
@@ -130,9 +134,10 @@ The roadmap's "Odoo configuration per instance" and "Python packages editable fr
 2. ~~Install Zillsh without Docker (M13).~~ Done.
 3. ~~Slack and webhook alerts (M14).~~ Done, with managed servers on Ubuntu 26.04 (T-064).
 4. ~~A compact dashboard, like Linear (M15; owner, 2026-12-11).~~ Done.
-5. Cloud provider integrations, after a brainstorm. **Next.**
-6. Backups record their Odoo version (a follow-up below), and their Postgres version, so the API can refuse a restore onto an older Postgres before queueing it. T-064's restore playbook already refuses one before changing anything.
-7. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
+5. The owner's batch of 2026-12-11 ([decision 0008](decisions/0008-owner-batch-2026-12-11.md)): M16 fixes and quick wins (**next**), M17 domains, M18 instance tools, M19 several backup storages.
+6. Cloud provider integrations, after a brainstorm.
+7. Backups record their Odoo version (a follow-up below), and their Postgres version, so the API can refuse a restore onto an older Postgres before queueing it. T-064's restore playbook already refuses one before changing anything.
+8. Debian support (owner, 2026-12-11: "not now, but write it in the plan"). Not yet planned; findings below.
 
 Managed servers on Ubuntu 26.04 came back on 2026-12-11 (T-064, run between T-074 and T-075): a native install on 26.04 offered "This server", whose bootstrap then stopped at the release check.
 

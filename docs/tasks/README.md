@@ -9,6 +9,13 @@ The backlog. One file per task. Only the current milestone gets new task files; 
 | [T-079 The installer also prints the setup link for this machine](T-079-installer-localhost-link.md) | platform | T-078 |
 | [T-080 The bootstrap starts and checks Postgres's own cluster unit](T-080-bootstrap-postgres-check.md) | ansible | T-078 |
 
+## M16: fixes and quick wins ([decision 0008](../decisions/0008-owner-batch-2026-12-11.md))
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-081 Server edit and a repository's branches in the API](T-081-api-server-edit-branches.md) | api | T-080 |
+| [T-082 Fresh add forms, server edit, a branch list and Retry in the dashboard](T-082-web-fixes-edit-branches-retry.md) | web | T-081 |
+
 ## M15: a compact dashboard
 
 From the roadmap's "Next: M15". Decision: [0007](../decisions/0007-compact-dashboard.md). Design: [the M15 spec](../superpowers/specs/2026-12-11-compact-dashboard-design.md), the only design reference. M15 is done: T-076, T-077 and T-078 are on `main` (2026-12-11).
