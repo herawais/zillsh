@@ -44,6 +44,9 @@ export class ServerBootstrap {
       id: serverId,
     });
     if (!outcome.ok) await this.alerts.runFailed(runId);
+    // After the server's `ready` is recorded. Never throws.
+    if (outcome.ok)
+      await this.alerts.succeeded({ kind: 'server_ready', serverId });
     const result = outcome.ok ? 'succeeded' : 'failed';
     // No instance: a server-level row, in every feed of the server.
     await this.activity.record({
