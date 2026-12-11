@@ -43,7 +43,7 @@ async function Servers({ params, searchParams }: Props) {
       bar={{
         breadcrumb: [{ label: "Servers" }],
         actions: canManage
-          ? { primary: { label: "Add server", href: `/teams/${teamId}/servers/new` } }
+          ? { primary: { label: "Add server", href: `/teams/${teamId}/servers/new`, shortcut: "C" } }
           : undefined,
       }}
     >

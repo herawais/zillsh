@@ -54,7 +54,7 @@ async function Instances({ params, searchParams }: Props) {
         breadcrumb: [{ label: "Instances" }],
         controls: <InstancesViewSwitch view={view} />,
         actions: canManageInstances(team.role)
-          ? { primary: { label: "New instance", href: `/teams/${teamId}/instances/new` } }
+          ? { primary: { label: "New instance", href: `/teams/${teamId}/instances/new`, shortcut: "C" } }
           : undefined,
       }}
     >

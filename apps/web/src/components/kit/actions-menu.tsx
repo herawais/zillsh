@@ -16,16 +16,29 @@ import { useHydrated } from "@/hooks/use-hydrated";
 
 /**
  * Something a page or a row lets you do: a link (`href`, absolute ones open in a
- * new tab) or a button (`onClick`). From a server component only `href` works,
- * since functions cannot cross into client components.
+ * new tab) or a button (`onClick`). From a server component only `href` and
+ * `shortcut` work, since functions cannot cross into client components.
+ *
+ * The page bar offers its actions to the command menu too (kit/commands.tsx),
+ * which runs the same `onClick` or opens the same `href`. `icon` shows in menus
+ * and the command menu, not on the bar's buttons. `shortcut` is a single key that
+ * runs the action on its page (`C` for New instance), shown as a hint in menus and
+ * the command menu; the key itself is handled by kit/shortcuts.tsx.
  */
-export type Action = { label: string; onClick?: () => void; href?: string; disabled?: boolean };
+export type Action = {
+  label: string;
+  onClick?: () => void;
+  href?: string;
+  disabled?: boolean;
+  icon?: LucideIcon;
+  shortcut?: string;
+};
 
 /**
  * An entry of a "⋯" menu, 28px, with an icon and an optional shortcut hint.
  * Destructive entries always come last, in red, after a separator.
  */
-export type MenuItem = Action & { destructive?: boolean; icon?: LucideIcon; shortcut?: string };
+export type MenuItem = Action & { destructive?: boolean };
 
 /**
  * The "⋯" menu: of a page bar, at the end of a list row, or at the top right

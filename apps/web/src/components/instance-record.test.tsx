@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import { CommandsProvider, useCurrentPageActions } from "@/components/kit/commands";
 import type { components } from "@/lib/api/schema";
 import { InstanceRecord, instanceTabs } from "./instance-record";
 
@@ -288,4 +289,55 @@ test("removing an instance off production needs no typed name", async () => {
     params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },
     body: {},
   });
+});
+
+/** What the command menu reads: the page's actions, in its order. */
+function OfferedActions() {
+  const actions = useCurrentPageActions();
+  return <output aria-label="Offered">{actions.map((action) => action.label).join(", ")}</output>;
+}
+
+test.each([
+  [
+    "owner",
+    false,
+    "Update now, Open Odoo, Restart, Copy database from…, Back up now, Open shell, Remove instance…",
+  ],
+  ["owner", true, "Update now, Open Odoo, Restart, Back up now, Open shell, Remove instance…"],
+  ["admin", true, "Update now, Open Odoo, Restart, Back up now, Open shell"],
+  ["developer", false, "Open Odoo, Open shell"],
+  ["developer", true, "Open Odoo"],
+] as const)("the command menu's actions for an %s (production: %s): its bar's, for the role, and Open shell", (role, production, offered) => {
+  render(
+    <CommandsProvider>
+      <InstanceRecord teamId="t1" role={role} instance={{ ...instance, production }}>
+        <p>The tab</p>
+      </InstanceRecord>
+      <OfferedActions />
+    </CommandsProvider>,
+  );
+  expect(screen.getByRole("status", { name: "Offered" }).textContent).toBe(offered);
+});
+
+test("a command runs the button's own handler: Copy database from… opens its dialog", async () => {
+  get.mockResolvedValue({ data: [], response: { ok: true, status: 200 } });
+  /** Runs an offered action as the command menu does. */
+  function RunCommand({ label }: { label: string }) {
+    const action = useCurrentPageActions().find((item) => item.label === label);
+    return (
+      <button type="button" onClick={action?.onClick}>
+        Run {label}
+      </button>
+    );
+  }
+  render(
+    <CommandsProvider>
+      <InstanceRecord teamId="t1" role="owner" instance={instance}>
+        <p>The tab</p>
+      </InstanceRecord>
+      <RunCommand label="Copy database from…" />
+    </CommandsProvider>,
+  );
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Run Copy database from…" })));
+  expect(await screen.findByRole("dialog", { name: "Copy a database into shop" })).toBeDefined();
 });

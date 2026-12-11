@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { PageBar } from "./page-bar";
+import { CommandsProvider, useCurrentPageActions } from "./commands";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/teams/t1/instances" }));
 
@@ -76,4 +77,29 @@ test("an action to another site opens in a new tab, with an arrow out", () => {
   expect(link.getAttribute("target")).toBe("_blank");
   expect(link.getAttribute("rel")).toBe("noreferrer");
   expect(link.querySelector("svg")).not.toBeNull();
+});
+
+test("its actions are the page's actions in the command menu, in the bar's order, destructive last", () => {
+  function Offered() {
+    return <output aria-label="Offered">{useCurrentPageActions().map((action) => action.label).join(", ")}</output>;
+  }
+  render(
+    <CommandsProvider>
+      <PageBar
+        breadcrumb={[{ label: "Instances" }]}
+        actions={{
+          secondary: [{ label: "Update now", onClick: () => {} }],
+          primary: { label: "New instance", href: "/teams/t1/instances/new", shortcut: "C" },
+          menu: [
+            { label: "Remove…", destructive: true, onClick: () => {} },
+            { label: "Restart", onClick: () => {} },
+          ],
+        }}
+      />
+      <Offered />
+    </CommandsProvider>,
+  );
+  expect(screen.getByRole("status", { name: "Offered" }).textContent).toBe("Update now, New instance, Restart, Remove…");
+  // Its shortcut, for assistive technology; the key itself is the shortcuts' (kit/shortcuts.tsx).
+  expect(screen.getByRole("link", { name: "New instance" }).getAttribute("aria-keyshortcuts")).toBe("C");
 });
