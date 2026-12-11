@@ -48,6 +48,15 @@
              | map('regex_replace', '(^|[ \t])#.*', '') | map('trim') | reject('match', '-')
              | map('regex_search', '^[A-Za-z0-9][A-Za-z0-9._-]*') | select | map('lower') | map('regex_replace', '[-_.]+', '-')) }}
 
+# Only for an Odoo version that has C flags (odoo_instance_build_cflags): the major
+# version, whether GCC prints 15 or 15.2.0.
+- name: Read the C compiler's version
+  when: zill_odoo_version in odoo_instance_build_cflags
+  ansible.builtin.command:
+    argv: [gcc, -dumpversion]
+  register: odoo_instance_gcc
+  changed_when: false
+
 # pip, not uv: Odoo 16.0 and 17.0 pin sdists (PyPDF2 1.26.0) in an old tar format
 # that uv cannot unpack. One command for Odoo's, the repositories', the version's
 # runtime and the instance's requirements, so a package that conflicts with a version
@@ -59,6 +68,11 @@
           '--build-constraint', 'build-constraints.txt', '-r', odoo_instance_source ~ '/requirements.txt']
          + (['-r'] * odoo_instance_repo_requirement_files | length) | zip(odoo_instance_repo_requirement_files) | flatten
          + odoo_instance_runtime_requirements[zill_odoo_version] | default([]) + odoo_instance_requirement_lines }}
+    odoo_instance_cflags: "{{ odoo_instance_build_cflags[zill_odoo_version] | default(none) }}"
+  environment: >-
+    {{ {'CFLAGS': odoo_instance_cflags.cflags}
+       if odoo_instance_cflags and (odoo_instance_gcc.stdout.split('.') | first | int) >= odoo_instance_cflags.gcc
+       else {} }}
   become: true
   become_user: "{{ odoo_instance_user }}"
   block:

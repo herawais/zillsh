@@ -1,4 +1,4 @@
-# Zill adds its own zill-* vhosts later and leaves every other site alone.
+# Zillsh adds its own zill-* vhosts later and leaves every other site alone.
 - name: Install Nginx
   ansible.builtin.apt:
     name: nginx

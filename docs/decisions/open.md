@@ -8,7 +8,7 @@ When the owner decides an item, it is deleted here and recorded as a new file in
 
 | # | Decision | Default until decided | Needed by |
 |---|---|---|---|
-| 1 | Which Ubuntu LTS releases are supported | The installer takes 24.04 and 26.04 (T-063). Managed servers are 24.04 only: 26.04 for them (T-064) was dropped on 2026-12-10 and comes back when the owner asks | M0 (test server) |
+| 1 | Which Ubuntu LTS releases are supported | 24.04 and 26.04, for the installer (T-063) and for managed servers (T-064). What differs between them on a managed server is in [server-layout.md](../architecture/server-layout.md#by-ubuntu-release) | M0 (test server) |
 | 2 | Postgres version on managed servers | The Postgres package Ubuntu ships | M0 (T-004) |
 | 3 | The proposals in [domain-model.md](../architecture/domain-model.md), [server-layout.md](../architecture/server-layout.md) and [playbook-contract.md](../architecture/playbook-contract.md) | Build to them as written | M0 onwards |
 | 4 | Login and sessions | Local accounts with email and password; server-side sessions in a secure, HTTP-only cookie; no OAuth in v1 | M1 |

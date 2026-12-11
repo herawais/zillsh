@@ -8,6 +8,8 @@ What a server looks like once Zillsh manages it. The ansible roles create exactl
 
 Zillsh connects over SSH as a user with passwordless sudo, or as root. Zillsh does not change the server's SSH or firewall settings.
 
+The bootstrap checks this first, without sudo. If the user is neither root nor has sudo without a password, it stops before anything runs as root, with "The user `<user>` needs sudo without a password, or log in as root."
+
 No user on the server may be named `zill`: that user's private group would be the shared group every instance joins. The bootstrap stops with an explanation if it finds one.
 
 ## Server-wide
@@ -18,12 +20,12 @@ No user on the server may be named `zill`: that user's private group would be th
 | The Zillsh host itself | Can also be a managed server ("This server"): Zillsh's own install stays in `/opt/zillsh/`, beside `/opt/zill/` |
 | Shared Odoo source | `/opt/zill/src/<version>/odoo/`, for example `/opt/zill/src/17.0/odoo/`: a shallow clone of that branch of `github.com/odoo/odoo`, made by the first deploy of the version on the server |
 | Shared group | `zill`. Every instance user is a member |
-| Postgres | One native cluster from the Ubuntu package: `main`, on port 5432. The postgres role creates `main` when the package didn't, beside the Zillsh installer's own cluster on 5433 ("This server" without Docker) |
+| Postgres | One native cluster from the Ubuntu package, the version that release ships (see [By Ubuntu release](#by-ubuntu-release)): `main`, on port 5432. The postgres role creates `main` when the package didn't, beside the Zillsh installer's own cluster on 5433 ("This server" without Docker) |
 | Nginx | From the Ubuntu package. Zillsh's vhosts are named `zill-*` and Zillsh touches no others |
 | uv | `/opt/zill/uv/<version>/`, linked from `/usr/local/bin/uv` and `/usr/local/bin/uvx` |
 | Python for Odoo | `/opt/zill/python/`, installed by `uv` as root: one interpreter per Python version the supported Odoo versions need (3.10 for 16.0 and 17.0, 3.12 for 18.0 and 19.0). Readable by everyone, writable by root only. No system Python is used for Odoo |
 | Build packages | From Ubuntu: a compiler and the headers Odoo's Python requirements build against (libpq, LDAP, SASL, XML and image libraries), `git`, `acl`, and fonts for PDF reports |
-| wkhtmltopdf | Package `wkhtmltox` 0.12.6.1-3 with patched Qt, the jammy build from the wkhtmltopdf packaging releases: `/usr/local/bin/wkhtmltopdf` |
+| wkhtmltopdf | Package `wkhtmltox` 0.12.6.1-3 with patched Qt, the jammy build from the wkhtmltopdf packaging releases, on 24.04 and 26.04 alike: `/usr/local/bin/wkhtmltopdf` |
 | certbot | From the Ubuntu package, with its Nginx plugin |
 | rclone | Package `rclone` 1.76.0, the official build from rclone's GitHub releases: `/usr/bin/rclone`. See [Backups](#backups) |
 | Instance unit template | `/etc/systemd/system/zill-odoo@.service`, see [The unit template](#the-unit-template) |
@@ -32,6 +34,19 @@ No user on the server may be named `zill`: that user's private group would be th
 The shared source belongs to root and is readable by the `zill` group. No instance can write to it. Odoo Enterprise is not shared: it is one of an instance's attached repositories, checked out in that instance's home.
 
 **Updating the shared source changes the code under every instance of that version on the server, production included.** It is therefore its own explicit action and never part of an update.
+
+## By Ubuntu release
+
+Managed servers run Ubuntu 24.04 or 26.04 (open decision 1). The layout above is the same on both, and so are the package names, wkhtmltopdf's jammy build and the Python `uv` installs for Odoo. What differs:
+
+| Thing | 24.04 | 26.04 |
+|---|---|---|
+| Postgres, from Ubuntu's `postgresql` | 16: `/etc/postgresql/16/main/`, data in `/var/lib/postgresql/16/main/` | 18: `/etc/postgresql/18/main/`, data in `/var/lib/postgresql/18/main/` |
+| GCC, which builds packages that have no wheel | 13 | 15. It defaults to C23 and makes errors of old C's warnings, so Odoo 16.0's packages build with `CFLAGS=-std=gnu17 -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -Wno-error=implicit-function-declaration -Wno-error=implicit-int`, for reportlab 3.5.59. Other Odoo versions build as on 24.04 |
+| `sudo` | sudo | sudo-rs |
+| System Python, which Ansible uses and Odoo never does | 3.12 | 3.14 |
+
+A backup taken on 26.04 doesn't restore onto a 24.04 server: see [Backups](#backups).
 
 ## Per instance
 
@@ -113,6 +128,8 @@ A backup goes from the server straight to the team's S3-compatible storage, copi
 | What a restore replaced | Database `zill_<id>_old` and folder `data/filestore/zill_<id>_old/`, until the restore ends |
 
 `pg_dump`, `pg_restore` and `tar` run as the instance's user and role, so a backup can neither read nor write anything outside its instance. rclone runs as root, so no instance can read the credentials. Nothing passes them on a command line or in an environment Ansible sets, since both are visible to other processes.
+
+**A backup restores onto the same Postgres version or a newer one.** One taken on 26.04 (Postgres 18) doesn't restore onto a 24.04 server (Postgres 16); one taken on 24.04 restores onto 26.04. The restore reads the backup's version from the header of `database.dump` first, and on an older Postgres it stops before it changes anything, naming both versions.
 
 ## Removing an instance
 

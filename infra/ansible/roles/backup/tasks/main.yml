@@ -13,7 +13,7 @@
       ansible.builtin.assert:
         that: backup_arch in backup_rclone_sha256
         fail_msg: >-
-          Zill installs rclone on {{ backup_rclone_sha256.keys() | join(' and ') }}
+          Zillsh installs rclone on {{ backup_rclone_sha256.keys() | join(' and ') }}
           servers; this server is {{ ansible_facts.architecture }}.
         quiet: true
 

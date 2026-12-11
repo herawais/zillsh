@@ -54,6 +54,39 @@
         backup_missing: >-
           {{ backup_files | difference((backup_listing.stdout | default('[]', true) | from_json) | map(attribute='Name')) }}
 
+    # A backup restores onto the same Postgres or a newer one only: pg_restore cannot
+    # read a newer pg_dump's archive, nor an older server take a newer one's SQL. So a
+    # restore onto an older Postgres stops here, before anything changes. The backup's
+    # Postgres is the newer of the server and the pg_dump its header names.
+    - name: Read the backup's Postgres version
+      ansible.builtin.script:
+        cmd: dump_versions.py {{ (backup_remote ~ '/database.dump') | quote }}
+        executable: python3
+      register: backup_dump_versions
+      changed_when: false
+
+    - name: Read this server's Postgres version
+      become: true
+      become_user: postgres
+      ansible.builtin.command:
+        argv: [psql, -tAc, SHOW server_version_num]
+      register: backup_server_version
+      changed_when: false
+
+    - name: Check this server's Postgres can restore the backup
+      ansible.builtin.assert:
+        that: backup_dump_major | int <= backup_server_major | int
+        fail_msg: >-
+          The backup comes from Postgres {{ backup_dump_major }}, and this server runs
+          Postgres {{ backup_server_major }}, which cannot restore it. Restore it onto a
+          server with Postgres {{ backup_dump_major }} or newer.
+        quiet: true
+      vars:
+        backup_dump_major: >-
+          {{ (backup_dump_versions.stdout | from_json).values() | select | map('regex_search', '^[0-9]+') | select
+             | map('int') | max | default(0, true) }}
+        backup_server_major: "{{ (backup_server_version.stdout | int) // 10000 }}"
+
     # Owned by the instance's role, which alone may connect to it, as on deploy.
     - name: Create a database for the backup
       become: true
