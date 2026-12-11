@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type FormEvent } from "react";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
-import { FormFooter } from "@/components/kit/form-footer";
+import { FormFooter, FormNote } from "@/components/kit/form-footer";
 import { FormSection } from "@/components/kit/form-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -98,14 +98,14 @@ export function InstanceGeneral({
 
   return (
     <>
-      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
+      <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
         {errors && errors.form.length > 0 && (
-          <Alert variant="destructive">
+          <Alert variant="destructive" className="mt-4">
             <AlertDescription>{errors.form.join(" ")}</AlertDescription>
           </Alert>
         )}
         {queued && !dirty && (
-          <p role="status" className="text-sm text-muted-foreground">
+          <p role="status" className="pt-4 text-muted-foreground">
             {queued.text}
             {queued.update && (
               <>
@@ -122,7 +122,7 @@ export function InstanceGeneral({
           description="Its name, server and Odoo version never change. Changing its domain or switching production queues an update."
         >
           {/* Fixed at creation: shown as text, not as fields. */}
-          <dl className="grid gap-[18px] sm:grid-cols-3">
+          <dl className="grid gap-4 sm:grid-cols-3">
             {(
               [
                 ["Name", instance.name, "font-mono"],
@@ -186,7 +186,7 @@ export function InstanceGeneral({
             }}
           />
         ) : (
-          <p className="text-muted-foreground">Only owners and admins can change this instance&apos;s settings.</p>
+          <FormNote>Only owners and admins can change this instance&apos;s settings.</FormNote>
         )}
       </form>
       <ConfirmDialog

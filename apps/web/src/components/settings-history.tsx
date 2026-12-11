@@ -3,6 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import { ActionsMenu, type MenuItem } from "@/components/kit/actions-menu";
 import { CodeEditor } from "@/components/kit/code-editor";
+import { Tag } from "@/components/kit/instance-pills";
 import type { CodeLanguage } from "@/components/kit/code-theme";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { Button } from "@/components/ui/button";
@@ -22,9 +23,7 @@ const author = (version: Version) => version.createdBy?.name ?? "A removed user"
 /** Beside the file's current version, in its history. */
 function CurrentTag() {
   return (
-    <span className="inline-flex items-center rounded-md bg-tag-production-surface px-2 py-0.5 text-xs leading-4 font-semibold text-tag-production-text">
-      Current
-    </span>
+    <Tag label="Current" className="bg-tag-production-surface text-tag-production-text" />
   );
 }
 
@@ -61,14 +60,14 @@ export function SettingsHistory({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold">History of {fileName}</h3>
-        {Array.isArray(versions) && <span className="text-[13px] text-muted-foreground tabular-nums">{versions.length}</span>}
-        <Button type="button" variant="outline" className="ml-auto h-8 px-3 font-semibold" onClick={onBack}>
+        <h3 className="font-semibold">History of {fileName}</h3>
+        {Array.isArray(versions) && <span className="text-xs text-muted-foreground tabular-nums">{versions.length}</span>}
+        <Button type="button" variant="outline" className="ml-auto" onClick={onBack}>
           <ArrowLeft aria-hidden />
           Back to the editor
         </Button>
       </div>
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Every version saved, newest first, including those that failed. The last 50 are kept.
       </p>
       {versions === "loading" ? (
@@ -93,17 +92,17 @@ export function SettingsHistory({
               if (canRestore) menu.push({ label: "Restore this version", onClick: () => onRestore(version) });
             }
             return (
-              <li key={version.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pr-1.5 pl-3">
+              <li key={version.id} className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 py-1 pr-1 pl-3">
                 <StatusPill status={statusWords.settings[version.status]} />
                 <button
                   type="button"
                   onClick={() => onOpen(version)}
-                  className="text-left font-semibold underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
+                  className="text-left font-medium underline-offset-4 hover:underline"
                 >
                   {formatMoment(version.createdAt)}
                 </button>
-                <span className="text-[13px] text-muted-foreground">
-                  {timeAgo(version.createdAt, now)} · {author(version)}
+                <span className="text-xs text-muted-foreground">
+                  {timeAgo(version.createdAt, now)}, {author(version)}
                 </span>
                 {current && <CurrentTag />}
                 <span className="ml-auto">
@@ -146,15 +145,15 @@ export function VersionView({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold">{name}</h3>
+        <h3 className="font-semibold">{name}</h3>
         <StatusPill status={statusWords.settings[version.status]} />
         {current && <CurrentTag />}
-        <Button type="button" variant="outline" className="ml-auto h-8 px-3 font-semibold" onClick={onBack}>
+        <Button type="button" variant="outline" className="ml-auto" onClick={onBack}>
           <ArrowLeft aria-hidden />
           Back to history
         </Button>
       </div>
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Saved by {author(version)}, {timeAgo(version.createdAt, now)}.
       </p>
       {version.status === "failed" && version.error && (
@@ -168,11 +167,11 @@ export function VersionView({
       <CodeEditor value={version.text} language={language} readOnly aria-label={name} />
       {!current && version.status !== "pending" && (
         <div className="flex flex-wrap justify-end gap-3">
-          <Button type="button" variant="outline" className="h-9 px-3.5 font-semibold" onClick={onCompare}>
+          <Button type="button" variant="outline" onClick={onCompare}>
             Compare with the current file
           </Button>
           {canRestore && (
-            <Button type="button" variant="outline" className="h-9 px-3.5 font-semibold" onClick={onRestore}>
+            <Button type="button" variant="outline" onClick={onRestore}>
               Restore this version
             </Button>
           )}

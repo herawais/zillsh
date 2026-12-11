@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { InstanceShell } from "@/components/instance-shell";
+import { PageMessage } from "@/components/kit/empty-state";
 import { SectionSkeleton } from "@/components/kit/page-skeleton";
 import { getTeam } from "@/lib/current-user";
 import { getInstance } from "@/lib/instance";
@@ -24,6 +25,6 @@ async function Shell({ params }: Props) {
   const { teamId, instanceId } = await params;
   const [team, { production }] = await Promise.all([getTeam(teamId), getInstance(teamId, instanceId)]);
   if (!canOpenShell(team.role, production))
-    return <p className="text-muted-foreground">Developers cannot open a shell on production.</p>;
+    return <PageMessage>Developers cannot open a shell on production.</PageMessage>;
   return <InstanceShell teamId={teamId} instanceId={instanceId} />;
 }

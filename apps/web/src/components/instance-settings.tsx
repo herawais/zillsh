@@ -33,7 +33,7 @@ export async function InstanceSettings({ teamId, instanceId }: { teamId: string;
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col">
       <InstanceGeneral
         teamId={teamId}
         instance={instance}

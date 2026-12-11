@@ -89,28 +89,34 @@ async function openMenu() {
 
 function renderRecord(role: "owner" | "admin" | "developer", overrides: Partial<typeof instance> = {}) {
   render(
-    <InstanceRecord teamId="t1" teamName="Ops" role={role} instance={{ ...instance, ...overrides }}>
+    <InstanceRecord teamId="t1" role={role} instance={{ ...instance, ...overrides }}>
       <p>The tab</p>
     </InstanceRecord>,
   );
 }
 
-test("the header: breadcrumb, name, pills, URL, server and version; Update now, Open Odoo, then the menu", async () => {
+test("the page bar (crumbs without the team; Update now, Open Odoo, then the menu), then the record header and tabs", async () => {
   renderRecord("owner", { production: true, edition: "enterprise" });
 
-  expect(screen.getByRole("navigation", { name: "Breadcrumb" }).textContent).toBe("Ops/Instances/shop");
-  expect(screen.getByRole("heading", { level: 1, name: "shop" })).toBeDefined();
-  const header = document.querySelector("[data-page-header]") as HTMLElement;
+  const bar = document.querySelector("[data-page-bar]") as HTMLElement;
+  expect(within(bar).getByRole("navigation", { name: "Breadcrumb" }).textContent).toBe("Instances/shop");
+  expect(within(bar).getByRole("link", { name: "Instances" }).getAttribute("href")).toBe("/teams/t1/instances");
+  // The record header has the page's heading: the bar's crumb is not a second one.
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  const header = document.querySelector("[data-record-header]") as HTMLElement;
+  expect(within(header).getByRole("heading", { level: 1, name: "shop" }).className).toContain("text-title");
   for (const word of ["Production", "Enterprise", "Running"]) expect(within(header).getByText(word)).toBeDefined();
   expect(within(header).getByRole("link", { name: "http://shop.zill.test" })).toBeDefined();
   expect(within(header).getByRole("link", { name: "web-1" }).getAttribute("href")).toBe("/teams/t1/servers/s1");
   expect(within(header).getByText("Odoo 17.0")).toBeDefined();
+  expect(header.textContent).not.toContain("·");
+  expect(within(header).getByRole("navigation", { name: "Sections" })).toBeDefined();
 
-  const actions = Array.from(header.querySelectorAll("[data-page-actions] > *")).map(
+  const actions = Array.from(bar.querySelectorAll("[data-page-actions] > *")).map(
     (node) => node.getAttribute("aria-label") ?? node.textContent,
   );
   expect(actions).toEqual(["Update now", "Open Odoo", "More actions"]);
-  expect(header.querySelector("[data-primary-action]")?.getAttribute("href")).toBe("http://shop.zill.test");
+  expect(bar.querySelector("[data-primary-action]")?.getAttribute("href")).toBe("http://shop.zill.test");
   expect(screen.getByText("The tab")).toBeDefined();
 
   // On production: no copy into it; an owner may remove it.
@@ -120,7 +126,7 @@ test("the header: breadcrumb, name, pills, URL, server and version; Update now, 
 
 test("off production the menu offers Restart, then Copy database from…, and Remove last", async () => {
   renderRecord("admin");
-  expect(within(document.querySelector("[data-page-header]") as HTMLElement).getByText("Community")).toBeDefined();
+  expect(within(document.querySelector("[data-record-header]") as HTMLElement).getByText("Community")).toBeDefined();
   expect(await openMenu()).toEqual(["Restart", "Copy database from…", "Back up now", "---", "Remove instance…"]);
 });
 

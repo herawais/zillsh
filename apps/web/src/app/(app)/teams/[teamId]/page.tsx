@@ -24,7 +24,6 @@ async function Overview({ params }: Props) {
   return (
     <TeamOverview
       teamId={teamId}
-      teamName={team.name}
       canAddServers={canManageServers(team.role)}
       canAddInstances={canManageInstances(team.role)}
     />

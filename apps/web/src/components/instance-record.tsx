@@ -1,5 +1,6 @@
 "use client";
 
+import { Globe, Layers, Server } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -41,20 +42,18 @@ export function instanceTabs(base: string, production: boolean, role: Role): Rec
 }
 
 /**
- * The instance record: its header (Production, edition and status; its URL,
- * server and version; Update now, Open Odoo and the "⋯" menu), its tabs, and
- * the open tab below them. Rendered by the record's layout, so the header and
- * tabs stay while the tabs change.
+ * The instance record: the page bar (Update now, Open Odoo and the "⋯" menu),
+ * its record header (Production, edition and status; its URL, server and
+ * version), its tabs, and the open tab below them. Rendered by the record's
+ * layout, so the bar, header and tabs stay while the tabs change.
  */
 export function InstanceRecord({
   teamId,
-  teamName,
   role,
   instance,
   children,
 }: {
   teamId: string;
-  teamName: string;
   role: Role;
   instance: Instance;
   children: ReactNode;
@@ -119,46 +118,54 @@ export function InstanceRecord({
 
   return (
     <RecordPage
-      header={{
-        breadcrumb: [
-          { label: teamName, href: `/teams/${teamId}` },
-          { label: "Instances", href: `/teams/${teamId}/instances` },
-          { label: instance.name },
-        ],
-        title: instance.name,
-        pills: (
-          <>
-            {instance.production && <ProductionPill />}
-            <EditionPill edition={instance.edition} />
-            <StatusPill status={statusWords.instance[instance.status]} />
-          </>
-        ),
-        meta: (
-          <>
-            <a href={instance.url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-              {instance.url}
-            </a>
-            <Link href={`/teams/${teamId}/servers/${instance.serverId}`} className="hover:text-foreground">
-              {instance.serverName}
-            </Link>
-            <span>Odoo {instance.odooVersion}</span>
-          </>
-        ),
+      bar={{
+        breadcrumb: [{ label: "Instances", href: `/teams/${teamId}/instances` }, { label: instance.name }],
         actions: {
           secondary: manage ? [{ label: "Update now", onClick: () => setOpen("update"), disabled: removing }] : [],
           primary: { label: "Open Odoo", href: instance.url, disabled: removing },
           menu,
         },
       }}
+      header={{
+        title: instance.name,
+        pills: (
+          <>
+            <StatusPill status={statusWords.instance[instance.status]} />
+            {instance.production && <ProductionPill />}
+            <EditionPill edition={instance.edition} />
+          </>
+        ),
+        properties: [
+          {
+            icon: Globe,
+            label: "Address",
+            value: (
+              <a href={instance.url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                {instance.url}
+              </a>
+            ),
+          },
+          {
+            icon: Server,
+            label: "Server",
+            value: (
+              <Link href={`/teams/${teamId}/servers/${instance.serverId}`} className="hover:text-foreground hover:underline">
+                {instance.serverName}
+              </Link>
+            ),
+          },
+          { icon: Layers, label: "Version", value: `Odoo ${instance.odooVersion}` },
+        ],
+      }}
       tabs={instanceTabs(base, instance.production, role)}
     >
       {(backUp.error ?? restart.error) && (
-        <Alert variant="destructive">
+        <Alert variant="destructive" className="mt-4">
           <AlertDescription>{backUp.error ?? restart.error}</AlertDescription>
         </Alert>
       )}
       {notice?.on === pathname && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="pt-4 text-muted-foreground">
           {notice.text}
         </p>
       )}

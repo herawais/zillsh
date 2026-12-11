@@ -69,13 +69,13 @@ export function TeamMembers({
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col">
       <ListToolbar
         search={{ placeholder: "Search members", value: query, onChange: setQuery }}
         pager={{ total }}
       />
       {roleChange.error && (
-        <Alert variant="destructive">
+        <Alert variant="destructive" className="my-3">
           <AlertDescription>{roleChange.error}</AlertDescription>
         </Alert>
       )}
@@ -96,6 +96,7 @@ export function TeamMembers({
             cell: (member) =>
               editable(member) ? (
                 <NativeSelect
+                  size="sm"
                   aria-label={`Role of ${member.name}`}
                   value={member.role}
                   disabled={!hydrated || roleChange.pending}
@@ -146,7 +147,7 @@ export function TeamMembers({
       )}
 
       {invites && (
-        <section aria-label="Invites" className="flex flex-col gap-4 pt-4">
+        <section aria-label="Invites" className="flex flex-col gap-3 pt-6">
           <ListHeading
             title="Invites"
             count={invites.length}

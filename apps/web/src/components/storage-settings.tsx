@@ -61,15 +61,15 @@ export function StorageSettings({ teamId, storage }: { teamId: string; storage: 
   );
 
   return (
-    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col gap-5">
+    <form method="post" ref={formRef} onSubmit={onSubmit} className="flex flex-col">
       {error && (
-        <Alert variant="destructive">
+        <Alert variant="destructive" className="mt-4">
           <AlertTitle>The storage refused the check</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
       {saved && !pending && (
-        <Alert>
+        <Alert className="mt-4">
           <AlertTitle>Saved</AlertTitle>
           <AlertDescription>Zillsh wrote a test object to the bucket and deleted it again.</AlertDescription>
         </Alert>
@@ -84,7 +84,7 @@ export function StorageSettings({ teamId, storage }: { teamId: string; storage: 
           defaultValue: storage?.endpoint,
           placeholder: "https://s3.eu-central-1.amazonaws.com",
         })}
-        <div className="grid gap-[18px] sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           {field("region", "Region", { required: true, defaultValue: storage?.region, placeholder: "eu-central-1" })}
           {field("bucket", "Bucket", { required: true, defaultValue: storage?.bucket })}
         </div>
@@ -94,7 +94,7 @@ export function StorageSettings({ teamId, storage }: { teamId: string; storage: 
           { defaultValue: storage?.prefix, placeholder: "zill" },
           "Optional. Backups are stored under it, without slashes at either end.",
         )}
-        <div className="grid gap-[18px] sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           {field("accessKey", "Access key", { required: true, autoComplete: "off", defaultValue: storage?.accessKey })}
           {field(
             "secretKey",
@@ -113,7 +113,7 @@ export function StorageSettings({ teamId, storage }: { teamId: string; storage: 
         title="Scheduled backups to keep"
         description="The newest scheduled backup of each of the last days, weeks and months. Backups made by hand are never deleted."
       >
-        <div className="grid grid-cols-3 gap-[18px]">
+        <div className="grid grid-cols-3 gap-4">
           {field("keepDaily", "Daily", { type: "number", min: 0, max: 365, required: true, defaultValue: storage?.keepDaily ?? 7 })}
           {field("keepWeekly", "Weekly", { type: "number", min: 0, max: 104, required: true, defaultValue: storage?.keepWeekly ?? 4 })}
           {field("keepMonthly", "Monthly", { type: "number", min: 0, max: 120, required: true, defaultValue: storage?.keepMonthly ?? 3 })}

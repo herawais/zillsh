@@ -58,7 +58,7 @@ export function ServersList({
           {
             header: "Address",
             cell: (server) => (
-              <span className="font-mono text-[13px] text-secondary-foreground">
+              <span className="font-mono text-mono text-secondary-foreground">
                 {server.user}@{server.host}:{server.port}
               </span>
             ),

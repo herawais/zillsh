@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Panel, panelRow, panelRows } from "@/components/kit/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -45,7 +46,6 @@ export function ActivityFeed({
   limit?: number;
   title?: string;
 }) {
-  const headingId = useId();
   const key = `${teamId} ${instanceId} ${limit}`;
   // `since`: the newest id of the first list, so rows that arrive later stand out.
   const [list, setList] = useState<{ key: string; rows?: Activity[]; since?: string; failed?: boolean }>();
@@ -84,70 +84,71 @@ export function ActivityFeed({
   const filter = instanceId ? `?instanceId=${instanceId}` : "";
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-xl border bg-card p-5">
-      <h2 id={headingId} className="text-[15px] font-semibold">
-        {title}
-      </h2>
+    <Panel
+      title={title}
+      busy={!current?.rows && !current?.failed}
+      action={
+        <Link
+          href={`/teams/${teamId}/activity${filter}`}
+          aria-label="View all activity"
+          className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+        >
+          View all
+        </Link>
+      }
+    >
       {current?.rows ? (
         current.rows.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground">No activity yet.</p>
+          <p className="text-muted-foreground">No activity yet.</p>
         ) : (
           <ActivityItems rows={current.rows} since={current.since} />
         )
       ) : current?.failed ? (
-        <p className="text-[13px] text-muted-foreground">Activity could not be loaded.</p>
+        <p className="text-muted-foreground">Activity could not be loaded.</p>
       ) : (
-        <div aria-label="Loading activity" className="flex flex-col gap-3">
-          <Skeleton className="h-9" />
-          <Skeleton className="h-9" />
-          <Skeleton className="h-9" />
+        <div aria-label="Loading activity" className="flex flex-col gap-2">
+          <Skeleton className="h-7" />
+          <Skeleton className="h-7" />
+          <Skeleton className="h-7" />
         </div>
       )}
-      <Link
-        href={`/teams/${teamId}/activity${filter}`}
-        aria-label="View all activity"
-        className="self-start text-[13px] font-semibold text-primary underline-offset-4 hover:underline"
-      >
-        View all
-      </Link>
-    </section>
+    </Panel>
   );
 }
 
 /**
- * Activity rows, newest first: a dot, the message (a link when it has one), who
- * and when. Rows newer than `since` slide in. Shared by the feed and the team's
- * Overview, which gets its last 10 with the rest of the dashboard.
+ * Activity rows in a panel, newest first, 36px each: a dot, the message (a link
+ * when it has one), then who and when. Rows newer than `since` slide in. Shared
+ * by the feed and the team's Overview, which gets its last 10 with the rest of
+ * the dashboard.
  */
 export function ActivityItems({ rows, since }: { rows: Activity[]; since?: string }) {
   return (
-    <ol className="flex flex-col">
+    <ol className={panelRows}>
       {rows.map((row) => (
         <li
           key={row.id}
           className={cn(
-            "flex gap-3 border-t py-2.5 first:border-t-0 first:pt-0",
+            panelRow,
             since !== undefined &&
               newer(row.id, since) &&
               "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1",
           )}
         >
-          <span aria-hidden className={cn("mt-1.5 size-2 shrink-0 rounded-full", dotOf(row.kind))} />
-          <div className="flex min-w-0 flex-col gap-0.5">
-            {row.link ? (
-              <Link href={row.link} className="break-words hover:underline">
-                {row.message}
-              </Link>
-            ) : (
-              <span className="break-words">{row.message}</span>
-            )}
-            <span className="text-xs text-muted-foreground">
-              {row.actor && `${row.actor.name}, `}
-              <time dateTime={row.createdAt} title={new Date(row.createdAt).toLocaleString("en")}>
-                {timeAgo(row.createdAt)}
-              </time>
-            </span>
-          </div>
+          <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dotOf(row.kind))} />
+          {row.link ? (
+            <Link href={row.link} className="min-w-0 flex-1 break-words hover:underline">
+              {row.message}
+            </Link>
+          ) : (
+            <span className="min-w-0 flex-1 break-words">{row.message}</span>
+          )}
+          <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+            {row.actor && `${row.actor.name}, `}
+            <time dateTime={row.createdAt} title={new Date(row.createdAt).toLocaleString("en")}>
+              {timeAgo(row.createdAt)}
+            </time>
+          </span>
         </li>
       ))}
     </ol>

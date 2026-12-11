@@ -73,9 +73,9 @@ export function InstanceMail({ teamId, instanceId }: { teamId: string; instanceI
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground">
           Mail this instance sends is caught here instead of being delivered.
         </p>
         <Button
@@ -94,11 +94,12 @@ export function InstanceMail({ teamId, instanceId }: { teamId: string; instanceI
         </Alert>
       )}
       {mails === undefined ? (
-        !listError && <p className="text-sm text-muted-foreground">Loading the mail…</p>
+        !listError && <p className="text-muted-foreground">Loading the mail…</p>
       ) : mails.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No mail yet.</p>
+        <p className="text-muted-foreground">No mail yet.</p>
       ) : (
-        <Table>
+        // Edge to edge like every list, its first and last cells inset like the page's content.
+        <Table className="[&_td:first-child]:pl-(--inset) [&_td:last-child]:pr-(--inset) [&_th:first-child]:pl-(--inset) [&_th:last-child]:pr-(--inset)" containerClassName="-mx-(--inset) w-auto border-y">
           <TableHeader>
             <TableRow>
               <TableHead>Subject</TableHead>
@@ -160,17 +161,17 @@ function MailMessage({ mail }: { mail: Mail }) {
   const id = useId();
   const subject = mail.subject || "(no subject)";
   const text = (
-    <pre className="max-h-[32rem] overflow-auto rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
+    <pre className="max-h-[32rem] overflow-auto rounded-lg border bg-rail p-3 font-mono text-mono whitespace-pre-wrap">
       {mail.text || "This message has no text part."}
     </pre>
   );
 
   return (
-    <article aria-labelledby={`${id}-subject`} className="space-y-3 rounded-lg border p-4">
-      <h3 id={`${id}-subject`} className="text-base font-semibold">
+    <article aria-labelledby={`${id}-subject`} className="flex flex-col gap-3 rounded-xl border p-4">
+      <h3 id={`${id}-subject`} className="text-emphasis font-semibold">
         {subject}
       </h3>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
         <dt className="text-muted-foreground">From</dt>
         <dd className="break-all">{mail.from}</dd>
         <dt className="text-muted-foreground">To</dt>

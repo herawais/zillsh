@@ -72,10 +72,10 @@ function DownloadLinks({ teamId, backup }: { teamId: string; backup: BackupRef }
         </p>
       ) : links ? (
         <p className="flex gap-4 text-sm">
-          <a href={links.database} download className="font-semibold text-primary underline-offset-4 hover:underline">
+          <a href={links.database} download className="font-medium text-primary underline-offset-4 hover:underline">
             Database
           </a>
-          <a href={links.filestore} download className="font-semibold text-primary underline-offset-4 hover:underline">
+          <a href={links.filestore} download className="font-medium text-primary underline-offset-4 hover:underline">
             Files
           </a>
         </p>

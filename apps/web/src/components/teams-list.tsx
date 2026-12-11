@@ -40,7 +40,7 @@ export function TeamsList({
             header: "Base domain",
             cell: (team) =>
               team.baseDomain ? (
-                <span className="font-mono text-[13px] text-secondary-foreground">{team.baseDomain}</span>
+                <span className="font-mono text-mono text-secondary-foreground">{team.baseDomain}</span>
               ) : (
                 <span className="text-muted-foreground">Not set</span>
               ),

@@ -5,19 +5,21 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { InstanceCard } from "@/components/instance-card";
 import { CardGrid } from "@/components/kit/card-grid";
+import { EmptyState } from "@/components/kit/empty-state";
 import { ListHeading } from "@/components/kit/list-heading";
 import { ListPage } from "@/components/kit/list-page";
-import { Panel } from "@/components/kit/panel";
-import { StatTile, type TileNote } from "@/components/kit/stat-tile";
+import { PageContent } from "@/components/kit/page-content";
+import { Panel, panelRow, panelRows } from "@/components/kit/panel";
+import { Stat, StatStrip, type StatNote } from "@/components/kit/stat-strip";
 import { StatusPill } from "@/components/kit/status-pill";
 import { ActivityItems } from "@/components/live/activity-feed";
 import { useLiveEvents } from "@/components/live/use-live-events";
 import { ServersPanel, UpdatesPanel } from "@/components/overview-charts";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { timeAgo } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 type Overview = components["schemas"]["OverviewDto"];
 type Tiles = components["schemas"]["OverviewTilesDto"];
@@ -42,27 +44,25 @@ const problems: Record<Attention["kind"], string> = {
   "alert.memory": "Memory over 90 %",
 };
 
-const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** "View all", only when the list shows part of what there is. */
 const more = (total: number, href: string, name: string) => (total > SHOWN ? { href, name } : undefined);
 
 /**
- * The team's Overview, a dashboard (T-071): the page header with the counts, five
- * stat tiles, the servers' and the updates' charts, what needs attention beside
+ * The team's Overview, a dashboard (T-071): the page bar, the stat strip of five
+ * numbers, the servers' and the updates' charts, what needs attention beside
  * recent activity, and the production instances as cards. All of it comes from
  * GET /teams/{teamId}/overview, asked in the browser: every part shows its own
  * loading state until then. It asks again on the team's live events, at most
  * once every 5 seconds, and every minute for new readings. A team with no
- * servers and no instances gets one card that says where to start instead.
+ * servers and no instances gets one panel that says where to start instead.
+ * The team's name is in the sidebar.
  */
 export function TeamOverview({
   teamId,
-  teamName,
   canAddServers,
   canAddInstances,
 }: {
   teamId: string;
-  teamName: string;
   canAddServers: boolean;
   canAddInstances: boolean;
 }) {
@@ -72,49 +72,41 @@ export function TeamOverview({
   const empty = tiles && tiles.servers.total === 0 && tiles.instances.total === 0;
 
   return (
-    <ListPage
-      header={{
-        breadcrumb: [{ label: "Teams", href: "/teams" }, { label: teamName }],
-        title: teamName,
-        meta: tiles ? (
-          [counted(tiles.instances.total, "instance", "instances"), counted(tiles.servers.total, "server", "servers")].join(
-            " · ",
-          )
-        ) : failed ? undefined : (
-          <Skeleton className="h-4 w-36" />
-        ),
-      }}
-    >
+    <ListPage bar={{ breadcrumb: [{ label: "Overview" }] }}>
       {failed && !overview ? (
-        <p role="alert" className="rounded-xl border bg-card px-4 py-10 text-center text-destructive">
-          The Overview could not be loaded. Reload the page to try again.
-        </p>
+        <div className="-mx-(--inset) border-b">
+          <EmptyState state="error">The Overview could not be loaded. Reload the page to try again.</EmptyState>
+        </div>
       ) : empty ? (
-        <GetStarted base={base} canAddServers={canAddServers} canAddInstances={canAddInstances} />
+        <PageContent>
+          <GetStarted base={base} canAddServers={canAddServers} canAddInstances={canAddInstances} />
+        </PageContent>
       ) : (
         <>
-          <OverviewTiles base={base} tiles={tiles} />
-          <div className="grid gap-5 lg:grid-cols-2">
-            <ServersPanel series={overview?.serverSeries} />
-            <UpdatesPanel days={overview?.updatesPerDay} />
-          </div>
-          <div className="grid gap-5 lg:grid-cols-3">
-            <NeedsAttention
-              base={base}
-              items={overview?.attention}
-              total={overview?.attentionTotal ?? 0}
+          <OverviewStats base={base} tiles={tiles} />
+          <PageContent>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <ServersPanel series={overview?.serverSeries} />
+              <UpdatesPanel days={overview?.updatesPerDay} />
+            </div>
+            <div className="grid gap-4 lg:grid-cols-3">
+              <NeedsAttention
+                base={base}
+                items={overview?.attention}
+                total={overview?.attentionTotal ?? 0}
+                now={now}
+                className="lg:col-span-2"
+              />
+              <RecentActivity base={base} rows={overview?.activity} />
+            </div>
+            <ProductionInstances
+              teamId={teamId}
+              instances={overview?.production}
+              total={overview?.productionTotal}
               now={now}
-              className="lg:col-span-2"
+              canAddInstances={canAddInstances}
             />
-            <RecentActivity base={base} rows={overview?.activity} />
-          </div>
-          <ProductionInstances
-            teamId={teamId}
-            instances={overview?.production}
-            total={overview?.productionTotal}
-            now={now}
-            canAddInstances={canAddInstances}
-          />
+          </PageContent>
         </>
       )}
     </ListPage>
@@ -177,17 +169,17 @@ function useOverview(teamId: string) {
 }
 
 /**
- * The five stat tiles, in one row from `lg` (two rows below): the big number,
- * and a small line whose bad part is red or amber. `tiles` is undefined while
- * they load.
+ * The stat strip: five numbers in one band from `lg` (two rows below), each
+ * with its label and a note line whose bad part is red or amber. `tiles` is
+ * undefined while they load.
  */
-export function OverviewTiles({ base, tiles }: { base: string; tiles?: Tiles }) {
-  const bad = (count: number, text: string, tone: TileNote["bad"]): TileNote[] =>
+export function OverviewStats({ base, tiles }: { base: string; tiles?: Tiles }) {
+  const bad = (count: number, text: string, tone: StatNote["bad"]): StatNote[] =>
     count > 0 ? [{ text: `${count} ${text}`, bad: tone }] : [];
   const loading = !tiles;
   return (
-    <section aria-label="At a glance" className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-      <StatTile
+    <StatStrip label="At a glance">
+      <Stat
         label="Instances"
         loading={loading}
         value={tiles?.instances.running}
@@ -196,7 +188,7 @@ export function OverviewTiles({ base, tiles }: { base: string; tiles?: Tiles }) 
         }
         href={`${base}/instances`}
       />
-      <StatTile
+      <Stat
         label="Servers"
         loading={loading}
         value={tiles?.servers.ready}
@@ -205,7 +197,7 @@ export function OverviewTiles({ base, tiles }: { base: string; tiles?: Tiles }) 
         }
         href={`${base}/servers`}
       />
-      <StatTile
+      <Stat
         label="Backups"
         loading={loading}
         value={tiles?.backups.backedUp}
@@ -213,14 +205,14 @@ export function OverviewTiles({ base, tiles }: { base: string; tiles?: Tiles }) 
           tiles && [{ text: `of ${tiles.backups.total} production` }, ...bad(tiles.backups.overdue, "overdue", "warning")]
         }
       />
-      <StatTile
+      <Stat
         label="Alerts"
         loading={loading}
         value={tiles?.alerts.open}
         notes={tiles && [{ text: `${tiles.alerts.raised} raised in 24 hours` }]}
         href={`${base}/activity?kind=alert`}
       />
-      <StatTile
+      <Stat
         label="Updates"
         loading={loading}
         value={tiles?.updates.total}
@@ -231,26 +223,26 @@ export function OverviewTiles({ base, tiles }: { base: string; tiles?: Tiles }) 
           ]
         }
       />
-    </section>
+    </StatStrip>
   );
 }
 
 /** Rows standing in for a list while it loads. */
 function RowsSkeleton({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       {Array.from({ length: rows }, (_, n) => (
-        <Skeleton key={n} className="h-9" />
+        <Skeleton key={n} className="h-7" />
       ))}
     </div>
   );
 }
 
-const viewAll = "text-[13px] font-semibold text-primary underline-offset-4 hover:underline";
+const viewAll = "text-xs font-medium text-primary underline-offset-4 hover:underline";
 
 /**
- * What needs a person: each item's kind as a pill, its details linking where to
- * act, and since when. `items` is undefined while it loads.
+ * What needs a person, as 36px rows: each item's kind as a status, its details
+ * linking where to act, and since when. `items` is undefined while it loads.
  */
 export function NeedsAttention({
   base,
@@ -276,7 +268,7 @@ export function NeedsAttention({
       action={
         all && (
           <Link href={all.href} aria-label={all.name} className={viewAll}>
-            View all <span aria-hidden>→</span>
+            View all
           </Link>
         )
       }
@@ -289,12 +281,9 @@ export function NeedsAttention({
           Nothing needs attention
         </p>
       ) : (
-        <ul aria-label="What needs attention" className="flex flex-col">
+        <ul aria-label="What needs attention" className={panelRows}>
           {items.map((item) => (
-            <li
-              key={`${item.kind} ${item.link}`}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t py-2.5 first:border-t-0 first:pt-0"
-            >
+            <li key={`${item.kind} ${item.link}`} className={cn(panelRow, "flex-wrap gap-y-1")}>
               <span className="w-36 shrink-0">
                 <StatusPill status={problems[item.kind]} />
               </span>
@@ -304,7 +293,7 @@ export function NeedsAttention({
               <time
                 dateTime={item.since}
                 title={new Date(item.since).toLocaleString("en")}
-                className="shrink-0 text-[13px] text-muted-foreground"
+                className="shrink-0 text-xs text-muted-foreground tabular-nums"
               >
                 {timeAgo(item.since, now)}
               </time>
@@ -324,14 +313,14 @@ export function RecentActivity({ base, rows }: { base: string; rows?: Activity[]
       busy={!rows}
       action={
         <Link href={`${base}/activity`} aria-label="View all activity" className={viewAll}>
-          View all <span aria-hidden>→</span>
+          View all
         </Link>
       }
     >
       {!rows ? (
         <RowsSkeleton />
       ) : rows.length === 0 ? (
-        <p className="flex min-h-24 flex-1 items-center justify-center text-[13px] text-muted-foreground">No activity yet.</p>
+        <p className="flex min-h-24 flex-1 items-center justify-center text-muted-foreground">No activity yet.</p>
       ) : (
         <ActivityItems rows={rows} />
       )}
@@ -373,10 +362,7 @@ export function ProductionInstances({
             No production instances yet.{" "}
             {canAddInstances ? (
               <>
-                <Link
-                  href={`${base}/instances/new`}
-                  className="font-semibold text-primary underline-offset-4 hover:underline"
-                >
+                <Link href={`${base}/instances/new`} className="font-medium text-primary underline-offset-4 hover:underline">
                   New instance
                 </Link>
                 , or switch one to production in its Settings.
@@ -403,21 +389,16 @@ function GetStarted({
 }) {
   const step = (allowed: boolean, href: string, label: string) =>
     allowed ? (
-      <Link href={href} className="font-semibold text-primary underline-offset-4 hover:underline">
+      <Link href={href} className="font-medium text-primary underline-offset-4 hover:underline">
         {label}
       </Link>
     ) : (
-      <span className="font-semibold">{label}</span>
+      <span className="font-medium">{label}</span>
     );
   return (
-    <Card role="region" aria-label="Get started">
-      <CardHeader>
-        <CardTitle>
-          <h2>Get started</h2>
-        </CardTitle>
-        <CardDescription>This team has no servers and no instances yet.</CardDescription>
-      </CardHeader>
-      <CardContent>
+    <Panel title="Get started">
+      <p className="-mt-2 text-xs text-muted-foreground">This team has no servers and no instances yet.</p>
+      <div>
         <ol className="flex list-decimal flex-col gap-2 pl-5">
           <li>
             {step(canAddServers, `${base}/servers/new`, "Add server")}: an Ubuntu server, which Zillsh sets up to
@@ -429,9 +410,9 @@ function GetStarted({
           </li>
         </ol>
         {!(canAddServers && canAddInstances) && (
-          <p className="mt-3 text-[13px] text-muted-foreground">An owner or an admin of the team adds them.</p>
+          <p className="mt-3 text-xs text-muted-foreground">An owner or an admin of the team adds them.</p>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Panel>
   );
 }

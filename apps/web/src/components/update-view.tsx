@@ -77,13 +77,14 @@ export function UpdateView({
   ];
 
   return (
-    <div className="flex flex-col gap-5">
-      <section aria-label="Update" className="flex flex-col gap-4 rounded-xl border bg-card p-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-[15px] font-semibold">Update</h2>
+    // The update, its commits as 36px rows, then its log, which fills the rest of the height.
+    <div className="flex flex-1 flex-col pt-6">
+      <section aria-label="Update" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+        <div className="flex min-h-7 flex-wrap items-center gap-3">
+          <h2 className="text-emphasis font-semibold">Update</h2>
           <StatusPill status={statusWords.update[update.status]} />
           {active && (
-            <span className="text-[13px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               {update.currentStep ?? (update.status === "queued" ? "Waiting for the server" : "Starting")}
             </span>
           )}
@@ -92,18 +93,18 @@ export function UpdateView({
           {facts.map(([label, value]) => (
             <div key={label} className="min-w-0">
               <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="font-semibold [overflow-wrap:anywhere]">{value}</dd>
+              <dd className="font-medium [overflow-wrap:anywhere]">{value}</dd>
             </div>
           ))}
         </dl>
         {update.skippedUpgrades.length > 0 && (
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Not installed, so not upgraded: <span className="font-mono">{update.skippedUpgrades.join(", ")}</span>
           </p>
         )}
       </section>
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 pt-6">
         <ListHeading title="Repositories" count={update.repositories.length} />
         <DataList
           kind="secondary"
@@ -111,13 +112,13 @@ export function UpdateView({
             { header: "Repository", cell: (repository) => repository.name },
             {
               header: "Branch",
-              cell: (repository) => <span className="font-mono text-[13px] font-normal">{repository.branch}</span>,
+              cell: (repository) => <span className="font-mono text-mono font-normal">{repository.branch}</span>,
             },
             {
               header: "Commit",
               cell: (repository) => (
                 <span className="inline-flex max-w-xl gap-2 truncate font-normal">
-                  <span className="font-mono text-[13px] text-muted-foreground">{repository.commit.slice(0, 12)}</span>
+                  <span className="font-mono text-mono text-muted-foreground">{repository.commit.slice(0, 12)}</span>
                   {repository.commitMessage && <span className="truncate">{repository.commitMessage}</span>}
                 </span>
               ),
@@ -129,7 +130,9 @@ export function UpdateView({
         />
       </div>
 
-      <LogPanel log={update.log} label="Update log" />
+      <div className="flex flex-1 flex-col py-6">
+        <LogPanel log={update.log} label="Update log" fill />
+      </div>
     </div>
   );
 }

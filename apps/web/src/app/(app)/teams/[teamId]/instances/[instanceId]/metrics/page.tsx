@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { PageContent } from "@/components/kit/page-content";
 import { SectionSkeleton } from "@/components/kit/page-skeleton";
 import { InstanceMetrics } from "@/components/metrics";
 
@@ -17,5 +18,9 @@ export default function MetricsPage({ params }: Props) {
 
 async function Metrics({ params }: Props) {
   const { teamId, instanceId } = await params;
-  return <InstanceMetrics teamId={teamId} instanceId={instanceId} />;
+  return (
+    <PageContent>
+      <InstanceMetrics teamId={teamId} instanceId={instanceId} />
+    </PageContent>
+  );
 }

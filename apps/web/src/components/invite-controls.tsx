@@ -35,11 +35,12 @@ export function CreateInvite({ teamId, roles }: { teamId: string; roles: Role[] 
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-3">
       <form method="post" onSubmit={onSubmit} className="flex flex-wrap items-end gap-2">
         <Field className="w-auto">
           <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
-          <NativeSelect id={`${id}-role`} name="role" defaultValue="developer">
+          {/* 28px, in line with the button beside it. */}
+          <NativeSelect id={`${id}-role`} name="role" defaultValue="developer" size="sm">
             {roles.map((role) => (
               <NativeSelectOption key={role} value={role}>
                 {role}
@@ -47,7 +48,7 @@ export function CreateInvite({ teamId, roles }: { teamId: string; roles: Role[] 
             ))}
           </NativeSelect>
         </Field>
-        <Button type="submit" className="h-9 px-3.5 font-semibold" disabled={!hydrated || pending}>
+        <Button type="submit" disabled={!hydrated || pending}>
           {pending ? "Creating link…" : "Create invite link"}
         </Button>
       </form>

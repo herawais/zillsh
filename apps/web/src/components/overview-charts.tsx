@@ -36,7 +36,7 @@ function Swatch({ color, line = false }: { color: string; line?: boolean }) {
 
 function Legend({ items, line = false }: { items: { name: string; color: string }[]; line?: boolean }) {
   return (
-    <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+    <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
       {items.map((item) => (
         <li key={item.name} className="flex items-center gap-1.5">
           <Swatch color={item.color} line={line} />
@@ -72,7 +72,7 @@ function ChartSkeleton({ height }: { height: string }) {
 
 function Empty({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-[200px] flex-1 items-center justify-center text-center text-[13px] text-muted-foreground">
+    <div className="flex min-h-[200px] flex-1 items-center justify-center text-center text-xs text-muted-foreground">
       {children}
     </div>
   );
@@ -117,7 +117,7 @@ export function ServersPanel({ series }: { series?: Series[] }) {
         <div className="flex flex-col gap-3">
           <Legend line items={charted.map((server, n) => ({ name: server.name, color: SERIES_COLORS[n] }))} />
           {series.length > CHARTED && (
-            <p className="text-[13px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               The charts show the first {CHARTED} of {series.length} servers; the table lists them all.
             </p>
           )}
@@ -147,7 +147,7 @@ function ServerChart({ title, rows, config, axis = false }: { title: string; row
   const keys = Object.keys(config);
   return (
     <figure aria-labelledby={titleId} className="flex flex-col gap-1">
-      <figcaption id={titleId} className="text-[13px] font-medium">
+      <figcaption id={titleId} className="font-medium">
         {title}
       </figcaption>
       <ChartContainer config={config} className={cn("aspect-auto w-full", axis ? "h-[124px]" : "h-[100px]")}>
@@ -210,7 +210,7 @@ function ServersTable({ series }: { series: Series[] }) {
   const times = series[0].points.map((point) => point.t);
   return (
     <div className="max-h-[300px] overflow-auto rounded-lg border">
-      <table className="w-full text-[13px] tabular-nums">
+      <table className="w-full tabular-nums">
         <caption className="sr-only">CPU and memory of each server, every 15 minutes over the last 24 hours</caption>
         <thead className="sticky top-0 bg-card">
           <tr className="border-b text-left">
@@ -340,7 +340,7 @@ export function UpdatesPanel({ days }: { days?: Day[] }) {
 function UpdatesTable({ days }: { days: Day[] }) {
   return (
     <div className="max-h-[300px] overflow-auto rounded-lg border">
-      <table className="w-full text-[13px] tabular-nums">
+      <table className="w-full tabular-nums">
         <caption className="sr-only">Updates a day over the last 14 days</caption>
         <thead className="sticky top-0 bg-card">
           <tr className="border-b text-left">

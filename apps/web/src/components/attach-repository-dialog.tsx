@@ -54,7 +54,7 @@ export function RepositoryAccess({
     <div className="grid gap-4">
       <div className="grid gap-1.5">
         <CopyField label="Deploy key" value={repository.deployKey} />
-        <p className="text-[13px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Add it to the repository as a read-only deploy key (GitHub: Settings → Deploy keys).
         </p>
       </div>
@@ -62,7 +62,7 @@ export function RepositoryAccess({
         <div className="grid gap-3">
           <CopyField label="Webhook URL" value={repository.webhookUrl} />
           {repository.webhookSecret && <CopyField label="Webhook secret" value={repository.webhookSecret} />}
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Add a webhook with this URL and secret (GitHub: Settings → Webhooks). Content type{" "}
             <code className="font-mono">application/json</code>, push events only.
           </p>

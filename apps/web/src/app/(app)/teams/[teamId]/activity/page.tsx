@@ -30,7 +30,7 @@ export default function ActivityPage({ params, searchParams }: Props) {
 // arrives.
 async function Activity({ params, searchParams }: Props) {
   const [{ teamId }, query] = await Promise.all([params, searchParams]);
-  const team = await getTeam(teamId);
+  await getTeam(teamId); // a team the user is not in is not found
   const client = serverApi((await cookies()).toString());
   const { offset, limit } = pageOf(query.page);
   const search = one(query.q)?.trim() || undefined;
@@ -53,13 +53,7 @@ async function Activity({ params, searchParams }: Props) {
     instanceId && !known.some(({ id }) => id === instanceId) ? [{ id: instanceId, name: "A removed instance" }] : [];
 
   return (
-    <ListPage
-      header={{
-        breadcrumb: [{ label: team.name, href: `/teams/${teamId}` }, { label: "Activity" }],
-        title: "Activity",
-        meta: "Everything that happened in this team, newest first",
-      }}
-    >
+    <ListPage bar={{ breadcrumb: [{ label: "Activity" }] }}>
       <ActivityList
         rows={activity.data.map((row) => ({ ...row, when: when.format(new Date(row.createdAt)) }))}
         total={totalOf(activity.response)}

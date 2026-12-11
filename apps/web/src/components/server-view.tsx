@@ -1,17 +1,19 @@
 "use client";
 
+import { House, Terminal, User } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DeleteServerDialog } from "@/components/delete-server-dialog";
 import { DangerZone } from "@/components/kit/danger-zone";
 import { FormSection } from "@/components/kit/form-section";
-import { PageHeader } from "@/components/kit/page-header";
+import { PageContent } from "@/components/kit/page-content";
+import { Panel } from "@/components/kit/panel";
+import { RecordPage } from "@/components/kit/record-page";
 import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { LogPanel } from "@/components/log-panel";
 import { ServerMetrics } from "@/components/metrics";
 import { ConnectServer, InstallKey, type Run } from "@/components/connect-server";
 import { CopyField } from "@/components/copy-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useApiCall } from "@/hooks/use-api-call";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -39,7 +41,7 @@ export function ServerView({
   runs,
   canManage,
 }: {
-  team: { id: string; name: string };
+  team: { id: string };
   initialServer: Server;
   initialRun: Run | null;
   /** The page of the server's runs, with its toolbar. */
@@ -126,76 +128,61 @@ export function ServerView({
       : { menu: [deleteItem] };
 
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader
-        breadcrumb={[
-          { label: team.name, href: `/teams/${teamId}` },
-          { label: "Servers", href: `/teams/${teamId}/servers` },
-          { label: server.name },
-        ]}
-        title={server.name}
-        pills={<StatusPill status={statusWords.server[server.status]} />}
-        meta={
-          server.thisServer ? (
-            `This server (where Zillsh runs) · ${server.user}`
-          ) : (
-            <span className="font-mono">
-              {server.user}@{server.host}:{server.port}
-            </span>
-          )
-        }
-        actions={actions}
-      />
-      {bootstrap.error && (
-        <Alert variant="destructive">
-          <AlertDescription>{bootstrap.error}</AlertDescription>
-        </Alert>
-      )}
+    <RecordPage
+      bar={{ breadcrumb: [{ label: "Servers", href: `/teams/${teamId}/servers` }, { label: server.name }], actions }}
+      header={{
+        title: server.name,
+        pills: <StatusPill status={statusWords.server[server.status]} />,
+        properties: server.thisServer
+          ? [
+              { icon: House, label: "Where", value: "This server (where Zillsh runs)" },
+              { icon: User, label: "User", value: server.user },
+            ]
+          : [
+              {
+                icon: Terminal,
+                label: "SSH",
+                value: (
+                  <span className="font-mono text-mono">
+                    {server.user}@{server.host}:{server.port}
+                  </span>
+                ),
+              },
+            ],
+      }}
+    >
+      <PageContent>
+        {bootstrap.error && (
+          <Alert variant="destructive">
+            <AlertDescription>{bootstrap.error}</AlertDescription>
+          </Alert>
+        )}
 
-      <div className="flex flex-col gap-5">
         {server.facts && (
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <h2>Facts</h2>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-                {factLabels.map(([key, label]) => (
-                  <div key={key} className="contents">
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="font-mono">{server.facts?.[key] ?? "unknown"}</dd>
-                  </div>
-                ))}
-              </dl>
-            </CardContent>
-          </Card>
+          <Panel title="Facts">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
+              {factLabels.map(([key, label]) => (
+                <div key={key} className="contents">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="font-mono text-mono">{server.facts?.[key] ?? "unknown"}</dd>
+                </div>
+              ))}
+            </dl>
+          </Panel>
         )}
 
         {server.facts && <ServerMetrics teamId={teamId} serverId={serverId} />}
 
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2>
-                Latest run{run && `: ${run.playbook}, ${runStatus[run.status].toLowerCase()}`}
-              </h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {run ? (
-              <LogPanel log={run.log} label="Run log" />
-            ) : (
-              <p className="text-sm text-muted-foreground">No runs yet.</p>
-            )}
-          </CardContent>
-        </Card>
+        <Panel title={`Latest run${run ? `: ${run.playbook}, ${runStatus[run.status].toLowerCase()}` : ""}`}>
+          {run ? <LogPanel log={run.log} label="Run log" /> : <p className="text-muted-foreground">No runs yet.</p>}
+        </Panel>
+      </PageContent>
 
-        {runs}
+      {runs}
 
+      <div>
         <FormSection title="Connection">
-          <p className="text-sm">
+          <p>
             {server.hostKeyFingerprint ? (
               <>
                 Trusted host key: <span className="font-mono">{server.hostKeyFingerprint}</span>
@@ -207,7 +194,7 @@ export function ServerView({
           {server.thisServer ? (
             <>
               <CopyField label="Zillsh's public key" value={server.publicKey} />
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Zillsh&apos;s installer installed this key on the machine Zillsh runs on.
               </p>
             </>
@@ -235,6 +222,6 @@ export function ServerView({
       {canManage && (
         <DeleteServerDialog teamId={teamId} server={server} open={deleting} onOpenChange={setDeleting} />
       )}
-    </div>
+    </RecordPage>
   );
 }

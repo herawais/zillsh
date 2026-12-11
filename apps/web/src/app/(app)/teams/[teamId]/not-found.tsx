@@ -1,3 +1,4 @@
+import { PageMessage } from "@/components/kit/empty-state";
 import { ListPage } from "@/components/kit/list-page";
 
 // Shown for a page that does not exist, a team that does not exist, and a team the user
@@ -5,14 +6,12 @@ import { ListPage } from "@/components/kit/list-page";
 export default function TeamNotFound() {
   return (
     <ListPage
-      header={{
-        breadcrumb: [{ label: "Your teams", href: "/teams" }],
-        title: "Page not found",
-        meta: "This page does not exist, or you do not have access to it.",
+      bar={{
+        breadcrumb: [{ label: "Page not found" }],
         actions: { primary: { label: "Go to your teams", href: "/teams" } },
       }}
     >
-      {null}
+      <PageMessage>This page does not exist, or you do not have access to it.</PageMessage>
     </ListPage>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import { PageMessage } from "@/components/kit/empty-state";
 import { ListPage } from "@/components/kit/list-page";
 
 // Here rather than under [instanceId]: a segment's not-found catches what its
@@ -11,14 +12,12 @@ export default function InstanceNotFound() {
   const instances = `/teams/${teamId}/instances`;
   return (
     <ListPage
-      header={{
-        breadcrumb: [{ label: "Instances", href: instances }, { label: "Instance" }],
-        title: "Instance not found",
-        meta: "This instance does not exist in this team. It may have been removed.",
+      bar={{
+        breadcrumb: [{ label: "Instances", href: instances }, { label: "Instance not found" }],
         actions: { primary: { label: "Open the instances", href: instances } },
       }}
     >
-      {null}
+      <PageMessage>This instance does not exist in this team. It may have been removed.</PageMessage>
     </ListPage>
   );
 }
