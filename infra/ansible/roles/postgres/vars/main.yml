@@ -1,0 +1,3 @@
+# Known once "Read the version of the Postgres Ubuntu ships" has run: 16 on 24.04, 18 on 26.04.
+postgres_version: "{{ postgres_package.stdout | regex_replace('\\+.*$', '') }}"
+postgres_log: /var/log/postgresql/postgresql-{{ postgres_version }}-main.log

@@ -68,6 +68,8 @@ Variables: none beyond the common ones.
 
 Its first task on the server checks, without sudo, that the login user is root or has sudo without a password ("Check the login user can act as root"). If neither, the run fails before anything runs as root, with `The user <user> needs sudo without a password, or log in as root.` A run that passes the check returns the same result as before.
 
+It also checks that Postgres's cluster `main` answers on the unix socket of port 5432 ("Check Postgres's cluster main answers on port 5432"). If it doesn't, the run fails with `Postgres's cluster main (<version>) on port 5432 doesn't start.`, followed by the last 20 lines of the cluster's log ([server-layout.md](server-layout.md#postgress-cluster-is-checked)).
+
 Result:
 
 | Field | Example |

@@ -20,7 +20,7 @@ No user on the server may be named `zill`: that user's private group would be th
 | The Zillsh host itself | Can also be a managed server ("This server"): Zillsh's own install stays in `/opt/zillsh/`, beside `/opt/zill/` |
 | Shared Odoo source | `/opt/zill/src/<version>/odoo/`, for example `/opt/zill/src/17.0/odoo/`: a shallow clone of that branch of `github.com/odoo/odoo`, made by the first deploy of the version on the server |
 | Shared group | `zill`. Every instance user is a member |
-| Postgres | One native cluster from the Ubuntu package, the version that release ships (see [By Ubuntu release](#by-ubuntu-release)): `main`, on port 5432. The postgres role creates `main` when the package didn't, beside the Zillsh installer's own cluster on 5433 ("This server" without Docker) |
+| Postgres | One native cluster from the Ubuntu package, the version that release ships (see [By Ubuntu release](#by-ubuntu-release)): `main`, on port 5432, run by its own unit `postgresql@<version>-main`. The postgres role creates `main` when the package didn't, beside the Zillsh installer's own cluster on 5433 ("This server" without Docker). See [Postgres's cluster is checked](#postgress-cluster-is-checked) |
 | Nginx | From the Ubuntu package. Zillsh's vhosts are named `zill-*` and Zillsh touches no others |
 | uv | `/opt/zill/uv/<version>/`, linked from `/usr/local/bin/uv` and `/usr/local/bin/uvx` |
 | Python for Odoo | `/opt/zill/python/`, installed by `uv` as root: one interpreter per Python version the supported Odoo versions need (3.10 for 16.0 and 17.0, 3.12 for 18.0 and 19.0). Readable by everyone, writable by root only. No system Python is used for Odoo |
@@ -34,6 +34,12 @@ No user on the server may be named `zill`: that user's private group would be th
 The shared source belongs to root and is readable by the `zill` group. No instance can write to it. Odoo Enterprise is not shared: it is one of an instance's attached repositories, checked out in that instance's home.
 
 **Updating the shared source changes the code under every instance of that version on the server, production included.** It is therefore its own explicit action and never part of an update.
+
+### Postgres's cluster is checked
+
+On Ubuntu the unit `postgresql` is only an umbrella: it runs `/bin/true`, and succeeds whether its clusters start or not. So the bootstrap starts and enables the cluster's own unit, `postgresql@<version>-main`, beside the umbrella, then checks the cluster answers: as `postgres`, `psql -c 'select 1'` through the unix socket of port 5432, retried for about 10 seconds while it comes up.
+
+A cluster that can't start (a broken certificate, say) fails the bootstrap there, with "Postgres's cluster main (<version>) on port 5432 doesn't start." and the last 20 lines of `/var/log/postgresql/postgresql-<version>-main.log`. The server never becomes ready, instead of its first instance failing to reach Postgres.
 
 ## By Ubuntu release
 
