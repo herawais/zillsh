@@ -181,7 +181,7 @@ export const LISTING_PROBLEMS = {
   private_https:
     "Zillsh can't read this repository over HTTPS. Attach it with its SSH address and a deploy key.",
   private_address:
-    "Zillsh doesn't read HTTPS repositories on private addresses. Attach it with its SSH address.",
+    "Zillsh doesn't list repositories on private addresses. Type the branch's name.",
   unreachable: "The git host couldn't be reached. Try again later.",
 } as const;
 export type ListingProblem = keyof typeof LISTING_PROBLEMS;

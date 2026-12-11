@@ -3,7 +3,6 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  NotImplementedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
@@ -28,6 +27,7 @@ import type {
 import { type Instance, Repository } from './entities.js';
 import { isBranchName, isHttpsUrl, repositoryName } from './git.js';
 import { listHttpBranches } from './git-http.js';
+import { listSshBranches } from './git-ssh.js';
 import { type BranchListing, ListingError } from './git-refs.js';
 import { inOrder } from './convergence.js';
 import {
@@ -103,7 +103,11 @@ export class RepositoriesService {
     return this.listing(() =>
       isHttpsUrl(repository.url)
         ? listHttpBranches(repository.url, this.production)
-        : this.sshListing(),
+        : listSshBranches(
+            repository.url,
+            this.secrets.decrypt(repository.deployPrivateKey), // in memory, then a 0600 file for the listing
+            this.production,
+          ),
     );
   }
 
@@ -116,14 +120,6 @@ export class RepositoriesService {
         throw new UnprocessableEntityException(error.message);
       throw error;
     }
-  }
-
-  // Not built yet: listing over SSH needs the ssh2 package, which isn't a
-  // dependency (see T-081's Notes).
-  private sshListing(): Promise<BranchListing> {
-    throw new NotImplementedException(
-      "Zillsh can't list an SSH repository's branches yet. Type the branch's name.",
-    );
   }
 
   /** Stores it with a new deploy key and webhook secret. Queues nothing: "Deploy it" is an Update now. */
