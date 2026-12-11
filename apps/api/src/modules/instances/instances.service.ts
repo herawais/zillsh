@@ -26,6 +26,7 @@ import type {
 import { Instance } from './entities.js';
 import { allowed } from './permissions.js';
 import { defaultHostname, domainProblem, newId } from './rules.js';
+import { lockReadyServer } from './server-ready.js';
 import {
   type Inserted,
   INSTANCE_ID,
@@ -283,6 +284,7 @@ export class InstancesService {
           );
         if (instance.status === 'removing')
           throw new ConflictException('This instance is already being removed');
+        await lockReadyServer(manager, instance.serverId);
         const run = await manager.save(
           manager.create(Run, {
             serverId: instance.serverId,

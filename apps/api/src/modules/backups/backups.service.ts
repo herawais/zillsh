@@ -20,6 +20,7 @@ import {
 } from '../../engine/jobs.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { Instance } from '../instances/entities.js';
+import { lockReadyServer } from '../instances/server-ready.js';
 import { instanceLink } from '../instances/views.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Run } from '../servers/entities.js';
@@ -179,6 +180,7 @@ export class BackupsService {
           throw new ConflictException(
             'Only a running instance can be backed up',
           );
+        await lockReadyServer(manager, instance.serverId);
 
         const run = await manager.save(
           manager.create(Run, {
@@ -262,6 +264,7 @@ export class BackupsService {
         throw new ConflictException(
           'An update, a settings change or a restart of this instance is queued or running: restore once it finishes',
         );
+      await lockReadyServer(manager, instance.serverId);
       const run = await manager.save(
         manager.create(Run, {
           serverId: instance.serverId,

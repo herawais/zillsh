@@ -850,13 +850,15 @@ export class SavedSettingsDto {
  * Why a settings save or a restart answers 409: `conflict`, the file changed
  * since the editor loaded it (a stale basedOn); `no_database`, no update has
  * created the database yet; `busy`, a run is active on the instance;
- * `removing`, it is being removed.
+ * `removing`, it is being removed; `server_not_ready`, its server is `new`
+ * (its connection was edited, and it waits for a bootstrap).
  */
 export const CONFLICT_CODES = [
   'conflict',
   'no_database',
   'busy',
   'removing',
+  'server_not_ready',
 ] as const;
 export type ConflictCode = (typeof CONFLICT_CODES)[number];
 
@@ -872,7 +874,7 @@ export class InstanceConflictDto {
   @ApiProperty({
     enum: CONFLICT_CODES,
     description:
-      'conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed',
+      'conflict: the file changed since it was loaded (a stale basedOn). no_database: no update has created the database yet. busy: a run is active on the instance. removing: it is being removed. server_not_ready: its server is new, waiting for a bootstrap after its connection changed',
   })
   code: ConflictCode;
 }

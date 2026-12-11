@@ -37,6 +37,7 @@ import {
 } from './entities.js';
 import { repositoryName } from './git.js';
 import { newAdminPassword } from './rules.js';
+import { lockReadyServer } from './server-ready.js';
 import { toUpgrade } from './upgrade.js';
 import {
   instanceLink,
@@ -156,6 +157,7 @@ export class UpdatesService {
     instance: Instance,
     request: UpdateRequest,
   ): Promise<Inserted> {
+    await lockReadyServer(manager, instance.serverId);
     const run = await manager.save(
       manager.create(Run, {
         serverId: instance.serverId,

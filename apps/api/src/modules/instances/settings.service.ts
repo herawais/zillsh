@@ -20,6 +20,7 @@ import { SecretBox } from '../secrets/secret-box.js';
 import { Run } from '../servers/entities.js';
 import type { Role } from '../teams/roles.js';
 import { conflict } from './conflict.js';
+import { lockReadyServer } from './server-ready.js';
 import { inOrder } from './convergence.js';
 import type {
   RestartDto,
@@ -209,6 +210,7 @@ export class SettingsService {
         );
       if (outcome === 'unchanged') return null;
 
+      await lockReadyServer(manager, instance.serverId);
       const run = await manager.save(
         manager.create(Run, {
           serverId: instance.serverId,
@@ -287,6 +289,7 @@ export class SettingsService {
             'busy',
             'Something is running on this instance: restart it once that finishes',
           );
+        await lockReadyServer(manager, instance.serverId);
         const run = await manager.save(
           manager.create(Run, {
             serverId: instance.serverId,
