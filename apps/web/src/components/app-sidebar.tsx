@@ -93,6 +93,10 @@ function AppSidebar({ ref, teamSwitcher }: { ref: Ref<HTMLElement>; teamSwitcher
           // Below 1024px: a sheet over the page, hidden until the menu button opens it.
           "max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:invisible max-lg:-translate-x-full max-lg:transition-[translate,visibility] max-lg:duration-200 motion-reduce:transition-none",
           "max-lg:data-[sheet=open]:visible max-lg:data-[sheet=open]:translate-x-0 max-lg:data-[sheet=open]:shadow-popover",
+          // Opening, it is visible at once, so it can take focus: a transition of
+          // visibility would keep it hidden for its first frame. Closing, it stays
+          // visible while it slides out.
+          "max-lg:motion-safe:data-[sheet=open]:transition-[translate]",
           // From 1024px: beside the page, sticky, 48px of icons when collapsed.
           "lg:sticky lg:top-0 lg:h-svh lg:collapsed:w-12 lg:collapsed:px-1.5",
         )}

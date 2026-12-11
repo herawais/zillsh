@@ -15,6 +15,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { readSidebarCollapsed as readCollapsed, SIDEBAR_COOKIE } from "@/lib/sidebar";
@@ -107,7 +108,9 @@ export function SidebarProvider({
 
   const toggleCollapsed = useCallback(() => setSidebarCollapsed(!readCollapsed()), []);
   const closeSheet = useCallback(() => {
-    setSheetOpen(false);
+    // Committed at once: until then the page, the menu button with it, is inert and
+    // can't take focus back.
+    flushSync(() => setSheetOpen(false));
     trigger.current?.focus();
     trigger.current = null;
   }, []);

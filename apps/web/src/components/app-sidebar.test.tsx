@@ -206,11 +206,20 @@ test("below 1024px the top bar's menu button opens it as a sheet: the page and t
   expect(document.querySelector("[data-content]")!.contains(topBar)).toBe(true);
   expect(sidebar.contains(document.activeElement)).toBe(true);
 
+  // A browser refuses focus inside an inert page (jsdom doesn't): the page is no longer
+  // inert when the button takes focus back.
+  let inertWhenFocused: boolean | undefined;
+  const focus = menu.focus.bind(menu);
+  menu.focus = () => {
+    inertWhenFocused = document.querySelector("[data-content]")!.hasAttribute("inert");
+    focus();
+  };
   act(() => {
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   });
   expect(sidebar.hasAttribute("data-sheet")).toBe(false);
   expect(document.querySelector("[data-content]")!.hasAttribute("inert")).toBe(false);
+  expect(inertWhenFocused).toBe(false);
   expect(document.activeElement).toBe(menu);
 });
 
