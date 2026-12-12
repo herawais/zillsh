@@ -21,7 +21,7 @@ V1 is done when M0 to M6 are done. The owner plans one milestone at a time: only
 | **M15 A compact dashboard** (done) | A left sidebar, a slim page bar, 13px text and 36px rows, hairline lists, a glyph and a word for each status, Instances as a list, and ⌘K with shortcuts, like Linear |
 | **M16 Fixes and quick wins** | Add forms start empty after a delete. Servers can be edited. Attaching a repository offers its branches. A failed server or instance offers Retry |
 | **M17 Domains** | Several domains per instance, each unique across Zillsh, with certificate status, renewal and a DNS check |
-| **M18 Instance tools** | A Database tab, logging in to Odoo as any user, and a log viewer with search, levels, wrapping and download |
+| **M18 Instance tools** | A Database tab, logging in to Odoo as any user, a log viewer with search, levels, wrapping and download, and removal that asks what to delete |
 | **M19 Several backup storages** | A team has several storages, and each instance backs up to the one it chooses |
 | **M13 Install without Docker** (done) | `install.sh --mode native` installs Zillsh on the host: Node, PostgreSQL 18 and Redis 8 pinned from upstream, systemd units, Nginx with a domain |
 
