@@ -70,7 +70,7 @@ The owner's answers are marked (owner). The rest are the coordinator's calls, op
 ### The other features
 
 20. **Domains and HTTPS:** certificates come from cert-manager. One per domain, so a bad one holds up no other, proven the way the operator's issuer does it, and renewed by cert-manager, so Zillsh only reads them (M32). The team's Let's Encrypt and Cloudflare certificate settings apply to servers only.
-21. **Backups** use the same storages and the same files, so they move both ways: a backup from a server starts an instance in the cluster, which is how to move one there. The other way needs a server with Postgres 18 (Ubuntu 26.04). Removing an instance in the cluster can't keep its database or filestore: a final backup does that (M32). An SFTP folder must be reachable from the cluster.
+21. **Backups** use the same storages and the same files, so they move both ways: a backup from a server starts an instance in the cluster, which is how to move one there. The other way needs a server with Postgres 18 (Ubuntu 26.04). Removing an instance in the cluster can't keep its database or filestore: a final backup does that (M32). A restore into an instance that isn't marked Production neutralizes the data in the cluster; on a server it doesn't, and stays so (owner, 2026-12-23). An SFTP folder must be reachable from the cluster.
 22. **Logs** come from the running pods. A deleted pod's log is gone unless the cluster collects logs, where a server's journal keeps it.
 23. **The web shell** opens in one of Odoo's pods, as Odoo's own user, and can't write to the release.
 24. **Caught mail** goes to one Mailpit in the namespace, which instances can only send to.
