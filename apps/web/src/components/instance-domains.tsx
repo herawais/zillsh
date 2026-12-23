@@ -3,7 +3,7 @@
 import { CornerUpRight, Globe, Radar, ShieldCheck, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useId, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useId, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { LogPanel } from "@/components/log-panel";
 import type { MenuItem } from "@/components/kit/actions-menu";
 import { ConfirmDialog } from "@/components/kit/confirm-dialog";
@@ -32,14 +32,25 @@ import { useRunLog } from "@/hooks/use-run-log";
 import { api } from "@/lib/api/client";
 import { apiErrorMessage, orThrow } from "@/lib/api/error-message";
 import type { components } from "@/lib/api/schema";
+import { certificateWaiting } from "@/lib/cluster";
 import { fieldErrors } from "@/lib/field-errors";
 import { formatDay, timeAgo } from "@/lib/format";
 
 type Domain = components["schemas"]["DomainDto"];
 type DomainsRun = components["schemas"]["DomainsRunDto"];
-type Instance = { id: string; name: string; serverId: string; serverName: string; removing: boolean };
+type Instance = {
+  id: string;
+  name: string;
+  serverId: string;
+  serverName: string;
+  removing: boolean;
+  /** In the cluster Zillsh runs in: cert-manager gets the certificates. For its words alone. */
+  cluster: boolean;
+  /** Whether Renew works on a certificate it has: `supports`, false where cert-manager renews. */
+  renewCertificates: boolean;
+};
 
-/** Fewer days than this before expiry mean certbot's automatic renewal is failing (decision 0009, point 10). */
+/** Fewer days than this before expiry mean the automatic renewal is failing (decision 0009, point 10). */
 const EXPIRING_DAYS = 14;
 
 const firstLine = (text: string | null | undefined) =>
@@ -63,7 +74,7 @@ export const runActive = (run: DomainsRun | null) => run?.status === "queued" ||
 
 /**
  * An instance's Domains tab (decision 0009): its domains, main first, each with
- * its role, its certificate (hidden for a team without Let's Encrypt) and its
+ * its role, its certificate (hidden when the API says they get none) and its
  * last DNS check. Owners and admins add domains (the tab's action), and from a
  * row's "⋯" make one main, switch its redirect, renew its certificate or remove
  * it; anyone checks DNS, there or beside a failed certificate. Each change
@@ -71,7 +82,8 @@ export const runActive = (run: DomainsRun | null) => run?.status === "queued" ||
  * shows a banner; changes wait while it runs. The page refreshes when the
  * stream says the domains changed (LiveProvider), and once the run's log ends.
  * A certificate proven through Cloudflare's DNS says so, and a domain behind
- * Cloudflare's proxy has its hint (M21).
+ * Cloudflare's proxy has its hint (M21). In the cluster, cert-manager gets and
+ * renews them, and one still missing may come by itself (decision 0017).
  */
 export function InstanceDomains({
   teamId,
@@ -79,7 +91,7 @@ export function InstanceDomains({
   domains,
   run,
   failedStep,
-  letsEncrypt,
+  https,
   canChange,
   canSeeIntegrations,
   now,
@@ -91,8 +103,8 @@ export function InstanceDomains({
   run: DomainsRun | null;
   /** The step a failed run stopped at, from its log, when known. */
   failedStep: string | null;
-  /** Whether the team gets Let's Encrypt certificates: without, no certificate column and no renewal. */
-  letsEncrypt: boolean;
+  /** Whether these domains get certificates, as the API says: without, no certificate column and none to ask for. */
+  https: boolean;
   /** Owners and admins: add, make main, redirect, renew and remove. */
   canChange: boolean;
   /** Owners and admins: a hint's "Settings → Integrations" links there; developers, who can't open it, read it as text. */
@@ -207,7 +219,7 @@ export function InstanceDomains({
             },
       );
     }
-    if (canChange && letsEncrypt) {
+    if (canChange && https && (domain.certificate !== "issued" || instance.renewCertificates)) {
       items.push({
         label: domain.certificate === "issued" ? "Renew certificate" : "Get certificate",
         icon: ShieldCheck,
@@ -235,7 +247,7 @@ export function InstanceDomains({
       header: "Role",
       cell: (domain) => <span className={domain.main ? "font-medium" : "text-muted-foreground"}>{roleOf(domain)}</span>,
     },
-    ...(letsEncrypt
+    ...(https
       ? [
           {
             header: "Certificate",
@@ -243,6 +255,7 @@ export function InstanceDomains({
               <Certificate
                 domain={domain}
                 now={now}
+                cluster={instance.cluster}
                 checking={checking(domain)}
                 onCheck={hydrated ? () => void check(domain) : undefined}
               />
@@ -293,7 +306,11 @@ export function InstanceDomains({
         <ListHeading
           title="Domains"
           count={domains.length}
-          description="The main domain is the instance's address. The others serve Odoo too, or redirect to the main domain."
+          description={`The main domain is the instance's address. The others serve Odoo too, or redirect to the main domain.${
+            instance.cluster && https
+              ? " cert-manager gets and renews their certificates: a missing one comes by itself once its DNS is right."
+              : ""
+          }`}
           action={
             canChange && (
               <Button variant="outline" disabled={locked} onClick={() => setAdding(true)}>
@@ -350,7 +367,7 @@ export function InstanceDomains({
             teamId={teamId}
             instance={instance}
             mainDomain={domains.find((domain) => domain.main)?.name ?? null}
-            letsEncrypt={letsEncrypt}
+            https={https}
             open={adding}
             onOpenChange={setAdding}
             onAdded={(name, runId) => changed(`${name} is added.`, runId)}
@@ -358,7 +375,7 @@ export function InstanceDomains({
           <ConfirmDialog
             title={`Remove ${removing?.name ?? ""}?`}
             description={`${instance.name} stops answering at ${removing?.name ?? "it"}${
-              letsEncrypt ? ", and its certificate is deleted from the server" : ""
+              https ? `, and its certificate is deleted${instance.cluster ? "" : " from the server"}` : ""
             }. Its DNS records stay as they are.`}
             confirmLabel="Remove domain"
             destructive
@@ -387,15 +404,19 @@ export function provenBy(domain: Pick<Domain, "certificateChallenge">): string |
  * A domain's certificate: its expiry once issued (a warning when fewer than 14
  * days are left, or when a renewal failed and the old one is still served),
  * and "via Cloudflare DNS" when it was proven there; Failed, with the error's
- * first line and Check DNS beside it, since DNS is the usual cause; or None.
+ * first line, which opens all of it, and Check DNS beside it, since DNS is the
+ * usual cause; or None. In the cluster, one cert-manager still waits for is
+ * Waiting, not Failed: it may come by itself.
  */
 function Certificate({
   domain,
+  cluster,
   now,
   checking,
   onCheck,
 }: {
   domain: Domain;
+  cluster: boolean;
   now: number;
   checking: boolean;
   /** Check DNS, once the page can run it. */
@@ -403,13 +424,23 @@ function Certificate({
 }) {
   const error = firstLine(domain.certificateError);
   if (domain.certificate === "failed") {
+    const waiting = cluster && certificateWaiting(domain.certificateError);
     return (
       <span className="flex items-center gap-2">
-        <StatusPill status={statusWords.certificate.failed} />
+        <StatusPill status={waiting ? "Waiting" : statusWords.certificate.failed} />
         {error && (
-          <span className="max-w-48 truncate text-muted-foreground" title={domain.certificateError ?? undefined}>
-            {error}
-          </span>
+          <CertificateError
+            domain={domain}
+            next={
+              !cluster
+                ? undefined
+                : waiting
+                  ? "cert-manager keeps trying: the certificate comes by itself once the domain's DNS is right."
+                  : "cert-manager tries again later. Get certificate, in the row's menu, asks at once."
+            }
+          >
+            <span className="max-w-48 truncate text-muted-foreground">{error}</span>
+          </CertificateError>
         )}
         <Button type="button" variant="outline" size="xs" disabled={!onCheck || checking} onClick={onCheck}>
           {checking ? "Checking…" : "Check DNS"}
@@ -423,10 +454,11 @@ function Certificate({
   const proof = provenBy(domain);
   if (error) {
     return (
-      <span className="flex items-center gap-2" title={domain.certificateError ?? undefined}>
+      <span className="flex items-center gap-2">
         <StatusPill status="Renewal failed" />
         {day && <span className="text-muted-foreground">Expires {day}</span>}
         {proof && <span className="text-muted-foreground">{proof}</span>}
+        <CertificateError domain={domain}>Why</CertificateError>
       </span>
     );
   }
@@ -440,6 +472,27 @@ function Certificate({
       {pill}
       <span className="text-muted-foreground">{proof}</span>
     </span>
+  );
+}
+
+/** What a certificate's error says, all of it, wrapped, and what comes next; opened by `children`, in its row. */
+function CertificateError({ domain, next, children }: { domain: Domain; next?: string; children: ReactNode }) {
+  const hydrated = useHydrated();
+  const label = `Certificate error of ${domain.name}`;
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={<Button variant="link" className="h-auto p-0 font-normal" />}
+        aria-label={label}
+        disabled={!hydrated}
+      >
+        {children}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80" aria-label={label}>
+        <p className="max-h-64 overflow-y-auto [overflow-wrap:anywhere] whitespace-pre-line">{domain.certificateError}</p>
+        {next && <p className="text-xs text-muted-foreground">{next}</p>}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -548,7 +601,7 @@ function AddDomainDialog({
   teamId,
   instance,
   mainDomain,
-  letsEncrypt,
+  https,
   open,
   onOpenChange,
   onAdded,
@@ -556,7 +609,7 @@ function AddDomainDialog({
   teamId: string;
   instance: Instance;
   mainDomain: string | null;
-  letsEncrypt: boolean;
+  https: boolean;
   open: boolean;
   onOpenChange(open: boolean): void;
   onAdded(name: string, runId: string | null): void;
@@ -570,7 +623,7 @@ function AddDomainDialog({
             teamId={teamId}
             instance={instance}
             mainDomain={mainDomain}
-            letsEncrypt={letsEncrypt}
+            https={https}
             onAdded={(name, runId) => {
               onOpenChange(false);
               onAdded(name, runId);
@@ -586,13 +639,13 @@ function AddDomainForm({
   teamId,
   instance,
   mainDomain,
-  letsEncrypt,
+  https,
   onAdded,
 }: {
   teamId: string;
   instance: Instance;
   mainDomain: string | null;
-  letsEncrypt: boolean;
+  https: boolean;
   onAdded(name: string, runId: string | null): void;
 }) {
   const hydrated = useHydrated();
@@ -634,8 +687,9 @@ function AddDomainForm({
       <DialogHeader>
         <DialogTitle>Add a domain to {instance.name}</DialogTitle>
         <DialogDescription>
-          Point its DNS to {instance.serverName} first{letsEncrypt ? ", so Let's Encrypt can check it" : ""}. Adding it
-          updates the server&apos;s site in a few seconds, without restarting Odoo.
+          {instance.cluster
+            ? `Point its DNS to the cluster's Ingress controller first${https ? ", so cert-manager can get its certificate" : ""}. Adding it doesn't restart Odoo.`
+            : `Point its DNS to ${instance.serverName} first${https ? ", so Let's Encrypt can check it" : ""}. Adding it updates the server's site in a few seconds, without restarting Odoo.`}
         </DialogDescription>
       </DialogHeader>
       <Field data-invalid={nameError ? true : undefined}>

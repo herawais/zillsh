@@ -5,6 +5,7 @@ import { InstanceDomains } from "@/components/instance-domains";
 import { SectionSkeleton } from "@/components/kit/page-skeleton";
 import { Supported } from "@/components/supported";
 import { serverApi } from "@/lib/api/client";
+import { inCluster } from "@/lib/cluster";
 import { getTeam } from "@/lib/current-user";
 import { getInstance, getRunFailure } from "@/lib/instance";
 import { requestTime } from "@/lib/request-time";
@@ -48,11 +49,13 @@ async function Domains({ params }: Props) {
         serverId: instance.serverId,
         serverName: instance.serverName,
         removing: instance.status === "removing",
+        cluster: inCluster(instance),
+        renewCertificates: instance.supports.renewCertificates,
       }}
       domains={domains.data.domains}
       run={run}
       failedStep={failure?.step ?? null}
-      letsEncrypt={team.tls === "letsencrypt"}
+      https={domains.data.https}
       canChange={canManageInstances(team.role)}
       canSeeIntegrations={canManageIntegrations(team.role)}
       now={now}

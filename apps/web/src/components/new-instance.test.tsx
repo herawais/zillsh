@@ -210,7 +210,7 @@ const groups: BackupGroup[] = [
   { key: "removed:old-shop", label: "old-shop (removed)", backups: [{ id: "b0", label: "Dec 1, 2026, 10:00 AM UTC", filestore: true }] },
 ];
 
-test("the volume's size is asked for on the cluster only; a backup starts an instance on a server only", async () => {
+test("the volume's size is asked for on the cluster only, for a new database and for one from a backup", async () => {
   get.mockResolvedValue({ data: undefined, response: { ok: false, status: 404 } });
   post.mockResolvedValue({ error: { statusCode: 409, message: "k8s is not ready" }, response: { ok: false, status: 409 } });
   const cluster = { id: "k1", name: "k8s", kind: "cluster" as const };
@@ -223,7 +223,7 @@ test("the volume's size is asked for on the cluster only; a backup starts an ins
   fireEvent.change(server(), { target: { value: "k1" } });
   expect(volume()).toHaveProperty("value", "10");
   expect(volume()!.closest("[data-slot=field]")!.textContent).toContain("It can't be changed later.");
-  expect(screen.getByText(/Off: it can't send any mail/)).toBeDefined();
+  expect(screen.getByText(/a backup runs daily.*Off: it can't send any mail/)).toBeDefined();
 
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "shop" } });
   fireEvent.change(volume()!, { target: { value: "25" } });
@@ -232,16 +232,18 @@ test("the volume's size is asked for on the cluster only; a backup starts an ins
   expect(server().getAttribute("aria-invalid")).toBe("true");
 
   await act(async () => fireEvent.click(screen.getByRole("radio", { name: /^A backup/ })));
-  expect(server().textContent).toBe("web-1web-2");
+  expect(server()).toHaveProperty("value", "k1");
+  expect(volume()).toHaveProperty("value", "25");
+  expect(document.body.textContent).not.toMatch(/its mail is caught/);
+  fireEvent.change(server(), { target: { value: "s1" } });
   expect(volume()).toBeNull();
+  expect(screen.getByText(/A backup made in the cluster needs Postgres 18/)).toBeDefined();
 
   rerender(
     <NewInstanceForm key="only" teamId="t1" breadcrumb={breadcrumb} servers={[cluster]} baseDomain="zill.test" backups={groups} backupId="b1" />,
   );
-  const backup = screen.getByRole("radio", { name: /^A backup/ });
-  expect(backup.hasAttribute("data-disabled")).toBe(true);
-  expect(backup.getAttribute("aria-checked")).toBe("false");
-  expect(screen.getByText(/It needs a ready server/)).toBeDefined();
+  expect(screen.getByRole("radio", { name: /^A backup/ }).getAttribute("aria-checked")).toBe("true");
+  expect(volume()).toHaveProperty("value", "10");
 });
 
 type Preview = components["schemas"]["BackupInstanceDto"];

@@ -67,23 +67,25 @@ const rows = [
     certificateError: `${nxdomain}\nSome challenges have failed.`,
   }),
 ];
-const shop = { id: "k3x9m2pa", name: "shop", serverId: "s1", serverName: "web-1", removing: false };
+const shop = { id: "k3x9m2pa", name: "shop", serverId: "s1", serverName: "web-1", removing: false, cluster: false, renewCertificates: true };
+const inCluster = { ...shop, serverName: "k8s", cluster: true, renewCertificates: false };
 
 function renderTab({
   canChange = true,
-  letsEncrypt = true,
+  https = true,
   run = null,
   failedStep = null,
   domains = rows,
-}: { canChange?: boolean; letsEncrypt?: boolean; run?: DomainsRun | null; failedStep?: string | null; domains?: Domain[] } = {}) {
+  instance = shop,
+}: { canChange?: boolean; https?: boolean; instance?: typeof shop; run?: DomainsRun | null; failedStep?: string | null; domains?: Domain[] } = {}) {
   return render(
     <InstanceDomains
       teamId="t1"
-      instance={shop}
+      instance={instance}
       domains={domains}
       run={run}
       failedStep={failedStep}
-      letsEncrypt={letsEncrypt}
+      https={https}
       canChange={canChange}
       // Owners and admins open Settings → Integrations; developers don't (as canChange, in this tab).
       canSeeIntegrations={canChange}
@@ -158,7 +160,7 @@ test("roles, links and words for each state", () => {
   expect(domainUrl({ name: "a.test", certificate: "failed" })).toBe("http://a.test");
 });
 
-test("an expiry less than 14 days away, a failed renewal and no certificate read as such", () => {
+test("an expiry less than 14 days away, a failed renewal and no certificate read as such", async () => {
   renderTab({
     domains: [
       domain("d1", "shop.zill.test", { main: true, certificateExpiresAt: "2026-12-20T00:00:00Z" }),
@@ -179,7 +181,8 @@ test("an expiry less than 14 days away, a failed renewal and no certificate read
   expect(expiring.className).toContain("text-status-warning-text");
   const renewal = rowOf("www.shop.zill.test");
   expect(renewal.textContent).toContain("Renewal failedExpires Mar 12, 2027");
-  expect(renewal.querySelector("[title='Too many certificates already issued']")).not.toBeNull();
+  await act(async () => fireEvent.click(within(renewal).getByRole("button", { name: "Certificate error of www.shop.zill.test" })));
+  expect(screen.getByRole("dialog").textContent).toBe("Too many certificates already issued");
   expect(rowOf("new.shop.zill.test").textContent).toContain("None");
   expect(rowOf("gone.shop.zill.test").textContent).toContain("Not found in DNS");
   expect(rowOf("late.shop.zill.test").textContent).toContain("Check failedNo answer on port 80 in 10 seconds.");
@@ -289,8 +292,8 @@ test("a hint's Settings → Integrations links there for owners and admins, and 
   expect(within(hint).queryByRole("link")).toBeNull();
 });
 
-test("without Let's Encrypt there is no certificate column and nothing to renew", async () => {
-  renderTab({ letsEncrypt: false });
+test("without certificates there is no certificate column and nothing to renew", async () => {
+  renderTab({ https: false });
   const headers = within(table()).getAllByRole("columnheader").map((header) => header.textContent);
   expect(headers).toEqual(["Domain", "Role", "DNS", "Actions"]);
   expect(await openRowMenu("www.shop.zill.test")).toEqual([
@@ -545,7 +548,7 @@ test("Retry for every failed run, with or without Let's Encrypt or a missing cer
   post.mockResolvedValue({ data: { runId: "r15" }, response: { ok: true, status: 202 } });
   const failed = run("failed", "Zillsh could not run the playbook: the server is unreachable");
   const banner = () => screen.getByRole("region", { name: "The last domains run failed" });
-  renderTab({ run: failed, domains: rows.slice(0, 3), letsEncrypt: false });
+  renderTab({ run: failed, domains: rows.slice(0, 3), https: false });
   await act(async () => fireEvent.click(within(banner()).getByRole("button", { name: "Retry" })));
   expect(post).toHaveBeenCalledWith("/teams/{teamId}/instances/{instanceId}/domains/apply", {
     params: { path: { teamId: "t1", instanceId: "k3x9m2pa" } },
@@ -554,4 +557,46 @@ test("Retry for every failed run, with or without Let's Encrypt or a missing cer
   renderTab({ run: failed, canChange: false });
   expect(banner().textContent).toContain("the server is unreachable");
   expect(within(banner()).queryByRole("button")).toBeNull();
+});
+
+/** cert-manager's words on a proof still pending, up to the API's 500 characters. */
+const waitingFor = `Waiting for HTTP-01 challenge propagation: failed to perform self check GET request 'http://late.zill.test/.well-known/acme-challenge/${"x".repeat(300)}': no such host`;
+const clusterRows = [
+  domain("d1", "shop.zill.test", { main: true }),
+  domain("d2", "late.zill.test", { certificate: "failed", certificateExpiresAt: null, certificateError: waitingFor }),
+  domain("d3", "refused.zill.test", { certificate: "failed", certificateExpiresAt: null, certificateError: "acme: forbidden" }),
+];
+
+test("in the cluster: a certificate still pending is Waiting, a refused one Failed, each with all of its error and what comes next", async () => {
+  renderTab({ instance: inCluster, domains: clusterRows });
+  expect(screen.getByText(/cert-manager gets and renews their certificates: a missing one comes by itself/)).toBeDefined();
+
+  expect(rowOf("late.zill.test").querySelector("[data-status]")!.textContent).toBe("Waiting");
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Certificate error of late.zill.test" })));
+  let why = screen.getByRole("dialog", { name: "Certificate error of late.zill.test" });
+  expect(why.textContent).toContain(waitingFor);
+  expect(why.textContent).toContain("comes by itself once the domain's DNS is right");
+  cleanup();
+
+  renderTab({ instance: inCluster, domains: clusterRows });
+  expect(rowOf("refused.zill.test").querySelector("[data-status]")!.textContent).toBe("Failed");
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Certificate error of refused.zill.test" })));
+  why = screen.getByRole("dialog", { name: "Certificate error of refused.zill.test" });
+  expect(why.textContent).toContain("Get certificate, in the row's menu, asks at once.");
+});
+
+test("in the cluster: nothing to renew once issued, and no server or Let's Encrypt in its words", async () => {
+  renderTab({ instance: inCluster, domains: clusterRows });
+  expect(await openRowMenu("shop.zill.test")).toEqual(["Check DNS"]);
+  await act(async () => fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" }));
+  expect(await openRowMenu("late.zill.test")).toContain("Get certificate");
+  await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Remove…" })));
+  expect(screen.getByRole("alertdialog").textContent).toContain("and its certificate is deleted. Its DNS records stay");
+  cleanup();
+
+  renderTab({ instance: inCluster, domains: clusterRows });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Add domain" })));
+  const dialog = screen.getByRole("dialog", { name: "Add a domain to shop" });
+  expect(dialog.textContent).toContain("Point its DNS to the cluster's Ingress controller first, so cert-manager can get its certificate.");
+  expect(document.body.textContent).not.toMatch(/Let's Encrypt|\bserver\b/);
 });

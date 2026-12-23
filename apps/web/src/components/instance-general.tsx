@@ -113,7 +113,9 @@ export function InstanceGeneral({
           {instance.supports.domains && (
             <>
               {" "}
-              Add domains, choose the main one and renew certificates in the{" "}
+              {instance.supports.renewCertificates
+                ? "Add domains, choose the main one and renew certificates in the"
+                : "Add domains and choose the main one in the"}{" "}
               <Link href={`${base}/domains`} className="font-medium text-primary hover:underline">
                 Domains tab
               </Link>

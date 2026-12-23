@@ -21,7 +21,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
-type Instance = Pick<components["schemas"]["InstanceDto"], "id" | "name" | "serverId" | "serverName" | "odooVersion">;
+type Instance = Pick<components["schemas"]["InstanceDto"], "id" | "name" | "serverId" | "serverName" | "odooVersion" | "supports">;
 type Source = { id: string; name: string; hostname: string };
 
 /**
@@ -107,8 +107,8 @@ function CopyForm({ teamId, instance, onClose }: { teamId: string; instance: Ins
       <DialogHeader>
         <DialogTitle>Copy a database into {instance.name}</DialogTitle>
         <DialogDescription>
-          From another instance on {instance.serverName} at Odoo {instance.odooVersion}. Odoo neutralizes the copy, and its
-          mail is caught.
+          From another instance on {instance.serverName} at Odoo {instance.odooVersion}. Odoo neutralizes the copy, and{" "}
+          {instance.supports.mail ? "its mail is caught" : "it can't send any mail"}.
         </DialogDescription>
       </DialogHeader>
       {sources === undefined ? (
@@ -141,7 +141,7 @@ function CopyForm({ teamId, instance, onClose }: { teamId: string; instance: Ins
               ))}
             </NativeSelect>
             <FieldDescription id={`${id}-from-hint`}>
-              Instances on the same server at the same Odoo version.
+              Instances on {instance.serverName} at the same Odoo version.
             </FieldDescription>
           </Field>
           <UpgradeChoice

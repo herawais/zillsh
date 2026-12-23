@@ -12,3 +12,11 @@ export const CLUSTER_PLACE = "The cluster Zillsh runs in";
 export function inCluster(instance: Pick<components["schemas"]["InstanceDetailDto"], "volumeGb">): boolean {
   return instance.volumeGb !== null;
 }
+
+/**
+ * Whether a domain's missing certificate may still come by itself: cert-manager's
+ * words while it waits, as the API passes them on. Anything else is a refusal.
+ */
+export function certificateWaiting(error: string | null): boolean {
+  return /^(Waiting for |cert-manager doesn't have it yet)/.test(error ?? "");
+}

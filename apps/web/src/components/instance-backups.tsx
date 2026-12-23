@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { BackupsList } from "@/components/backups-list";
 import { statusWords } from "@/components/kit/status-pill";
 import { serverApi } from "@/lib/api/client";
+import { inCluster } from "@/lib/cluster";
 import { formatBytes, formatMoment } from "@/lib/format";
 import { getInstance } from "@/lib/instance";
 import { pageOf, totalOf } from "@/lib/paging";
@@ -48,6 +49,9 @@ export async function InstanceBackups({
         hostname: instance.hostname,
         serverId: instance.serverId,
         serverName: instance.serverName,
+        // On a server, a restore leaves the data as they were backed up.
+        neutralized: inCluster(instance) && !instance.production,
+        stopped: instance.status === "stopped",
       }}
       backups={backups.map((backup) => ({
         ...backup,

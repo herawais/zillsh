@@ -201,7 +201,7 @@ function AddThis({ teamId, cluster = false }: { teamId: string; cluster?: boolea
         <Alert>
           <AlertDescription>
             {cluster
-              ? "A preview: an instance here has one domain, over HTTP, and no backups, so keep nothing in it you can't lose."
+              ? "A preview: an instance here has no logs, web shell, metrics or \"Log in as\" yet. Back up what you can't lose."
               : "An Odoo instance that escapes its Linux user here could reach Zillsh and the SSH keys of your other servers."}
           </AlertDescription>
         </Alert>

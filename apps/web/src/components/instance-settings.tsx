@@ -78,9 +78,9 @@ export async function InstanceSettings({ teamId, instanceId }: { teamId: string;
           items={[
             {
               title: "Remove instance",
-              description: supports.backups
+              description: supports.keepOnRemoval
                 ? "Deletes its site, repositories and updates, and its database and filestore unless kept. A final backup can go first, or its backups with it."
-                : "Deletes its site, repositories and updates, and its database and filestore.",
+                : "Deletes its site, repositories and updates, and its database and filestore. A final backup can go first, or its backups with it.",
               action: (
                 <RemoveInstanceDialog
                   teamId={teamId}

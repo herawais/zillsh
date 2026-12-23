@@ -43,8 +43,15 @@ export function BackupsList({
   canCreate,
 }: {
   teamId: string;
-  /** The instance, and its server, where its backups run. */
-  instance: { id: string; hostname: string; serverId: string; serverName: string };
+  /** The instance, and its server, where its backups run; what a restore does to it besides, as RestoreBackupDialog says. */
+  instance: {
+    id: string;
+    hostname: string;
+    serverId: string;
+    serverName: string;
+    neutralized: boolean;
+    stopped: boolean;
+  };
   backups: BackupRow[];
   /** All the backups the search and filter match, on every page. */
   total: number;

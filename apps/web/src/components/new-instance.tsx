@@ -61,7 +61,7 @@ export function domainOf(name: string, baseDomain: string | null): string {
  * brings: the Odoo version, shown rather than chosen (asked for only when an
  * old backup doesn't say), its repositories at their commits with any missing
  * one marked, its settings, and for a database-only one that attachments will
- * be missing. It needs a server: a cluster isn't offered then. The Database section goes: its users and data are the backup's,
+ * be missing. The Database section goes: its users and data are the backup's,
  * so after Create instance no admin password is shown, only what was left out.
  *
  * Domain follows the name, as `<name>.<base domain>`, until someone types in
@@ -133,16 +133,13 @@ function NewInstanceFields({
   const [demo, setDemo] = useState(false);
   const [errors, setErrors] = useState<Errors>({ byField: {}, form: [] });
   const [created, setCreated] = useState<Created>();
-  // A backup starts an instance on a server only, for now.
-  const withoutClusters = servers.filter(({ kind }) => kind !== "cluster");
-  const initialSource: Source = backupId && withoutClusters.length > 0 ? "backup" : "new";
+  const initialSource: Source = backupId ? "backup" : "new";
   const initialBackup = backupId ?? backups[0]?.backups[0]?.id ?? "";
   const [source, setSource] = useState<Source>(initialSource);
   const [chosen, setChosen] = useState(initialBackup);
   const fromBackup = source === "backup";
   const [serverId, setServerId] = useState("");
-  const offered = fromBackup ? withoutClusters : servers;
-  const server = offered.find(({ id }) => id === serverId) ?? offered[0];
+  const server = servers.find(({ id }) => id === serverId) ?? servers[0];
   const inCluster = server?.kind === "cluster";
   const preview = useBackupPreview(teamId, fromBackup && chosen ? chosen : null);
   const known = preview?.preview;
@@ -254,7 +251,7 @@ function NewInstanceFields({
     [hint, error(field) && `${id}-${field}-error`].filter(Boolean).join(" ") || undefined;
   const fieldError = (field: FieldName) =>
     error(field) && <FieldError id={`${id}-${field}-error`}>{error(field)}</FieldError>;
-  const noBackups = backups.length === 0 || withoutClusters.length === 0;
+  const noBackups = backups.length === 0;
   const sourceOption = (value: Source, title: string, description: string) => (
     <FieldLabel htmlFor={`${id}-from-${value}`}>
       <Field orientation="horizontal" data-disabled={value === "backup" && noBackups ? true : undefined}>
@@ -284,11 +281,9 @@ function NewInstanceFields({
             {sourceOption(
               "backup",
               "A backup",
-              backups.length > 0 && noBackups
-                ? "It needs a ready server: an instance in the cluster can't start from a backup yet."
-                : backups.length > 0
-                ? "Its database and filestore, its repositories at the backup's commits, and its odoo.conf and requirements.txt."
-                : "The team has no successful backup yet.",
+              noBackups
+                ? "The team has no successful backup yet."
+                : "Its database and filestore, its repositories at the backup's commits, and its odoo.conf and requirements.txt.",
             )}
           </RadioGroup>
           {fromBackup && (
@@ -368,7 +363,7 @@ function NewInstanceFields({
                 aria-invalid={invalid("serverId")}
                 aria-describedby={describedBy("serverId", `${id}-server-hint`)}
               >
-                {offered.map((server) => (
+                {servers.map((server) => (
                   <NativeSelectOption key={server.id} value={server.id}>
                     {server.name}
                   </NativeSelectOption>
@@ -376,8 +371,10 @@ function NewInstanceFields({
               </NativeSelect>
               <FieldDescription id={`${id}-server-hint`}>
                 {inCluster
-                  ? "The cluster Zillsh runs in, a preview: one domain, over HTTP, and no backups yet."
-                  : "The team's ready servers."}
+                  ? "The cluster Zillsh runs in, a preview."
+                  : fromBackup && servers.some(({ kind }) => kind === "cluster")
+                    ? "The team's ready servers. A backup made in the cluster needs Postgres 18, which Ubuntu 26.04 has."
+                    : "The team's ready servers."}
               </FieldDescription>
               {fieldError("serverId")}
             </Field>
@@ -439,8 +436,8 @@ function NewInstanceFields({
                 aria-describedby={describedBy("volumeGb", `${id}-volume-hint`)}
               />
               <FieldDescription id={`${id}-volume-hint`}>
-                For its filestore, its sessions and its last two releases, about 0.3 GB each. It can&apos;t be changed
-                later.
+                For its filestore, its sessions and its last two releases, about 0.3 GB each. A restore or a copy
+                needs room for a second filestore. It can&apos;t be changed later.
               </FieldDescription>
               {fieldError("volumeGb")}
             </Field>
@@ -496,13 +493,13 @@ function NewInstanceFields({
               <FieldLabel htmlFor={`${id}-production`}>Production</FieldLabel>
               <FieldDescription id={`${id}-production-hint`}>
                 {inCluster
-                  ? "On: mail is sent and the stricter rules apply. Off: it can't send any mail."
+                  ? "On: mail is sent, a backup runs daily and the stricter rules apply. Off: it can't send any mail and no backups are scheduled."
                   : "On: mail is sent, a backup runs daily and the stricter rules apply. Off: mail is caught and no backups are scheduled."}
               </FieldDescription>
               {fromBackup && (
                 <FieldDescription id={`${id}-production-backup`}>
-                  From a backup, off: Odoo neutralizes the copy, its scheduled actions and outgoing mail off, and its mail
-                  is caught. On: its database stays as it was backed up, to move or recover production.
+                  From a backup, off: Odoo neutralizes the copy, its scheduled actions and outgoing mail off
+                  {inCluster ? "" : ", and its mail is caught"}. On: its database stays as it was backed up, to move or recover production.
                 </FieldDescription>
               )}
               {fieldError("production")}

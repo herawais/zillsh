@@ -17,12 +17,12 @@ export const onServer: Supports = {
   loginLinks: true,
 };
 
-/** For tests: what one in the cluster supports so far, nothing. */
+/** For tests: what one in the cluster supports so far. */
 export const inTheCluster: Supports = {
-  backups: false,
-  copies: false,
+  backups: true,
+  copies: true,
   keepOnRemoval: false,
-  domains: false,
+  domains: true,
   renewCertificates: false,
   logs: false,
   mail: false,

@@ -151,30 +151,34 @@ test("the page header: crumbs without the team, the name with its pills, Update 
   expect(screen.getByRole("menuitem", { name: "Remove instance…" }).hasAttribute("data-destructive")).toBe(true);
 });
 
-test("in the cluster: only the tabs and actions it supports, and removing it deletes everything", async () => {
+test("in the cluster: only the tabs and actions it supports, and its removal keeps nothing but backups", async () => {
   post.mockResolvedValue({ data: {}, response: { ok: true, status: 202 } });
   const cluster = { supports: inTheCluster, volumeGb: 10 };
-  renderRecord("owner", { ...cluster, production: true }, { name: "Backups", ready: true });
+  renderRecord("owner", { ...cluster, ...withDatabase, production: true }, ready);
   const sections = screen.getByRole("navigation", { name: "Sections" });
   expect(within(sections).getAllByRole("link").map((tab) => tab.textContent)).toEqual([
     "Overview",
     "Repositories",
     "History",
+    "Backups",
+    "Domains",
     "Database",
     "Settings",
   ]);
   expect(screen.queryByRole("button", { name: "Log in as…" })).toBeNull();
-  expect(await openMenu()).toEqual(["Restart", "Stop…", "---", "Remove instance…"]);
+  expect(await openMenu()).toEqual(["Restart", "Stop…", "Back up now…", "---", "Remove instance…"]);
   await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Remove instance…" })));
   const dialog = screen.getByRole("alertdialog", { name: "Remove shop?" });
-  expect(within(dialog).queryAllByRole("checkbox")).toEqual([]);
-  expect(dialog.textContent).toContain("and its database and filestore with them. This can't be undone.");
-  expect(dialog.textContent).not.toMatch(/backup|kept/i);
+  expect(within(dialog).getAllByRole("checkbox").map(checked)).toEqual([true, false]);
+  expect(dialog.textContent).toContain("and its database and filestore with them. Only a backup brings them back.");
+  expect(dialog.textContent).not.toMatch(/keep|kept/i);
+  expect(within(dialog).getByRole("button", { name: "Back up and remove shop" })).toBeDefined();
   cleanup();
 
-  // Off production too, there is no copy into it.
+  // Off production, a copy into it too, which can't send mail.
+  get.mockReturnValue(new Promise(() => {}));
   renderRecord("owner", cluster);
-  expect(await openMenu()).toEqual(["Restart", "Stop…", "---", "Remove instance…"]);
+  expect(await openMenu()).toEqual(["Restart", "Stop…", "Copy database from…", "Back up now…", "---", "Remove instance…"]);
 });
 
 test("off production the menu offers Restart and Stop…, then Copy database from…, and Remove last", async () => {

@@ -42,7 +42,7 @@ export const downloadHref = (links: Pick<Links, "streamed">, link: string) => (l
  * Download (decision 0015): a backup in Odoo's own formats, asked for when the
  * dialog opens. A full backup offers Odoo's zip (dump.sql, the filestore and
  * manifest.json) and its database alone, in pg_dump's custom format; a
- * database-only one its .dump. The zip is built on a server before its first
+ * database-only one its .dump. The zip is built before its first
  * download: Prepare starts that run, whose log opens in RunLogDialog, and its
  * link shows once the run has built it, live through the team's events. Links
  * are pre-signed for 15 minutes on S3, or for SFTP and server folders the API's
@@ -172,9 +172,9 @@ function DownloadChoices({ teamId, backup }: { teamId: string; backup: BackupRef
   /** What the zip's line says under its name, as it stands. */
   function zipState(current: Links) {
     if (current.zip) return current.zipBytes == null ? null : `Ready, ${formatBytes(current.zipBytes)}.`;
-    if (current.zipBuilding) return "Zillsh is preparing it on a server. Its link shows here once it's ready.";
+    if (current.zipBuilding) return "Zillsh is preparing it. Its link shows here once it's ready.";
     if (current.zipRunId) return "The last try failed: its log says why.";
-    return "Zillsh prepares it once, on a server, and keeps it beside the backup.";
+    return "Zillsh prepares it once and keeps it beside the backup.";
   }
 
   return (
@@ -276,7 +276,9 @@ function Choice({
 /**
  * Restores a backup into an instance, after its host name is typed. A
  * database-only one replaces the database alone: the instance keeps its own
- * filestore, and the dialog says so. Opened from the backup's row menu;
+ * filestore, and the dialog says so. `neutralized` when the restored data are
+ * neutralized, as off production in the cluster, and `stopped` while the instance
+ * is: it says both. Opened from the backup's row menu;
  * `backup` null closes it.
  */
 export function RestoreBackupDialog({
@@ -287,18 +289,23 @@ export function RestoreBackupDialog({
 }: {
   teamId: string;
   backup: BackupRef | null;
-  instance: { id: string; hostname: string };
+  instance: { id: string; hostname: string; neutralized: boolean; stopped: boolean };
   onClose(): void;
 }) {
   const router = useRouter();
   return (
     <ConfirmDialog
       title={`Restore the backup of ${backup?.label ?? ""}?`}
-      description={
+      description={[
         backup?.filestore === false
           ? "The instance's database is replaced by the backup's, which is database only: the instance keeps its own filestore. Whatever changed in the database since is lost."
-          : "The instance's database and files are replaced by the backup's. Whatever changed since is lost."
-      }
+          : "The instance's database and files are replaced by the backup's. Whatever changed since is lost.",
+        instance.neutralized &&
+          "As it isn't production, Odoo neutralizes the restored data: mail servers, scheduled actions and the like are turned off.",
+        instance.stopped && "It stays stopped until someone starts it.",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       confirmLabel="Restore"
       destructive
       typeToConfirm={instance.hostname}
