@@ -8,11 +8,18 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ### Added
 
-- **Odoo instances in the cluster, a preview (M31):** a Zillsh installed with its Helm chart can run Odoo instances in its own cluster, beside servers. Off by default. Once you have prepared CloudNativePG, Postgres, a shared volume class and an Ingress controller, add "This cluster" under Servers: a check names anything missing. Its instances can be created, updated, configured, restarted, stopped, started and removed, on one domain over HTTP. Backups, HTTPS, logs, the shell, metrics and login links come in later releases, and an instance there that isn't Production can't send mail. See [the guide](docs/kubernetes.md#odoo-in-the-cluster-preview).
+- **Odoo instances in the cluster, a preview (M31):** a Zillsh installed with its Helm chart can run Odoo instances in its own cluster, beside servers. Off by default. Once you have prepared CloudNativePG, Postgres, a shared volume class and an Ingress controller, add "This cluster" under Servers: a check names anything missing. Its instances can be created, updated, configured, restarted, stopped, started and removed, from M32 on with the domains and backups below. Logs, the shell, metrics and login links come in later releases, and an instance there that isn't Production can't send mail. See [the guide](docs/kubernetes.md#odoo-in-the-cluster-preview).
+- **Domains, HTTPS and backups in the cluster (M32):** an instance there has up to 20 domains, with redirects, and certificates from your cert-manager. It is backed up by hand and by the schedule, to the same storages as on servers, then restored or copied. A new instance can start from any of the team's backups, a server's too, which is how to move one into the cluster. Off production, restored data are neutralized there.
 - **An image for Odoo,** `herawais/zillsh-odoo`, which those instances run on.
+
+### Changed
+
+- **A certificate's error** on the Domains tab opens in full, on phones too.
+- **Check DNS** accepts internal addresses, such as 10.x and 192.168.x, for an instance in the cluster.
 
 ### Fixed
 
+- **A backup cut off by a restart of Zillsh** is now marked failed. So is an instance on a server whose restore was cut off.
 - **Log in as…** waits up to 10 seconds when another request holds its lock.
 - **On Kubernetes,** a page asked for right after `helm upgrade` no longer gets a 502 or 504 from the dashboard's old pod.
 
