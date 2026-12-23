@@ -81,6 +81,9 @@ instances:
   # Required: a class whose volumes many nodes can mount at once (ReadWriteMany).
   # ZILL_CLUSTER_STORAGE_CLASS
   storageClass: ""
+  # The mail catcher, for a registry of your own. The version is the servers'
+  # (infra/ansible/roles/mailcatcher/defaults/main.yml): change both together.
+  mailpitImage: docker.io/axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
   # The instances' Ingresses.
   ingress:
     # Empty: the cluster's default class. ZILL_CLUSTER_INGRESS_CLASS

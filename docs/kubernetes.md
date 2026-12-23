@@ -185,7 +185,7 @@ Each instance has one volume, mounted by its pods on several nodes at once. That
 - **[cert-manager](https://cert-manager.io) 1.12 or later,** for HTTPS. See [below](#https-for-instances).
 - **A network that enforces network policies,** such as Calico or Cilium. Zillsh uses policies to keep instances apart. On a network that ignores them, nothing warns you, and instances' pods can reach each other.
 - **A way out to your backup storages:** the instances' pods write backups to them directly, over HTTPS to S3, or over SSH to an SFTP server or a folder on one of your servers. In that server's firewall, allow the cluster's nodes to connect to its SSH port.
-- metrics-server is optional: without it, CPU and memory will show as unavailable.
+- **[metrics-server](https://github.com/kubernetes-sigs/metrics-server) is optional.** Zillsh reads the CPU and memory of instances' pods from it. Without it, those are unavailable, and nothing else changes. Many clusters have it: `kubectl top pods` then works.
 
 #### HTTPS for instances
 
@@ -217,10 +217,11 @@ instances:
 | `instances.namespace` | `zillsh-instances` | The namespace of step 2, never Zillsh's own |
 | `instances.postgresCluster` | `postgres` | The name of step 3's `Cluster` |
 | `instances.storageClass` | required | The class of step 4 |
+| `instances.mailpitImage` | Mailpit, by its digest | The [mail catcher](#the-mail-catcher), for a registry of your own |
 | `instances.ingress.className` | the cluster's default | |
 | `instances.ingress.annotations` | none | Put on every instance's Ingress, such as cert-manager's [issuer](#https-for-instances) |
 
-The chart then makes a service account for the API, and a Role in the instances' namespace; [`instances.yaml`](../infra/helm/zillsh/templates/instances.yaml) lists every right. Whoever runs Helm needs those rights too, as Kubernetes lets nobody give more than they have. `enabled: false` takes the account and its rights away again, and leaves the instances' namespace as it is; so does `helm uninstall`.
+The chart then makes a service account for the API, and a Role in the instances' namespace; [`instances.yaml`](../infra/helm/zillsh/templates/instances.yaml) lists every right. Whoever runs Helm needs those rights too, as Kubernetes lets nobody give more than they have. `enabled: false` takes the account, its rights and the mail catcher away again, and leaves the rest of the instances' namespace as it is; so does `helm uninstall`.
 
 Instances run the image `zillsh-odoo` from `image.registry`. If that registry needs a login, `imagePullSecrets` covers only Zillsh's own pods. For the instances, put the pull secret in their namespace too, and name it in that namespace's `default` service account:
 
@@ -228,6 +229,12 @@ Instances run the image `zillsh-odoo` from `image.registry`. If that registry ne
 kubectl -n zillsh-instances patch serviceaccount default \
   -p '{"imagePullSecrets":[{"name":"my-pull-secret"}]}'
 ```
+
+#### The mail catcher
+
+The chart also starts one [Mailpit](https://mailpit.axllent.org) in the instances' namespace, to catch the mail of instances that aren't marked Production. Instances' pods can only send to it: nothing reaches its messages over the network, and it can't send any on. Zillsh reads them with a command in its pod.
+
+**Caught mail is kept in that pod only,** the newest 500 messages of all instances together. It is gone when the pod is replaced: when its node is drained or dies, or when an upgrade brings a new Mailpit. It may use 512 MB of memory and 1 GB of the node's disk.
 
 ### 7. Add the cluster
 

@@ -110,3 +110,26 @@ A server hands such an instance's mail to its mail catcher. The cluster gets one
 2. **On the network:** its pods reach no port 25, 465, 587 or 2525, for code that goes around the first.
 
 Neither stops a module that sends mail through a provider's web API. Nor does a server.
+
+## The mail catcher
+
+The chart runs one Mailpit in the instances' namespace, for all instances ([`mailpit.yaml`](../../infra/helm/zillsh/templates/mailpit.yaml), T-139). It is platform's; **no instance sends to it yet.** The version and the options are [a server's](server-layout.md), without reverse DNS lookups, since its pod reaches no DNS.
+
+| What | Name |
+|---|---|
+| `Deployment`, `Service`, `NetworkPolicy` | `zillsh-mailpit`, whatever the release's name |
+| Its pod | The labels `app.kubernetes.io/name=zillsh,app.kubernetes.io/component=mailpit`; the container `mailpit`. Take the one that is `Running`: an evicted pod stays in the list |
+| SMTP | `zillsh-mailpit`, port 1025, without TLS |
+| Its API | `http://127.0.0.1:8025/api/v1`, inside the pod only |
+
+- **The tag:** any SMTP user and password are accepted, and the user becomes the message's tag. As on a server, nothing checks that the user is the sender's own.
+- **Who reaches it:** SMTP, any pod with the label `zillsh/instance`; its ports for mail that are closed off production don't include 1025. Nothing reaches its API, and its pod reaches nothing.
+- **Reading it** is a command in the pod, with the Role's `pods/exec`. The image has BusyBox's `wget`, and no `curl`:
+
+  ```sh
+  wget -qO- -T 10 'http://127.0.0.1:8025/api/v1/search?query=tag%3Azill_k3x9m2pa&limit=100'
+  wget -qO- -T 10 'http://127.0.0.1:8025/api/v1/message/<ID>'
+  ```
+
+  Every failure exits with 1. An unknown message's says `server returned error: HTTP/1.1 404 Not Found` on standard error.
+- **What it keeps:** the newest 500 messages of all instances together, on the pod's own disk. A container that restarts still has them; a new pod starts empty. Past 1 GB, Kubernetes evicts the pod and a new one starts.

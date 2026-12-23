@@ -97,15 +97,18 @@ render() {
   out=$(helm_alone template zillsh /chart "${given[@]}") || fail "the default values render: $out"
   check 'by default: no token, no service account, no Role, no cluster variable' lacks "$out" \
     'automountServiceAccountToken: true|serviceAccountName|kind: (ServiceAccount|Role|RoleBinding|ClusterRole)|ZILL_CLUSTER'
+  check '…and nothing of Mailpit' lacks "$out" '[Mm]ailpit|zillsh-instances'
   out=$(helm_alone template zillsh /chart "${given[@]}" "${instances[@]}") || fail "instances render: $out"
-  expect "instances: the service account in Zillsh's namespace, its rights in the instances'" \
-    'ServiceAccount:zillsh Role:zillsh-instances RoleBinding:zillsh-instances' \
+  expect "instances: the service account in Zillsh's namespace, its rights and Mailpit in the instances'" \
+    'NetworkPolicy:zillsh-instances ServiceAccount:zillsh Role:zillsh-instances RoleBinding:zillsh-instances Service:zillsh-instances Deployment:zillsh-instances' \
     "$(awk '/^kind: /{k=$2} /^  namespace: /{printf "%s%s:%s", s, k, $2; s=" "}' <<<"$out")"
   check '…bound to that service account' has "$(tr -s ' \n' ' ' <<<"$out")" \
     'roleRef: apiGroup: rbac.authorization.k8s.io kind: Role name: zillsh-api subjects: - kind: ServiceAccount name: zillsh-api namespace: zillsh '
   expect "…its token in the API's pod alone" 'zillsh-api' \
     "$(awk '/^---/{n=""} /^  name: /{n=$2} /^      automountServiceAccountToken: true/{print n}' <<<"$out")"
   check '…nothing cluster-wide, no wildcard, no right to give rights' lacks "$out" 'kind: ClusterRole|\*|\[(roles|rolebindings|serviceaccounts)|escalate|impersonate'
+  expect "…Mailpit in the servers' version, pinned by digest" "$(sed -n 's/^mailcatcher_version: "\(.*\)"$/\1/p' infra/ansible/roles/mailcatcher/defaults/main.yml)" \
+    "$(sed -nE 's/^ *image: docker\.io\/axllent\/mailpit:v(.*)@sha256:[0-9a-f]{64}$/\1/p' <<<"$out")"
   expect '…and the six variables' 'ZILL_CLUSTER_INGRESS_ANNOTATIONS="{\"cert-manager.io/cluster-issuer\":\"letsencrypt\"}" ZILL_CLUSTER_INGRESS_CLASS="nginx" ZILL_CLUSTER_NAMESPACE="zillsh-instances" ZILL_CLUSTER_POSTGRES="postgres" ZILL_CLUSTER_RUNTIME_IMAGE="docker.io/herawais/zillsh-odoo:0.0.0" ZILL_CLUSTER_STORAGE_CLASS="nfs"' \
     "$(awk '/- name: ZILL_CLUSTER_/{n=$3; getline; sub(/^ *value: /, ""); print n "=" $0}' <<<"$out" | sort | paste -sd ' ' -)"
 
@@ -207,10 +210,14 @@ done
 # What the chart runs besides, and what k3s does: its release's own k3s-images.txt,
 # without the metrics server. Pulled once by the host's Docker.
 # shellcheck disable=SC2013 # one image a line, without spaces
-for image in $stores $(cat infra/docker/k3s-images.txt); do
+for image in $stores $(grep -v metrics-server infra/docker/k3s-images.txt); do
   docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
   case $image in */*) mirror "$image" ;; *) mirror "$image" "library/$image" ;; esac
 done
+# Straight from Docker Hub, for every processor: only so does it keep the chart's digest.
+mailpit=$(sed -n 's/^ *mailpitImage: docker.io\///p' infra/helm/zillsh/values.yaml)
+dc run --rm -T --no-deps skopeo copy -q --all --preserve-digests --dest-tls-verify=false \
+  "docker://docker.io/${mailpit%%:*}@${mailpit#*@}" "docker://chart-registry:5000/${mailpit%@*}" >/dev/null
 dc up -d --wait k3s >/dev/null 2>&1
 for ((i = 0; i < 150; i++)); do
   kube -n kube-system get deployment traefik >/dev/null 2>&1 && break

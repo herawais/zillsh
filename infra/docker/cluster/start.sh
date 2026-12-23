@@ -33,7 +33,7 @@ setup() {
   export KUBECONFIG=$admin
   until kubectl get --raw /readyz >/dev/null 2>&1; do sleep 1; done
   # k3s makes these itself, a moment after it is ready.
-  until kubectl -n kube-system get deployment/coredns deployment/traefik >/dev/null 2>&1; do sleep 1; done
+  until kubectl -n kube-system get deployment/coredns deployment/traefik deployment/metrics-server >/dev/null 2>&1; do sleep 1; done
 
   step 'the storage classes and the namespaces'
   kubectl apply -f /storage.yaml
@@ -49,11 +49,12 @@ metadata:
   labels: { pod-security.kubernetes.io/enforce: restricted }
 YAML
 
-  step 'the rights the chart gives the API, and a kubeconfig with them alone'
-  helm template zillsh /chart --namespace zillsh --show-only templates/instances.yaml \
+  step 'the rights the chart gives the API and its mail catcher, and a kubeconfig with these rights alone'
+  # images.sh brings Mailpit by its tag: a saved image has no digest.
+  helm template zillsh /chart --namespace zillsh --show-only templates/instances.yaml --show-only templates/mailpit.yaml \
     --set secretName=zillsh,publicUrl=http://localhost,instances.enabled=true \
     --set "instances.namespace=$ZILL_CLUSTER_NAMESPACE,instances.postgresCluster=$ZILL_CLUSTER_POSTGRES" \
-    --set "instances.storageClass=$ZILL_CLUSTER_STORAGE_CLASS" | kubectl apply -f -
+    --set "instances.storageClass=$ZILL_CLUSTER_STORAGE_CLASS" | sed '/^ *image: /s/@sha256:.*//' | kubectl apply -f -
   (
     umask 077
     token=$(kubectl -n zillsh create token zillsh-api --duration=8760h)
@@ -97,6 +98,8 @@ YAML
   kubectl -n kube-system rollout status deployment/local-path-provisioner --timeout=300s
   kubectl -n kube-system rollout status deployment/coredns --timeout=300s
   kubectl -n kube-system rollout status deployment/traefik --timeout=300s
+  kubectl -n kube-system rollout status deployment/metrics-server --timeout=300s
+  kubectl -n "$ZILL_CLUSTER_NAMESPACE" rollout status deployment/zillsh-mailpit --timeout=300s
 
   step "cert-manager, and an issuer for the authority just started"
   for name in cert-manager-cainjector cert-manager-webhook cert-manager; do
@@ -135,4 +138,4 @@ YAML
   wait $! || { step 'the set-up failed'; kill 1; }
 } &
 
-exec k3s server --node-name=cluster --node-ip="$address" --tls-san=cluster --disable=metrics-server,local-storage --resolv-conf=/run/resolv.conf
+exec k3s server --node-name=cluster --node-ip="$address" --tls-san=cluster --disable=local-storage --resolv-conf=/run/resolv.conf

@@ -1,0 +1,108 @@
+{{- if .Values.instances.enabled -}}
+{{- $namespace := .Values.instances.namespace -}}
+# The mail catcher of instances that aren't Production (decision 0017, point 24): one
+# Mailpit in their namespace. Instances' pods reach its SMTP port alone; Zillsh reads the
+# messages with a command in its pod. Its names, which the engine relies on, are the same
+# whatever the release's: docs/architecture/cluster-layout.md, "The mail catcher".
+apiVersion: v1
+kind: Service
+metadata:
+  name: zillsh-mailpit
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "zillsh.labels" (list . "mailpit") | nindent 4 }}
+spec:
+  selector:
+    {{- include "zillsh.selector" (list . "mailpit") | nindent 4 }}
+  ports:
+    - name: smtp
+      port: 1025
+      targetPort: smtp
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zillsh-mailpit
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "zillsh.labels" (list . "mailpit") | nindent 4 }}
+spec:
+  # The messages are in the pod, so never two.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "zillsh.selector" (list . "mailpit") | nindent 6 }}
+  template:
+    metadata:
+      # Without the release's version: a new one would replace the pod, and lose its mail.
+      labels:
+        {{- include "zillsh.selector" (list . "mailpit") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # No imagePullSecrets: as for instances, those of this namespace's service account.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mailpit
+          image: {{ .Values.instances.mailpitImage }}
+          {{- include "zillsh.containerSecurity" . | nindent 10 }}
+          # A server's options (infra/ansible/roles/mailcatcher): any SMTP user is
+          # accepted and becomes the message's tag. The API answers inside the pod only.
+          # The policy below lets nothing out, the DNS included, so no reverse lookups.
+          args:
+            - --smtp=:1025
+            - --listen=127.0.0.1:8025
+            - --database=/data/mailpit.db
+            - --smtp-auth-accept-any
+            - --smtp-auth-allow-insecure
+            - --tags-username
+            - --disable-version-check
+            - --smtp-disable-rdns
+          ports:
+            - name: smtp
+              containerPort: 1025
+          readinessProbe:
+            tcpSocket: { port: smtp }
+            periodSeconds: 10
+          # One message of 50 MB, the largest it takes, needs about 400 MB.
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        # Kept when the container restarts, gone with the pod.
+        - name: data
+          emptyDir:
+            sizeLimit: 1Gi
+---
+# In: SMTP from instances' pods. Out: nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: zillsh-mailpit
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "zillsh.labels" (list . "mailpit") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "zillsh.selector" (list . "mailpit") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: zillsh/instance, operator: Exists }
+      ports:
+        - { protocol: TCP, port: 1025 }
+{{- end }}
