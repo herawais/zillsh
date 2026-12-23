@@ -37,6 +37,7 @@ import {
 } from '../cluster/instance-objects.js';
 import { ENGINE_QUEUE } from '../engine.module.js';
 import { SERVER_BOOTSTRAP } from '../jobs.js';
+import { SshExec } from '../ssh/ssh-exec.js';
 import { BackupSchedule } from './backup-jobs.js';
 import { EngineWorkersModule } from './engine-workers.module.js';
 import { runError } from './run-error.js';
@@ -496,6 +497,12 @@ describe.runIf(reachable)('backups in the cluster', () => {
         { serverId, runId: boot },
         { jobId: boot as string },
       );
+      // A crashed run may have left instances there: their ports would answer for ours.
+      await new SshExec().run(
+        target,
+        ['sh', '-c', "sudo -n systemctl stop 'zill-odoo@*' 2>/dev/null; true"],
+        { timeoutMs: 60_000 },
+      );
       const inCluster = await create({
         name: 'shop',
         serverId: clusterId,
@@ -535,7 +542,7 @@ describe.runIf(reachable)('backups in the cluster', () => {
       expect((await row(dev.id))!.managed_conf).toContain(
         `db_name = ${await databaseOf(dev.id)}\n`,
       );
-      expect(await neutralized(dev.id)).toBe('True');
+      expect(await neutralized(dev.id)).toBe('true');
       await nothingElse(dev.id);
     },
     35 * MINUTE,
@@ -742,7 +749,7 @@ describe.runIf(reachable)('backups in the cluster', () => {
         company: 'before',
         files: ['before'],
       });
-      expect(await neutralized(dev.id)).toBe('True');
+      expect(await neutralized(dev.id)).toBe('true');
       expect(await uuid(dev.id)).not.toBe(await uuid(shop.id));
       expect(await neutralized(shop.id)).toBe('no');
       await nothingElse(dev.id);
@@ -782,7 +789,7 @@ describe.runIf(reachable)('backups in the cluster', () => {
         files: ['before'],
       });
       // Another production's backup, in an instance that isn't one.
-      expect(await neutralized(dev.id)).toBe('True');
+      expect(await neutralized(dev.id)).toBe('true');
       await nothingElse(dev.id);
     },
     10 * MINUTE,
