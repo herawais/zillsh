@@ -214,10 +214,13 @@ test("the cluster is added, and an instance in it created, given domains, backed
     await expect(why).toContainText(nowhere);
     // The whole error, wrapped: it never widens the page, on a phone either.
     await page.setViewportSize({ width: 390, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-    const box = (await why.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    // Retried: the popover follows the new width a few milliseconds later.
+    await expect(async () => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+      const box = (await why.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+    }).toPass({ timeout: 5_000 });
     await shoot(page, "domains-error");
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 1280, height: 720 });
