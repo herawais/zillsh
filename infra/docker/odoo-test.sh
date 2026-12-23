@@ -113,7 +113,7 @@ build() { pod build "$1" --rm --mount "$(given "$1" input)" --mount "$(shared "$
 watch_arguments() {
   while :; do
     docker ps -q --filter "name=^$name-" | while read -r id; do docker top "$id" -eo pid,args; done >>"$out/arguments" 2>/dev/null || true
-    sleep 0.2
+    sleep 0.05 # a clone of the sample repository is over in a moment
   done
 }
 
@@ -523,7 +523,9 @@ step 'Secrets'
 kill "$watcher"
 wait "$watcher" 2>/dev/null || true
 watcher=
-check 'the watch saw the scripts run' eval 'has arguments bin/fetch && has arguments bin/build && has arguments bin/database && has arguments "git clone" && has arguments bin/backup && has arguments bin/restore && has arguments "rclone rcat"'
+for pattern in bin/fetch bin/build bin/database bin/backup bin/restore bin/copy bin/export 'git clone' 'pg_restore' 'rclone r?cat'; do
+  check "the watch saw $pattern" has arguments "$pattern"
+done
 for pair in "the deploy key:$key_line" "the admin password:$password" "the database password:$db_password" "the S3 secret key:zill-dev-secret-key" \
   "the SFTP password:$sftp_password" "the SFTP key:$sftp_key_line"; do
   check "${pair%%:*} is in no output" absent "${pair#*:}" "$out"/[!a]* "$out/again"
