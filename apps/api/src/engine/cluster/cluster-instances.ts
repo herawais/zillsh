@@ -1224,10 +1224,11 @@ class InstanceRun {
       this.step('Put the previous data back');
       const objects = this.objectsOf(beforeRun ?? randomUUID());
       const back = await (async () => {
-        if (databaseOf(instance) !== before.desired.database) {
+        if (databaseOf(instance) !== before.desired.database)
           await this.stopOdoo();
-          await this.record(before.state, before.desired);
-        }
+        // Always: a record that failed may have been written all the same, and
+        // `tidy` deletes what the record doesn't name.
+        await this.record(before.state, before.desired);
         await this.applyConf(before.desired, objects);
         await this.odooAnswers(await this.startOdoo(before.desired, objects));
       })().then(
