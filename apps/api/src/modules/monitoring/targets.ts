@@ -69,6 +69,21 @@ export function isPrivateAddress(ip: string): boolean {
   return true;
 }
 
+const internal = new BlockList();
+internal.addSubnet('10.0.0.0', 8, 'ipv4');
+internal.addSubnet('172.16.0.0', 12, 'ipv4');
+internal.addSubnet('192.168.0.0', 16, 'ipv4');
+internal.addSubnet('fc00::', 7, 'ipv6');
+
+/**
+ * An address of an ordinary internal network. Of the private ones only these:
+ * never loopback, nor link-local, where clouds keep their machines' credentials.
+ */
+export function isInternalAddress(ip: string): boolean {
+  const family = isIP(ip);
+  return family !== 0 && internal.check(ip, family === 4 ? 'ipv4' : 'ipv6');
+}
+
 /** A URL's host, resolved and checked: send to `address`, and to nothing else. */
 export interface Target {
   url: URL;
