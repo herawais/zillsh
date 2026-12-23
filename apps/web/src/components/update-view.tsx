@@ -90,7 +90,7 @@ export function UpdateView({
           <StatusPill status={statusWords.update[update.status]} />
           {active && (
             <span className="text-xs text-muted-foreground">
-              {update.currentStep ?? (update.status === "queued" ? "Waiting for the server" : "Starting")}
+              {update.currentStep ?? (update.status === "queued" ? "Waiting for its turn" : "Starting")}
             </span>
           )}
           <Link

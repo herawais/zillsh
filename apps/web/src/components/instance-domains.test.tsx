@@ -569,7 +569,7 @@ const clusterRows = [
 
 test("in the cluster: a certificate still pending is Waiting, a refused one Failed, each with all of its error and what comes next", async () => {
   renderTab({ instance: inCluster, domains: clusterRows });
-  expect(screen.getByText(/cert-manager gets and renews their certificates: a missing one comes by itself/)).toBeDefined();
+  expect(screen.getByText(/come from cert-manager, which renews them: a missing one comes by itself/)).toBeDefined();
 
   expect(rowOf("late.zill.test").querySelector("[data-status]")!.textContent).toBe("Waiting");
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Certificate error of late.zill.test" })));
@@ -582,7 +582,7 @@ test("in the cluster: a certificate still pending is Waiting, a refused one Fail
   expect(rowOf("refused.zill.test").querySelector("[data-status]")!.textContent).toBe("Failed");
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Certificate error of refused.zill.test" })));
   why = screen.getByRole("dialog", { name: "Certificate error of refused.zill.test" });
-  expect(why.textContent).toContain("Get certificate, in the row's menu, asks at once.");
+  expect(why.textContent).toContain("Get certificate, for owners and admins, asks at once.");
 });
 
 test("in the cluster: nothing to renew once issued, and no server or Let's Encrypt in its words", async () => {

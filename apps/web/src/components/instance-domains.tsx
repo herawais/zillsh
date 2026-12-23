@@ -308,7 +308,7 @@ export function InstanceDomains({
           count={domains.length}
           description={`The main domain is the instance's address. The others serve Odoo too, or redirect to the main domain.${
             instance.cluster && https
-              ? " cert-manager gets and renews their certificates: a missing one comes by itself once its DNS is right."
+              ? " Their certificates come from cert-manager, which renews them: a missing one comes by itself once its DNS is right."
               : ""
           }`}
           action={
@@ -435,8 +435,8 @@ function Certificate({
               !cluster
                 ? undefined
                 : waiting
-                  ? "cert-manager keeps trying: the certificate comes by itself once the domain's DNS is right."
-                  : "cert-manager tries again later. Get certificate, in the row's menu, asks at once."
+                  ? "The certificate comes by itself once the domain's DNS is right: cert-manager keeps trying."
+                  : "cert-manager tries again by itself after an hour or more. Get certificate, for owners and admins, asks at once."
             }
           >
             <span className="max-w-48 truncate text-muted-foreground">{error}</span>

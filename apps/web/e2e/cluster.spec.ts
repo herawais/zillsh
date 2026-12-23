@@ -41,8 +41,15 @@ function statusOf(path: string, url = urlOf(name)) {
 /** Calls Odoo on an instance in the cluster as admin; `database` changes with every restore, so the API says it. */
 async function odooIn(page: Page, path: string, password: string) {
   const { database, url } = (await (await page.request.get(`/api${path}`)).json()) as { database: string; url: string };
-  const uid = jsonRpc(url, "common", "login", [database, "admin", password], "cluster").result;
-  expect(typeof uid, "logged in as admin").toBe("number");
+  // Each of its two Nginx pods notices a new Odoo within a few seconds, and answers 502 until then:
+  // log in until both have, as the Ingress takes them in turn.
+  let uid: ReturnType<typeof jsonRpc>["result"];
+  await expect(() => {
+    for (let time = 0; time < 6; time++) {
+      uid = jsonRpc(url, "common", "login", [database, "admin", password], "cluster").result;
+      expect(typeof uid, "logged in as admin").toBe("number");
+    }
+  }).toPass({ timeout: 60_000 });
   return (model: string, method: string, args: Parameters<typeof jsonRpc>[3]) =>
     jsonRpc(url, "object", "execute_kw", [database, uid!, password, model, method, args], "cluster").result;
 }
@@ -162,7 +169,8 @@ test("the cluster is added, and an instance in it created, given domains, backed
     await expect(page.getByRole("region", { name: "Instance", exact: true })).toContainText("Volume10 GB");
     await nothingMissing(page);
     await expect.poll(() => statusOf("/web/login"), { timeout: 2 * 60_000, intervals: [2_000] }).toBe("200");
-    expect(statusOf("/web/login", `http://${name}.zill.test`)).toBe("301");
+    // Its Nginx learns of the certificate a few seconds after Zillsh does.
+    await expect.poll(() => statusOf("/web/login", `http://${name}.zill.test`), { timeout: 60_000, intervals: [2_000] }).toBe("301");
     await shoot(page, "instance");
   });
 
@@ -177,7 +185,7 @@ test("the cluster is added, and an instance in it created, given domains, backed
 
   await test.step("Domains: cert-manager gets one its certificate; a refused one says why, and one not in DNS waits", async () => {
     await instanceTab(page, "Domains").click();
-    await expect(page.getByText(/cert-manager gets and renews their certificates/).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText(/cert-manager, which renews them/).filter({ visible: true })).toBeVisible();
     const www = `www.${name}.zill.test`;
     const refused = "refused.zill.test"; // the cluster's own authority refuses it (acme.yaml)
     const nowhere = `${name}.nowhere.zill.test`; // never in DNS
@@ -202,7 +210,7 @@ test("the cluster is added, and an instance in it created, given domains, backed
 
     await domainRow(page, nowhere).getByRole("button", { name: `Certificate error of ${nowhere}` }).click();
     const why = page.getByRole("dialog", { name: `Certificate error of ${nowhere}` });
-    await expect(why).toContainText("the certificate comes by itself once the domain's DNS is right");
+    await expect(why).toContainText("The certificate comes by itself once the domain's DNS is right");
     await expect(why).toContainText(nowhere);
     // The whole error, wrapped: it never widens the page, on a phone either.
     await page.setViewportSize({ width: 390, height: 900 });
