@@ -71,6 +71,15 @@ YAML
 
   step 'CloudNativePG'
   kubectl apply --server-side -f /opt/zillsh/cnpg.yaml >/dev/null
+  # Waited for below. Without leader election: after a restart it waits for the last one's
+  # lease to run out, up to a minute.
+  sed 's/- --leader-election-namespace=kube-system/- --leader-elect=false/' /opt/zillsh/cert-manager.yaml >/run/cert-manager.yaml
+  kubectl apply --server-side -f /run/cert-manager.yaml >/dev/null
+  sed "s/STARTED/\"$(date +%s)\"/" /acme.yaml | kubectl apply -f - | tee /run/acme
+  # A new pod reads the names under zill.test at once, a running one within minutes.
+  if grep -qE 'configmap/coredns-custom (created|configured)' /run/acme; then
+    kubectl -n kube-system rollout restart deployment/coredns
+  fi
   kubectl -n cnpg-system rollout status deployment/cnpg-controller-manager --timeout=300s
 
   step "the guide's Postgres, with one pod"
@@ -88,6 +97,32 @@ YAML
   kubectl -n kube-system rollout status deployment/local-path-provisioner --timeout=300s
   kubectl -n kube-system rollout status deployment/coredns --timeout=300s
   kubectl -n kube-system rollout status deployment/traefik --timeout=300s
+
+  step "cert-manager, and an issuer for the authority just started"
+  for name in cert-manager-cainjector cert-manager-webhook cert-manager; do
+    kubectl -n cert-manager rollout status "deployment/$name" --timeout=300s
+  done
+  kubectl -n acme rollout status deployment/acme --timeout=300s
+  # The authority has forgotten the last one's account.
+  kubectl delete clusterissuer zillsh-dev --ignore-not-found
+  kubectl -n cert-manager delete secret zillsh-dev-account --ignore-not-found
+  tries=0
+  until kubectl create -f - <<YAML; do
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: { name: zillsh-dev }
+spec:
+  acme:
+    server: https://acme.acme.svc.cluster.local:14000/dir
+    skipTLSVerify: true # its own certificate is Pebble's, for localhost
+    privateKeySecretRef: { name: zillsh-dev-account }
+    solvers: [{ http01: { ingress: { ingressClassName: $ZILL_CLUSTER_INGRESS_CLASS } } }]
+YAML
+    tries=$((tries + 1)) # cert-manager's webhook answers a moment after its pod is ready
+    [ "$tries" -lt 60 ]
+    sleep 2
+  done
+  kubectl wait --for=condition=Ready clusterissuer/zillsh-dev --timeout=120s
   # After a restart, all of the above may still be what it was before. So ask them.
   until kubectl -n "$ZILL_CLUSTER_NAMESPACE" exec "service/$ZILL_CLUSTER_POSTGRES-rw" -- pg_isready -q &&
     wget -qO- http://127.0.0.1/ 2>&1 | grep -q 404; do sleep 1; done

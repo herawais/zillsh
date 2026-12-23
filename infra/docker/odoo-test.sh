@@ -8,9 +8,10 @@
 #
 # Odoo 17.0 goes all the way to its login page: its source from the mirror, the sample
 # repository from the test server with a deploy key, one more package, a database in the
-# stack's postgres. For 16.0, 18.0 and 19.0, all the packages of Odoo's requirements.txt
-# are installed and imported. It takes about four minutes, most of it compiling packages.
-# It resets the test server's sample repository, starts postgres, mirror and testserver
+# stack's postgres, then backups of it to the s3 service and to two SFTP servers, and back.
+# For 16.0, 18.0 and 19.0, all the packages of Odoo's requirements.txt are installed and
+# imported. It takes about six minutes, most of it compiling packages.
+# It resets the test server's sample repository, starts postgres, mirror, s3 and testserver
 # if they don't run, and removes what it made. ZILL_ODOO_TEST_KEEP=1 leaves its volumes.
 # It runs with macOS's bash 3.2 too.
 
@@ -76,7 +77,10 @@ cleanup() {
   docker ps -aq --filter "name=^$name-" | xargs docker rm -f >/dev/null 2>&1 || true
   if [[ ${ZILL_ODOO_TEST_KEEP:-} != 1 ]]; then
     docker volume ls -q --filter "name=^$name-" | xargs docker volume rm >/dev/null 2>&1 || true
-    dc exec -T postgres psql -q -U zill -c "DROP DATABASE IF EXISTS odoo_test WITH (FORCE)" -c 'DROP ROLE IF EXISTS odoo_test' >/dev/null 2>&1 || true
+    { for database in odoo_test odoo_test_{full,key,only,kept,copy,scratch} odoo_linked; do echo "DROP DATABASE IF EXISTS $database WITH (FORCE);"; done; echo 'DROP ROLE IF EXISTS odoo_test;'; } |
+      dc exec -T postgres psql -q -U zill >/dev/null 2>&1 || true
+    dc exec -T s3 rm -rf /data/zill-backups/odoo-test >/dev/null 2>&1 || true
+    dc exec -T testserver rm -rf /home/ubuntu/zillsh-odoo-test >/dev/null 2>&1 || true
   fi
   rm -rf "$out"
 }
@@ -109,7 +113,7 @@ build() { pod build "$1" --rm --mount "$(given "$1" input)" --mount "$(shared "$
 watch_arguments() {
   while :; do
     docker ps -q --filter "name=^$name-" | while read -r id; do docker top "$id" -eo pid,args; done >>"$out/arguments" 2>/dev/null || true
-    sleep 0.2
+    sleep 0.05 # a clone of the sample repository is over in a moment
   done
 }
 
@@ -119,8 +123,8 @@ docker image inspect "$image" --format '  {{.Architecture}}, {{.Size}} bytes'
 cleanup_before=$(docker volume ls -q --filter "name=^$name-")
 [[ -z $cleanup_before ]] || xargs docker volume rm >/dev/null <<<"$cleanup_before"
 
-step 'The stack: postgres, mirror, testserver'
-dc up -d --wait postgres mirror testserver
+step 'The stack: postgres, mirror, s3, testserver'
+dc up -d --wait postgres mirror s3 testserver
 fixture() {
   docker run --rm --network "${project}_default" -v "$PWD/infra/ansible/tests:/tests:ro" -v "${project}_keys:/keys:ro" \
     -e ZILL_TESTSERVER_KEY=/keys/id_ed25519 "$image" /tests/sample-addons.sh "$@"
@@ -267,7 +271,7 @@ docker run -d --name "$name-nginx-17.0" --network "${project}_default" --read-on
   --mount "type=volume,src=$name-input-17.0,dst=/etc/nginx/conf.d,volume-subpath=sites,readonly" "$image" /opt/zillsh/bin/nginx >/dev/null
 # Signs in and reads what database set. The password comes on standard input.
 printf '%s' "$password" | docker run --rm -i --network "${project}_default" "$image" python3.12 -c '
-import http.cookiejar, json, sys, time, urllib.request
+import http.cookiejar, json, re, sys, time, urllib.request
 base = "http://" + sys.argv[1] + ":8080"
 browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 for _ in range(120):
@@ -276,7 +280,10 @@ for _ in range(120):
         break
     except OSError:
         time.sleep(0.5)
-print("login page", page.status, "name=\"password\"" in page.read().decode(), flush=True)
+html = page.read().decode()
+print("login page", page.status, "name=\"password\"" in html, flush=True)
+# Odoo builds an asset bundle, an attachment, when a browser asks for it.
+browser.open(base + re.search(r"/web/assets/[^\"]+", html).group(), timeout=120).read()
 def call(path, params):
     request = urllib.request.Request(base + path, json.dumps({"jsonrpc": "2.0", "params": params}).encode(), {"Content-Type": "application/json"})
     answer = json.load(browser.open(request, timeout=60))
@@ -299,6 +306,201 @@ check 'Odoo logged no error' eval '! has run " (ERROR|CRITICAL) "'
 check 'wkhtmltopdf makes a PDF' \
   [ "$(docker exec "$name-run-17.0" sh -c 'echo "<h1>Zillsh</h1>" >/tmp/a.html && wkhtmltopdf -q /tmp/a.html /tmp/a.pdf && head -c 4 /tmp/a.pdf')" = '%PDF' ]
 check "Odoo can't write to its release" eval '! docker exec "$name-run-17.0" touch /release/x 2>/dev/null'
+step 'backup, restore, copy, export and delete-filestores, 17.0, while Odoo runs'
+# On the s3 service, and on two SFTP servers: OpenSSH on the test server with a key, and
+# rclone's own with a password. What a server's playbook writes is compared by hand (T-135).
+key="odoo-test/$RANDOM$RANDOM"
+sftp_password="sftp pass'\"$RANDOM$RANDOM"
+s3='"zill_storage_kind": "s3", "zill_s3_endpoint": "http://s3:7070", "zill_s3_region": "us-east-1", "zill_s3_bucket": "zill-backups", "zill_s3_access_key": "zill-dev"'
+sftp='"zill_storage_kind": "sftp", "zill_sftp_port": 22, "zill_sftp_user": "ubuntu", "zill_sftp_host": "testserver", "zill_sftp_path": "zillsh-odoo-test"'
+by_password='"zill_storage_kind": "sftp", "zill_sftp_port": 2022, "zill_sftp_user": "backups", "zill_sftp_host": "sftp", "zill_sftp_path": "/", "zill_sftp_password": "'${sftp_password//\"/\\\"}'"'
+storage_json() { write 17.0 "storage-$1/storage.json"; } # NAME, the JSON on standard input
+docker run --rm -v "$name-input-17.0:/in" "$image" sh -c 'mkdir /in/storage-s3 /in/storage-wrong /in/storage-key /in/storage-password /in/storage-refused /in/storage-host
+  ssh-keygen -q -t ed25519 -N "" -C sftp -f /in/sftp_host'
+storage_json s3 <<<"{$s3, \"zill_s3_secret_key\": \"zill-dev-secret-key\"}"
+storage_json wrong <<<"{$s3, \"zill_s3_secret_key\": \"not-the-secret-key\"}"
+docker run --rm --user root -v "${project}_keys:/keys:ro" -e given="$sftp" "$image" python3.12 -c '
+import json, os
+given = json.loads("{" + os.environ["given"] + "}")
+print(json.dumps({**given, "zill_sftp_key": open("/keys/id_ed25519").read(), "zill_sftp_host_key": open("/keys/ssh_host_ed25519_key.pub").read().strip()}))' |
+  storage_json key
+sftp_key_line=$(docker run --rm --user root -v "${project}_keys:/keys:ro" "$image" sed -n 3p /keys/id_ed25519)
+sftp_host_key=$(docker run --rm -v "$name-input-17.0:/in" "$image" cut -d' ' -f1,2 /in/sftp_host.pub)
+storage_json password <<<"{$by_password, \"zill_sftp_host_key\": \"$sftp_host_key\"}"
+storage_json refused <<<"{${by_password/backups/nobody}, \"zill_sftp_host_key\": \"$sftp_host_key\"}"
+storage_json host <<<"{$by_password, \"zill_sftp_host_key\": \"$(docker run --rm -v "$name-input-17.0:/in" "$image" cut -d' ' -f1,2 /in/deploy_key.pub)\"}"
+docker run -d --name "$name-sftp" --network "${project}_default" --network-alias sftp --tmpfs /srv:uid=1000 -e RCLONE_USER=backups -e RCLONE_PASS="$sftp_password" \
+  -v "$name-input-17.0:/in:ro" "$image" rclone serve sftp /srv --addr :2022 --key /in/sftp_host >/dev/null
+
+# JSON for stage. Apart: bash 3.2 expands braces in quotes inside "$(…)".
+backed() { printf '{"database": "%s", "key": "%s/%s"%s}' "$1" "$key" "$2" "${3:-}"; }                                 # DATABASE KEY [MORE JSON]
+restore() { backed "odoo_test_$1" "$2" ", \"odoo_version\": \"${4:-17.0}\"${3:-}"; } # DATABASE KEY [MORE JSON] [ODOO VERSION]
+# stage LABEL SCRIPT STORAGE JSON [ARG…]: one step of a Job, its output in $out/LABEL. Prints
+# its exit status, a colon and its last line.
+stage() {
+  local label=$1 script=$2 storage=$3 status=0
+  write 17.0 "input-$label/$script.json" <<<"$4"
+  shift 4
+  # In memory, as the contract asks: the storage's credentials go there. 256 MB in all.
+  docker run --rm --name "$name-$script-$label" --network "${project}_default" --memory 256m --memory-swap 256m \
+    --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp \
+    -e PGHOST=postgres -e PGUSER=odoo_test -e PGPASSWORD="$db_password" \
+    --mount "type=volume,src=$name-input-17.0,dst=/run/zillsh/input,volume-subpath=input-$label,readonly" \
+    --mount "type=volume,src=$name-input-17.0,dst=/run/zillsh/storage,volume-subpath=storage-$storage,readonly" \
+    "$@" "$image" "/opt/zillsh/bin/$script" >"$out/$label" 2>&1 || status=$?
+  printf '%s:%s' "$status" "$(tail -1 "$out/$label")"
+}
+says() { # DESCRIPTION EXPECTED(a glob) ACTUAL
+  # shellcheck disable=SC2053
+  if [[ $3 == $2 ]]; then pass "$1"; else fail "$1 (it said: $3)"; fi
+}
+sql() { dc exec -T postgres psql -U zill -At -v ON_ERROR_STOP=1 "$@"; } # -d DATABASE -c SQL
+data=$(shared 17.0 data)
+labels='full files-key database-only wrong nowhere refused host restored from-key from-only kept own missing cut cut-dump newer older taken outside links no-room copied source-version zip zip-only deleted'
+docker run --rm -v "$name-input-17.0:/in" -e labels="$labels" "$image" sh -c 'for label in $labels; do mkdir "/in/input-$label"; done'
+for database in full key only kept copy scratch; do
+  sql -d postgres -c "CREATE DATABASE odoo_test_$database OWNER odoo_test TEMPLATE template0 ENCODING 'UTF8'"
+done >/dev/null
+dc exec -T testserver rm -rf /home/ubuntu/zillsh-odoo-test
+# Things a filestore could hold that are none of its files: links to the storage's credentials.
+docker run --rm -v "$name-volume-17.0:/volume" "$image" sh -ec 'cd /volume/data/filestore && mkdir -p odoo_test/zz
+  ln -s /run/zillsh/storage/storage.json odoo_test/zz/stolen && ln -s /run/zillsh/storage odoo_linked'
+attachments="SELECT count(*), sum(file_size) FROM ir_attachment WHERE store_fname IS NOT NULL"
+files() { # DATABASE: every plain file of its filestore, by name and content
+  docker run --rm -v "$name-volume-17.0:/volume:ro" "$image" sh -c 'cd "/volume/data/filestore/$0" && find . -type f -exec sha256sum {} + | sort -k 2' "$1"
+}
+
+now=$SECONDS
+says 'a full backup on S3' '0:ZILLSH-RESULT {"database_bytes": [1-9]*, "filestore_bytes": [1-9]*, "odoo_version": "17.0"}' \
+  "$(stage full backup s3 "$(backed odoo_test full)" --mount "$data,readonly")"
+says '…by SFTP, with a key, on OpenSSH' '0:ZILLSH-RESULT {"database_bytes": [1-9]*, "filestore_bytes": [1-9]*' \
+  "$(stage files-key backup key "$(backed odoo_test full)" --mount "$data,readonly")"
+says '…of the database only, by SFTP, with a password' '0:ZILLSH-RESULT {"database_bytes": [1-9]*, "filestore_bytes": null, "odoo_version": "17.0"}' \
+  "$(stage database-only backup password "$(backed odoo_test only ', "filestore": false')")"
+says 'a wrong secret key is refused before anything is dumped' '1:Zillsh: Could not reach bucket zill-backups at http://s3:7070: *SignatureDoesNotMatch*' \
+  "$(stage wrong backup wrong "$(backed odoo_test x)")"
+says 'a wrong login too' "1:Zillsh: Could not reach SFTP storage nobody@sftp:2022: the login failed: it refused nobody with this password" \
+  "$(stage refused backup refused "$(backed odoo_test x)")"
+says 'and a host key that is not the recorded one' "1:Zillsh: Could not reach SFTP storage backups@sftp:2022: its host key doesn't match the one recorded for it, so nothing was sent to it" \
+  "$(stage host backup host "$(backed odoo_test x)")"
+says "a filestore that is a link is not followed" '1:Zillsh: odoo_linked: Not a directory' \
+  "$(sql -d postgres -c 'CREATE DATABASE odoo_linked TEMPLATE odoo_test_scratch OWNER odoo_test' >/dev/null
+     sql -d odoo_linked -c "CREATE TABLE ir_module_module AS SELECT 'base' AS name, '17.0.1.3' AS latest_version" -c 'GRANT SELECT ON ir_module_module TO odoo_test' >/dev/null
+     stage nowhere backup s3 "$(backed odoo_linked linked)" --mount "$data,readonly")"
+echo "  backed up in $((SECONDS - now))s"
+
+now=$SECONDS
+says 'it restores into a new database and filestore' '0:ZILLSH-RESULT {}' "$(stage restored restore s3 "$(restore full full)" --mount "$data")"
+expected=$(files odoo_test)
+check '…with every file, and no link' [ "$(files odoo_test_full)" = "$expected" ]
+check '…and none of the links' [ -z "$(docker run --rm -v "$name-volume-17.0:/volume:ro" "$image" find /volume/data/filestore/odoo_test_full -type l)" ]
+check '…and every attachment' [ "$(sql -d odoo_test_full -c "$attachments")" = "$(sql -d odoo_test -c "$attachments")" ]
+says 'so does the one on SFTP' '0:ZILLSH-RESULT {}' "$(stage from-key restore key "$(restore key full)" --mount "$data")"
+check '…with every file' [ "$(files odoo_test_key)" = "$expected" ]
+says 'a database-only backup restores with an empty filestore' '0:ZILLSH-RESULT {}' \
+  "$(stage from-only restore password "$(restore only only ', "filestore": false')" --mount "$data")"
+bundles="SELECT count(*) FROM ir_attachment WHERE res_model = 'ir.ui.view' AND url LIKE '/web/assets/%'"
+check '…without the asset bundles' [ "$(sql -d odoo_test -c "$bundles" | sed 's/^[1-9].*/some/'):$(sql -d odoo_test_only -c "$bundles")" = some:0 ]
+says "or beside the instance's own files" '0:ZILLSH-RESULT {}' \
+  "$(stage kept restore password "$(restore kept only ', "filestore": false, "keep_filestore": "odoo_test"')" --mount "$data")"
+check '…which are all there' [ "$(files odoo_test_kept)" = "$expected" ]
+check '…and take no room of their own' [ "$(docker run --rm -v "$name-volume-17.0:/volume:ro" "$image" find /volume/data/filestore/odoo_test_kept -type f -links 1 | wc -l | tr -d ' ')" = 0 ]
+echo "  restored in $((SECONDS - now))s"
+
+# Broken backups, made from the good one. Each must fail with its reason and leave no file.
+# shellcheck disable=SC2016
+docker run --rm -i --network "${project}_default" -v "$name-input-17.0:/in:ro" -e key="$key" -e PYTHONPATH=/opt/zillsh/bin "$image" python3.12 - <<'E' >"$out/broken" 2>&1 || { cat "$out/broken"; fail 'the broken backups are made'; }
+import io, json, os, subprocess, tarfile, storage
+storage.STORAGE = "/in/storage-s3/storage.json"
+key = os.environ["key"]
+with storage.open_backup(key + "/full") as full:
+    def get(file): return subprocess.run(full.reading(file), check=True, capture_output=True).stdout
+    dump, files = get("database.dump"), get("filestore.tar.gz")
+    def put(name, **objects):
+        for file, data in objects.items():
+            subprocess.run(["rclone", "rcat", "zill:zill-backups/%s/%s/%s" % (key, name, file.replace("_", "."))], input=data, check=True)
+    def tar(*entries):
+        packed = io.BytesIO()
+        with tarfile.open(fileobj=packed, mode="w:gz") as out:
+            for name, kind, link in entries:
+                entry = tarfile.TarInfo(name)
+                entry.type, entry.linkname = kind, link
+                entry.size = 4 if kind == tarfile.REGTYPE else 0
+                out.addfile(entry, io.BytesIO(b"evil"))
+        return packed.getvalue()
+    put("missing", database_dump=dump)
+    # Cut where gzip ends early but the tar's last header is whole: only gzip notices.
+    put("cut", database_dump=dump, filestore_tar_gz=files[:-6])
+    put("cut-dump", database_dump=dump[: len(dump) // 2], filestore_tar_gz=files)
+    put("newer", database_dump=dump.replace(b"18.", b"99.", 2), filestore_tar_gz=files)
+    put("outside", database_dump=dump, filestore_tar_gz=tar(("../../../../tmp/evil", tarfile.REGTYPE, "")))
+    put("links", database_dump=dump, filestore_tar_gz=tar(("aa", tarfile.SYMTYPE, "/data"), ("aa/evil", tarfile.REGTYPE, "")))
+E
+broken() { # LABEL DESCRIPTION EXPECTED [JSON]
+  sql -d postgres -c 'DROP DATABASE IF EXISTS odoo_test_scratch' -c "CREATE DATABASE odoo_test_scratch OWNER odoo_test TEMPLATE template0 ENCODING 'UTF8'" >/dev/null 2>&1
+  says "$2" "$3" "$(stage "$1" restore s3 "${4:-$(restore scratch "$1")}" --mount "$data")"
+  check '…and leaves no file' [ -z "$(docker run --rm -v "$name-volume-17.0:/volume:ro" "$image" find /volume/data/filestore -name 'odoo_test_scratch*' -o -name evil)" ]
+}
+now=$SECONDS
+broken missing 'an incomplete backup is refused' "1:Zillsh: Bucket zill-backups has no filestore.tar.gz under $key/missing."
+broken cut 'so is a filestore cut short' "1:Zillsh: Could not read the backup's filestore.tar.gz: *"
+broken cut-dump 'and a dump cut short' "1:Zillsh: Could not restore the backup's database: pg_restore: error: *"
+broken newer "a newer Postgres's backup" '1:Zillsh: The backup comes from Postgres 99, and this cluster runs Postgres 18, which cannot restore it.*'
+broken older "another Odoo version's" '1:Zillsh: The backup holds a database of Odoo 17.0; this instance runs Odoo 18.0.' \
+  "$(restore scratch full '' 18.0)"
+broken outside 'a file outside the filestore' "1:Zillsh: The backup's filestore.tar.gz has a file outside its folder, so it was not restored"
+says 'a link in the backup is not made, so nothing goes through it' '0:ZILLSH-RESULT {}' \
+  "$(sql -d postgres -c 'DROP DATABASE odoo_test_scratch' -c "CREATE DATABASE odoo_test_scratch OWNER odoo_test TEMPLATE template0" >/dev/null
+     stage links restore s3 "$(restore scratch links)" --mount "$data")"
+check '…and its file stays inside' [ "$(docker run --rm -v "$name-volume-17.0:/volume:ro" "$image" find /volume/data -name evil)" = /volume/data/filestore/odoo_test_scratch/aa/evil ]
+says 'a database that is not empty is refused' '1:Zillsh: The database odoo_test_full is not empty, so nothing can be restored in it' \
+  "$(stage taken restore s3 "$(restore full full)" --mount "$data")"
+sql -d postgres -c 'DROP DATABASE odoo_test_scratch' -c "CREATE DATABASE odoo_test_scratch OWNER odoo_test TEMPLATE template0" >/dev/null
+says 'a full volume says so' "1:Zillsh: The instance's volume is full: there is no room for the filestore" \
+  "$(stage no-room restore s3 "$(restore scratch full)" --tmpfs /data:uid=1000,size=64k)"
+echo "  broken backups tried in $((SECONDS - now))s"
+
+now=$SECONDS
+source_=(-e ZILL_SOURCE_USER=odoo_test -e ZILL_SOURCE_PASSWORD="$db_password" --mount "$data" --mount "type=volume,src=$name-volume-17.0,dst=/source,volume-subpath=data,readonly")
+says 'a copy of another Odoo version is refused' '1:Zillsh: The database to copy is of Odoo 17.0; this instance runs Odoo 16.0, and a copy needs the same version.' \
+  "$(stage source-version copy s3 '{"source": "odoo_test", "database": "odoo_test_copy", "odoo_version": "16.0"}' "${source_[@]}")"
+says 'copy' '0:ZILLSH-RESULT {}' \
+  "$(stage copied copy s3 '{"source": "odoo_test", "database": "odoo_test_copy", "odoo_version": "17.0"}' "${source_[@]}")"
+check '…with every file' [ "$(files odoo_test_copy)" = "$expected" ]
+docker run --rm -v "$name-input-17.0:/in" "$image" sh -c 'mkdir /in/odoo-copy && sed "s/^db_name = .*/db_name = odoo_test_copy/; s/^dbfilter = .*/dbfilter = ^odoo_test_copy\$/" /in/odoo/odoo.conf >/in/odoo-copy/odoo.conf'
+write 17.0 input/database.json <<<'{"neutralize": true}'
+release_mode=:ro pod neutralize 17.0 --rm --mount "$(given 17.0 input)" --mount "type=volume,src=$name-input-17.0,dst=/run/zillsh/odoo,volume-subpath=odoo-copy,readonly" \
+  --mount "$data" "$image" /opt/zillsh/bin/database >"$out/neutralize" 2>&1 || cat "$out/neutralize"
+check 'database neutralizes it' has neutralize '^ZILLSH-RESULT \{"database": "kept"'
+own="SELECT value FROM ir_config_parameter WHERE key IN ('database.secret', 'database.uuid') ORDER BY key"
+check '…with no scheduled action but its clean-up, and mail disabled' \
+  [ "$(sql -d odoo_test_copy -c "SELECT (SELECT value FROM ir_config_parameter WHERE key = 'database.is_neutralized'), (SELECT count(*) FROM ir_cron WHERE active) <= 1, (SELECT string_agg(smtp_host, ',') FROM ir_mail_server WHERE active)")" = 'true|t|invalid' ]
+check '…with a secret and UUID of its own' [ -z "$(comm -12 <(sql -d odoo_test -c "$own" | sort) <(sql -d odoo_test_copy -c "$own" | sort))" ]
+echo "  copied and neutralized in $((SECONDS - now))s"
+
+now=$SECONDS
+says "export: Odoo's zip" '0:ZILLSH-RESULT {"zip_bytes": [1-9]*}' "$(stage zip export s3 "$(backed '' full)")"
+says '…not of a database-only backup' "1:Zillsh: SFTP storage backups@sftp:2022 has no filestore.tar.gz under /$key/only." \
+  "$(stage zip-only export password "$(backed '' only)")"
+docker run --rm -i --network "${project}_default" -v "$name-input-17.0:/in:ro" -e key="$key" -e PYTHONPATH=/opt/zillsh/bin "$image" python3.12 - <<'E' >"$out/unzipped" 2>&1 || true
+import json, os, subprocess, zipfile, storage
+storage.STORAGE = "/in/storage-s3/storage.json"
+with storage.open_backup(os.environ["key"] + "/full") as full:
+    subprocess.run(["rclone", "copyto", full.remote + "/odoo.zip", "/tmp/odoo.zip"], check=True)
+zipped = zipfile.ZipFile("/tmp/odoo.zip")
+manifest = json.loads(zipped.read("manifest.json"))
+print(zipped.testzip(), manifest["db_name"], manifest["version"], manifest["pg_version"], "base" in manifest["modules"],
+      b"CREATE TABLE public.ir_module_module" in zipped.read("dump.sql"), sum(n.startswith("filestore/") for n in zipped.namelist()))
+E
+check '…whole, with its manifest, SQL and files' \
+  [ "$(cat "$out/unzipped")" = "None odoo_test 17.0 18.0 True True $(wc -l <<<"$expected" | tr -d ' ')" ]
+says 'delete-filestores' '0:ZILLSH-RESULT {}' \
+  "$(stage deleted delete-filestores s3 '{"databases": ["odoo_test_full", "odoo_test_key", "odoo_test_gone"]}' --mount "$data")"
+check '…those, and no other' \
+  [ "$(docker run --rm -v "$name-volume-17.0:/volume:ro" "$image" sh -c 'ls -d /volume/data/filestore/odoo_test*' | sed 's|.*/||' | paste -sd ' ' -)" = 'odoo_test odoo_test_copy odoo_test_kept odoo_test_only odoo_test_scratch' ]
+check "…and the instance's own files are as they were" [ "$(files odoo_test)" = "$expected" ]
+echo "  exported and deleted in $((SECONDS - now))s"
+
 now=$SECONDS
 docker stop -t 30 "$name-run-17.0" >/dev/null
 check "Odoo stops by itself when asked, in $((SECONDS - now))s" [ $((SECONDS - now)) -lt 20 ]
@@ -321,8 +523,11 @@ step 'Secrets'
 kill "$watcher"
 wait "$watcher" 2>/dev/null || true
 watcher=
-check 'the watch saw the scripts run' eval 'has arguments bin/fetch && has arguments bin/build && has arguments bin/database && has arguments "git clone"'
-for pair in "the deploy key:$key_line" "the admin password:$password" "the database password:$db_password"; do
+for pattern in bin/fetch bin/build bin/database bin/backup bin/restore bin/copy bin/export 'git clone' 'pg_restore' 'rclone r?cat'; do
+  check "the watch saw $pattern" has arguments "$pattern"
+done
+for pair in "the deploy key:$key_line" "the admin password:$password" "the database password:$db_password" "the S3 secret key:zill-dev-secret-key" \
+  "the SFTP password:$sftp_password" "the SFTP key:$sftp_key_line"; do
   check "${pair%%:*} is in no output" absent "${pair#*:}" "$out"/[!a]* "$out/again"
   check "${pair%%:*} is in no process's arguments" absent "${pair#*:}" "$out/arguments"
 done

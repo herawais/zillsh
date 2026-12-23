@@ -178,9 +178,19 @@ Each instance has one volume, mounted by its pods on several nodes at once. That
 
 ### 5. Ingress and network
 
-- **An Ingress controller,** which sends each instance's domain to it, and [cert-manager](https://cert-manager.io) for HTTPS.
+- **An Ingress controller,** which sends each instance's domain to it.
+- **[cert-manager](https://cert-manager.io),** for HTTPS, which comes in a later release. See [below](#https-for-instances).
 - **A network that enforces network policies,** such as Calico or Cilium. Zillsh uses policies to keep instances apart. On a network that ignores them, nothing warns you, and instances' pods can reach each other.
 - metrics-server is optional: without it, CPU and memory will show as unavailable.
+
+#### HTTPS for instances
+
+**This comes in a later release.** Until then instances answer over HTTP, and you can prepare the cluster. Zillsh never installs cert-manager or an issuer.
+
+- **An issuer:** a `ClusterIssuer`, or an `Issuer` in the instances' namespace, named in `instances.ingress.annotations`, such as `cert-manager.io/cluster-issuer: letsencrypt`. Without that annotation, instances stay on HTTP. Zillsh's own Ingress is set apart, in `ingress.annotations`.
+- **If the issuer proves domains over HTTP** (HTTP-01), Let's Encrypt must reach port 80 of your Ingress controller, and so must cert-manager itself, from inside the cluster, by the domain's public name. cert-manager starts a small pod in the instances' namespace for each proof; it meets the `restricted` standard.
+- **Each domain will have a certificate of its own,** so one that fails holds up no other, and it will be served over HTTP until its certificate is there. Zillsh will only read certificates and what cert-manager says of them; cert-manager renews them.
+- **Turn off your controller's own redirect to HTTPS** for the instances. Some controllers redirect a domain as soon as its Ingress names a certificate, even while that certificate is missing: visitors then get a warning in their browser instead of the page. Once a domain has its certificate, Zillsh's Nginx will redirect it. For ingress-nginx, add the annotation `nginx.ingress.kubernetes.io/ssl-redirect: "false"` beside the issuer's. Traefik doesn't redirect unless you told it to. If yours is set to redirect everything, HTTP-01 still works, since Let's Encrypt follows redirects and accepts any certificate on the way.
 
 ### 6. Turn it on
 
@@ -203,7 +213,7 @@ instances:
 | `instances.postgresCluster` | `postgres` | The name of step 3's `Cluster` |
 | `instances.storageClass` | required | The class of step 4 |
 | `instances.ingress.className` | the cluster's default | |
-| `instances.ingress.annotations` | none | Put on every instance's Ingress |
+| `instances.ingress.annotations` | none | Put on every instance's Ingress, such as cert-manager's [issuer](#https-for-instances) |
 
 The chart then makes a service account for the API, and a Role in the instances' namespace; [`instances.yaml`](../infra/helm/zillsh/templates/instances.yaml) lists every right. Whoever runs Helm needs those rights too, as Kubernetes lets nobody give more than they have. `enabled: false` takes the account and its rights away again, and leaves the instances' namespace as it is; so does `helm uninstall`.
 

@@ -1,0 +1,88 @@
+# The cluster service's certificate authority (T-135), development only: Pebble, Let's
+# Encrypt's own test server, for the ClusterIssuer of cert-manager that
+# ZILL_CLUSTER_INGRESS_ANNOTATIONS names. It proves a name by HTTP on port 80, as Let's
+# Encrypt does, so through the Ingress controller. Its state is in memory, so start.sh
+# makes it and its issuer anew at every start. It refuses refused.zill.test. Its version
+# and the DNS server's below go together.
+apiVersion: v1
+kind: Namespace
+metadata: { name: acme }
+---
+# In the cluster, a name under zill.test is what the DNS server beside Pebble says: the
+# Ingress, unless a test says otherwise at http://cluster:8055 (AGENTS.md). Names under
+# nowhere.zill.test never exist. k3s's CoreDNS reads this ConfigMap by its name.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: coredns-custom, namespace: kube-system }
+data:
+  zill-test.server: |
+    zill.test:53 {
+      errors
+      forward . 10.43.0.53
+    }
+    nowhere.zill.test:53 {
+      template IN ANY {
+        rcode NXDOMAIN
+      }
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: pebble, namespace: acme }
+data:
+  pebble.json: |
+    { "pebble": {
+        "listenAddress": "0.0.0.0:14000",
+        "managementListenAddress": "0.0.0.0:15000",
+        "certificate": "test/certs/localhost/cert.pem",
+        "privateKey": "test/certs/localhost/key.pem",
+        "httpPort": 80,
+        "tlsPort": 443,
+        "retryAfter": { "authz": 1, "order": 1 },
+        "keyAlgorithm": "ecdsa",
+        "domainBlocklist": ["refused.zill.test"],
+        "profiles": { "default": { "description": "90 days, as Let's Encrypt", "validityPeriod": 7776000 } } } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: acme, namespace: acme }
+spec:
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: acme } }
+  template:
+    metadata:
+      labels: { app: acme }
+      annotations: { zillsh/started: STARTED } # start.sh's
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: pebble
+          image: ghcr.io/letsencrypt/pebble:2.10.3
+          args: [-config, /config/pebble.json]
+          env:
+            # Pebble sleeps, refuses nonces and reuses proofs at random, unless told not to.
+            - { name: PEBBLE_VA_NOSLEEP, value: "1" }
+            - { name: PEBBLE_WFE_NONCEREJECT, value: "0" }
+            - { name: PEBBLE_AUTHZREUSE, value: "0" }
+          readinessProbe: { tcpSocket: { port: 14000 }, periodSeconds: 1 }
+          volumeMounts: [{ name: config, mountPath: /config }]
+        - name: dns
+          image: ghcr.io/letsencrypt/pebble-challtestsrv:2.10.3
+          # The node's address (start.sh), where the Ingress controller answers.
+          args: [-defaultIPv4, 10.99.0.1, -defaultIPv6, "", -dnsserver, ":8053", -http01, "", -https01, "", -tlsalpn01, ""]
+          ports: [{ containerPort: 8055, hostPort: 8055 }]
+          readinessProbe: { tcpSocket: { port: 8055 }, periodSeconds: 1 }
+      volumes: [{ name: config, configMap: { name: pebble } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: acme, namespace: acme }
+spec:
+  clusterIP: 10.43.0.53
+  selector: { app: acme }
+  ports:
+    - { name: dns, port: 53, targetPort: 8053, protocol: UDP }
+    - { name: dns-tcp, port: 53, targetPort: 8053 }
+    - { name: acme, port: 14000 }
+    - { name: roots, port: 15000 }

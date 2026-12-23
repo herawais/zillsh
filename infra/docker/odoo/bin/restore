@@ -1,0 +1,73 @@
+#!/usr/local/bin/python3.12
+"""Unpacks a backup into a new, empty database and a new filestore folder, beside the ones
+the instance uses, as instance_restore does (infra/ansible/roles/backup/tasks/find.yml and
+unpack.yml). It runs none of the instance's code. Contract: docs/architecture/runtime-image.md."""
+
+import subprocess
+import tempfile
+
+from common import DATA, INPUT, Failed, check, main, pipe, pipe_error, read_json, step, yes_or_no
+from data import check_empty, copy_filestore, database_name, extract_filestore, new_filestore, odoo_version, open_filestore, query
+from storage import open_backup, pg_restore_version
+
+
+def unpack_filestore(backup, folder):
+    with tempfile.TemporaryFile() as errors, subprocess.Popen(
+            backup.reading("filestore.tar.gz"), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors) as rclone:
+        try:
+            extract_filestore(rclone.stdout, folder)
+            failure = None
+        except Failed as failed:
+            failure = str(failed)
+        finally:
+            rclone.stdout.close()  # so that rclone ends, if this stopped early
+        status = rclone.wait()
+        errors.seek(0)
+        said = errors.read().decode("utf-8", "replace")
+    print(said, end="", flush=True)
+    # A dropped connection fails both. Below 0, rclone was stopped by the early end above.
+    if status > 0:
+        raise Failed("Could not read the backup's filestore.tar.gz: %s" % pipe_error("rclone", said))
+    if failure:
+        raise Failed(failure)
+
+
+def script():
+    given = read_json(INPUT + "/restore.json")
+    database, with_filestore = database_name(given["database"]), yes_or_no(given, "filestore", True)
+    version = check(given["odoo_version"], r"[0-9]+\.0", "odoo_version")
+    keep = given.get("keep_filestore") and database_name(given["keep_filestore"], "keep_filestore")
+    with open_backup(given["key"]) as backup:
+        # pg_restore's own version counts too: it can't read a newer pg_dump's file.
+        postgres = min(int(query(database, "SHOW server_version_num")) // 10000, pg_restore_version())
+        backup.find(["database.dump"] + (["filestore.tar.gz"] if with_filestore else []), postgres)
+        check_empty(database)
+        with new_filestore(database) as folder:
+            step("Restore the backup's database (takes a while for a large database)")
+            # As the instance's role, which can do nothing a backup asks beyond its own databases.
+            pipe(backup.reading("database.dump"),
+                 ["pg_restore", "--no-password", "--no-owner", "--no-privileges", "--exit-on-error", "--dbname=" + database],
+                 "Could not restore the backup's database")
+
+            step("Check the backup is of Odoo " + version)
+            found = odoo_version(database)
+            if not found:
+                raise Failed("The backup's database is not Odoo's")
+            if found != version:
+                raise Failed("The backup holds a database of Odoo %s; this instance runs Odoo %s." % (found, version))
+
+            if with_filestore:
+                step("Restore the backup's filestore")
+                unpack_filestore(backup, folder)
+            else:
+                # They are attachments, whose files the backup doesn't have.
+                step("Clear Odoo's asset bundles, which Odoo builds again without the filestore")
+                query(database, "DELETE FROM public.ir_attachment WHERE res_model = 'ir.ui.view' AND url LIKE '/web/assets/%'")
+                own = keep and open_filestore(DATA, keep)
+                if own:
+                    step("Keep the instance's own filestore")
+                    copy_filestore(own, folder, link=True)
+    return {}
+
+
+main(script)
