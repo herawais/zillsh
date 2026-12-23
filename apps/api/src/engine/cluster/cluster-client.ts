@@ -57,6 +57,11 @@ export function clusterError(error: unknown): ClusterError {
     body?: unknown;
     cause?: Error & { code?: string };
   };
+  // First: a DOMException has a number of its own as its `code`, 23 for this one.
+  if (name === 'TimeoutError')
+    return new ClusterError(
+      `Kubernetes did not answer within ${REQUEST_TIMEOUT_MS / 1000} seconds`,
+    );
   if (typeof code === 'number') {
     if (code === 401)
       return new ClusterError("Kubernetes refused Zillsh's token", 401);
@@ -70,10 +75,6 @@ export function clusterError(error: unknown): ClusterError {
     const reason = (status as V1Status | null)?.message;
     return new ClusterError(reason || `Kubernetes answered ${code}`, code);
   }
-  if (name === 'TimeoutError')
-    return new ClusterError(
-      `Kubernetes did not answer within ${REQUEST_TIMEOUT_MS / 1000} seconds`,
-    );
   return new ClusterError(
     `Kubernetes can't be reached: ${cause?.message || cause?.code || message}`,
   );

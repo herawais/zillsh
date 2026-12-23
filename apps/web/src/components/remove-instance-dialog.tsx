@@ -34,9 +34,9 @@ export function removalLabel(name: string, choices: Choices): string {
  * A final backup is on by default for production, and needs a ready storage to
  * go to, the instance's own or else the team's default, which it names, and a
  * database; it and deleting the backups exclude each other. A production
- * instance asks for its name, typed. An instance that can't be backed up where it
- * runs (`supports`, decision 0017) has no boxes: all of it goes. Opened from the record's "⋯" menu or its
- * danger zone; once queued, the Instances list opens, and the removal's end, in
+ * instance asks for its name, typed. The boxes follow what the instance supports where it
+ * runs (`supports`, decision 0017): in the cluster nothing is kept, so only a backup brings
+ * it back. Opened from the record's "⋯" menu or its danger zone; once queued, the Instances list opens, and the removal's end, in
  * Activity and a toast, says where kept parts went.
  */
 export function RemoveInstanceDialog({
@@ -49,7 +49,7 @@ export function RemoveInstanceDialog({
   onOpenChange,
 }: {
   teamId: string;
-  instance: { id: string; name: string; production: boolean; supports: { backups: boolean } };
+  instance: { id: string; name: string; production: boolean; supports: { backups: boolean; keepOnRemoval: boolean } };
   /** Whether an update has created its database yet. */
   hasDatabase: boolean;
   /** Where a final backup goes: the instance's storage, else the team's default; null when there is none. */
@@ -60,8 +60,7 @@ export function RemoveInstanceDialog({
 }) {
   const router = useRouter();
   const id = useId();
-  // Its final backup, its kept parts and its backups go together.
-  const { backups } = instance.supports;
+  const { backups, keepOnRemoval } = instance.supports;
   const canBackUpFirst = backups && backupStorage?.ready === true && hasDatabase;
   const initial = (): Choices => ({
     keepDatabase: false,
@@ -105,8 +104,11 @@ export function RemoveInstanceDialog({
       disabled: choices.finalBackup ? "Not with a final backup." : undefined,
     },
   ];
+  const offered = boxes.filter(({ key }) => (key === "keepDatabase" || key === "keepFilestore" ? keepOnRemoval : backups));
 
-  const deleted = `repositories and updates are deleted, and its database and filestore${backups ? " unless kept." : " with them. This can't be undone."}`;
+  const deleted = `repositories and updates are deleted, and its database and filestore${
+    keepOnRemoval ? " unless kept." : " with them. Only a backup brings them back."
+  }`;
 
   return (
     <ConfirmDialog
@@ -118,7 +120,7 @@ export function RemoveInstanceDialog({
       }
       confirmLabel={removalLabel(instance.name, choices)}
       destructive
-      wide={backups}
+      wide={offered.length > 0}
       typeToConfirm={instance.production ? instance.name : undefined}
       trigger={trigger}
       open={open}
@@ -138,9 +140,9 @@ export function RemoveInstanceDialog({
         router.refresh();
       }}
     >
-      {backups && (
+      {offered.length > 0 && (
         <FieldGroup className="gap-3">
-          {boxes.map(({ key, label, description, disabled }) => (
+          {offered.map(({ key, label, description, disabled }) => (
             <Field key={key} orientation="horizontal" data-disabled={disabled !== undefined}>
               <Checkbox
                 id={`${id}-${key}`}

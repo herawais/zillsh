@@ -39,13 +39,13 @@ const backup = (overrides: Partial<BackupRow> = {}): BackupRow => ({
   files: "2 KB",
   ...overrides,
 });
-const instance = { id: "k3x9m2pa", hostname: "main-acme.zill.test", serverId: "s1", serverName: "web-1" };
+const instance = { id: "k3x9m2pa", hostname: "main-acme.zill.test", serverId: "s1", serverName: "web-1", neutralized: false, stopped: false };
 
-function list(rights: { canDownload: boolean; canRestore: boolean; canCreate?: boolean }, rows = [backup()]) {
+function list(rights: { canDownload: boolean; canRestore: boolean; canCreate?: boolean }, rows = [backup()], fields: Partial<typeof instance> = {}) {
   render(
     <BackupsList
       teamId="t1"
-      instance={instance}
+      instance={{ ...instance, ...fields }}
       backups={rows}
       total={rows.length}
       searching={false}
@@ -204,7 +204,7 @@ test("the zip is prepared first: Prepare starts its run, whose log opens, and it
 
   const dialog = screen.getByRole("dialog", { name: downloadTitle });
   const prepare = await within(dialog).findByRole("button", { name: "Prepare" });
-  expect(dialog.textContent).toContain("Zillsh prepares it once, on a server, and keeps it beside the backup.");
+  expect(dialog.textContent).toContain("Zillsh prepares it once and keeps it beside the backup.");
   expect(within(dialog).queryByRole("link", { name: /\.zip/ })).toBeNull();
   await act(async () => fireEvent.click(prepare));
   expect(post).toHaveBeenCalledWith("/teams/{teamId}/backups/{backupId}/export", {
@@ -265,6 +265,20 @@ test("Restore waits for the instance's host name, then restores into it", async 
     body: { instanceId: "k3x9m2pa", confirm: "main-acme.zill.test" },
   });
   await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
+});
+
+test("Restore… says when the data are neutralized, as off production in the cluster, and that a stopped instance stays stopped", async () => {
+  const rights = { canDownload: true, canRestore: true };
+  list(rights);
+  await choose("Restore…");
+  expect(screen.getByRole("alertdialog").textContent).not.toMatch(/neutralizes|stays stopped/);
+  cleanup();
+
+  list(rights, undefined, { neutralized: true, stopped: true });
+  await choose("Restore…");
+  const { textContent } = screen.getByRole("alertdialog");
+  expect(textContent).toContain("Odoo neutralizes the restored data: mail servers, scheduled actions");
+  expect(textContent).toContain("It stays stopped until someone starts it.");
 });
 
 test("Restore… of a database-only backup says the instance keeps its own filestore", async () => {

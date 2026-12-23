@@ -117,10 +117,11 @@ Percent-encode special characters in the passwords.
 Zillsh can run Odoo instances in the cluster it runs on, beside the ones on your servers ([decision 0017](decisions/0017-instances-in-a-cluster.md)). **This is a preview, off by default.** It is being built release by release:
 
 - **What works:** you create, update, configure, restart, stop, start and remove an instance in the dashboard, as on a server, with your own repositories. It has up to 20 domains, with redirects and, through cert-manager, HTTPS. It is backed up by hand and by the schedule, restored, and copied, and a new one can start from a backup of your team, a server's too: that is how to move an instance here.
-- **What comes later:** logs, the web shell, metrics, and "Log in as". The dashboard leaves out what an instance in the cluster doesn't have yet.
+- **What comes later:** logs, the web shell, metrics, caught mail and "Log in as", then several pods per instance, for scaling and failover. The dashboard leaves out what an instance in the cluster doesn't have yet.
 - **Mail:** only an instance marked Production can send any. For the others there is no Mail tab yet that would catch it.
+- **Removing an instance** deletes its database and files; unlike on a server, neither can be kept aside. A final backup can go first.
 
-Don't put anything you can't lose in it.
+Back up what you can't lose, to a storage outside the cluster.
 
 You prepare what follows, turn it on, then add the cluster in the dashboard. Zillsh never creates or deletes any of it.
 
@@ -234,7 +235,7 @@ In the dashboard, an owner or admin opens **Servers**, then **Add server**, pick
 
 Zillsh then checks steps 1 to 6: its rights, CloudNativePG and Postgres, a volume two pods share, the Ingress, the network rules and Odoo's image. The cluster's page shows the check as it runs. If something is missing, it says what to put right, all of it at once; do so, then **Check again**. It is **Ready** when all of it passed, and New instance offers it beside your servers.
 
-New instance asks for the volume's size too, which can't be changed later. To take the cluster out of Zillsh, remove its instances, then choose **Remove cluster…** on its page. Nothing you prepared is deleted.
+New instance asks for the volume's size too, which can't be changed later: leave room for a second filestore, which a restore or a copy fills beside the first. To take the cluster out of Zillsh, remove its instances, then choose **Remove cluster…** on its page. Nothing you prepared is deleted.
 
 ## Upgrading
 

@@ -140,7 +140,7 @@ function LastUpdate({ update, base, now }: { update: Update | null; base: string
             <div className="h-full w-1/4 animate-indeterminate rounded-full bg-primary" />
           </div>
           <p className="text-xs text-muted-foreground">
-            {update.currentStep ?? (update.status === "queued" ? "Waiting for the server" : "Starting")}
+            {update.currentStep ?? (update.status === "queued" ? "Waiting for its turn" : "Starting")}
           </p>
         </div>
       )}

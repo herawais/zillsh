@@ -87,7 +87,7 @@ test("while the update runs it asks every second, appends only new lines, and st
 
   render(<UpdateView teamId="t1" initialUpdate={update({ log: "queued\n", logLength: 9 })} />);
   const title = () => screen.getByRole("heading", { name: "Update" }).parentElement!.textContent;
-  expect(title()).toBe("UpdateQueuedWaiting for the serverBack to History");
+  expect(title()).toBe("UpdateQueuedWaiting for its turnBack to History");
 
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(get).toHaveBeenLastCalledWith("/teams/{teamId}/instances/{instanceId}/updates/{updateId}", {

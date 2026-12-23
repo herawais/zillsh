@@ -26,23 +26,23 @@ export function onTestServer(command: string, input = "") {
 
 /**
  * curl to an instance at `url`, its address (http, or https once it has a
- * certificate), through the test server's Nginx: its host name resolves
- * nowhere. Returns what curl printed.
+ * certificate), through the test server's Nginx, or the cluster's Ingress with
+ * `through` "cluster": its host name resolves nowhere. Returns what curl printed.
  */
-export function instanceCurl(url: string, path: string, args: string[] = []) {
+export function instanceCurl(url: string, path: string, args: string[] = [], through = "testserver") {
   const { protocol, hostname } = new URL(url);
   const target =
     protocol === "https:"
-      ? ["-k", "--connect-to", `${hostname}:443:testserver:443`, `https://${hostname}${path}`]
-      : ["-H", `Host: ${hostname}`, `http://testserver${path}`];
+      ? ["-k", "--connect-to", `${hostname}:443:${through}:443`, `https://${hostname}${path}`]
+      : ["-H", `Host: ${hostname}`, `http://${through}${path}`];
   return execFileSync("curl", ["-sS", ...args, ...target], { maxBuffer: 64 * 1024 * 1024 }).toString();
 }
 
-/** Odoo's JSON-RPC at `/jsonrpc` on the instance at `url`: the answer's result, or its error. */
-function jsonRpc(url: string, service: string, method: string, args: RpcValue[]) {
+/** Odoo's JSON-RPC at `/jsonrpc` on the instance at `url`, as instanceCurl reaches it: the answer's result, or its error. */
+export function jsonRpc(url: string, service: string, method: string, args: RpcValue[], through?: string) {
   const body = JSON.stringify({ jsonrpc: "2.0", method: "call", params: { service, method, args } });
   return JSON.parse(
-    instanceCurl(url, "/jsonrpc", ["-H", "Content-Type: application/json", "--data-binary", body]),
+    instanceCurl(url, "/jsonrpc", ["-H", "Content-Type: application/json", "--data-binary", body], through),
   ) as { result?: RpcValue; error?: { data?: { message?: string } } };
 }
 

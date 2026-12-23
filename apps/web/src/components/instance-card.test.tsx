@@ -113,9 +113,9 @@ test("a failed instance says Failed, in words", () => {
   expect(status.className).toContain("text-status-critical-text");
 });
 
-test("in the cluster: no backup, readings or Mail, which it doesn't support yet", () => {
+test("in the cluster: its last backup, but no readings or Mail, which it doesn't support yet", () => {
   const article = card({ supports: inTheCluster, lastBackup: null, cpuPercent: null, memoryUsed: null });
-  expect(within(article).queryAllByRole("term")).toEqual([]);
+  expect(within(article).getAllByRole("term").map((term) => term.textContent)).toEqual(["Last backup"]);
   expect(within(article).queryAllByRole("meter")).toEqual([]);
   expect(within(article).queryByRole("link", { name: "Mail" })).toBeNull();
   expect(within(article).getByRole("link", { name: "Open Odoo" })).toBeDefined();
