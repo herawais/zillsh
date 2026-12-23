@@ -2,7 +2,7 @@
 
 Date: 2026-12-22
 
-**Status: approved by the owner on 2026-12-22,** starting with the test under Risks (T-128). The test passed with changes, marked (T-128) below. The owner saw them and said to go on with M31 on 2026-12-23, and with M32 the same day.
+**Status: approved by the owner on 2026-12-22,** starting with the test under Risks (T-128). The test passed with changes, marked (T-128) below. The owner saw them and said to go on with M31 on 2026-12-23, and with M32 and M33 the same day.
 
 ## Context
 

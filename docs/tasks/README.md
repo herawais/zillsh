@@ -130,6 +130,15 @@ T-128 came first and its results changed the design; the owner said to go on on 
 | [T-137 Backups, restores, copies, and new instances from a backup in the cluster](T-137-api-engine-cluster-backups.md) | api, engine | T-136 |
 | [T-138 Domains and backups of the cluster in the dashboard, and M32's full test](T-138-web-cluster-domains-backups.md) | web | T-137 |
 
+## M33: logs, shell, metrics, mail and login links in the cluster ([decision 0017](../decisions/0017-instances-in-a-cluster.md))
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-139 The cluster gets a mail catcher, and the development one metrics](T-139-platform-cluster-mail-metrics.md) | platform | T-138 |
+| [T-140 Logs, web shell, metrics and sizes of instances in the cluster](T-140-api-engine-cluster-logs-shell-metrics.md) | api, engine | T-139 |
+| [T-141 Caught mail and login links of instances in the cluster](T-141-api-engine-cluster-mail-login.md) | api, engine | T-140 |
+| [T-142 The same in the dashboard, and M33's full test](T-142-web-cluster-devtools.md) | web | T-141 |
+
 ## M15: a compact dashboard
 
 From the roadmap's "Next: M15". Decision: [0007](../decisions/0007-compact-dashboard.md). Design: [the M15 spec](../superpowers/specs/2026-12-11-compact-dashboard-design.md), the only design reference. M15 is done: T-076, T-077 and T-078 are on `main` (2026-12-11).
