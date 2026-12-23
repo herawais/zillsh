@@ -121,7 +121,7 @@ Result: `database`, `created` or `kept`; `duplicates` and `skipped_upgrades`, as
 - **SFTP** checks the recorded host key on every connection.
 - **Memory:** 512 MiB. rclone holds up to 128 MiB of an upload to S3. Tested with a filestore of 900 MB.
 - **The database** is reached with Postgres's own variables: `PGHOST`, `PGUSER`, and `PGPASSWORD` from the role's Secret. `restore` and `copy` fill it as the instance's role, so what a backup's SQL can do is what that role can: it owns the instance's other databases too.
-- **The filestore** is the folder `/data/filestore/<database>`, as Odoo names it. Files are read and written as plain files: links in it are neither followed nor kept.
+- **The filestore** is the folder `/data/filestore/<database>`, as Odoo names it. Links in it are never followed, and a restore or a copy leaves them out: they could lead to the credentials.
 
 Messages about the storage and the backup are the playbooks', such as `Could not reach bucket …`, `Could not read SFTP storage …`, `Bucket … has no filestore.tar.gz under …`.
 
