@@ -208,7 +208,11 @@ export interface BackupFolderJob {
 /** Hourly: queues the scheduled backups that are due (T-031). No payload. */
 export const BACKUP_SCHEDULE = 'backup.schedule';
 
-/** Scheduled every minute: collect metrics from every ready server. No payload. */
+/**
+ * Scheduled every minute: collect metrics from every ready server, and apply
+ * the certificates in the cluster that came after their run ended (T-136). No
+ * payload.
+ */
 export const METRICS_COLLECT = 'metrics.collect';
 
 /** Scheduled daily: delete metrics older than 7 days, and activity older than 90. No payload. */

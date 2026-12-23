@@ -159,7 +159,10 @@ export class EngineProcessor extends WorkerHost {
       case BACKUP_SCHEDULE:
         return this.backupSchedule.queueDue().then(() => undefined);
       case METRICS_COLLECT:
-        return this.metrics.collectAll();
+        return Promise.all([
+          this.metrics.collectAll(),
+          this.instanceDomains.noticeIssued(),
+        ]).then(() => undefined);
       case METRICS_PRUNE:
         // The daily clean-up: metrics after 7 days, activity after 90.
         return this.metrics
