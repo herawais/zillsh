@@ -9,6 +9,7 @@ import { request } from 'node:http';
 import { isIPv4 } from 'node:net';
 import { checkServerIdentity, connect } from 'node:tls';
 import {
+  isInternalAddress,
   isPrivateAddress,
   pinned,
   resolveHost,
@@ -38,6 +39,8 @@ export class DnsResolver {
 export interface NetworkOptions {
   /** NODE_ENV is production: private addresses are refused. */
   production: boolean;
+  /** For the cluster, whose Ingress may be on an internal network: its addresses are checked too. */
+  internal?: boolean;
   resolve: Resolve;
   /** Tests only: 80 for the check, 443 for the probe. */
   port?: number;
@@ -124,6 +127,7 @@ function reach(
   instanceId: string,
   {
     production,
+    internal = false,
     resolve,
     port = 80,
     timeoutMs = NETWORK_TIMEOUT_MS,
@@ -148,7 +152,12 @@ function reach(
       }
       if (!addresses.length)
         return { result: 'not_found', addresses: [], message: null };
-      if (production && addresses.some(isPrivateAddress))
+      if (
+        production &&
+        addresses.some(
+          (a) => isPrivateAddress(a) && !(internal && isInternalAddress(a)),
+        )
+      )
         return {
           result: 'private',
           addresses: [],

@@ -52,7 +52,7 @@ From the owner's batch ([decision 0008](0008-owner-batch-2026-12-11.md)), items 
 9. **"Check DNS" tests what matters: does this domain reach this instance?**
    - **The request:** Zillsh fetches `http://<domain>/.well-known/zillsh-check` from the control plane, which every domain's site answers with the instance's id.
    - **The answers:** "Points here", or "Doesn't reach this instance", with the addresses DNS gives for the domain, or "Not found in DNS".
-   - **Delivery's address rules apply** (decision 0006): no private addresses in production, 10 s, no redirects.
+   - **Delivery's address rules apply** (decision 0006): no private addresses in production, 10 s, no redirects. For instances in the cluster, addresses of internal networks are allowed, since an on-premises Ingress has one (owner, 2026-12-23). Loopback and link-local stay refused.
    - **Why it beats comparing IP addresses:** it also works behind NAT and through proxies like Cloudflare's.
    - **A failed certificate** shows the same check next to it.
 10. **Zillsh learns real expiry dates.**

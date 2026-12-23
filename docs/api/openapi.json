@@ -11181,7 +11181,7 @@
               "private",
               "error"
             ],
-            "description": "points_here: the domain answers with this instance's id (proxied says whether through Cloudflare's proxy). behind_cloudflare: every address is Cloudflare's and the check didn't reach this instance; see hint. elsewhere: another site or instance answers. not_found: DNS has no address for it. private: in production, an address Zillsh doesn't reach. error: no answer, see message"
+            "description": "points_here: the domain answers with this instance's id (proxied says whether through Cloudflare's proxy). behind_cloudflare: every address is Cloudflare's and the check didn't reach this instance; see hint. elsewhere: another site or instance answers. not_found: DNS has no address for it. private: in production, a private address, which Zillsh doesn't reach; in the cluster, one of an internal network (10.x, 172.16 to 172.31, 192.168.x, fc00::/7) is checked like any other. error: no answer, see message"
           },
           "addresses": {
             "example": [

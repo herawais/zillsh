@@ -307,18 +307,17 @@ export class DomainsService {
       TeamIntegration,
       { teamId: instance.teamId, kind: 'cloudflare' },
     );
+    const inCluster =
+      (await this.serverOf(this.dataSource.manager, instance)).kind ===
+      'cluster';
     const check = await checkDomain(domain.name, instance.id, {
       production: this.production,
+      internal: inCluster,
       resolve: (host) => this.dns.resolve(host),
       covered: zoneOf(domain.name, cloudflare?.zones ?? []) !== null,
     });
     // The token is for certbot's certificates, on servers.
-    if (
-      check.hint &&
-      (await this.serverOf(this.dataSource.manager, instance)).kind ===
-        'cluster'
-    )
-      check.hint = PROXY_HINTS.cluster;
+    if (check.hint && inCluster) check.hint = PROXY_HINTS.cluster;
     domain.check = check;
     domain.checkedAt = new Date();
     await this.dataSource.manager.update(Domain, domain.id, {

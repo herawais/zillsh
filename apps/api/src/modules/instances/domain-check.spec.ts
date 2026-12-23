@@ -134,6 +134,35 @@ describe('Check DNS', () => {
     ).toMatchObject({ result: 'private' });
   });
 
+  it.each([
+    ['10.1.2.3', 'error'],
+    ['172.31.0.9', 'error'],
+    ['192.168.1.5', 'error'],
+    ['fd12::1', 'error'],
+    ['172.32.0.1', 'error'],
+    ['127.0.0.1', 'private'],
+    ['169.254.169.254', 'private'],
+    ['100.100.100.200', 'private'],
+    ['::ffff:169.254.169.254', 'private'],
+    ['::1', 'private'],
+    ['fe80::1', 'private'],
+  ])(
+    'tries an internal network for the cluster, and no other private address: %s is %s',
+    async (address, result) => {
+      // Nothing answers there: error means that it was tried.
+      const options = {
+        production: true,
+        resolve: async () => [address],
+        timeoutMs: 50,
+      };
+      expect(await check({ ...options, internal: true })).toMatchObject({
+        result,
+      });
+      if (address !== '172.32.0.1')
+        expect(await check(options)).toMatchObject({ result: 'private' });
+    },
+  );
+
   it('is error, in one plain line, when nothing answers', async () => {
     const closed = createServer();
     const free = await listen(closed);
