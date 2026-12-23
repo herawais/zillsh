@@ -57,6 +57,13 @@ describe('clusterError', () => {
         new TypeError('fetch failed', { cause: new Error('ECONNREFUSED') }),
       ).message,
     ).toBe("Kubernetes can't be reached: ECONNREFUSED");
+    // What AbortSignal.timeout throws: no answer, so what waits asks again.
+    expect(
+      clusterError(new DOMException('aborted', 'TimeoutError')),
+    ).toMatchObject({
+      message: 'Kubernetes did not answer within 30 seconds',
+      code: null,
+    });
   });
 
   it('says when nothing is set up, or KUBECONFIG has no file yet', () => {
