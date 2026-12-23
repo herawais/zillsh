@@ -1,6 +1,7 @@
 #!/usr/local/bin/python3.12
-"""Fills an instance's new, empty database, or upgrades modules in it, while Odoo is
-stopped, as instance_deploy does (infra/ansible/roles/odoo_instance/tasks/main.yml).
+"""Fills an instance's new, empty database, neutralizes a copied or restored one, or upgrades
+modules, while no Odoo runs on it, as instance_deploy does (infra/ansible/roles/
+odoo_instance/tasks/main.yml and neutralize.yml).
 Contract: docs/architecture/runtime-image.md."""
 
 import configparser
@@ -9,7 +10,7 @@ import shutil
 import subprocess
 
 from common import (
-    DATA, INPUT, ODOO_BIN, RELEASE_FILE, VENV_PYTHON, BadInput, Failed, check, main, one_line, read_json, run, step, write_odoo_conf,
+    DATA, INPUT, ODOO_BIN, RELEASE_FILE, VENV_PYTHON, BadInput, Failed, check, main, one_line, read_json, run, step, write_odoo_conf, yes_or_no,
 )
 
 ADMIN_PASSWORD = "/run/zillsh/admin/password"
@@ -37,6 +38,9 @@ env.cr.commit()
 def script():
     given = read_json(INPUT + "/database.json")
     create, upgrade = given.get("create"), given.get("upgrade", "none")
+    neutralize = yes_or_no(given, "neutralize", False)
+    if create and neutralize:
+        raise BadInput("create and neutralize")
     if isinstance(upgrade, list):
         for module in upgrade:
             check(module, r"[A-Za-z0-9_]+", "upgrade")
@@ -89,6 +93,14 @@ def script():
         if shell.returncode:
             said = [line.removeprefix("Zillsh: ") for line in shell.stderr.splitlines() if line.startswith("Zillsh: ")]
             raise Failed(said[-1] if said else "Odoo could not set the new database's settings (see the log above)")
+
+    if neutralize:
+        step("Neutralize the database with Odoo's own neutralize")
+        run([VENV_PYTHON, ODOO_BIN, "neutralize", "-c", conf, "--database=" + name, "--log-level=warn"], "Odoo could not neutralize the database")
+        # With the source's, whoever runs a copy could sign tokens the source accepts.
+        step("Give the database its own secret and UUID")
+        run([VENV_PYTHON, ODOO_BIN, "shell", *quiet, "--database=" + name], "Odoo could not give the database its own secret",
+            stdin=None, input="env['ir.config_parameter'].init(force=True)\nenv.cr.commit()\n", encoding="utf-8")
 
     asked = list(dict.fromkeys(upgrade)) if isinstance(upgrade, list) else []
     installed = []

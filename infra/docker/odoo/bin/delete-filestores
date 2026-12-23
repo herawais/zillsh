@@ -1,0 +1,21 @@
+#!/usr/local/bin/python3.12
+"""Deletes the filestores of databases that are gone. Contract: docs/architecture/runtime-image.md."""
+
+import os
+import shutil
+
+from common import DATA, INPUT, main, read_json, step
+from data import database_name
+
+
+def script():
+    databases = [database_name(name, "databases") for name in read_json(INPUT + "/delete-filestores.json")["databases"]]
+    for database in databases:
+        step("Delete the filestore of the database " + database)
+        folder = "%s/filestore/%s" % (DATA, database)
+        if os.path.lexists(folder):
+            shutil.rmtree(folder)
+    return {}
+
+
+main(script)

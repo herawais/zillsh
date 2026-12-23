@@ -23,6 +23,7 @@ last line.
 """
 
 import json
+import os
 import posixpath
 import re
 import shutil
@@ -121,10 +122,13 @@ def unescape(field):
 
 
 def add_dump(zipped, backup):
-    """dump.sql, through pg_restore as nobody: it reads the archive and connects nowhere."""
+    """dump.sql, through pg_restore: it reads the archive and connects nowhere. As nobody on a
+    server, where this runs as root; the runtime image (infra/docker/odoo/bin/export) has no
+    root to begin with."""
     source = start(["rclone", "cat", backup + "/database.dump"], stdout=subprocess.PIPE)
+    nobody = ["runuser", "-u", "nobody", "--"] if os.geteuid() == 0 else []
     script = start(
-        ["runuser", "-u", "nobody", "--", "pg_restore", "--no-owner", "--file=-"],
+        [*nobody, "pg_restore", "--no-owner", "--file=-"],
         stdin=source.stdout,
         stdout=subprocess.PIPE,
         cwd="/",

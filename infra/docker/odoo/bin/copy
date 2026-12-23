@@ -1,0 +1,40 @@
+#!/usr/local/bin/python3.12
+"""Copies another instance's database and filestore into a new, empty database and a new
+filestore folder of this one, as instance_deploy does (infra/ansible/roles/odoo_instance/
+tasks/copy.yml). The source keeps running and is only read. It runs neither instance's code.
+Contract: docs/architecture/runtime-image.md."""
+
+import os
+
+from common import INPUT, Failed, check, main, pipe, read_json, step
+from data import check_empty, copy_filestore, database_name, new_filestore, odoo_version, open_filestore
+
+SOURCE = "/source"
+
+
+def script():
+    given = read_json(INPUT + "/copy.json")
+    source, database = database_name(given["source"], "source"), database_name(given["database"])
+    version = check(given["odoo_version"], r"[0-9]+\.0", "odoo_version")
+    # Each database can be reached by its own role alone.
+    env = {**os.environ, "PGUSER": os.environ["ZILL_SOURCE_USER"], "PGPASSWORD": os.environ["ZILL_SOURCE_PASSWORD"]}
+
+    step("Check the copy can be made")
+    found = odoo_version(source, env)
+    if found != version:
+        raise Failed("The database to copy is %s; this instance runs Odoo %s, and a copy needs the same version."
+                     % ("of Odoo " + found if found else "not Odoo's", version))
+    check_empty(database)
+    with new_filestore(database) as folder:
+        step("Copy the database (takes a while for a large database)")
+        pipe(["pg_dump", "--no-password", "--format=custom", source],
+             ["pg_restore", "--no-password", "--no-owner", "--no-privileges", "--exit-on-error", "--dbname=" + database],
+             "Could not copy the database", source_env=env)
+        step("Copy the filestore")
+        files = open_filestore(SOURCE, source)
+        if files is not None:
+            copy_filestore(files, folder)
+    return {}
+
+
+main(script)

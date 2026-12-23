@@ -15,11 +15,13 @@ The image holds the tools and Zillsh's scripts, and no Odoo source. An instance'
 
 | Path | What to mount | In |
 |---|---|---|
-| `/release` | An `emptyDir`: the pod's own copy of the release. Shared by `fetch` and `build`; by `unpack` and the containers after it, read-only for these | all but `nginx`, `check-storage` |
+| `/release` | An `emptyDir`: the pod's own copy of the release. Shared by `fetch` and `build`; by `unpack` and the containers after it, read-only for these | `fetch`, `build`, `unpack`, `database`, `run` |
 | `/releases` | The volume's folder `releases`. Read-only but for `build` | `build`, `unpack` |
-| `/data` | The volume's folder `data`: Odoo's filestore and sessions | `database`, `run` |
-| `/run/zillsh/input` | A ConfigMap with `fetch.json`, `build.json`, `database.json`, as needed | `fetch`, `build`, `database` |
+| `/data` | The volume's folder `data`: Odoo's filestore and sessions. Read-only in `backup` | `database`, `run`, `backup`, `restore`, `copy`, `delete-filestores` |
+| `/source` | The folder `data` of the volume of the instance to copy, read-only | `copy` |
+| `/run/zillsh/input` | A ConfigMap with `<script>.json` for each script that runs, such as `fetch.json` | all but `unpack`, `run`, `nginx`, `check-storage` |
 | `/run/zillsh/keys` | A Secret: one entry per repository with a deploy key, named by the repository's id | `fetch` only |
+| `/run/zillsh/storage` | A Secret with `storage.json`: the [backup storage](#the-backup-storage) and its credentials | `backup`, `restore`, `export` only |
 | `/run/zillsh/odoo` | A Secret with `odoo.conf` | `database`, `run` |
 | `/run/zillsh/admin` | A Secret with `password`, the new database's admin password | `database`, to create |
 | `/etc/nginx/conf.d` | A ConfigMap with the instance's sites, `*.conf` | `nginx` |
@@ -101,11 +103,79 @@ pip's and uv's own variables work, such as `PIP_INDEX_URL` and `UV_DEFAULT_INDEX
 | Field | Example | Meaning |
 |---|---|---|
 | `create` | `{"language": "fr_FR", "country": "BE", "demo": false}` | Optional: fill the empty database, as `zill_database: create` does. `country` may be `""`. The admin password comes from its file, taken whole, a final line break included |
+| `neutralize` | `true` | Optional, `false`. For a database that `restore` or `copy` filled, of an instance that isn't production: Odoo's own `neutralize`, then a database secret and UUID of its own, as a server does. Not with `create` |
 | `upgrade` | `"none"`, `"all"` or `["sale_custom"]` | Optional, `none`: as `zill_upgrade` |
 
 Result: `database`, `created` or `kept`; `duplicates` and `skipped_upgrades`, as `instance_deploy` reports them.
 
 `create` refuses a database that has tables. After a failed one, drop the database, create it again, and run it again.
+
+`neutralize` runs before `upgrade`. It leaves the mail server Odoo adds, at the host `invalid`, so no mail leaves; a server deletes it, since its mail catcher takes the mail. The admin password stays the copied one, as on a server: only `create` sets it.
+
+## The backup storage
+
+`storage.json` has the playbooks' variables for a storage, by their names and rules: [`instance_backup`](playbook-contract.md#instance_backup)'s `zill_storage_kind`, and `zill_s3_*` or `zill_sftp_*`. Backups are the same as a server's: the same keys, files and formats, so each reads the other's.
+
+- **Only `backup`, `restore` and `export` may mount it,** and none of them runs an instance's code. Never put a container that does, such as `database` or `run`, in a position to read it.
+- **Their `/tmp` should be in memory** (`medium: Memory`): rclone's configuration, with the credentials, is a file there while they run. Nothing else is, so it stays small.
+- **SFTP** checks the recorded host key on every connection.
+- **Memory:** 512 MiB. rclone holds up to 128 MiB of an upload to S3. Tested with a filestore of 900 MB.
+- **The database** is reached with Postgres's own variables: `PGHOST`, `PGUSER`, and `PGPASSWORD` from the role's Secret. `restore` and `copy` fill it as the instance's role, so what a backup's SQL can do is what that role can: it owns the instance's other databases too.
+- **The filestore** is the folder `/data/filestore/<database>`, as Odoo names it. Files are read and written as plain files: links in it are neither followed nor kept.
+
+Messages about the storage and the backup are the playbooks', such as `Could not reach bucket …`, `Could not read SFTP storage …`, `Bucket … has no filestore.tar.gz under …`.
+
+## backup
+
+`/opt/zillsh/bin/backup`, with Odoo running or not. The database, then the filestore, go straight to the storage; the pod's disk holds neither.
+
+`backup.json`:
+
+| Field | Example | Meaning |
+|---|---|---|
+| `database` | `"zill_k3x9m2pa"` | The database, and so the filestore |
+| `key` | | As `zill_backup_key` |
+| `filestore` | `false` | Optional, `true`. `false`: a database-only backup, which needs no `/data` |
+
+Result: `database_bytes`, `filestore_bytes` and `odoo_version`, as `instance_backup`. A backup that fails may leave incomplete files under its key: delete them.
+
+## restore
+
+`/opt/zillsh/bin/restore`: a backup into a **new, empty database and a new filestore folder**, beside the ones Odoo runs on. The engine creates the database first, owned by the instance's role. The backup may be another instance's, or a server's.
+
+`restore.json`:
+
+| Field | Example | Meaning |
+|---|---|---|
+| `database` | `"zill_k3x9m2pa_r7"` | The new database: lowercase letters, digits and `_`, at most 63 |
+| `key` | | As `zill_backup_key` |
+| `filestore` | `false` | Optional, `true`. Which kind of backup it is, as Zillsh recorded it |
+| `odoo_version` | `"17.0"` | The instance's |
+| `keep_filestore` | `"zill_k3x9m2pa"` | Optional, for a database-only backup: the database whose filestore the new one gets too, as a restore on a server keeps the instance's own. The files get a second name (a hard link), which takes no room, or are copied where the storage has no hard links. Without it, the new filestore is empty |
+
+It checks, before it writes anything: the storage can be read, the backup is complete, and its Postgres is no newer than the cluster's or the image's `pg_restore`. Then it restores the database, checks its Odoo version, and unpacks the filestore. A database-only backup loses Odoo's asset bundles, which Odoo builds again.
+
+Result: `{}`. After a failure the filestore folder is gone again; the engine drops the database. A killed one leaves both: drop the database, and run `delete-filestores`. A full volume fails with `The instance's volume is full: …`; a full Postgres with its own `No space left on device`.
+
+## copy
+
+`/opt/zillsh/bin/copy`: as `restore`, from another instance's database and filestore, which are only read, while its Odoo runs.
+
+`copy.json`: `source`, the database to copy; `database` and `odoo_version`, as for `restore`. The source's role and password are in `ZILL_SOURCE_USER` and `ZILL_SOURCE_PASSWORD`, the second from that role's Secret: no role may read another instance's database.
+
+Result: `{}`. It refuses a source of another Odoo version.
+
+## export
+
+`/opt/zillsh/bin/export`: Odoo's own zip of a full backup, `<key>/odoo.zip` beside it, with the servers' [`odoo_zip.py`](playbook-contract.md#backup_export). It streams, and needs no database and no volume.
+
+`export.json`: `key`. Result: `zip_bytes`.
+
+## delete-filestores
+
+`/opt/zillsh/bin/delete-filestores`, once nothing uses them: the filestores of databases that are gone. One that isn't there is no failure.
+
+`delete-filestores.json`: `{"databases": ["zill_k3x9m2pa"]}`. Result: `{}`. It needs no credential.
 
 ## run
 

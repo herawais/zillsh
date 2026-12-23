@@ -4,8 +4,10 @@ print and Odoo's configuration. The contract is docs/architecture/runtime-image.
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
+import tempfile
 
 INPUT = "/run/zillsh/input"
 ODOO_CONF = "/run/zillsh/odoo/odoo.conf"
@@ -71,6 +73,43 @@ def run(args, failure, **options):
     code = subprocess.run(args, stdin=options.pop("stdin", subprocess.DEVNULL), **options).returncode
     if code:
         raise Failed("%s (it ended with status %d; see the log above)" % (failure, code))
+
+
+def yes_or_no(given, name, default):
+    value = given.get(name, default)
+    if not isinstance(value, bool):
+        raise BadInput(name)
+    return value
+
+
+def pipe_error(command, said, status=None):
+    """Why a command failed, in one line of what it said: rclone's last, without its date;
+    another's first error."""
+    lines = [line for line in said.splitlines() if line.strip()]
+    if not lines:
+        return "%s ended with status %s" % (command, status)
+    if command == "rclone":
+        return re.sub(r"^[0-9/]+ [0-9:]+ (NOTICE: )?", "", lines[-1])
+    return next((line for line in lines if "error:" in line), lines[-1])
+
+
+def pipe(source, sink, failure, accept=(0,), source_env=None, pass_fds=()):
+    """source | sink, where both must end well. What they say goes to the log."""
+    with tempfile.TemporaryFile() as source_said, tempfile.TemporaryFile() as sink_said:
+        first = subprocess.Popen(source, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=source_said, env=source_env, pass_fds=pass_fds)
+        second = subprocess.Popen(sink, stdin=first.stdout, stderr=sink_said)
+        first.stdout.close()  # so that source ends, if sink does first
+        second.wait()
+        first.wait()
+        reasons = []
+        for command, process, output, good in ((source[0], first, source_said, accept), (sink[0], second, sink_said, (0,))):
+            output.seek(0)
+            said = output.read().decode("utf-8", "replace")
+            print(said, end="", flush=True)
+            if process.returncode not in good and not (process.returncode == -signal.SIGPIPE and second.returncode):
+                reasons.append(pipe_error(command, said, process.returncode))
+    if reasons:
+        raise Failed("%s: %s" % (failure, "; ".join(reasons)))
 
 
 def write_odoo_conf():

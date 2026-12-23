@@ -1,0 +1,41 @@
+#!/usr/local/bin/python3.12
+"""Backs up an instance's database, and its filestore unless told not to, straight to a
+storage, as instance_backup does (infra/ansible/roles/backup/tasks/backup.yml). Odoo keeps
+running. It runs none of the instance's code. Contract: docs/architecture/runtime-image.md."""
+
+from common import DATA, INPUT, Failed, main, pipe, read_json, step, yes_or_no
+from data import database_name, odoo_version, open_filestore
+from storage import open_backup
+
+
+def script():
+    given = read_json(INPUT + "/backup.json")
+    database, with_filestore = database_name(given["database"]), yes_or_no(given, "filestore", True)
+    with open_backup(given["key"]) as backup:
+        backup.reach()
+        version = odoo_version(database)
+        if not version:
+            raise Failed("The database %s is not Odoo's, so there is nothing to back up" % database)
+
+        step("Back up the database to %s/database.dump" % backup.key)
+        pipe(["pg_dump", "--no-password", "--format=custom", database], backup.writing("database.dump"),
+             "Could not back up the database")
+        if with_filestore:
+            step("Back up the filestore to %s/filestore.tar.gz" % backup.key)
+            folder = open_filestore(DATA, database)
+            # tar ends with status 1 when Odoo adds or removes a file while it reads the folder.
+            # The database was dumped first, and refers only to complete files.
+            pipe(["tar", "--create", "--gzip"] + (["--files-from=/dev/null"] if folder is None else ["--directory=/proc/self/fd/%d" % folder, "."]),
+                 backup.writing("filestore.tar.gz"), "Could not back up the filestore",
+                 accept=(0, 1), pass_fds=[] if folder is None else [folder])
+
+        step("Read the sizes of the backup's files")
+        sizes = backup.check_complete(["database.dump"] + (["filestore.tar.gz"] if with_filestore else []))
+    return {
+        "database_bytes": sizes["database.dump"],
+        "filestore_bytes": sizes["filestore.tar.gz"] if with_filestore else None,
+        "odoo_version": version,
+    }
+
+
+main(script)

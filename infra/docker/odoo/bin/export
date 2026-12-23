@@ -1,0 +1,28 @@
+#!/usr/local/bin/python3.12
+"""Builds Odoo's own zip from a full backup, beside it in its storage, as backup_export does
+(infra/ansible/roles/backup/tasks/export.yml), with the role's odoo_zip.py. It needs no
+instance, no database and no volume. Contract: docs/architecture/runtime-image.md."""
+
+import subprocess
+
+from common import INPUT, Failed, main, one_line, read_json, step
+from storage import open_backup, pg_restore_version
+
+ODOO_ZIP = "/opt/zillsh/lib/odoo_zip.py"
+
+
+def script():
+    with open_backup(read_json(INPUT + "/export.json")["key"]) as backup:
+        dump = backup.find(["database.dump", "filestore.tar.gz"], pg_restore_version())
+        step("Build Odoo's zip (takes a while for a large backup) at %s/odoo.zip" % backup.key)
+        done = subprocess.run(
+            ["/usr/local/bin/python3.12", "-I", ODOO_ZIP, backup.remote, dump.get("database") or "", dump.get("server") or ""],
+            stdin=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+        print(done.stderr, end="", flush=True)
+        if done.returncode:
+            lines = done.stderr.strip().splitlines() or ["Could not build odoo.zip: it ended with status %d" % done.returncode]
+            raise Failed(one_line(lines[-1]))
+        return {"zip_bytes": backup.check_complete(["odoo.zip"])["odoo.zip"]}
+
+
+main(script)
