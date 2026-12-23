@@ -162,6 +162,68 @@ describe('StaleRuns', () => {
     expect(await status('instances', 'later')).toBe('creating');
   });
 
+  it('ends a backup with its run, and with its sizes only when that succeeded', async () => {
+    const storageId = await id(
+      `INSERT INTO backup_storages (team_id, name, kind, status, is_default, bucket, prefix, endpoint, region, access_key, secret_key)
+       SELECT team_id, 'S', 's3', 'ready', true, 'b', '', 'http://s3', 'r', 'k', 'v1.x' FROM servers WHERE id = $1 RETURNING id`,
+      [serverId],
+    );
+    const backup = (runId: string) =>
+      id(
+        `INSERT INTO backups (team_id, source_instance_id, source_name, source_hostname, storage_id, kind, key, odoo_version, status, run_id)
+         SELECT team_id, 'gone1234', 'gone', 'gone.example.test', $2, 'manual', 'key-' || $3::text, '17.0', 'running', $3::uuid FROM servers WHERE id = $1 RETURNING id`,
+        [serverId, storageId, runId],
+      );
+    const done = await run('instance_backup', 'success');
+    await sql(
+      `UPDATE runs SET result = '{"database_bytes": 12, "filestore_bytes": null}' WHERE id = $1`,
+      [done],
+    );
+    const cutOff = await backup(await run('instance_backup', 'running'));
+    const succeeded = await backup(done);
+    const waiting = await backup(await run('instance_backup', 'queued'));
+
+    await new StaleRuns(ctx.dataSource).sweep();
+
+    const row = async (backupId: string) =>
+      (
+        await sql(
+          'SELECT status, database_bytes, filestore_bytes FROM backups WHERE id = $1',
+          [backupId],
+        )
+      )[0];
+    const none = { database_bytes: null, filestore_bytes: null };
+    expect(await row(cutOff)).toEqual({ status: 'failed', ...none });
+    expect(await row(succeeded)).toEqual({
+      status: 'success',
+      ...none,
+      database_bytes: '12',
+    });
+    expect(await row(waiting)).toEqual({ status: 'running', ...none });
+  });
+
+  it('sets an instance whose restore was cut off to failed on a server, and running in the cluster, where its data are whole', async () => {
+    const restored = async (instanceId: string, now: string) => {
+      const owner = await instance(instanceId, now);
+      await sql(`INSERT INTO restores (instance_id, run_id) VALUES ($1, $2)`, [
+        owner,
+        await run('instance_restore', 'running'),
+      ]);
+      return owner;
+    };
+    const onServer = await restored('rstsrv', 'updating');
+    await new StaleRuns(ctx.dataSource).sweep();
+    expect(await status('instances', onServer)).toBe('failed');
+
+    await sql(`UPDATE servers SET kind = 'cluster' WHERE id = $1`, [serverId]);
+    const inCluster = await restored('rstclu', 'updating');
+    const stopped = await restored('rstoff', 'stopped');
+    await new StaleRuns(ctx.dataSource).sweep();
+    await sql(`UPDATE servers SET kind = 'ssh' WHERE id = $1`, [serverId]);
+    expect(await status('instances', inCluster)).toBe('running');
+    expect(await status('instances', stopped)).toBe('stopped');
+  });
+
   it("ends every pending settings version whose run ended with its run's outcome", async () => {
     const owner = await instance('conf', 'running');
     const version = (runId: string) =>

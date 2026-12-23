@@ -6,6 +6,7 @@ type Supports = components["schemas"]["InstanceSupportsDto"];
 export const onServer: Supports = {
   backups: true,
   copies: true,
+  keepOnRemoval: true,
   domains: true,
   renewCertificates: true,
   logs: true,
@@ -20,6 +21,7 @@ export const onServer: Supports = {
 export const inTheCluster: Supports = {
   backups: false,
   copies: false,
+  keepOnRemoval: false,
   domains: false,
   renewCertificates: false,
   logs: false,

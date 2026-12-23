@@ -155,6 +155,19 @@ export class Instance {
   @Column({ type: 'jsonb', nullable: true })
   cluster: ClusterState | null;
 
+  /**
+   * In the cluster: its database, and so its filestore, once a restore, a copy
+   * or a backup it started from filled a new one (T-137). Null: `zill_<id>`,
+   * as always on a server. Read it with `databaseOf` (rules.ts).
+   */
+  @Column({
+    name: 'database_name',
+    type: 'varchar',
+    length: 63,
+    nullable: true,
+  })
+  databaseName: string | null;
+
   /** The latest successful update. Null until one created the database. */
   @Column({ name: 'current_update_id', type: 'uuid', nullable: true })
   currentUpdateId: string | null;

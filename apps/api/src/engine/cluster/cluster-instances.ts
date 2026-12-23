@@ -15,7 +15,7 @@ import {
   Repository,
 } from '../../modules/instances/entities.js';
 import { isHttpsUrl } from '../../modules/instances/git.js';
-import { domainProblem } from '../../modules/instances/rules.js';
+import { databaseOf, domainProblem } from '../../modules/instances/rules.js';
 import { linesOf } from '../../modules/instances/settings-files.js';
 import {
   appliedVersions,
@@ -36,12 +36,16 @@ import {
   pendingReasons,
   tlsSecretsOf,
 } from './certificates.js';
-import { type OdooConf, odooConf } from './instance-files.js';
+import { type OdooConf, odooConf, roleName } from './instance-files.js';
 import {
+  databaseRef,
+  EXPORTS,
   INSTANCE,
   InstanceObjects,
+  isDatabaseOf,
   KINDS,
   labelsOf,
+  newDatabaseName,
   partOf,
   type PodsOf,
   refs,
@@ -98,6 +102,14 @@ interface Vars {
   zill_mail_catcher: boolean;
   zill_odoo_conf: string;
   zill_requirements: string;
+  /** With `copy`: the instance it copies. */
+  zill_copy_from?: string;
+  /** With `restore`, and for the runs of a backup; so are the storage's own variables. */
+  zill_backup_key: string;
+  zill_backup_filestore: boolean;
+  zill_s3_secret_key?: string;
+  zill_sftp_password?: string;
+  zill_sftp_key?: string;
   zill_keep_database?: boolean;
   zill_keep_filestore?: boolean;
 }
@@ -132,6 +144,8 @@ interface Fetched {
 export const INSTANCE_OF_RUN = `coalesce(
   (SELECT u.instance_id FROM updates u WHERE u.run_id = r.id LIMIT 1),
   (SELECT v.instance_id FROM settings_versions v WHERE v.run_id = r.id LIMIT 1),
+  (SELECT b.instance_id FROM backups b WHERE b.run_id = r.id LIMIT 1),
+  (SELECT t.instance_id FROM restores t WHERE t.run_id = r.id LIMIT 1),
   (SELECT i.id FROM instances i
    WHERE r.id IN (i.restart_run_id, i.removal_run_id, i.domains_run_id) LIMIT 1))`;
 
@@ -150,7 +164,10 @@ export class ClusterInstances implements OnModuleDestroy {
   private readonly logger = new Logger(ClusterInstances.name);
   private readonly engine = loadEngineConfig();
   timing = TIMING;
-  /** Instances being put right after an interrupted run: their next runs wait. */
+  /**
+   * Instances being put right after an interrupted run, and the cluster while
+   * what an interrupted zip left is deleted: their next runs wait.
+   */
   readonly recovering = new Set<string>();
   private closing = false;
 
@@ -170,15 +187,21 @@ export class ClusterInstances implements OnModuleDestroy {
     vars: Record<string, unknown>,
     line: (line: string) => void,
   ): Promise<Record<string, unknown>> {
+    const reached = (error: unknown): never => {
+      if (error instanceof ClusterError && error.code === null)
+        throw new ClusterUnreachable(error.message);
+      throw error;
+    };
+    if (playbook === 'backup_export') {
+      const cluster = this.client.connect();
+      await clearJobs(cluster, this.timing, EXPORTS).catch(reached);
+      return this.export(cluster, runId, vars as unknown as Vars, line);
+    }
     const carry = await this.carrier(
       vars as unknown as Vars,
       runId,
       line,
-    ).catch((error: unknown) => {
-      if (error instanceof ClusterError && error.code === null)
-        throw new ClusterUnreachable(error.message);
-      throw error;
-    });
+    ).catch(reached);
     switch (playbook) {
       case 'instance_deploy':
         return carry.deploy();
@@ -190,6 +213,10 @@ export class ClusterInstances implements OnModuleDestroy {
         return carry.stop();
       case 'instance_start':
         return carry.start();
+      case 'instance_backup':
+        return carry.backUp();
+      case 'instance_restore':
+        return carry.restore();
       case 'instance_remove':
         return carry.remove();
       default:
@@ -205,6 +232,33 @@ export class ClusterInstances implements OnModuleDestroy {
       (await certificatesIn(this.client.connect(), INSTANCE)) ??
       new Map<string, Certificate>()
     );
+  }
+
+  /** As backup_export: a step of no instance, which reads and writes only the storage. */
+  private async export(
+    cluster: ClusterConnection,
+    runId: string,
+    vars: Vars,
+    print: (line: string) => void,
+  ) {
+    const { job, reads } = new InstanceObjects(
+      cluster.config,
+      '',
+      runId,
+    ).exportJob(
+      { key: vars.zill_backup_key },
+      storageOf(vars),
+      Math.ceil(this.engine.playbookTimeoutMs / 1000),
+    );
+    const hidden = secretsIn(vars);
+    const { export: result } = await followed(cluster, job, reads, {
+      timing: this.timing,
+      timeoutMs: this.engine.playbookTimeoutMs,
+      safe: (text) => masked(text, hidden),
+      print,
+      labels: EXPORTS,
+    });
+    return parsed(result);
   }
 
   private async carrier(
@@ -239,41 +293,63 @@ export class ClusterInstances implements OnModuleDestroy {
    */
   async recover(runIds: string[]): Promise<void> {
     const rows = (await this.dataSource.query(
-      `SELECT r.id, r.playbook, ${INSTANCE_OF_RUN} AS instance_id
+      `SELECT r.id, r.playbook, r.server_id, ${INSTANCE_OF_RUN} AS instance_id
        FROM runs r JOIN servers s ON s.id = r.server_id AND s.kind = 'cluster'
        WHERE r.id = ANY($1)`,
       [runIds],
-    )) as { id: string; playbook: string; instance_id: string | null }[];
-    const found = rows.filter((row) => row.instance_id !== null);
-    for (const row of found) this.recovering.add(row.instance_id!);
+    )) as Interrupted[];
+    // A removal and its final backup are two runs of one instance.
+    const found = new Map<string, Interrupted[]>();
+    for (const row of rows) {
+      const key =
+        row.instance_id ??
+        (row.playbook === 'backup_export' ? row.server_id : null);
+      if (key) found.set(key, [...(found.get(key) ?? []), row]);
+    }
+    for (const key of found.keys()) this.recovering.add(key);
     await Promise.all(
-      found.map(async (row) => {
+      [...found].map(async ([key, runs]) => {
+        const ids = runs.map(({ id }) => id).join(', ');
+        const what = runs[0].instance_id
+          ? `Instance ${key}`
+          : `The zip of a backup`;
         try {
-          await this.recoverOne(row.instance_id!, row.id, row.playbook);
+          await this.recoverOne(runs);
+          this.logger.log(
+            `${what}: deleted what run ${ids} left in the cluster`,
+          );
         } catch (error) {
           this.logger.error(
-            `Instance ${row.instance_id} could not be put right after run ${row.id} was interrupted: ${(error as Error).message}`,
+            `${what} could not be put right after run ${ids} was interrupted: ${(error as Error).message}`,
           );
         } finally {
-          this.recovering.delete(row.instance_id!);
+          this.recovering.delete(key);
         }
       }),
     );
   }
 
-  private async recoverOne(id: string, interrupted: string, playbook: string) {
+  private async recoverOne(runs: Interrupted[]) {
+    const id = runs[0].instance_id;
     for (let tries = 1; ; tries++) {
       try {
+        if (!id)
+          return await clearJobs(this.client.connect(), this.timing, EXPORTS);
         // A new id: pods the interrupted run started must not pass for these.
         const run = await this.carrier(
           { zill_instance_id: id } as Vars,
           randomUUID(),
           () => undefined,
         );
-        if (playbook !== 'instance_remove') await run.restore(interrupted);
-        this.logger.log(
-          `Instance ${id}: deleted what run ${interrupted} left in the cluster`,
-        );
+        if (runs.some(({ playbook }) => playbook === 'instance_remove')) return;
+        for (const { id: interrupted, playbook } of runs) {
+          const said = await run.putRight(interrupted, playbook);
+          if (said)
+            await this.dataSource.query(
+              'UPDATE runs SET log = log || $2 WHERE id = $1',
+              [interrupted, `${said}\n`],
+            );
+        }
         return;
       } catch (error) {
         const passing = error instanceof ClusterError && error.code === null;
@@ -286,11 +362,154 @@ export class ClusterInstances implements OnModuleDestroy {
   }
 }
 
+/** A run that Zillsh's restart ended. */
+interface Interrupted {
+  id: string;
+  playbook: string;
+  server_id: string;
+  instance_id: string | null;
+}
+
 /** What an instance should be in the cluster. */
 interface Desired extends PodsOf {
+  database: string;
   hostname: string;
   domains: Vars['zill_domains'];
   conf: OdooConf;
+}
+
+type Reads = Parameters<ClusterConnection['create']>[0][];
+
+const masked = (text: string, hidden: string[]) => {
+  let safe = text.replaceAll('\0', '');
+  for (const secret of hidden) safe = safe.replaceAll(secret, MASK);
+  return safe;
+};
+
+/** What is in the cluster of these kinds, with these labels. */
+async function madeIn(
+  cluster: ClusterConnection,
+  kinds: readonly string[],
+  labels: string,
+): Promise<ObjectRef[]> {
+  const lists = await Promise.all(
+    KINDS.filter(([, kind]) => kinds.includes(kind)).map(
+      async ([apiVersion, kind]) =>
+        (await cluster.list(apiVersion, kind, labels)).map((item) => ({
+          apiVersion,
+          kind,
+          name: item.metadata!.name!,
+        })),
+    ),
+  );
+  return lists.flat();
+}
+
+/** Waits until nothing is left; else what is, by name. */
+async function goneFrom(
+  timing: typeof TIMING,
+  left: () => Promise<{ kind: string; name: string }[]>,
+): Promise<string | null> {
+  let names = '';
+  const done = await poll(
+    { pollMs: timing.pollMs, timeoutMs: timing.goneMs },
+    async () => {
+      const still = await left();
+      names = still.map(({ kind, name }) => `${kind} ${name}`).join(', ');
+      return still.length ? null : true;
+    },
+  );
+  return done ? null : names;
+}
+
+async function podsGoneFrom(
+  cluster: ClusterConnection,
+  timing: typeof TIMING,
+  labels: string,
+) {
+  const left = await goneFrom(timing, async () =>
+    (await cluster.pods(labels)).map((pod) => ({
+      kind: 'pod',
+      name: pod.metadata!.name!,
+    })),
+  );
+  if (left)
+    throw new CheckFailed(
+      `Still running after ${timing.goneMs / 60_000} minutes: ${left}. If its node is gone, remove the node from the cluster, then try again`,
+    );
+}
+
+/** Deletes Jobs with these labels, and what they read. */
+async function clearJobs(
+  cluster: ClusterConnection,
+  timing: typeof TIMING,
+  labels: string,
+): Promise<void> {
+  for (const ref of await madeIn(
+    cluster,
+    ['Job', 'Secret', 'ConfigMap'],
+    labels,
+  ))
+    await cluster.delete(ref);
+  await podsGoneFrom(cluster, timing, labels);
+}
+
+/** Runs a Job with what it reads, and deletes both however it ends. */
+async function followed(
+  cluster: ClusterConnection,
+  job: V1Job,
+  reads: Reads,
+  {
+    timing,
+    timeoutMs,
+    safe,
+    print,
+    labels,
+  }: {
+    timing: typeof TIMING;
+    timeoutMs: number;
+    safe: (text: string) => string;
+    print: (line: string) => void;
+    /** The Job's and its reads'. */
+    labels: string;
+  },
+) {
+  const name = job.metadata!.name!;
+  try {
+    return await followJob(
+      cluster,
+      job,
+      (text) => print(safe(text).slice(0, MAX_LINE)),
+      { pollMs: timing.pollMs, startMs: timing.startMs, timeoutMs },
+      async (made) => {
+        const owner = {
+          apiVersion: 'batch/v1',
+          kind: 'Job',
+          name,
+          uid: made.metadata!.uid!,
+        };
+        // Kubernetes deletes them with the Job, should Zillsh be gone by then.
+        for (const read of reads)
+          await cluster.create({
+            ...read,
+            metadata: {
+              ...(read.metadata as object),
+              ownerReferences: [owner],
+            },
+          });
+      },
+    );
+  } catch (error) {
+    // Its reason may be a line the instance's code printed.
+    if (error instanceof Error) error.message = safe(error.message);
+    throw error;
+  } finally {
+    await clearJobs(cluster, timing, labels).catch((error: Error) =>
+      print(
+        `[WARNING]: ${name} may still be in the cluster (${error.message}). The next run deletes it`,
+      ),
+    );
+  }
 }
 
 /** One run on one instance. */
@@ -327,35 +546,57 @@ class InstanceRun {
    * As instance_deploy. Until the release is built, nothing has changed. Then
    * Odoo stops, and from there a failure is not undone, as on a server: the
    * new release is the instance's, and its next update or restart uses it.
+   * With a copy's or a backup's data it is undone (`switchTo`).
    */
   async deploy(): Promise<Record<string, unknown>> {
     const { vars } = this;
-    const create = vars.zill_database === 'create';
-    if (!create && vars.zill_database !== 'keep')
-      throw new CheckFailed(
-        "Zillsh can't copy or restore an instance in a cluster yet: it needs a server",
-      );
-    if (!create && !(await this.cluster.get(this.refs.database)))
-      throw new CheckFailed(
-        `The database of ${this.instance.name} is gone from the cluster, so nothing was changed. Remove the instance and create a new one`,
-      );
+    const how = vars.zill_database;
+    if (how === 'keep') await this.hasDatabase('nothing was changed');
     await this.prepare();
+    if (how !== 'copy' && how !== 'restore')
+      return this.update(databaseOf(this.instance));
+    const source = how === 'copy' ? await this.source() : null;
+    return this.beside(async (database) => {
+      if (source)
+        await this.dataStep(
+          'copy',
+          {
+            source: databaseOf(source),
+            database,
+            odoo_version: this.instance.odooVersion,
+          },
+          { source: source.id },
+        );
+      else await this.unpack(database);
+      return this.update(database, true);
+    });
+  }
+
+  /** The rest of a deploy, on this database: `filled`, beside the one in use, or the instance's own. */
+  private async update(
+    database: string,
+    filled = false,
+  ): Promise<Record<string, unknown>> {
+    const { vars } = this;
+    const create = vars.zill_database === 'create';
     const { state, fetched } = await this.build(
       vars.zill_repositories,
       vars.zill_odoo_version,
       // Odoo's commit is the first build's for good, as a server keeps its checkout's.
       this.instance.cluster?.odooCommit ?? '',
     );
-
-    await this.stopOdoo();
-    if (create) await this.newDatabase();
-    await this.record(state);
-    const desired = this.desired(vars, state);
+    const desired = this.desired(vars, state, database);
+    if (!filled) {
+      await this.stopOdoo();
+      if (create) await this.newDatabase(database);
+      await this.record(state);
+    }
     await this.applyConf(desired);
     const upgrade = vars.zill_upgrade ?? 'none';
-    let filled: Record<string, unknown> = {};
-    if (create || upgrade !== 'none')
-      filled = await this.fillDatabase(desired, {
+    const neutralize = filled && !desired.production;
+    let result: Record<string, unknown> = {};
+    if (create || neutralize || upgrade !== 'none')
+      result = await this.fillDatabase(desired, {
         ...(create && {
           create: {
             language: vars.zill_language,
@@ -363,27 +604,92 @@ class InstanceRun {
             demo: vars.zill_demo,
           },
         }),
+        ...(neutralize && { neutralize }),
         upgrade,
       });
 
-    this.step('Start Odoo');
-    await this.odooAnswers(await this.startOdoo(desired));
+    if (filled) await this.switchTo(desired, state);
+    else {
+      this.step('Start Odoo');
+      await this.odooAnswers(await this.startOdoo(desired));
+    }
+    await this.tidy();
     const domains = await this.serve(desired, { wait: 'new' });
-    await this.forget();
     const asked = Array.isArray(upgrade) ? upgrade : [];
     return {
       repositories: fetched.repositories,
       duplicates: fetched.duplicates,
-      database: create ? 'created' : 'kept',
+      database: {
+        create: 'created',
+        keep: 'kept',
+        copy: 'copied',
+        restore: 'restored',
+      }[vars.zill_database],
       // From a pod that ran the instance's code: only what was asked can be skipped.
-      skipped_upgrades: Array.isArray(filled.skipped_upgrades)
+      skipped_upgrades: Array.isArray(result.skipped_upgrades)
         ? asked.filter((module) =>
-            (filled.skipped_upgrades as unknown[]).includes(module),
+            (result.skipped_upgrades as unknown[]).includes(module),
           )
         : [],
       url: urlOf(desired, domains),
       ...this.reported(desired, domains),
     };
+  }
+
+  /** As instance_backup: Odoo keeps running, and its volume is only read. */
+  async backUp(): Promise<Record<string, unknown>> {
+    const { vars } = this;
+    await this.hasDatabase('there is nothing to back up');
+    const filestore = vars.zill_backup_filestore;
+    const result = await this.dataStep(
+      'backup',
+      {
+        database: databaseOf(this.instance),
+        key: vars.zill_backup_key,
+        filestore,
+      },
+      { storage: storageOf(vars) },
+    );
+    const size = (value: unknown) => Number.isSafeInteger(value) && +value! > 0;
+    // Recorded as a good backup only with the sizes of files that are there.
+    if (
+      !size(result.database_bytes) ||
+      (filestore && !size(result.filestore_bytes))
+    )
+      throw new CheckFailed(
+        'The backup ended without the sizes of its files, so it may not be whole: back up again',
+      );
+    return result;
+  }
+
+  /**
+   * As instance_restore, beside the data in use: Odoo stops only once the
+   * backup is unpacked. Off production the data are neutralized first. A
+   * stopped instance stays stopped, and keeps its previous data until Odoo
+   * has answered on these.
+   */
+  async restore(): Promise<Record<string, unknown>> {
+    const { instance } = this;
+    await this.hasDatabase('nothing was changed');
+    const previous = databaseOf(instance);
+    return this.beside(async (database) => {
+      await this.unpack(database, previous);
+      const desired = await this.recorded(database);
+      await this.applyConf(desired);
+      if (!desired.production)
+        await this.fillDatabase(desired, { neutralize: true, upgrade: 'none' });
+      if (instance.status !== 'stopped') {
+        await this.switchTo(desired, instance.cluster!);
+        await this.tidy();
+        return {};
+      }
+      await this.record(instance.cluster!, desired);
+      await this.forget();
+      this.print(
+        `ok: [cluster] => ${instance.name} is stopped, so it stays stopped. Start it to run Odoo on the restored backup. Its previous data stay in the database ${previous} until Odoo has answered on the restored ones`,
+      );
+      return {};
+    });
   }
 
   /**
@@ -428,19 +734,17 @@ class InstanceRun {
           return false;
         },
       );
-      const [first, ...rest] = (error as Error).message.split('\n');
-      throw new CheckFailed(
-        [
-          back
-            ? `With the new settings: ${first}. The previous settings were restored and Odoo answers again.${rest.length ? ' Its last log lines with the new settings:' : ''}`
-            : `With the new settings: ${first}. Odoo doesn't answer with the previous settings either, which were restored.${rest.length ? ' Its last log lines with the new settings:' : ''}`,
-          ...rest,
-        ].join('\n'),
+      throw failedWith(
+        error as Error,
+        'settings',
+        back
+          ? 'The previous settings were restored and Odoo answers again'
+          : "Odoo doesn't answer with the previous settings either, which were restored",
       );
     }
     if (state !== current) await this.record(state);
+    await this.tidy();
     const domains = await this.serve(desired);
-    await this.forget();
     return this.reported(desired, domains);
   }
 
@@ -472,7 +776,7 @@ class InstanceRun {
     await this.serve(desired);
     this.step('Wait until Odoo answers');
     await this.odooAnswers(generation);
-    await this.forget();
+    await this.tidy();
     return {};
   }
 
@@ -483,7 +787,7 @@ class InstanceRun {
   async remove(): Promise<Record<string, unknown>> {
     if (this.vars.zill_keep_database || this.vars.zill_keep_filestore)
       throw new CheckFailed(
-        "Zillsh can't keep a cluster instance's database or files yet, so nothing was removed",
+        "Zillsh can't keep the database or the files of an instance in a cluster, so nothing was removed. Take a final backup instead",
       );
     const removeAll = async (kinds: readonly string[]) => {
       for (const ref of await this.made(kinds)) {
@@ -523,20 +827,36 @@ class InstanceRun {
 
   /**
    * After an interrupted run: the instance as Zillsh records it, with the
-   * settings that were applied. One that has no database yet stays off.
+   * settings that were applied. One that has no database yet stays off. The
+   * database the record names is the instance's: any other goes, once Odoo
+   * has answered on that one. Returns what the run's log should say, if anything.
    */
-  async restore(interrupted: string): Promise<void> {
+  async putRight(
+    interrupted: string,
+    playbook: string,
+  ): Promise<string | null> {
     const { instance } = this;
-    if (!instance.cluster || !instance.currentUpdateId) return;
+    const own = newDatabaseName(this.id, interrupted);
+    if (!instance.cluster || !instance.currentUpdateId) {
+      // Odoo never ran on what this run began to fill.
+      const begun = (await this.databases()).includes(own);
+      if (!begun || databaseOf(instance) === own) return null;
+      await this.drop([own]);
+      return 'After the restart: what this run had begun to fill was deleted.';
+    }
     const desired = await this.recorded();
     const stopped = instance.status === 'stopped';
     const live = await this.cluster.get<V1Deployment>(this.refs.odoo);
     const untouched =
       live?.spec?.replicas === (stopped ? 0 : 1) &&
       live.spec.template.metadata?.labels?.[RUN] !== interrupted;
+    let started = {
+      generation: live?.metadata?.generation ?? 0,
+      run: live?.spec?.template.metadata?.labels?.[RUN] ?? '',
+    };
     if (!untouched) {
       await this.applyConf(desired);
-      await this.startOdoo(desired, this.objects, stopped ? 0 : 1);
+      started = await this.startOdoo(desired, this.objects, stopped ? 0 : 1);
     }
     const held = await this.certificates();
     const recorded = await this.recordedCertificates();
@@ -549,6 +869,29 @@ class InstanceRun {
       this.objects.ingress(names, held ? names : []),
     ])
       await this.cluster.apply(object);
+
+    const others = await this.others();
+    const switched = desired.database === own;
+    const said =
+      playbook === 'instance_restore' || switched || others.includes(own)
+        ? `After the restart: ${instance.name} ${switched ? 'has the new data' : 'has its data from before this run'}.`
+        : null;
+    if (stopped) {
+      // Odoo is off, and never ran on what this run began to fill.
+      if (!switched && others.includes(own)) await this.drop([own]);
+      return said;
+    }
+    if (others.length) {
+      try {
+        await this.odooAnswers(started);
+      } catch (error) {
+        if (!(error instanceof CheckFailed)) throw error;
+        return `${said ?? 'After the restart:'} Odoo doesn't answer yet, so the data in ${others.join(' and ')} stay too, until it does.`;
+      }
+      await this.drop(others);
+    }
+    if (untouched || others.length) await this.forget();
+    return said;
   }
 
   // --- their steps -----------------------------------------------------------
@@ -562,68 +905,20 @@ class InstanceRun {
   private line = (text: string) =>
     this.print(this.safe(text).slice(0, MAX_LINE));
 
-  private safe(text: string): string {
-    let safe = text.replaceAll('\0', '');
-    for (const secret of this.hidden) safe = safe.replaceAll(secret, MASK);
-    return safe;
-  }
+  private safe = (text: string) => masked(text, this.hidden);
 
   /** Deletes what other runs of the instance left: their Jobs and what those read. */
-  async clear(): Promise<void> {
-    for (const ref of await this.made(
-      ['Job', 'Secret', 'ConfigMap'],
-      partOf(this.id, 'job'),
-    ))
-      await this.cluster.delete(ref);
-    await this.podsGone(partOf(this.id, 'job'));
-  }
+  clear = () => clearJobs(this.cluster, this.timing, partOf(this.id, 'job'));
 
   /** What the instance has in the cluster, of these kinds. */
-  private async made(
-    kinds: readonly string[],
-    labels = labelsOf(this.id),
-  ): Promise<ObjectRef[]> {
-    const lists = await Promise.all(
-      KINDS.filter(([, kind]) => kinds.includes(kind)).map(
-        async ([apiVersion, kind]) =>
-          (await this.cluster.list(apiVersion, kind, labels)).map((item) => ({
-            apiVersion,
-            kind,
-            name: item.metadata!.name!,
-          })),
-      ),
-    );
-    return lists.flat();
-  }
+  private made = (kinds: readonly string[], labels = labelsOf(this.id)) =>
+    madeIn(this.cluster, kinds, labels);
 
-  /** Waits until nothing is left; else what is, by name. */
-  private async gone(
-    left: () => Promise<{ kind: string; name: string }[]>,
-  ): Promise<string | null> {
-    let names = '';
-    const done = await poll(
-      { pollMs: this.timing.pollMs, timeoutMs: this.timing.goneMs },
-      async () => {
-        const still = await left();
-        names = still.map(({ kind, name }) => `${kind} ${name}`).join(', ');
-        return still.length ? null : true;
-      },
-    );
-    return done ? null : names;
-  }
+  private gone = (left: () => Promise<{ kind: string; name: string }[]>) =>
+    goneFrom(this.timing, left);
 
-  private async podsGone(labels: string) {
-    const left = await this.gone(async () =>
-      (await this.cluster.pods(labels)).map((pod) => ({
-        kind: 'pod',
-        name: pod.metadata!.name!,
-      })),
-    );
-    if (left)
-      throw new CheckFailed(
-        `Still running after ${this.timing.goneMs / 60_000} minutes: ${left}. If its node is gone, remove the node from the cluster, then try again`,
-      );
-  }
+  private podsGone = (labels: string) =>
+    podsGoneFrom(this.cluster, this.timing, labels);
 
   private async createMissing(
     ref: ObjectRef,
@@ -749,54 +1044,202 @@ class InstanceRun {
     return Math.ceil(this.engine.playbookTimeoutMs / 1000);
   }
 
-  /** Runs a Job with what it reads, and deletes both however it ends. */
-  private async follow(
-    job: V1Job,
-    reads: Parameters<ClusterConnection['create']>[0][],
+  private follow = (job: V1Job, reads: Reads) =>
+    followed(this.cluster, job, reads, {
+      timing: this.timing,
+      timeoutMs: this.engine.playbookTimeoutMs,
+      safe: this.safe,
+      print: this.print,
+      labels: partOf(this.id, 'job'),
+    });
+
+  /** A step of Zillsh's own on the instance's data, and its result. */
+  private async dataStep(
+    step: Parameters<InstanceObjects['dataJob']>[0],
+    input: object,
+    options: Parameters<InstanceObjects['dataJob']>[2] = {},
   ) {
-    const ref = {
-      apiVersion: 'batch/v1',
-      kind: 'Job',
-      name: job.metadata!.name!,
-    };
+    const { job, reads } = this.objects.dataJob(
+      step,
+      input,
+      options,
+      this.jobSeconds,
+    );
+    return parsed((await this.follow(job, reads))[step]);
+  }
+
+  /** Throws when the instance, once deployed, has no database in the cluster. */
+  private async hasDatabase(so: string) {
+    const { instance } = this;
+    if (!instance.cluster)
+      throw new CheckFailed(
+        `${instance.name} was never deployed in the cluster: update it first`,
+      );
+    if (!(await this.cluster.get(databaseRef(databaseOf(instance)))))
+      throw new CheckFailed(
+        `The database of ${instance.name} is gone from the cluster, so ${so}. Remove the instance and create a new one`,
+      );
+  }
+
+  /** The instance to copy, as it is recorded now: its own runs wait for this one. */
+  private async source(): Promise<Instance> {
+    const source = await this.dataSource.manager.findOneBy(Instance, {
+      id: this.vars.zill_copy_from,
+      serverId: this.instance.serverId,
+    });
+    if (
+      !source?.cluster ||
+      !(await this.cluster.get(databaseRef(databaseOf(source))))
+    )
+      throw new CheckFailed(
+        `${source?.name ?? 'The instance to copy'} has no database in the cluster, so there is nothing to copy and nothing was changed`,
+      );
+    await this.hidePassword(source.id);
+    return source;
+  }
+
+  /** The run's backup, into this database. `keep`: whose filestore a database-only one gets. */
+  private unpack(database: string, keep?: string) {
+    const { vars } = this;
+    return this.dataStep(
+      'restore',
+      {
+        database,
+        key: vars.zill_backup_key,
+        filestore: vars.zill_backup_filestore,
+        odoo_version: this.instance.odooVersion,
+        ...(keep && !vars.zill_backup_filestore && { keep_filestore: keep }),
+      },
+      { storage: storageOf(vars) },
+    );
+  }
+
+  /**
+   * Works on a new database beside the one in use. After a failure it goes
+   * again with its filestore, unless the instance's record names it.
+   */
+  private async beside<T>(fill: (database: string) => Promise<T>): Promise<T> {
+    const database = newDatabaseName(this.id, this.runId);
     try {
-      return await followJob(
-        this.cluster,
-        job,
-        this.line,
-        {
-          pollMs: this.timing.pollMs,
-          startMs: this.timing.startMs,
-          timeoutMs: this.engine.playbookTimeoutMs,
-        },
-        async (made) => {
-          const owner = {
-            apiVersion: 'batch/v1',
-            kind: 'Job',
-            name: ref.name,
-            uid: made.metadata!.uid!,
-          };
-          // Kubernetes deletes them with the Job, should Zillsh be gone by then.
-          for (const read of reads)
-            await this.cluster.create({
-              ...read,
-              metadata: {
-                ...(read.metadata as object),
-                ownerReferences: [owner],
-              },
-            });
-        },
-      );
+      await this.newDatabase(database);
+      return await fill(database);
     } catch (error) {
-      // Its reason may be a line the instance's code printed.
-      if (error instanceof Error) error.message = this.safe(error.message);
+      await (async () => {
+        if ((await this.databases()).includes(database))
+          await this.drop([database]);
+        await this.forget();
+      })().catch((failure: Error) => this.keepsFor(failure, [database]));
       throw error;
-    } finally {
-      await this.clear().catch((error: Error) =>
-        this.print(
-          `[WARNING]: ${ref.name} may still be in the cluster (${error.message}). The next run deletes it`,
-        ),
+    }
+  }
+
+  private keepsFor(error: Error, databases: string[]) {
+    this.line(
+      `[WARNING]: ${databases.join(' and ')} may still be in the cluster (${error.message}). The next run that starts Odoo deletes what is left`,
+    );
+  }
+
+  /** The databases the instance has in the cluster, by name. */
+  private async databases(): Promise<string[]> {
+    const { apiVersion, kind } = databaseRef('');
+    const list = await this.cluster.list(apiVersion, kind, labelsOf(this.id));
+    return list.map(({ spec }) => String(spec?.name));
+  }
+
+  /** All of them but the one its record names. */
+  private others = async () =>
+    (await this.databases()).filter(
+      (name) => name !== databaseOf(this.instance),
+    );
+
+  /**
+   * Deletes databases of the instance with their filestores. Never one that
+   * any instance's record names, read anew, nor one whose name isn't of this
+   * instance. The filestore goes first: while the database's object is there,
+   * what is left is found again, so this is safe to repeat.
+   */
+  private async drop(databases: string[]) {
+    const recorded = (await this.dataSource.query(
+      `SELECT coalesce(database_name, 'zill_' || id) AS name FROM instances`,
+    )) as { name: string }[];
+    const used = new Set(recorded.map(({ name }) => name));
+    const [unused, kept] = [true, false].map((unused) =>
+      databases.filter(
+        (name) => (isDatabaseOf(this.id, name) && !used.has(name)) === unused,
+      ),
+    );
+    for (const name of kept)
+      this.line(
+        `[WARNING]: the database ${name} stays: an instance uses it, or it isn't one Zillsh made for this instance`,
       );
+    if (!unused.length) return;
+    await this.dataStep('delete-filestores', { databases: unused });
+    this.step(`Delete the unused ${unused.join(' and ')}`);
+    for (const name of unused) await this.cluster.delete(databaseRef(name));
+    const left = await this.gone(async () =>
+      (await this.databases())
+        .filter((name) => unused.includes(name))
+        .map((name) => ({ kind: 'Database', name })),
+    );
+    if (left)
+      throw new CheckFailed(
+        `Still in the cluster after ${this.timing.goneMs / 60_000} minutes: ${left}`,
+      );
+  }
+
+  /** Once Odoo has answered on the data its record names: what else it has goes. Never fails the run. */
+  private async tidy() {
+    await this.forget();
+    const others = await this.others();
+    if (others.length)
+      await this.drop(others).catch((error: Error) =>
+        this.keepsFor(error, others),
+      );
+  }
+
+  /**
+   * Odoo stops on the data it runs on and starts on `desired`'s, which are
+   * complete. The record changes in between, in one statement: at every
+   * moment it names one whole set of data. If Odoo doesn't answer on the new
+   * ones, everything goes back, release included. `tidy` then deletes the
+   * previous ones, or `beside` the new.
+   */
+  private async switchTo(desired: Desired, state: ClusterState) {
+    const { instance } = this;
+    // Without a success yet, there is nothing to go back to.
+    const before =
+      instance.cluster && instance.currentUpdateId
+        ? { state: instance.cluster, desired: await this.recorded() }
+        : null;
+    const live = await this.cluster.get<V1Deployment>(this.refs.odoo);
+    const beforeRun = live?.spec?.template.metadata?.labels?.[RUN];
+    try {
+      await this.stopOdoo();
+      await this.record(state, desired);
+      this.step('Start Odoo');
+      await this.odooAnswers(await this.startOdoo(desired));
+    } catch (error) {
+      if (!before) throw error;
+      this.print((error as Error).message);
+      this.step('Put the previous data back');
+      const objects = this.objectsOf(beforeRun ?? randomUUID());
+      const back = await (async () => {
+        if (databaseOf(instance) !== before.desired.database) {
+          await this.stopOdoo();
+          await this.record(before.state, before.desired);
+        }
+        await this.applyConf(before.desired, objects);
+        await this.odooAnswers(await this.startOdoo(before.desired, objects));
+      })().then(
+        () => 'The previous data were put back and Odoo answers again',
+        (failure: Error) => {
+          this.print(failure.message);
+          return databaseOf(instance) === before.desired.database
+            ? "The previous data were put back, but Odoo doesn't answer with them either"
+            : `The previous data couldn't be put back: they stay in the database ${before.desired.database}`;
+        },
+      );
+      throw failedWith(error as Error, 'data', back);
     }
   }
 
@@ -825,24 +1268,29 @@ class InstanceRun {
   }
 
   /** A new, empty database. What a creation that failed left in the last one goes with it. */
-  private async newDatabase() {
+  private async newDatabase(database: string) {
     this.step('Create the database');
+    const ref = databaseRef(database);
     await this.applied(this.refs.role);
-    await this.cluster.delete(this.refs.database);
+    await this.cluster.delete(ref);
     const left = await this.gone(async () =>
-      (await this.cluster.get(this.refs.database)) ? [this.refs.database] : [],
+      (await this.cluster.get(ref)) ? [ref] : [],
     );
     if (left)
       throw new CheckFailed(
         `The database of a creation that failed can't be deleted: ${left}`,
       );
-    await this.cluster.create(this.objects.database());
-    await this.applied(this.refs.database);
+    await this.cluster.create(this.objects.database(database));
+    await this.applied(ref);
   }
 
   private async fillDatabase(
     desired: Desired,
-    input: { create?: object; upgrade: Vars['zill_upgrade'] },
+    input: {
+      create?: object;
+      neutralize?: boolean;
+      upgrade: Vars['zill_upgrade'];
+    },
   ) {
     const { job, reads } = this.objects.databaseJob(
       desired,
@@ -859,6 +1307,7 @@ class InstanceRun {
       'zill_hostname' | 'zill_domains' | 'zill_mail_catcher' | 'zill_odoo_conf'
     >,
     state: ClusterState,
+    database = databaseOf(this.instance),
   ): Desired {
     // They go into Nginx's configuration. Checked when they were added, too.
     for (const { name } of vars.zill_domains)
@@ -867,20 +1316,22 @@ class InstanceRun {
     const production = !vars.zill_mail_catcher;
     return {
       id: this.id,
+      database,
       hostname: vars.zill_hostname,
       domains: vars.zill_domains,
       production,
       release: { name: state.release, arch: state.arch },
       conf: odooConf(this.id, {
         databaseHost: `${this.cluster.config.postgres}-rw`,
+        database,
         production,
         own: vars.zill_odoo_conf,
       }),
     };
   }
 
-  /** The instance as Zillsh records it: its release, its applied settings, its main domain. */
-  private async recorded(): Promise<Desired> {
+  /** The instance as Zillsh records it: its release, its data, its applied settings, its main domain. */
+  private async recorded(database?: string): Promise<Desired> {
     const db = this.dataSource.manager;
     const { instance } = this;
     if (!instance.cluster)
@@ -901,14 +1352,26 @@ class InstanceRun {
         zill_odoo_conf: texts.zill_odoo_conf,
       },
       instance.cluster,
+      database,
     );
   }
 
-  private async record(state: ClusterState) {
-    await this.dataSource.query(
-      'UPDATE instances SET cluster = $2::jsonb WHERE id = $1',
-      [this.id, JSON.stringify(state)],
-    );
+  /** Its release; with `on`, also the data it now has, with the lines of odoo.conf that name them. */
+  private async record(state: ClusterState, on?: Desired) {
+    if (!on)
+      await this.dataSource.query(
+        'UPDATE instances SET cluster = $2::jsonb WHERE id = $1',
+        [this.id, JSON.stringify(state)],
+      );
+    else {
+      const name = on.database === roleName(this.id) ? null : on.database;
+      await this.dataSource.query(
+        `UPDATE instances SET cluster = $2::jsonb, database_name = $3, managed_conf = $4
+         WHERE id = $1`,
+        [this.id, JSON.stringify(state), name, on.conf.managed],
+      );
+      this.instance.databaseName = name;
+    }
     this.instance.cluster = state;
   }
 
@@ -924,8 +1387,8 @@ class InstanceRun {
   }
 
   /** Odoo could print its database's password: its log goes to the run's. */
-  private async hidePassword() {
-    const secret = await this.cluster.get<V1Secret>(this.refs.password);
+  private async hidePassword(of = this.id) {
+    const secret = await this.cluster.get<V1Secret>(refs(of).password);
     const password = secret?.data?.password;
     if (password)
       this.hidden.push(Buffer.from(password, 'base64').toString('utf8'));
@@ -1248,9 +1711,11 @@ class InstanceRun {
     );
   }
 
-  /** Deletes the odoo.conf of the runs before this one. */
+  /** Deletes every odoo.conf but the one Odoo's Deployment names. */
   private async forget() {
-    const label = `${partOf(this.id, 'odoo')},${RUN}!=${this.runId}`;
+    const live = await this.cluster.get<V1Deployment>(this.refs.odoo);
+    const run = live?.spec?.template.metadata?.labels?.[RUN];
+    const label = `${partOf(this.id, 'odoo')}${run ? `,${RUN}!=${run}` : ''}`;
     for (const ref of await this.made(['Secret'], label))
       await this.cluster.delete(ref);
   }
@@ -1283,6 +1748,25 @@ function parsed(result: string | null | undefined): Record<string, unknown> {
   throw new CheckFailed('A step ended without its result: try again');
 }
 
+/** The variables of a backup storage, credentials included: what `storage.json` holds. */
+const storageOf = (vars: Vars) =>
+  Object.fromEntries(
+    Object.entries(vars).filter(([name]) =>
+      /^zill_(storage_kind|s3_|sftp_)/.test(name),
+    ),
+  );
+
+/** A failure with new settings or data, and what became of the previous ones: a sentence each. */
+const failedWith = (error: Error, what: 'settings' | 'data', then: string) => {
+  const [first, ...rest] = error.message.split('\n');
+  return new CheckFailed(
+    [
+      `With the new ${what}: ${first}. ${then}.${rest.length ? ` Its last log lines with the new ${what}:` : ''}`,
+      ...rest,
+    ].join('\n'),
+  );
+};
+
 const keyLines = (key: string) =>
   key.split('\n').filter((line) => line && !line.startsWith('-----'));
 
@@ -1298,6 +1782,9 @@ export const confSecrets = (text: string) =>
 
 const secretsIn = (vars: Partial<Vars>) => [
   ...(vars.zill_admin_password ? [vars.zill_admin_password] : []),
+  ...(vars.zill_s3_secret_key ? [vars.zill_s3_secret_key] : []),
+  ...(vars.zill_sftp_password ? [vars.zill_sftp_password] : []),
+  ...keyLines(vars.zill_sftp_key ?? ''),
   ...confSecrets(vars.zill_odoo_conf ?? ''),
   ...(vars.zill_repositories ?? []).flatMap(({ deploy_key }) =>
     keyLines(deploy_key),

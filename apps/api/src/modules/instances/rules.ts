@@ -2,7 +2,7 @@
 // the database's language and country, the Enterprise repository's branch and
 // the order of the Addons repositories. Each returns a message to show, or null.
 import { randomBytes, randomInt } from 'node:crypto';
-import type { OdooVersion, RepositoryKind } from './entities.js';
+import type { Instance, OdooVersion, RepositoryKind } from './entities.js';
 
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -84,3 +84,11 @@ export function orderProblem(addons: string[], ids: string[]): string | null {
     return 'ids must name every Addons repository of this instance';
   return null;
 }
+
+/**
+ * An instance's database, and the name of its filestore's folder: `zill_<id>`,
+ * but in the cluster, once a restore or a copy filled another one (T-137).
+ */
+export const databaseOf = (
+  instance: Pick<Instance, 'id' | 'databaseName'>,
+): string => instance.databaseName ?? `zill_${instance.id}`;

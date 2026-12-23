@@ -23,10 +23,7 @@ import { newBackupKey, notReady, storageOf } from '../backups/stores.js';
 import { loginRefusal, odooDown } from '../login-links/rules.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Run, Server } from '../servers/entities.js';
-import {
-  refuseCluster,
-  refuseClusterInstance,
-} from '../servers/not-a-cluster.js';
+import { supportsOf } from '../servers/not-a-cluster.js';
 import { Team } from '../teams/entities.js';
 import type { Role } from '../teams/roles.js';
 import type {
@@ -52,7 +49,7 @@ import {
 } from './entities.js';
 import { allowed } from './permissions.js';
 import { removalChoices, removalJob, removalRefusal } from './removal.js';
-import { defaultHostname, domainProblem, newId } from './rules.js';
+import { databaseOf, defaultHostname, domainProblem, newId } from './rules.js';
 import { lockReadyServer } from './server-ready.js';
 import {
   type Inserted,
@@ -141,7 +138,7 @@ export class InstancesService {
       country: instance.country,
       demo: instance.demo,
       pythonVersion: PYTHON_VERSIONS[instance.odooVersion],
-      database: `zill_${instance.id}`,
+      database: databaseOf(instance),
       backupStorageId: instance.backupStorageId,
       managedConf: instance.managedConf,
       volumeGb: instance.volumeGb,
@@ -196,7 +193,6 @@ export class InstancesService {
         if (!server)
           throw new NotFoundException('Server not found in this team');
         const inCluster = server.kind === 'cluster';
-        if (from) refuseCluster(server, 'New instances from a backup');
         if (!inCluster && input.volumeGb !== undefined)
           throw new BadRequestException(
             `volumeGb is for an instance in a cluster, and ${server.name} is a server: leave it out`,
@@ -393,7 +389,6 @@ export class InstancesService {
         input.backupStorageId !== undefined &&
         input.backupStorageId !== instance.backupStorageId
       ) {
-        await refuseClusterInstance(manager, instance, 'Backups');
         await this.pickStorage(manager, instance, input.backupStorageId);
         picked = true;
       }
@@ -499,16 +494,15 @@ export class InstancesService {
           );
         if (instance.status === 'removing')
           throw new ConflictException('This instance is already being removed');
-        if (
-          choices.keepDatabase ||
-          choices.keepFilestore ||
-          choices.finalBackup
-        )
-          await refuseClusterInstance(
-            manager,
-            instance,
-            'A final backup, and keeping the database or the filestore,',
-          );
+        if (choices.keepDatabase || choices.keepFilestore) {
+          const server = await manager.findOneByOrFail(Server, {
+            id: instance.serverId,
+          });
+          if (!supportsOf(server.kind).keepOnRemoval)
+            throw new ConflictException(
+              `${server.name} is a cluster, which can't keep the database or the filestore of a removed instance: take a final backup instead`,
+            );
+        }
         const storage = choices.finalBackup
           ? await storageOf(manager, instance)
           : null;
@@ -609,7 +603,7 @@ export class InstancesService {
         })
       : null;
     if (!instance) throw new NotFoundException('Instance not found');
-    const name = `zill_${instance.id}`;
+    const name = databaseOf(instance);
     const version = instance.server.facts?.postgres_version;
     const cluster =
       instance.server.kind === 'cluster' ? loadConfig().cluster : undefined;
@@ -627,7 +621,7 @@ export class InstancesService {
     );
     return {
       name,
-      role: name,
+      role: `zill_${instance.id}`,
       postgresVersion: typeof version === 'string' ? version : null,
       host: cluster ? service : 'local socket',
       port: 5432,

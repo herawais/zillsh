@@ -1,4 +1,3 @@
-import { refuseClusterInstance } from '../servers/not-a-cluster.js';
 import { InjectQueue } from '@nestjs/bullmq';
 import {
   BadRequestException,
@@ -147,7 +146,6 @@ export class BackupsService {
           ? await manager.findOneBy(Instance, { id: instanceId, teamId })
           : null;
         if (!instance) throw new NotFoundException('Instance not found');
-        await refuseClusterInstance(manager, instance, 'Backups');
         const storage = await storageOf(manager, instance);
         if (!storage)
           throw new ConflictException('Add a backup storage to the team first');
@@ -229,7 +227,6 @@ export class BackupsService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!instance) throw new NotFoundException('Instance not found');
-      await refuseClusterInstance(manager, instance, 'Restores');
       if (confirm !== instance.hostname)
         throw new BadRequestException(
           "Type the instance's host name to confirm the restore",
@@ -337,8 +334,9 @@ export class BackupsService {
   /**
    * Odoo's own zip of a full backup (decision 0015, points 4 and 5): queues a
    * backup_export run that builds <key>/odoo.zip in its storage, on the
-   * backup's instance's server, else a server folder's own server, else the
-   * team's oldest ready server. One queued or running is returned as is; once
+   * backup's instance's server, else the ready cluster it was made in, else a
+   * server folder's own server, else the team's oldest ready server, else its
+   * ready cluster. One queued or running is returned as is; once
    * built, nothing is queued.
    */
   async export(
@@ -406,12 +404,21 @@ export class BackupsService {
       ? await manager.findOneBy(Instance, { id: backup.instanceId })
       : null;
     if (instance) return instance.serverId;
-    if (backup.storage.kind === 'server_folder' && backup.storage.serverId)
-      return backup.storage.serverId;
-    const server = await manager.findOne(Server, {
-      where: { teamId: backup.teamId, kind: 'ssh', status: 'ready' },
+    const ready = await manager.find(Server, {
+      where: { teamId: backup.teamId, status: 'ready' },
       order: { createdAt: 'ASC', id: 'ASC' },
     });
+    const cluster = ready.find(({ kind }) => kind === 'cluster');
+    // Its Postgres may be newer than every server's, and so may the backup.
+    if (
+      cluster &&
+      backup.runId &&
+      (await manager.existsBy(Run, { id: backup.runId, serverId: cluster.id }))
+    )
+      return cluster.id;
+    if (backup.storage.kind === 'server_folder' && backup.storage.serverId)
+      return backup.storage.serverId;
+    const server = ready.find(({ kind }) => kind === 'ssh') ?? cluster;
     if (!server)
       throw new ConflictException(
         'The team has no ready server to build the zip on: add one first',

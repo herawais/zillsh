@@ -10,8 +10,8 @@ export const GEVENT_PORT = 8072;
 /** Nginx's, in its pods. */
 export const SITE_PORT = 8080;
 
-/** The instance's database and its role, as on a server. */
-export const databaseName = (instanceId: string) => `zill_${instanceId}`;
+/** The instance's Postgres role, for good, as on a server. It owns every database it has. */
+export const roleName = (instanceId: string) => `zill_${instanceId}`;
 
 export interface OdooConf {
   text: string;
@@ -32,11 +32,16 @@ export function odooConf(
   instanceId: string,
   {
     databaseHost,
+    database,
     production,
     own,
-  }: { databaseHost: string; production: boolean; own: string },
+  }: {
+    databaseHost: string;
+    database: string;
+    production: boolean;
+    own: string;
+  },
 ): OdooConf {
-  const name = databaseName(instanceId);
   const lines = linesOf(own);
   const workersLine = lines.find((line) => WORKERS.test(line));
   const workers = workersLine?.replace(WORKERS, '').trim() || '0';
@@ -46,9 +51,9 @@ export function odooConf(
       "; Managed by Zillsh: edit the instance's Odoo configuration in Zillsh.",
       '[options]',
       `db_host = ${databaseHost}`,
-      `db_user = ${name}`,
-      `db_name = ${name}`,
-      `dbfilter = ^${name}$`,
+      `db_user = ${roleName(instanceId)}`,
+      `db_name = ${database}`,
+      `dbfilter = ^${database}$`,
       'list_db = False',
       `admin_passwd = ${adminPassword}`,
       'proxy_mode = True',

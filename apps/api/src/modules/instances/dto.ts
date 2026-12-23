@@ -559,12 +559,18 @@ export class FirstRepositoryDto {
 export class InstanceSupportsDto {
   @ApiProperty({
     description:
-      'Back up, restore, start another instance from its backups, a final backup, and keeping parts on removal',
+      'Back up, restore, start another instance from its backups, and a final backup',
   })
   backups: boolean;
 
   @ApiProperty({ description: 'Copy another instance into it' })
   copies: boolean;
+
+  @ApiProperty({
+    description:
+      'Keep its database or its filestore when it is removed. Never in the cluster: take a final backup instead',
+  })
+  keepOnRemoval: boolean;
 
   @ApiProperty({
     description:

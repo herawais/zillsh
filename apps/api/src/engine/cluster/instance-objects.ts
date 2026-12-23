@@ -11,12 +11,12 @@ import type {
 import type { ClusterConfig } from '../../config/config.js';
 import type { ObjectRef, Plain } from './cluster-client.js';
 import {
-  databaseName,
   GEVENT_PORT,
   HTTP_PORT,
   MAIL_GUARD,
   nginxSite,
   type OdooConf,
+  roleName,
   SITE_PORT,
   type SiteDomain,
 } from './instance-files.js';
@@ -50,6 +50,8 @@ const GONE_NODE_S = 30;
 export const labelsOf = (instanceId: string) => `${INSTANCE}=${instanceId}`;
 export const partOf = (instanceId: string, part: string) =>
   `${labelsOf(instanceId)},${PART}=${part}`;
+/** The Jobs of backups' zips, and what those read: of no instance. */
+export const EXPORTS = `${PART}=job,!${INSTANCE}`;
 
 /** The name of an instance's object: `zill-k3x9m2pa`, `zill-k3x9m2pa-odoo`. */
 export const nameOf = (instanceId: string, part?: string) =>
@@ -62,13 +64,29 @@ const kubernetes = (
 ): ObjectRef => ({ apiVersion, kind, name });
 export const refs = (id: string) => ({
   volume: kubernetes('v1', 'PersistentVolumeClaim', nameOf(id)),
-  database: kubernetes('postgresql.cnpg.io/v1', 'Database', nameOf(id)),
   role: kubernetes('postgresql.cnpg.io/v1', 'DatabaseRole', nameOf(id)),
   odoo: kubernetes('apps/v1', 'Deployment', nameOf(id, 'odoo')),
   nginx: kubernetes('apps/v1', 'Deployment', nameOf(id, 'nginx')),
   password: kubernetes('v1', 'Secret', nameOf(id, 'password')),
   mail: kubernetes('networking.k8s.io/v1', 'NetworkPolicy', nameOf(id, 'mail')),
 });
+
+/** The database a run fills beside the one in use: `zill_k3x9m2pa_1f0c2a9b`. */
+export const newDatabaseName = (instanceId: string, runId: string) =>
+  `${roleName(instanceId)}_${runId.slice(0, 8)}`;
+/** Whether Zillsh gives this instance's databases such a name. */
+export const isDatabaseOf = (instanceId: string, database: string) =>
+  new RegExp(`^${roleName(instanceId)}(_[0-9a-f]{8})?$`).test(database);
+/**
+ * The object of a database, named after it. It is made before the database's
+ * filestore and deleted after it, so what a run left is always found by it.
+ */
+export const databaseRef = (database: string): ObjectRef =>
+  kubernetes(
+    'postgresql.cnpg.io/v1',
+    'Database',
+    database.replaceAll('_', '-'),
+  );
 
 /**
  * The Secret of a domain's certificate, and its Certificate, which
@@ -113,7 +131,7 @@ export class InstanceObjects {
       name,
       labels: {
         ...MANAGED,
-        [INSTANCE]: this.instanceId,
+        ...(this.instanceId && { [INSTANCE]: this.instanceId }),
         [RUN]: this.runId,
         ...(part && { [PART]: part }),
       },
@@ -144,7 +162,7 @@ export class InstanceObjects {
       metadata: this.metadata(),
       spec: {
         cluster: { name: this.config.postgres },
-        name: databaseName(this.instanceId),
+        name: roleName(this.instanceId),
         login: true,
         password: { mode: 'generate' },
         databaseRoleReclaimPolicy: 'delete',
@@ -153,15 +171,15 @@ export class InstanceObjects {
   }
 
   /** CloudNativePG lets nobody but its owner connect to it. */
-  database(): KubernetesObject {
+  database(name: string): KubernetesObject {
     return {
       apiVersion: 'postgresql.cnpg.io/v1',
       kind: 'Database',
-      metadata: this.metadata(),
+      metadata: this.metadata(undefined, databaseRef(name).name),
       spec: {
         cluster: { name: this.config.postgres },
-        name: databaseName(this.instanceId),
-        owner: databaseName(this.instanceId),
+        name,
+        owner: roleName(this.instanceId),
         ensure: 'present',
         template: 'template0',
         encoding: 'UTF8',
@@ -331,15 +349,7 @@ export class InstanceObjects {
           ],
           {
             init: [
-              {
-                ...this.container('folders', [
-                  'mkdir',
-                  '-p',
-                  '/volume/data',
-                  '/volume/releases',
-                ]),
-                volumeMounts: [mount('volume', '/volume', false)],
-              },
+              this.folders(),
               container('fetch', [mount('keys', '/run/zillsh/keys')]),
             ],
             memoryTmp: ['fetch'],
@@ -387,6 +397,145 @@ export class InstanceObjects {
           ? []
           : [this.secret(name, 'job', { password: adminPassword })]),
       ],
+    };
+  }
+
+  /**
+   * A step of Zillsh's own on the instance's data, by its script's name. None
+   * runs the instance's code (runtime-image.md), so `storage`, with a backup
+   * storage's credentials, is safe with them: in a Secret that only this step
+   * mounts. `source`: the instance to copy, whose data is only read.
+   */
+  dataJob(
+    step: 'backup' | 'restore' | 'copy' | 'delete-filestores',
+    input: object,
+    { storage, source }: { storage?: object; source?: string },
+    seconds: number,
+  ) {
+    const fills = step === 'restore' || step === 'copy';
+    const password = (name: string, instanceId: string) => ({
+      name,
+      valueFrom: {
+        secretKeyRef: { name: nameOf(instanceId, 'password'), key: 'password' },
+      },
+    });
+    return this.scriptJob(step, input, storage, seconds, {
+      env:
+        step === 'delete-filestores'
+          ? []
+          : [
+              { name: 'PGHOST', value: `${this.config.postgres}-rw` },
+              { name: 'PGUSER', value: roleName(this.instanceId) },
+              password('PGPASSWORD', this.instanceId),
+              ...(source
+                ? [
+                    { name: 'ZILL_SOURCE_USER', value: roleName(source) },
+                    password('ZILL_SOURCE_PASSWORD', source),
+                  ]
+                : []),
+            ],
+      volumeMounts: [
+        onVolume('data', step === 'backup'),
+        ...(source ? [{ ...mount('source', '/source'), subPath: 'data' }] : []),
+      ],
+      volumes: [
+        this.volumeOfPod(),
+        ...(source
+          ? [
+              {
+                name: 'source',
+                persistentVolumeClaim: {
+                  claimName: nameOf(source),
+                  readOnly: true,
+                },
+              },
+            ]
+          : []),
+      ],
+      // A new instance's volume has no folders yet.
+      init: fills ? [this.folders()] : [],
+    });
+  }
+
+  /** Builds Odoo's zip of a backup, in its storage: of no instance, and with no volume. */
+  exportJob(input: object, storage: object, seconds: number) {
+    return this.scriptJob('export', input, storage, seconds, {});
+  }
+
+  /** A Job of one of the runtime image's scripts, with what it reads. */
+  private scriptJob(
+    script: string,
+    input: object,
+    storage: object | undefined,
+    seconds: number,
+    {
+      env = [],
+      volumeMounts = [],
+      volumes = [],
+      init = [],
+    }: {
+      env?: V1Container['env'];
+      volumeMounts?: V1Container['volumeMounts'];
+      volumes?: V1Volume[];
+      init?: Plain<V1Container>[];
+    },
+  ): { job: V1Job; reads: KubernetesObject[] } {
+    const name = this.ofRun(script);
+    return {
+      job: this.job(
+        script,
+        restrictedPod(
+          [
+            {
+              ...this.container(
+                script,
+                [`/opt/zillsh/bin/${script}`],
+                { cpu: '100m', memory: '256Mi' },
+                '512Mi',
+              ),
+              env,
+              volumeMounts: [
+                mount('input', '/run/zillsh/input'),
+                ...(storage ? [mount('storage', '/run/zillsh/storage')] : []),
+                ...volumeMounts,
+              ],
+            },
+          ],
+          [
+            { name: 'input', configMap: { name } },
+            ...(storage ? [secretVolume('storage', name)] : []),
+            ...volumes,
+          ],
+          // rclone's configuration, with the credentials, is a file in /tmp.
+          { init, memoryTmp: [script] },
+        ),
+        seconds,
+      ),
+      reads: [
+        this.configMap(name, 'job', {
+          [`${script}.json`]: JSON.stringify(input),
+        }),
+        ...(storage
+          ? [
+              this.secret(name, 'job', {
+                'storage.json': JSON.stringify(storage),
+              }),
+            ]
+          : []),
+      ],
+    };
+  }
+
+  /** Makes the volume's folders, which Kubernetes would make as root. */
+  private folders(): Plain<V1Container> {
+    return {
+      ...this.container('folders', [
+        'mkdir',
+        '-p',
+        '/volume/data',
+        '/volume/releases',
+      ]),
+      volumeMounts: [mount('volume', '/volume', false)],
     };
   }
 

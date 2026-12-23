@@ -9227,11 +9227,15 @@
         "properties": {
           "backups": {
             "type": "boolean",
-            "description": "Back up, restore, start another instance from its backups, a final backup, and keeping parts on removal"
+            "description": "Back up, restore, start another instance from its backups, and a final backup"
           },
           "copies": {
             "type": "boolean",
             "description": "Copy another instance into it"
+          },
+          "keepOnRemoval": {
+            "type": "boolean",
+            "description": "Keep its database or its filestore when it is removed. Never in the cluster: take a final backup instead"
           },
           "domains": {
             "type": "boolean",
@@ -9266,6 +9270,7 @@
         "required": [
           "backups",
           "copies",
+          "keepOnRemoval",
           "domains",
           "renewCertificates",
           "logs",

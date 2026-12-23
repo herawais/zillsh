@@ -106,21 +106,35 @@ export class EngineProcessor extends WorkerHost {
     // and without holding up others.
     const [run] = (await this.dataSource.query(
       `SELECT CASE WHEN s.kind = 'cluster' THEN ${INSTANCE_OF_RUN} END AS instance_id,
+              CASE WHEN s.kind = 'cluster' THEN (
+                SELECT u.copy_from_id FROM updates u
+                WHERE u.run_id = r.id AND u.database = 'copy') END AS source_id,
               r.server_id
        FROM runs r JOIN servers s ON s.id = r.server_id WHERE r.id = $1`,
       [runId],
-    )) as { instance_id: string | null; server_id: string }[];
+    )) as {
+      instance_id: string | null;
+      source_id: string | null;
+      server_id: string;
+    }[];
     if (!run) return; // its run is gone: nothing to do
-    const key = run.instance_id ?? run.server_id;
-    if (this.busy.has(key) || this.clusters.recovering.has(key)) {
+    // A copy in the cluster also holds up its source's runs, and waits for
+    // them. Both are taken at once or neither is, so two never wait for each other.
+    const keys = [run.instance_id ?? run.server_id];
+    if (run.source_id) keys.push(run.source_id);
+    if (
+      keys.some(
+        (key) => this.busy.has(key) || this.clusters.recovering.has(key),
+      )
+    ) {
       await job.moveToDelayed(Date.now() + RETRY_BUSY_MS, token);
       throw new DelayedError();
     }
-    this.busy.add(key);
+    for (const key of keys) this.busy.add(key);
     try {
       await this.dispatch(job);
     } finally {
-      this.busy.delete(key);
+      for (const key of keys) this.busy.delete(key);
     }
   }
 
