@@ -21,9 +21,11 @@ import { type ClusterConfig, loadConfig } from '../../config/config.js';
 import { databaseOptions } from '../../config/database.js';
 import { DnsResolver } from '../../modules/instances/domain-check.js';
 import { ClusterClient } from '../cluster/cluster-client.js';
+import { ClusterInstances } from '../cluster/cluster-instances.js';
 import {
   InstanceObjects,
   labelsOf,
+  nameOf,
   partOf,
   tlsNameOf,
 } from '../cluster/instance-objects.js';
@@ -236,6 +238,15 @@ describe.runIf(reachable)('domains in the cluster', () => {
     (await cluster().pods(partOf(id, 'odoo')))
       .filter(({ metadata }) => !metadata?.deletionTimestamp)
       .map(({ metadata }) => metadata!.name);
+  /** Counts the changes of Nginx's site. */
+  const nginx = async () =>
+    (
+      await cluster().get({
+        apiVersion: 'apps/v1',
+        kind: 'Deployment',
+        name: nameOf(id, 'nginx'),
+      })
+    )?.metadata?.generation;
   const certificateOf = (host: string) =>
     cluster().get({
       apiVersion: 'cert-manager.io/v1',
@@ -572,11 +583,18 @@ describe.runIf(reachable)('domains in the cluster', () => {
         async () => expect(await certificateOf(BAD)).toBeNull(),
         { timeout: 30_000, interval: 500 },
       );
+      const site = await nginx();
       await workers.get(StaleRuns).onApplicationBootstrap();
       await vi.waitFor(
         async () => expect(await certificateOf(BAD)).not.toBeNull(),
         { timeout: MINUTE, interval: 500 },
       );
+      // Its site never changed: for a moment the pods before would hide that.
+      await vi.waitFor(
+        () => expect(workers.get(ClusterInstances).recovering.size).toBe(0),
+        { timeout: 2 * MINUTE, interval: 500 },
+      );
+      expect(await nginx()).toBe(site);
       await everything();
     },
     10 * MINUTE,

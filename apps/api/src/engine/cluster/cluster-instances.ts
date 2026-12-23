@@ -858,16 +858,27 @@ class InstanceRun {
       await this.applyConf(desired);
       started = await this.startOdoo(desired, this.objects, stopped ? 0 : 1);
     }
-    const held = await this.certificates();
+    let held = await this.certificates();
     const recorded = await this.recordedCertificates();
     const names = desired.domains.map(({ name }) => name);
-    const secure = names.filter((name) =>
-      served(this.of(held, name), recorded.has(name)),
-    );
-    for (const object of [
-      ...this.site(desired, stopped, secure).objects,
-      this.objects.ingress(names, held ? names : []),
-    ])
+    const has = (name: string) =>
+      served(this.of(held, name), recorded.has(name));
+    await this.cluster.apply(this.objects.ingress(names, held ? names : []));
+    // The run may have left one out of the Ingress. Its Secret is still there, so
+    // it is back in a moment. Nothing else would put its domain back on HTTPS:
+    // noticeIssued looks only for those not recorded as issued.
+    if (held)
+      await poll(
+        { pollMs: this.timing.pollMs, timeoutMs: this.timing.certificateMs },
+        async () => {
+          held = await this.certificates();
+          return names.every((name) => !recorded.has(name) || has(name))
+            ? true
+            : null;
+        },
+      );
+    const secure = names.filter(has);
+    for (const object of this.site(desired, stopped, secure).objects)
       await this.cluster.apply(object);
 
     const others = await this.others();
