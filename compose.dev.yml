@@ -42,7 +42,8 @@ x-dev-cluster: &dev-cluster
   ZILL_CLUSTER_POSTGRES: postgres
   ZILL_CLUSTER_STORAGE_CLASS: zillsh-shared
   ZILL_CLUSTER_INGRESS_CLASS: traefik
-  ZILL_CLUSTER_INGRESS_ANNOTATIONS: "{}"
+  # cert-manager's issuer in the cluster service, whose authority is its own (acme.yaml).
+  ZILL_CLUSTER_INGRESS_ANNOTATIONS: '{"cert-manager.io/cluster-issuer":"zillsh-dev"}'
   ZILL_CLUSTER_RUNTIME_IMAGE: &runtime-image docker.io/library/zillsh-odoo:${COMPOSE_PROJECT_NAME}
 
 # dev and api reach the database, the queue, the Ansible project and the test server.
@@ -370,8 +371,9 @@ services:
   # Development only (T-131): a one-node Kubernetes for Odoo instances (decision 0017),
   # set up by infra/docker/cluster/start.sh as docs/kubernetes.md asks an operator to:
   # CloudNativePG, the guide's Postgres with one pod, a class for shared volumes, an
-  # Ingress controller (k3s's Traefik, on port 80), the runtime image built from this
-  # checkout, and the chart's own rights, in a kubeconfig that dev and api mount.
+  # Ingress controller (k3s's Traefik, on ports 80 and 443), cert-manager with a
+  # certificate authority of its own (cluster/acme.yaml), the runtime image built from
+  # this checkout, and the chart's own rights, in a kubeconfig that dev and api mount.
   # Started only by name: dc up -d --wait cluster. No host port. Its state is in
   # volumes: `down` keeps it, `down -v` deletes it. Never in production.
   cluster:
@@ -397,6 +399,7 @@ services:
       - kubeconfig:/kubeconfig
       - ./infra/docker/cluster/start.sh:/start.sh:ro
       - ./infra/docker/cluster/storage.yaml:/storage.yaml:ro
+      - ./infra/docker/cluster/acme.yaml:/acme.yaml:ro
       - ./infra/helm/zillsh:/chart:ro
       - ./infra/helm/instances-postgres.yaml:/instances-postgres.yaml:ro
     depends_on:
@@ -432,6 +435,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - cluster-images:/images
       - ./infra/docker/cluster/images.sh:/images.sh:ro
+      - ./infra/docker/cluster/acme.yaml:/acme.yaml:ro
       - ./infra/docker/k3s-images.txt:/k3s-images.txt:ro
       - ./infra/helm/instances-postgres.yaml:/instances-postgres.yaml:ro
     depends_on:
