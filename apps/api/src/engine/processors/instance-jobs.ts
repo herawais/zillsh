@@ -40,7 +40,7 @@ import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { Server } from '../../modules/servers/entities.js';
 import { Team } from '../../modules/teams/entities.js';
 import type { InstanceRemoveJob, InstanceUpdateJob } from '../jobs.js';
-import { InstanceBackup } from './backup-jobs.js';
+import { clusterFolderHint, InstanceBackup } from './backup-jobs.js';
 import { PlaybookRuns } from './playbook-runs.js';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : null);
@@ -317,6 +317,8 @@ export class InstanceUpdate {
           }),
       },
     );
+    if (!outcome.ok && backup)
+      await clusterFolderHint(this.dataSource, runId, backup.storage, server);
     await this.runs.finish(runId, outcome);
 
     if (!outcome.ok) {

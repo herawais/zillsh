@@ -2331,10 +2331,12 @@ export interface components {
             deployedAt: string | null;
         };
         InstanceSupportsDto: {
-            /** @description Back up, restore, start another instance from its backups, a final backup, and keeping parts on removal */
+            /** @description Back up, restore, start another instance from its backups, and a final backup */
             backups: boolean;
             /** @description Copy another instance into it */
             copies: boolean;
+            /** @description Keep its database or its filestore when it is removed. Never in the cluster: take a final backup instead */
+            keepOnRemoval: boolean;
             /** @description More domains than its main one, another main one, and HTTPS certificates */
             domains: boolean;
             /** @description Renew a certificate that a domain already has. Never in the cluster, where cert-manager renews by itself; for a domain without one, Renew still asks for it */

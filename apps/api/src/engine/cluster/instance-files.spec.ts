@@ -3,11 +3,22 @@ import type { KubernetesObject } from '@kubernetes/client-node';
 import type { ClusterConfig } from '../../config/config.js';
 import { confSecrets } from './cluster-instances.js';
 import { nginxSite, odooConf } from './instance-files.js';
-import { InstanceObjects, tlsNameOf } from './instance-objects.js';
+import {
+  databaseRef,
+  InstanceObjects,
+  isDatabaseOf,
+  newDatabaseName,
+  tlsNameOf,
+} from './instance-objects.js';
 import { ContainerLog } from './pods.js';
 
 const conf = (own: string, production = false) =>
-  odooConf('k3x9m2pa', { databaseHost: 'postgres-rw', production, own });
+  odooConf('k3x9m2pa', {
+    databaseHost: 'postgres-rw',
+    database: 'zill_k3x9m2pa_1f0c2a9b',
+    production,
+    own,
+  });
 
 describe('odoo.conf in a cluster', () => {
   it('holds each key once: workers in Zillsh’s place, the other lines after', () => {
@@ -23,6 +34,12 @@ describe('odoo.conf in a cluster', () => {
     // The dashboard shows these lines, then the instance's own.
     expect(managed).not.toMatch(/^workers/m);
     expect(managed).toContain('admin_passwd = ********');
+  });
+
+  it('names the database it is given, and the one role', () => {
+    expect(conf('').managed).toMatch(
+      /^db_user = zill_k3x9m2pa\ndb_name = zill_k3x9m2pa_1f0c2a9b\ndbfilter = \^zill_k3x9m2pa_1f0c2a9b\$$/m,
+    );
   });
 
   it('runs threaded with no text, or with workers that are no number', () => {
@@ -139,10 +156,19 @@ describe('an instance’s objects', () => {
       ) as object;
     const built = objects.build({ fetch: {}, build: {} }, { a: 'b' }, {}, 60);
     const filled = objects.databaseJob(of(false), {}, 'c', 60);
+    const storage = { zill_storage_kind: 's3' };
+    const steps = [
+      objects.dataJob('backup', {}, { storage }, 60),
+      objects.dataJob('restore', {}, { storage }, 60),
+      objects.dataJob('copy', {}, { source: 'a1b2c3d4' }, 60),
+      objects.dataJob('delete-filestores', {}, {}, 60),
+      objects.exportJob({}, storage, 60),
+    ].flatMap(({ job, reads }) => [job, ...reads]);
     const all = [
+      ...steps,
       objects.volume(10),
       objects.role(),
-      objects.database(),
+      objects.database('zill_k3x9m2pa_1f0c2a9b'),
       ...objects.policies(),
       objects.noMail(),
       objects.mailGuard(),
@@ -218,6 +244,68 @@ describe('an instance’s objects', () => {
     expect(
       reads.filter((read) => JSON.stringify(read).includes('THE-PASSWORD')),
     ).toMatchObject([{ kind: 'Secret' }]);
+  });
+
+  it('gives a storage’s credentials to its own step, through a Secret alone', () => {
+    for (const { job, reads } of [
+      objects.dataJob('backup', {}, { storage: { key: 'THE-KEY' } }, 60),
+      objects.dataJob('restore', {}, { storage: { key: 'THE-KEY' } }, 60),
+      objects.exportJob({}, { key: 'THE-KEY' }, 60),
+    ]) {
+      expect(JSON.stringify(job)).not.toContain('THE-KEY');
+      const [secret, ...more] = reads.filter((read) =>
+        JSON.stringify(read).includes('THE-KEY'),
+      );
+      expect(more).toEqual([]);
+      expect(secret).toMatchObject({ kind: 'Secret' });
+      const spec = job.spec!.template.spec!;
+      expect(
+        [...(spec.initContainers ?? []), ...spec.containers]
+          .filter((c) => c.volumeMounts!.some((m) => m.name === 'storage'))
+          .map(({ name }) => name),
+      ).toEqual([spec.containers[0].name]);
+      expect(spec.volumes).toContainEqual({
+        name: expect.stringMatching(/^tmp-/) as unknown,
+        emptyDir: expect.objectContaining({ medium: 'Memory' }) as unknown,
+      });
+    }
+  });
+
+  it('only reads the data it backs up, and the instance it copies', () => {
+    const mounts = (step: ReturnType<typeof objects.dataJob>) =>
+      Object.fromEntries(
+        step.job.spec!.template.spec!.containers[0].volumeMounts!.map((m) => [
+          m.mountPath,
+          m.readOnly,
+        ]),
+      );
+    expect(mounts(objects.dataJob('backup', {}, {}, 60))['/data']).toBe(true);
+    const copy = objects.dataJob('copy', {}, { source: 'a1b2c3d4' }, 60);
+    expect(mounts(copy)).toMatchObject({ '/data': false, '/source': true });
+    expect(copy.job.spec!.template.spec!.volumes).toContainEqual({
+      name: 'source',
+      persistentVolumeClaim: { claimName: 'zill-a1b2c3d4', readOnly: true },
+    });
+    // The source's password stays in its own Secret.
+    expect(copy.reads.map(({ kind }) => kind)).toEqual(['ConfigMap']);
+  });
+
+  it('knows its databases by their names, and nobody else’s', () => {
+    const run = '1f0c2a9b-0000-4000-8000-000000000000';
+    const name = newDatabaseName('k3x9m2pa', run);
+    expect(name).toBe('zill_k3x9m2pa_1f0c2a9b');
+    expect(databaseRef(name).name).toBe('zill-k3x9m2pa-1f0c2a9b');
+    for (const ours of ['zill_k3x9m2pa', name])
+      expect(isDatabaseOf('k3x9m2pa', ours)).toBe(true);
+    for (const other of [
+      'zill_a1b2c3d4',
+      'zill_k3x9m2pa_copy',
+      `${name}0`,
+      `x${name}`,
+      'zill_k3x9m2pa_removed_20261223',
+      'undefined',
+    ])
+      expect(isDatabaseOf('k3x9m2pa', other)).toBe(false);
   });
 
   it('guards against mail off production only', () => {

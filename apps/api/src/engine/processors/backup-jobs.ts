@@ -35,6 +35,35 @@ const bytes = (value: unknown) =>
 
 type Outcome = 'succeeded' | 'failed';
 
+/** rclone's words when SFTP gets no connection: not a wrong key, login or folder. */
+const NO_CONNECTION =
+  /Could not (?:reach|read) SFTP storage .*(?:connection refused|connection reset|timeout|timed out|no route to host|network is unreachable|no such host)/i;
+
+/**
+ * A run in the cluster failed because it didn't reach a server's backup
+ * folder: its log says what to open. Nothing is added to other failures.
+ */
+export async function clusterFolderHint(
+  dataSource: DataSource,
+  runId: string,
+  storage: BackupStorage,
+  cluster: Server,
+): Promise<void> {
+  if (cluster.kind !== 'cluster' || !storage.serverId) return;
+  const folder = await dataSource.manager.findOneBy(Server, {
+    id: storage.serverId,
+  });
+  const [run] = (await dataSource.query('SELECT log FROM runs WHERE id = $1', [
+    runId,
+  ])) as { log: string }[];
+  if (!folder || !NO_CONNECTION.test(run?.log ?? '')) return;
+  await dataSource.query('UPDATE runs SET log = log || $2 WHERE id = $1', [
+    runId,
+    `Zillsh: ${cluster.name} can't reach the backup folder on server ${folder.name}, over SFTP at ${folder.host} port ${folder.port}. ` +
+      `In ${folder.name}'s firewall, allow the cluster's nodes to connect to that port, then try again.\n`,
+  ]);
+}
+
 /**
  * instance.backup: copies an instance's database and filestore to the
  * backup's storage, which backUp chose: the instance's, else its team's
@@ -87,7 +116,9 @@ export class InstanceBackup {
         ...(await this.stores.playbookVars(storage, server)),
       }),
     );
-    if (!outcome.ok && storage.kind === 'server_folder')
+    if (!outcome.ok && server.kind === 'cluster')
+      await clusterFolderHint(this.dataSource, runId, storage, server);
+    else if (!outcome.ok && storage.kind === 'server_folder')
       await this.folderHint(runId, storage, server);
     await this.runs.finish(runId, outcome);
     if (!outcome.ok) {
@@ -273,7 +304,11 @@ export class InstanceRestore {
       return;
     }
 
-    await this.setStatus(instance, 'updating');
+    // In the cluster a stopped instance is `stopped` all along, so that after a
+    // restart of Zillsh it isn't started.
+    const inCluster = server.kind === 'cluster';
+    if (!inCluster || instance.status !== 'stopped')
+      await this.setStatus(instance, 'updating');
     const outcome = await this.runs.execute(
       runId,
       server,
@@ -286,13 +321,18 @@ export class InstanceRestore {
         ...(await this.stores.playbookVars(backup.storage, server)),
       }),
     );
+    if (!outcome.ok)
+      await clusterFolderHint(this.dataSource, runId, backup.storage, server);
     await this.runs.finish(runId, outcome);
-    // A failed restore may leave the database half replaced. A stopped
-    // instance stays stopped: instance_restore doesn't start it (T-089).
+    // A failed restore may leave the database half replaced; in the cluster
+    // the instance still has its own data. A stopped instance stays stopped:
+    // instance_restore doesn't start it (T-089).
     await this.setStatus(
       instance,
       !outcome.ok
-        ? 'failed'
+        ? inCluster
+          ? instance.status
+          : 'failed'
         : instance.status === 'stopped'
           ? 'stopped'
           : 'running',
@@ -395,6 +435,8 @@ export class BackupExport {
         ...(await this.stores.playbookVars(backup.storage, server)),
       }),
     );
+    if (!outcome.ok)
+      await clusterFolderHint(this.dataSource, runId, backup.storage, server);
     await this.runs.finish(runId, outcome);
     // Only a run that succeeded built a whole zip (playbook-contract.md).
     if (outcome.ok)
@@ -437,7 +479,6 @@ export class BackupSchedule implements OnModuleInit {
       await this.dataSource.query(
         `SELECT i.id AS instance_id, i.team_id
          FROM instances i
-         JOIN servers v ON v.id = i.server_id AND v.kind = 'ssh'
          JOIN backup_storages s ON s.team_id = i.team_id
            AND (s.id = i.backup_storage_id OR (i.backup_storage_id IS NULL AND s.is_default))
          WHERE i.production AND i.status IN ('running', 'stopped') AND s.status = 'ready'

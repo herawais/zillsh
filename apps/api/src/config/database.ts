@@ -28,6 +28,7 @@ import { Restores1797708666675 } from '../migrations/1797708666675-Restores.js';
 import { BackupsLikeOdoo1797879184704 } from '../migrations/1797879184704-BackupsLikeOdoo.js';
 import { Clusters1798003200000 } from '../migrations/1798003200000-Clusters.js';
 import { ClusterInstances1798020000000 } from '../migrations/1798020000000-ClusterInstances.js';
+import { DatabaseNames1798100000000 } from '../migrations/1798100000000-DatabaseNames.js';
 import { Metric } from '../engine/metrics/metric.entity.js';
 import { Activity } from '../modules/activity/activity.entity.js';
 import { Session } from '../modules/auth/session.entity.js';
@@ -114,6 +115,7 @@ const migrations = [
   BackupsLikeOdoo1797879184704,
   Clusters1798003200000,
   ClusterInstances1798020000000,
+  DatabaseNames1798100000000,
 ];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).

@@ -212,8 +212,9 @@ describe('this cluster', () => {
     expect(created.body.instance).toMatchObject({
       volumeGb: 10,
       supports: {
-        backups: false,
-        copies: false,
+        backups: true,
+        copies: true,
+        keepOnRemoval: false,
         domains: true,
         renewCertificates: false,
         logs: false,
@@ -244,6 +245,97 @@ describe('this cluster', () => {
     await sql('DELETE FROM instances WHERE server_id = $1', [clusterId]);
   });
 
+  it('backs up, restores and copies in it, and builds its backups’ zips there', async () => {
+    const instance = async (id: string, name: string, more = '') => {
+      await sql(
+        `INSERT INTO instances (id, team_id, server_id, name, odoo_version, hostname, volume_gb, status, production, created_at, current_update_id)
+         VALUES ($1, $2, $3, $4::text, '17.0', $4::text || '.zill.test', 10, 'running', false, now() - interval '3 days', gen_random_uuid())`,
+        [id, ops, clusterId, name],
+      );
+      if (more) await sql(`UPDATE instances SET ${more} WHERE id = $1`, [id]);
+      return id;
+    };
+    const shop = await instance('c1u5t3r7', 'shop', 'production = true');
+    const copy = await instance('c0p1e5ab', 'copy');
+    const none = await post(`/instances/${shop}/backups`).expect(409);
+    expect(none.body.message).toBe('Add a backup storage to the team first');
+    // Due for a backup, as one on a server.
+    const overview = await get('/overview').expect(200);
+    expect(overview.body.attention).toMatchObject([
+      { kind: 'backup.overdue', instanceId: shop },
+    ]);
+    const [{ id: storageId }] = await sql(
+      `INSERT INTO backup_storages (team_id, name, kind, status, is_default, endpoint, region, bucket, prefix, access_key, secret_key)
+       VALUES ($1, 'S3', 's3', 'ready', true, 'http://s3', 'r', 'b', '', 'k', 'v1.x') RETURNING id`,
+      [ops],
+    );
+    const picked = await request(ctx.http)
+      .patch(`/teams/${ops}/instances/${shop}`)
+      .set('Cookie', owner)
+      .send({ backupStorageId: storageId })
+      .expect(200);
+    expect(picked.body.instance.backupStorageId).toBe(storageId);
+    await post(`/instances/${shop}/backups`).expect(202);
+
+    const [[backup]] = (await sql(
+      `UPDATE backups SET status = 'success', database_bytes = 1, filestore_bytes = 1 RETURNING id`,
+    )) as unknown as { id: string }[][];
+    await endRuns('success');
+    const restored = await post(`/backups/${backup.id}/restore`, {
+      instanceId: copy,
+      confirm: 'copy.zill.test',
+    }).expect(202);
+    expect((await queue.getJob(restored.body.runId))?.name).toBe(
+      'instance.restore',
+    );
+    await endRuns('success');
+    await post(`/instances/${copy}/copy`, { fromInstanceId: shop }).expect(202);
+    await endRuns('success');
+
+    // A new instance from it, in the cluster.
+    const created = await post('/instances', {
+      serverId: clusterId,
+      name: 'again',
+      domain: 'again.zill.test',
+      backupId: backup.id,
+    }).expect(201);
+    expect(
+      await sql(
+        'SELECT database, backup_id FROM updates WHERE instance_id = $1',
+        [created.body.instance.id],
+      ),
+    ).toEqual([{ database: 'restore', backup_id: backup.id }]);
+    await endRuns('success');
+
+    // Once its instance is gone, the zip is still built where it was made.
+    await sql('DELETE FROM instances WHERE id = $1', [shop]);
+    const zip = await post(`/backups/${backup.id}/export`).expect(202);
+    expect(
+      await sql('SELECT server_id, playbook FROM runs WHERE id = $1', [
+        zip.body.runId,
+      ]),
+    ).toEqual([{ server_id: clusterId, playbook: 'backup_export' }]);
+    await endRuns('failed');
+    // In a team without a server, also one of another origin.
+    await sql('UPDATE backups SET run_id = NULL, export_run_id = NULL');
+    const other = await post(`/backups/${backup.id}/export`).expect(202);
+    expect(
+      await sql('SELECT server_id FROM runs WHERE id = $1', [other.body.runId]),
+    ).toEqual([{ server_id: clusterId }]);
+    await endRuns('failed');
+
+    const removal = await request(ctx.http)
+      .delete(`/teams/${ops}/instances/${copy}`)
+      .set('Cookie', owner)
+      .send({ finalBackup: true })
+      .expect(202);
+    expect(removal.body.backupId).toEqual(expect.any(String));
+    await endRuns('failed');
+    await sql('DELETE FROM instances WHERE server_id = $1', [clusterId]);
+    await sql('DELETE FROM backups');
+    await sql('DELETE FROM backup_storages');
+  });
+
   it('with an instance in it: refuses what needs a server, and no removal', async () => {
     const id = 'c1u5t3r7';
     await sql(
@@ -251,38 +343,30 @@ describe('this cluster', () => {
        VALUES ($1, $2, $3, 'shop', '17.0', 'shop.zill.test', 10, 'running', false, now() - interval '3 days')`,
       [id, ops, clusterId],
     );
-    const refused = async (what: RegExp, path: string, body: object = {}) =>
-      expect(
-        (await post(`/instances/${id}${path}`, body).expect(409)).body.message,
-      ).toMatch(what);
-    await refused(/^Copies need a server/, '/copy', {
-      fromInstanceId: 'a1b2c3d4',
-    });
-    await refused(/^Backups need a server/, '/backups');
-    for (const body of [
-      { keepDatabase: true },
-      { keepFilestore: true },
-      { finalBackup: true },
-    ]) {
+    for (const body of [{ keepDatabase: true }, { keepFilestore: true }]) {
       const kept = await request(ctx.http)
         .delete(`/teams/${ops}/instances/${id}`)
         .set('Cookie', owner)
         .send(body)
         .expect(409);
-      expect(kept.body.message).toMatch(/^A final backup, and keeping/);
+      expect(kept.body.message).toBe(
+        "K8s is a cluster, which can't keep the database or the filestore of a removed instance: take a final backup instead",
+      );
     }
-    // Never due for a backup, so never overdue.
-    await sql(
-      `UPDATE instances SET production = true, current_update_id = gen_random_uuid() WHERE id = $1`,
-      [id],
+    // A restore or a copy gave it a database of a new name.
+    await sql(`UPDATE instances SET database_name = $2 WHERE id = $1`, [
+      id,
+      `zill_${id}_1f0c2a9b`,
+    ]);
+    expect((await get(`/instances/${id}`).expect(200)).body.database).toBe(
+      `zill_${id}_1f0c2a9b`,
     );
-    const overview = await get('/overview').expect(200);
-    expect(JSON.stringify(overview.body)).not.toContain('backup.overdue');
     const database = await get(`/instances/${id}/database`).expect(200);
     expect(database.body).toMatchObject({
-      name: `zill_${id}`,
+      name: `zill_${id}_1f0c2a9b`,
+      role: `zill_${id}`,
       host: 'postgres-rw',
-      connectCommand: `kubectl -n zillsh-instances exec -it service/postgres-rw -- psql zill_${id}`,
+      connectCommand: `kubectl -n zillsh-instances exec -it service/postgres-rw -- psql zill_${id}_1f0c2a9b`,
     });
     const logs = await get(`/instances/${id}/log`).expect(409);
     expect(logs.body.message).toMatch(

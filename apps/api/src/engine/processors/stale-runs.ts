@@ -18,6 +18,8 @@ const INTERRUPTED = 'Interrupted: Zillsh restarted during this run\n';
  * failed stopped the readings, so every instance on it showed "–" memory).
  * An instance an interrupted update was creating is `failed`; one it was
  * updating is `running` again.
+ * One being restored is `failed`, or in the cluster `running` again; a backup
+ * is `failed` (T-137).
  * An instance whose removal was interrupted is `failed`, so it can be removed
  * again. Either has no login links until a deploy or restart succeeds (M22):
  * odoo.conf may have changed without Odoo answering. Queued runs are left
@@ -78,6 +80,16 @@ export class StaleRuns implements OnApplicationBootstrap {
              AND i.status IN ('creating', 'updating')`,
           [rows.map((row) => row.id)],
         );
+        // A restore on a server may have left the database half replaced. In the
+        // cluster the instance has one whole set of data (T-137).
+        await manager.query(
+          `UPDATE instances i
+           SET status = CASE WHEN s.kind = 'cluster' THEN 'running' ELSE 'failed' END
+           FROM restores t, servers s
+           WHERE t.run_id = ANY($1) AND t.instance_id = i.id AND s.id = i.server_id
+             AND i.status = 'updating'`,
+          [rows.map((row) => row.id)],
+        );
         await manager.query(
           `UPDATE instances SET status = 'failed', login_ready = false
            WHERE status = 'removing' AND removal_run_id = ANY($1)`,
@@ -100,6 +112,16 @@ export class StaleRuns implements OnApplicationBootstrap {
          WHERE r.id = v.run_id AND v.status = 'pending'
            AND r.status IN ('success', 'failed')`,
         [INTERRUPTED.trim()],
+      );
+      // A backup is as good as its run, and only a run that succeeded has its
+      // sizes. Left `running`, it would hold up the schedule for good.
+      await manager.query(
+        `UPDATE backups b
+         SET status = r.status, database_bytes = (r.result->>'database_bytes')::bigint,
+           filestore_bytes = (r.result->>'filestore_bytes')::bigint
+         FROM runs r
+         WHERE r.id = b.run_id AND b.status IN ('queued', 'running')
+           AND r.status IN ('success', 'failed')`,
       );
       // A server folder storage whose backup_folder run ended without it: set it up or remove it again.
       await manager.query(

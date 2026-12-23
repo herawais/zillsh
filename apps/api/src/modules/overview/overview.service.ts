@@ -90,7 +90,7 @@ export class OverviewService {
           FROM (SELECT i.created_at, i.current_update_id,
                        (SELECT max(b.created_at) FROM backups b
                         WHERE b.instance_id = i.id AND b.status = 'success') AS last
-                FROM instances i JOIN servers s ON s.id = i.server_id AND s.kind = 'ssh'
+                FROM instances i
                 WHERE i.team_id = $1 AND i.production) p) AS backups,
          (SELECT json_build_object(
                    'open', count(*) FILTER (WHERE a.resolved_at IS NULL),
@@ -232,7 +232,6 @@ export class OverviewService {
                       coalesce((SELECT max(created_at) FROM backups
                                 WHERE instance_id = i.id AND status = 'success'), i.created_at) AS last
                FROM instances i
-               JOIN servers v ON v.id = i.server_id AND v.kind = 'ssh'
                WHERE i.team_id = $1 AND i.production AND i.current_update_id IS NOT NULL) b
          WHERE b.last < now() - ${BACKUP_DUE}
          UNION ALL
