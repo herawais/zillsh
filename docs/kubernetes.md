@@ -116,8 +116,8 @@ Percent-encode special characters in the passwords.
 
 Zillsh can run Odoo instances in the cluster it runs on, beside the ones on your servers ([decision 0017](decisions/0017-instances-in-a-cluster.md)). **This is a preview, off by default.** It is being built release by release:
 
-- **What works:** you create, update, configure, restart, stop, start and remove an instance in the dashboard, as on a server, with your own repositories. It has one domain, over HTTP.
-- **What comes later:** more domains and HTTPS, backups, starting from a backup or a copy, logs, the web shell, metrics, and "Log in as". The dashboard leaves out what an instance in the cluster doesn't have yet.
+- **What works:** you create, update, configure, restart, stop, start and remove an instance in the dashboard, as on a server, with your own repositories. It has up to 20 domains, with redirects and, through cert-manager, HTTPS.
+- **What comes later:** backups, starting from a backup or a copy, logs, the web shell, metrics, and "Log in as". The dashboard leaves out what an instance in the cluster doesn't have yet.
 - **Mail:** only an instance marked Production can send any. For the others there is no Mail tab yet that would catch it.
 
 Don't put anything you can't lose in it.
@@ -179,18 +179,19 @@ Each instance has one volume, mounted by its pods on several nodes at once. That
 ### 5. Ingress and network
 
 - **An Ingress controller,** which sends each instance's domain to it.
-- **[cert-manager](https://cert-manager.io),** for HTTPS, which comes in a later release. See [below](#https-for-instances).
+- **[cert-manager](https://cert-manager.io) 1.12 or later,** for HTTPS. See [below](#https-for-instances).
 - **A network that enforces network policies,** such as Calico or Cilium. Zillsh uses policies to keep instances apart. On a network that ignores them, nothing warns you, and instances' pods can reach each other.
 - metrics-server is optional: without it, CPU and memory will show as unavailable.
 
 #### HTTPS for instances
 
-**This comes in a later release.** Until then instances answer over HTTP, and you can prepare the cluster. Zillsh never installs cert-manager or an issuer.
+cert-manager gets a certificate for each domain, and renews it. Zillsh never installs cert-manager or an issuer. The team's own HTTPS settings, Let's Encrypt and Cloudflare, are for servers and don't count here.
 
 - **An issuer:** a `ClusterIssuer`, or an `Issuer` in the instances' namespace, named in `instances.ingress.annotations`, such as `cert-manager.io/cluster-issuer: letsencrypt`. Without that annotation, instances stay on HTTP. Zillsh's own Ingress is set apart, in `ingress.annotations`.
 - **If the issuer proves domains over HTTP** (HTTP-01), Let's Encrypt must reach port 80 of your Ingress controller, and so must cert-manager itself, from inside the cluster, by the domain's public name. cert-manager starts a small pod in the instances' namespace for each proof; it meets the `restricted` standard.
-- **Each domain will have a certificate of its own,** so one that fails holds up no other, and it will be served over HTTP until its certificate is there. Zillsh will only read certificates and what cert-manager says of them; cert-manager renews them.
-- **Turn off your controller's own redirect to HTTPS** for the instances. Some controllers redirect a domain as soon as its Ingress names a certificate, even while that certificate is missing: visitors then get a warning in their browser instead of the page. Once a domain has its certificate, Zillsh's Nginx will redirect it. For ingress-nginx, add the annotation `nginx.ingress.kubernetes.io/ssl-redirect: "false"` beside the issuer's. Traefik doesn't redirect unless you told it to. If yours is set to redirect everything, HTTP-01 still works, since Let's Encrypt follows redirects and accepts any certificate on the way.
+- **Each domain has a certificate of its own,** so one that fails holds up no other. It is served over HTTP until its certificate is there, and Zillsh's Nginx then redirects it to HTTPS. The Domains tab says why one is missing, in cert-manager's or the authority's words. Zillsh only reads certificates and what cert-manager says of them, and deletes the Secret of a domain you remove.
+- **After you put a domain right,** nothing else is needed if cert-manager was still waiting for it: it checks every few seconds, and Zillsh notices the certificate within about a minute. If the authority refused it, cert-manager waits an hour or more; applying the domains again asks at once.
+- **Turn off your controller's own redirect to HTTPS** for the instances. Some controllers redirect a domain as soon as its Ingress names a certificate, even while that certificate is missing: visitors then get a warning in their browser instead of the page. For ingress-nginx, add the annotation `nginx.ingress.kubernetes.io/ssl-redirect: "false"` beside the issuer's. Traefik doesn't redirect unless you told it to. If yours is set to redirect everything, HTTP-01 still works, since Let's Encrypt follows redirects and accepts any certificate on the way.
 
 ### 6. Turn it on
 
