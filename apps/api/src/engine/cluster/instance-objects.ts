@@ -18,6 +18,7 @@ import {
   nginxSite,
   type OdooConf,
   SITE_PORT,
+  type SiteDomain,
 } from './instance-files.js';
 import { MANAGED, restrictedPod } from './pods.js';
 
@@ -68,6 +69,16 @@ export const refs = (id: string) => ({
   password: kubernetes('v1', 'Secret', nameOf(id, 'password')),
   mail: kubernetes('networking.k8s.io/v1', 'NetworkPolicy', nameOf(id, 'mail')),
 });
+
+/**
+ * The Secret of a domain's certificate, and its Certificate, which
+ * cert-manager names after it. A hash: a domain may be longer than a name.
+ */
+export const tlsNameOf = (instanceId: string, domain: string) =>
+  nameOf(
+    instanceId,
+    `tls-${createHash('sha256').update(domain).digest('hex').slice(0, 16)}`,
+  );
 
 /** The part of an instance that its pods depend on. */
 export interface PodsOf {
@@ -523,10 +534,57 @@ export class InstanceObjects {
     };
   }
 
-  /** Nginx's pods, their site and the Ingress that sends them the main domain. */
-  site(hostname: string, prefork: boolean, stopped: boolean) {
+  /**
+   * Sends the domains to Nginx. For each name in `certificates`, an entry of
+   * its own asks cert-manager for one, so that one that fails holds up no
+   * other. Until it is there, the controller still answers over HTTP.
+   */
+  ingress(domains: string[], certificates: string[]): KubernetesObject {
+    return {
+      apiVersion: 'networking.k8s.io/v1',
+      kind: 'Ingress',
+      metadata: {
+        ...this.metadata(),
+        annotations: this.config.ingressAnnotations,
+      },
+      spec: {
+        ...(this.config.ingressClass && {
+          ingressClassName: this.config.ingressClass,
+        }),
+        ...(certificates.length && {
+          tls: certificates.map((name) => ({
+            hosts: [name],
+            secretName: tlsNameOf(this.instanceId, name),
+          })),
+        }),
+        rules: domains.map((host) => ({
+          host,
+          http: {
+            paths: [
+              {
+                path: '/',
+                pathType: 'Prefix',
+                backend: {
+                  service: {
+                    name: nameOf(this.instanceId, 'nginx'),
+                    port: { number: 80 },
+                  },
+                },
+              },
+            ],
+          },
+        })),
+      },
+    } as KubernetesObject;
+  }
+
+  /** Nginx's pods and their site: the main domain first. */
+  site(
+    domains: SiteDomain[],
+    { prefork, stopped }: { prefork: boolean; stopped: boolean },
+  ) {
     const text = nginxSite(this.instanceId, {
-      hostname,
+      domains,
       odooHost: `${nameOf(this.instanceId, 'odoo')}.${this.config.namespace}.svc.cluster.local`,
       prefork,
       stopped,
@@ -585,38 +643,6 @@ export class InstanceObjects {
           ports: [{ name: 'http', port: 80, targetPort: SITE_PORT }],
         }),
         this.deployment('nginx', pod, { replicas: 2, labels: {} }),
-        {
-          apiVersion: 'networking.k8s.io/v1',
-          kind: 'Ingress',
-          metadata: {
-            ...this.metadata(),
-            annotations: this.config.ingressAnnotations,
-          },
-          spec: {
-            ...(this.config.ingressClass && {
-              ingressClassName: this.config.ingressClass,
-            }),
-            rules: [
-              {
-                host: hostname,
-                http: {
-                  paths: [
-                    {
-                      path: '/',
-                      pathType: 'Prefix',
-                      backend: {
-                        service: {
-                          name: nameOf(this.instanceId, 'nginx'),
-                          port: { number: 80 },
-                        },
-                      },
-                    },
-                  ],
-                },
-              },
-            ],
-          },
-        } as KubernetesObject,
       ],
     };
   }

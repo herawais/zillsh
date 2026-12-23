@@ -15,12 +15,14 @@ import {
   Repository,
 } from '../../modules/instances/entities.js';
 import { isHttpsUrl } from '../../modules/instances/git.js';
+import { domainProblem } from '../../modules/instances/rules.js';
 import { linesOf } from '../../modules/instances/settings-files.js';
 import {
   appliedVersions,
   runTexts,
 } from '../../modules/instances/settings-store.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
+import { issuesCertificates } from '../../modules/servers/not-a-cluster.js';
 import { loadEngineConfig } from '../engine.config.js';
 import {
   ClusterClient,
@@ -28,8 +30,15 @@ import {
   ClusterError,
   type ObjectRef,
 } from './cluster-client.js';
+import {
+  type Certificate,
+  certificatesIn,
+  pendingReasons,
+  tlsSecretsOf,
+} from './certificates.js';
 import { type OdooConf, odooConf } from './instance-files.js';
 import {
+  INSTANCE,
   InstanceObjects,
   KINDS,
   labelsOf,
@@ -37,6 +46,7 @@ import {
   type PodsOf,
   refs,
   RUN,
+  tlsNameOf,
 } from './instance-objects.js';
 import {
   CheckFailed,
@@ -58,6 +68,8 @@ export const TIMING = {
   goneMs: 5 * 60_000,
   /** For CloudNativePG: it tries again 30 seconds after a failure. */
   postgresMs: 2 * 60_000,
+  /** For cert-manager: a good domain takes it about 20 seconds, a bad one for ever. */
+  certificateMs: 60_000,
   /** Between tries to put an interrupted instance right. */
   retryMs: 30_000,
 };
@@ -71,6 +83,8 @@ const MASK = '********';
 interface Vars {
   zill_instance_id: string;
   zill_hostname: string;
+  /** The main domain among them, serving. */
+  zill_domains: { name: string; redirect: boolean }[];
   zill_odoo_version: string;
   zill_repositories: (ClusterState['repositories'][number] & {
     deploy_key: string;
@@ -87,6 +101,24 @@ interface Vars {
   zill_keep_database?: boolean;
   zill_keep_filestore?: boolean;
 }
+
+/** A domain in a run's result, as the playbooks report it. */
+interface DomainResult {
+  name: string;
+  certificate: 'issued' | 'failed' | 'none';
+  expires_at: string | null;
+  error: string | null;
+}
+
+/**
+ * Whether a domain goes over HTTPS. One that had its certificate (`recorded`)
+ * keeps it while cert-manager replaces it, as after a change of the issuer,
+ * until it ends.
+ */
+const served = (certificate: Certificate | undefined, recorded: boolean) =>
+  !!certificate &&
+  (certificate.ready ||
+    (recorded && (certificate.expiresAt?.getTime() ?? 0) > Date.now()));
 
 /** What fetch reported: Zillsh's own script ran it, but the repositories chose the words. */
 interface Fetched {
@@ -152,6 +184,8 @@ export class ClusterInstances implements OnModuleDestroy {
         return carry.deploy();
       case 'instance_configure':
         return carry.configure();
+      case 'instance_domains':
+        return carry.domains();
       case 'instance_stop':
         return carry.stop();
       case 'instance_start':
@@ -163,6 +197,14 @@ export class ClusterInstances implements OnModuleDestroy {
           `Zillsh can't run ${playbook} in a cluster yet: it needs a server`,
         );
     }
+  }
+
+  /** Every instance's certificates, by name (tlsNameOf). Throws a ClusterError. */
+  async certificates(): Promise<Map<string, Certificate>> {
+    return (
+      (await certificatesIn(this.client.connect(), INSTANCE)) ??
+      new Map<string, Certificate>()
+    );
   }
 
   private async carrier(
@@ -247,6 +289,7 @@ export class ClusterInstances implements OnModuleDestroy {
 /** What an instance should be in the cluster. */
 interface Desired extends PodsOf {
   hostname: string;
+  domains: Vars['zill_domains'];
   conf: OdooConf;
 }
 
@@ -325,7 +368,7 @@ class InstanceRun {
 
     this.step('Start Odoo');
     await this.odooAnswers(await this.startOdoo(desired));
-    await this.serve(desired);
+    const domains = await this.serve(desired, { wait: 'new' });
     await this.forget();
     const asked = Array.isArray(upgrade) ? upgrade : [];
     return {
@@ -338,8 +381,8 @@ class InstanceRun {
             (filled.skipped_upgrades as unknown[]).includes(module),
           )
         : [],
-      url: `http://${desired.hostname}`,
-      ...this.reported(desired),
+      url: urlOf(desired, domains),
+      ...this.reported(desired, domains),
     };
   }
 
@@ -396,16 +439,26 @@ class InstanceRun {
       );
     }
     if (state !== current) await this.record(state);
-    await this.serve(desired);
+    const domains = await this.serve(desired);
     await this.forget();
-    return this.reported(desired);
+    return this.reported(desired, domains);
+  }
+
+  /** As instance_domains: the site, the Ingress and the certificates. Never touches Odoo. */
+  async domains(): Promise<Record<string, unknown>> {
+    const desired = await this.recorded();
+    const domains = await this.serve(desired, {
+      stopped: this.instance.status === 'stopped',
+      wait: 'all',
+    });
+    return { url: urlOf(desired, domains), domains };
   }
 
   /** As instance_stop: Zillsh's page first, then no Odoo. */
   async stop(): Promise<Record<string, unknown>> {
     const desired = await this.recorded();
     this.step('Answer with the stopped page');
-    await this.serve(desired, true);
+    await this.serve(desired, { stopped: true });
     await this.stopOdoo();
     return {};
   }
@@ -450,6 +503,19 @@ class InstanceRun {
     this.step('Delete its database, then its role');
     await removeAll(['Database']);
     await removeAll(['DatabaseRole']);
+    // Kubernetes deletes the certificates with the Ingress, not their Secrets.
+    this.step('Delete its certificates');
+    const certificates = await this.gone(async () =>
+      [...((await certificatesIn(this.cluster, labelsOf(this.id))) ?? [])].map(
+        ([name]) => ({ kind: 'Certificate', name }),
+      ),
+    );
+    if (certificates)
+      throw new CheckFailed(
+        `Still in the cluster after ${this.timing.goneMs / 60_000} minutes: ${certificates}. Remove the instance again to go on`,
+      );
+    for (const name of await tlsSecretsOf(this.cluster, this.id))
+      await this.cluster.delete({ apiVersion: 'v1', kind: 'Secret', name });
     this.step('Delete its volume and everything else');
     await removeAll(KINDS.map(([, kind]) => kind));
     return {};
@@ -472,11 +538,16 @@ class InstanceRun {
       await this.applyConf(desired);
       await this.startOdoo(desired, this.objects, stopped ? 0 : 1);
     }
-    for (const object of this.objects.site(
-      desired.hostname,
-      desired.conf.prefork,
-      stopped,
-    ).objects)
+    const held = await this.certificates();
+    const recorded = await this.recordedCertificates();
+    const names = desired.domains.map(({ name }) => name);
+    const secure = names.filter((name) =>
+      served(this.of(held, name), recorded.has(name)),
+    );
+    for (const object of [
+      ...this.site(desired, stopped, secure).objects,
+      this.objects.ingress(names, held ? names : []),
+    ])
       await this.cluster.apply(object);
   }
 
@@ -783,13 +854,21 @@ class InstanceRun {
   }
 
   private desired(
-    vars: Pick<Vars, 'zill_hostname' | 'zill_mail_catcher' | 'zill_odoo_conf'>,
+    vars: Pick<
+      Vars,
+      'zill_hostname' | 'zill_domains' | 'zill_mail_catcher' | 'zill_odoo_conf'
+    >,
     state: ClusterState,
   ): Desired {
+    // They go into Nginx's configuration. Checked when they were added, too.
+    for (const { name } of vars.zill_domains)
+      if (domainProblem(name))
+        throw new CheckFailed(`${JSON.stringify(name)} is not a domain`);
     const production = !vars.zill_mail_catcher;
     return {
       id: this.id,
       hostname: vars.zill_hostname,
+      domains: vars.zill_domains,
       production,
       release: { name: state.release, arch: state.arch },
       conf: odooConf(this.id, {
@@ -949,20 +1028,202 @@ class InstanceRun {
     );
   }
 
-  /** Brings the site to the instance, or to its stopped page, and waits for its pods. */
-  private async serve(desired: Desired, stopped = false) {
-    if (!stopped) this.step(`Serve ${desired.hostname}`);
-    const { objects, configMap } = this.objects.site(
-      desired.hostname,
-      desired.conf.prefork,
-      stopped,
+  /**
+   * Brings every domain to the instance, or to its stopped page, and says
+   * what each one's certificate is. The Ingress asks for the missing ones in
+   * every run; `wait` is for the runs that then wait for them, within a limit:
+   * for those this run was the first to ask for (`new`), or for every missing
+   * one, asking again for those that failed (`all`). A certificate that isn't
+   * there in the end never fails the run: InstanceDomains.noticeIssued
+   * applies one that comes later.
+   */
+  private async serve(
+    desired: Desired,
+    { stopped = false, wait }: { stopped?: boolean; wait?: 'new' | 'all' } = {},
+  ): Promise<DomainResult[]> {
+    const names = desired.domains.map(({ name }) => name);
+    let held = await this.certificates();
+    const asked = new Set(held?.keys());
+    const recorded = await this.recordedCertificates();
+    const has = (name: string) =>
+      served(this.of(held, name), recorded.has(name));
+
+    if (held && wait === 'all') {
+      const failed = names.filter(
+        (name) => !has(name) && this.of(held, name)?.failure,
+      );
+      if (failed.length) await this.takeBack(names, failed);
+      held = await this.certificates();
+    }
+    if (!stopped)
+      this.step(
+        `Serve ${desired.hostname}${names.length > 1 ? ` and ${names.length - 1} more` : ''}`,
+      );
+    let secure = names.filter(has);
+    await this.applySite(desired, stopped, secure, held !== null);
+
+    const awaited = names.filter(
+      (name) =>
+        !has(name) &&
+        (wait === 'all' ||
+          (wait === 'new' && !asked.has(tlsNameOf(this.id, name)))),
     );
+    if (held && awaited.length) {
+      this.step(
+        `Wait for ${awaited.length === 1 ? 'the certificate' : `${awaited.length} certificates`}`,
+      );
+      await poll(
+        { pollMs: this.timing.pollMs, timeoutMs: this.timing.certificateMs },
+        async () => {
+          held = await this.certificates();
+          return awaited.every(
+            (name) => has(name) || this.of(held, name)?.failure,
+          )
+            ? true
+            : null;
+        },
+      );
+      const later = names.filter(has);
+      if (later.join() !== secure.join()) {
+        secure = later;
+        this.step('Serve over HTTPS');
+        await this.applySite(desired, stopped, secure, true);
+      }
+    }
+    await this.forgetCertificates(names, held !== null);
+
+    const pending =
+      held && secure.length < names.length
+        ? await pendingReasons(this.cluster)
+        : new Map<string, string>();
+    return names.map((name) => {
+      if (!held)
+        return { name, certificate: 'none', expires_at: null, error: null };
+      const { expiresAt, failure } = this.of(held, name) ?? {};
+      const issued = secure.includes(name);
+      const why = issued
+        ? failure
+        : (failure ??
+          pending.get(name) ??
+          "cert-manager doesn't have it yet, and gives no reason");
+      const error = why ? this.safe(why) : null;
+      this.line(
+        issued
+          ? `ok: [cluster] => ${name} has a certificate until ${expiresAt?.toISOString().slice(0, 10)}${error ? `, but its renewal failed: ${error}` : ''}`
+          : `[WARNING]: ${name} has no certificate, so it is served over HTTP: ${error}`,
+      );
+      return {
+        name,
+        certificate: issued ? 'issued' : 'failed',
+        expires_at: (issued && expiresAt?.toISOString()) || null,
+        error,
+      };
+    });
+  }
+
+  /** The instance's certificates, by name; null when its domains get none: no issuer, or no cert-manager. */
+  private async certificates() {
+    return issuesCertificates(this.cluster.config)
+      ? certificatesIn(this.cluster, labelsOf(this.id))
+      : null;
+  }
+
+  private of = (held: Map<string, Certificate> | null, name: string) =>
+    held?.get(tlsNameOf(this.id, name));
+
+  /** The domains Zillsh has recorded as having a certificate. */
+  private async recordedCertificates(): Promise<Set<string>> {
+    const domains = await domainsOf(this.dataSource.manager, this.id);
+    return new Set(
+      domains.filter((d) => d.certificate === 'issued').map((d) => d.name),
+    );
+  }
+
+  /** The site and the Ingress as they should be. */
+  private site(desired: Desired, stopped: boolean, secure: string[]) {
+    const main = `${secure.includes(desired.hostname) ? 'https' : 'http'}://${desired.hostname}`;
+    return this.objects.site(
+      desired.domains.map(({ name, redirect }) => ({
+        name,
+        https: secure.includes(name),
+        redirectTo: redirect ? main : null,
+      })),
+      { prefork: desired.conf.prefork, stopped },
+    );
+  }
+
+  /**
+   * Takes the certificates that failed out of the Ingress until cert-manager
+   * has forgotten them. Put back, each is tried at once: cert-manager itself
+   * waits an hour after a failure, and longer after the next.
+   */
+  private async takeBack(names: string[], failed: string[]) {
+    this.step('Ask again for what failed');
+    await this.cluster.apply(
+      this.objects.ingress(
+        names,
+        names.filter((name) => !failed.includes(name)),
+      ),
+    );
+    if (
+      !(await this.certificatesGone(names.filter((n) => !failed.includes(n))))
+    )
+      this.print(
+        '[WARNING]: cert-manager still has the failed certificates: is it running?',
+      );
+  }
+
+  /** Waits until cert-manager has no certificate of the instance but these domains'. */
+  private async certificatesGone(keep: string[]): Promise<boolean> {
+    const kept = new Set(keep.map((name) => tlsNameOf(this.id, name)));
+    return !!(await poll(
+      { pollMs: this.timing.pollMs, timeoutMs: this.timing.certificateMs },
+      async () => {
+        const held = await certificatesIn(this.cluster, labelsOf(this.id));
+        return [...(held?.keys() ?? [])].every((name) => kept.has(name))
+          ? true
+          : null;
+      },
+    ));
+  }
+
+  /**
+   * Deletes the Secrets, and with them the private keys, of domains the
+   * instance no longer has. Only once cert-manager has forgotten the
+   * certificate, or it would make the Secret again; the next run tries again.
+   */
+  private async forgetCertificates(keep: string[], wait: boolean) {
+    // Without an issuer, cert-manager leaves the certificates it has as they are.
+    if (wait) await this.certificatesGone(keep);
+    const kept = new Set(keep.map((name) => tlsNameOf(this.id, name)));
+    const held = await certificatesIn(this.cluster, labelsOf(this.id));
+    for (const name of await tlsSecretsOf(this.cluster, this.id)) {
+      if (kept.has(name)) continue;
+      if (held?.has(name))
+        this.print(
+          `[WARNING]: cert-manager still has the certificate ${name} of a removed domain, so its Secret stays. The next run deletes it`,
+        );
+      else
+        await this.cluster.delete({ apiVersion: 'v1', kind: 'Secret', name });
+    }
+  }
+
+  /** Applies the site and the Ingress, and waits for Nginx's new pods. */
+  private async applySite(
+    desired: Desired,
+    stopped: boolean,
+    secure: string[],
+    https: boolean,
+  ) {
+    const names = desired.domains.map(({ name }) => name);
+    const { objects, configMap } = this.site(desired, stopped, secure);
     let generation = 0;
     for (const object of objects) {
       const made = await this.cluster.apply(object);
       if (made.kind === 'Deployment')
         generation = made.metadata?.generation ?? 0;
     }
+    await this.cluster.apply(this.objects.ingress(names, https ? names : []));
     const ready = await poll(
       { pollMs: this.timing.pollMs, timeoutMs: this.timing.startMs },
       async () => {
@@ -994,21 +1255,18 @@ class InstanceRun {
       await this.cluster.delete(ref);
   }
 
-  private reported(desired: Desired) {
+  private reported(desired: Desired, domains: DomainResult[]) {
     return {
       odoo_conf_managed: desired.conf.managed,
       login_ready: false, // M33
-      domains: [
-        {
-          name: desired.hostname,
-          certificate: 'none',
-          expires_at: null,
-          error: null,
-        },
-      ],
+      domains,
     };
   }
 }
+
+/** The main domain's, over HTTPS once it has its certificate. */
+const urlOf = ({ hostname }: Desired, domains: DomainResult[]) =>
+  `${domains.some((d) => d.name === hostname && d.certificate === 'issued') ? 'https' : 'http'}://${hostname}`;
 
 /** A script's result: an object, or nothing the run can go on with. */
 function parsed(result: string | null | undefined): Record<string, unknown> {
