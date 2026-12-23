@@ -1,3 +1,4 @@
+import { lookup } from 'node:dns/promises';
 import { getQueueToken } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import request from 'supertest';
@@ -6,6 +7,7 @@ import { INSTANCE_DOMAINS } from '../src/engine/jobs.js';
 import { ActivityService } from '../src/modules/activity/activity.service.js';
 import { CertificateProbe } from '../src/modules/instances/certificate-probe.js';
 import { DnsResolver } from '../src/modules/instances/domain-check.js';
+import { DomainsService } from '../src/modules/instances/domains.service.js';
 import { AlertsService } from '../src/modules/monitoring/alerts.service.js';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
 import { SETUP_TOKEN } from './test-env.js';
@@ -681,6 +683,25 @@ describe('domains', () => {
     await done();
     await add({ name: 'www.inside.test', redirect: true }, id).expect(201);
     await done();
+
+    // Check DNS in production: an internal address is tried here, not on a server.
+    const service = ctx.app.get(DomainsService);
+    const database = new URL(process.env.DATABASE_URL!).hostname; // has no port 80
+    const { address } = await lookup(database);
+    vi.spyOn(ctx.app.get(DnsResolver), 'resolve').mockResolvedValue([address]);
+    Object.assign(service, { production: true });
+    try {
+      const inside = await service.check(teamId, id, main);
+      expect(inside.check?.result).toBe('error');
+      const server = await service.check(
+        teamId,
+        shop,
+        (await list()).domains[0].id,
+      );
+      expect(server.check?.result).toBe('private');
+    } finally {
+      Object.assign(service, { production: false });
+    }
 
     // The daily expiry, as cert-manager says it.
     const probe = new CertificateProbe(
