@@ -1,29 +1,68 @@
-import { execFileSync } from "node:child_process";
 import { lookup } from "node:dns/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createInstance, instanceStatus, instanceTab, newInstanceHydrated, newTeam } from "./helpers";
+import {
+  backUpNow,
+  createInstance,
+  instanceCurl,
+  instanceStatus,
+  instanceTab,
+  jsonRpc,
+  newInstanceHydrated,
+  newTeam,
+} from "./helpers";
 import { teamPathOf } from "./test-user";
 
-// Runs in the "cluster" project, after "cloud" and before "layout" (T-134): Odoo in the
+// Runs in the "cluster" project, after "cloud" and before "layout" (T-134, T-138): Odoo in the
 // cluster Zillsh runs in (decision 0017), on the `cluster` service, never the test server. In a
 // team of its own, "Orchard", it adds the cluster, follows its check to Ready, creates an
-// instance there, opens it through the cluster's Ingress, stops, starts and removes it, then
-// removes the cluster, so it can run again and another team could have the cluster.
-// Skipped without the service: dc up -d --wait cluster. With ZILL_E2E_SCREENSHOTS set, it
-// photographs what it passes, at 1440 and 390.
+// instance there, opens it over HTTPS through the cluster's Ingress, adds domains whose
+// certificates come, are refused and stay pending, backs it up, restores it, starts a second
+// instance from that backup, stops, starts and removes them, then removes the cluster, so it can
+// run again and another team could have the cluster. Only two instances are created, as each
+// takes about 5 minutes.
+// Skipped without the service: dc up -d --wait cluster; it needs s3 too. With
+// ZILL_E2E_SCREENSHOTS set, it photographs what it passes, at 1440 and 390.
 
 const screenshots = process.env.ZILL_E2E_SCREENSHOTS;
 const cluster = "k8s";
 const name = "orchard";
+const second = "orchard-restored";
+const urlOf = (instance: string) => `https://${instance}.zill.test`;
 
-/** The status the cluster's Ingress answers `path` with under the instance's host name; "000" when nothing answers. */
-function statusOf(path: string, hostname = `${name}.zill.test`) {
+/** The status the cluster's Ingress answers `path` with at `url`; "000" when nothing answers. */
+function statusOf(path: string, url = urlOf(name)) {
   try {
-    const args = ["-s", "--max-time", "20", "-o", "/dev/null", "-w", "%{http_code}", "-H", `Host: ${hostname}`];
-    return execFileSync("curl", [...args, `http://cluster${path}`]).toString();
+    return instanceCurl(url, path, ["--max-time", "20", "-o", "/dev/null", "-w", "%{http_code}"], "cluster");
   } catch {
     return "000";
   }
+}
+
+/** Calls Odoo on an instance in the cluster as admin; `database` changes with every restore, so the API says it. */
+async function odooIn(page: Page, path: string, password: string) {
+  const { database, url } = (await (await page.request.get(`/api${path}`)).json()) as { database: string; url: string };
+  const uid = jsonRpc(url, "common", "login", [database, "admin", password], "cluster").result;
+  expect(typeof uid, "logged in as admin").toBe("number");
+  return (model: string, method: string, args: Parameters<typeof jsonRpc>[3]) =>
+    jsonRpc(url, "object", "execute_kw", [database, uid!, password, model, method, args], "cluster").result;
+}
+
+/** A domain's row on the Domains tab. */
+const domainRow = (page: Page, domain: string) =>
+  page.getByRole("row").filter({ has: page.getByRole("link", { name: domain, exact: true }) });
+
+/** Adds a domain through its dialog, and waits until its run has ended. */
+async function addDomain(page: Page, domain: string) {
+  await page.getByRole("button", { name: "Add domain" }).click();
+  const dialog = page.getByRole("dialog", { name: `Add a domain to ${name}` });
+  await expect(dialog).toContainText("so cert-manager can get its certificate");
+  await dialog.getByRole("textbox", { name: "Domain" }).fill(domain);
+  await dialog.getByRole("button", { name: "Add domain" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(domainRow(page, domain)).toBeVisible();
+  // Until its run ends, it has no certificate, nor a reason why.
+  await expect(domainRow(page, domain).locator("[data-status]").first()).not.toHaveText("None", { timeout: 3 * 60_000 });
+  await expect(page.getByRole("button", { name: "Add domain" })).toBeEnabled({ timeout: 60_000 });
 }
 
 /** Photographs the page in light and dark at both widths, with `part` in the middle, into test-results/<ZILL_E2E_SCREENSHOTS>/. */
@@ -49,13 +88,13 @@ async function nothingMissing(page: Page, part = page.getByRole("main").filter({
   await expect(part).not.toContainText(/null|undefined|SSH|public key|Bootstrap/, { useInnerText: true });
 }
 
-test("the cluster is added, and an instance in it created, opened, stopped, started and removed", async ({ page }) => {
+test("the cluster is added, and an instance in it created, given domains, backed up, restored, copied into a new one, stopped, started and removed", async ({ page }) => {
   const running = await lookup("cluster").then(
     () => true,
     () => false,
   );
   test.skip(!running, "The cluster service isn't running: dc up -d --wait cluster");
-  test.setTimeout(30 * 60_000); // the instance's first database takes about 5 minutes
+  test.setTimeout(60 * 60_000); // each of its two instances takes about 5 minutes to create
   await newTeam(page, "Orchard");
   const team = teamPathOf(page.url());
   expect((await page.request.patch(`/api${team}`, { data: { baseDomain: "zill.test" } })).status()).toBe(200);
@@ -106,20 +145,24 @@ test("the cluster is added, and an instance in it created, opened, stopped, star
   });
 
   const instance = await createInstance(page, { name, server: cluster });
-  await test.step("it gets to Running, with the tabs it supports, and its site answers through the Ingress", async () => {
+  await test.step("it gets to Running, with the tabs it supports, and its site answers through the Ingress over HTTPS", async () => {
     await page.goto(instance.path);
     await instanceStatus(page, "Running", 15);
     await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link")).toHaveText([
       "Overview",
       "Repositories",
       "History",
+      "Backups",
+      "Domains",
       "Database",
       "Settings",
     ]);
-    await expect(header.getByRole("link", { name: "Open Odoo" })).toHaveAttribute("href", `http://${name}.zill.test`);
+    // Its certificate usually comes with its first run; a late one, within about a minute after.
+    await expect(header.getByRole("link", { name: "Open Odoo" })).toHaveAttribute("href", urlOf(name), { timeout: 3 * 60_000 });
     await expect(page.getByRole("region", { name: "Instance", exact: true })).toContainText("Volume10 GB");
     await nothingMissing(page);
     await expect.poll(() => statusOf("/web/login"), { timeout: 2 * 60_000, intervals: [2_000] }).toBe("200");
+    expect(statusOf("/web/login", `http://${name}.zill.test`)).toBe("301");
     await shoot(page, "instance");
   });
 
@@ -130,9 +173,172 @@ test("the cluster is added, and an instance in it created, opened, stopped, star
     await expect(page.getByRole("textbox", { name: "Connect with kubectl" })).toHaveValue(/^kubectl /);
     await expect(page.getByRole("region", { name: "Size", exact: true })).toHaveCount(0);
     await shoot(page, "instance-database");
-    await instanceTab(page, "Settings").click();
+  });
+
+  await test.step("Domains: cert-manager gets one its certificate; a refused one says why, and one not in DNS waits", async () => {
+    await instanceTab(page, "Domains").click();
+    await expect(page.getByText(/cert-manager gets and renews their certificates/).filter({ visible: true })).toBeVisible();
+    const www = `www.${name}.zill.test`;
+    const refused = "refused.zill.test"; // the cluster's own authority refuses it (acme.yaml)
+    const nowhere = `${name}.nowhere.zill.test`; // never in DNS
+    await addDomain(page, www);
+    await expect(domainRow(page, www)).toContainText(/Expires \w{3} \d{1,2}, \d{4}/, { timeout: 2 * 60_000 });
+    await expect.poll(() => statusOf("/web/login", `https://${www}`), { timeout: 30_000, intervals: [2_000] }).toBe("200");
+    // cert-manager renews by itself: there is nothing to renew by hand.
+    await domainRow(page, www).getByRole("button", { name: `Actions for ${www}` }).click();
+    await expect(page.getByRole("menuitem", { name: "Check DNS" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /certificate/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await addDomain(page, refused);
+    await expect(domainRow(page, refused)).toContainText("Failed");
+    await addDomain(page, nowhere);
+    await expect(domainRow(page, nowhere)).toContainText("Waiting");
+    // A bad one takes nothing from the others.
+    await expect(domainRow(page, www)).toContainText("Expires");
+    await expect(page.getByRole("region", { name: "The last domains run failed" })).toHaveCount(0);
+    await nothingMissing(page);
+    await shoot(page, "domains");
+
+    await domainRow(page, nowhere).getByRole("button", { name: `Certificate error of ${nowhere}` }).click();
+    const why = page.getByRole("dialog", { name: `Certificate error of ${nowhere}` });
+    await expect(why).toContainText("the certificate comes by itself once the domain's DNS is right");
+    await expect(why).toContainText(nowhere);
+    // The whole error, wrapped: it never widens the page, on a phone either.
+    await page.setViewportSize({ width: 390, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    const box = (await why.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    await shoot(page, "domains-error");
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1280, height: 720 });
+  });
+
+  const partner = `Made after the backup ${Date.now()}`;
+  const partners = [["name", "=", partner]];
+  await test.step("backed up to the team's storage", async () => {
+    // e2e/backups.spec.ts adds one through the page.
+    const storage = await page.request.post(`/api${team}/backup-storages`, {
+      data: {
+        name: "Backups",
+        kind: "s3",
+        s3: {
+          endpoint: process.env.ZILL_DEV_S3_ENDPOINT,
+          region: process.env.ZILL_DEV_S3_REGION,
+          bucket: process.env.ZILL_DEV_S3_BUCKET,
+          prefix: "orchard",
+          accessKey: process.env.ZILL_DEV_S3_ACCESS_KEY,
+          secretKey: process.env.ZILL_DEV_S3_SECRET_KEY,
+        },
+      },
+    });
+    expect(storage.status(), await storage.text()).toBe(201);
+    await page.goto(`${instance.path}/backups`);
+    await expect(page.getByText("No backups yet.").filter({ visible: true })).toBeVisible();
+    await backUpNow(page);
+    const row = page.getByRole("row").filter({ hasText: "Manual" });
+    await expect(row).toContainText("Succeeded", { timeout: 5 * 60_000 });
+    await expect(row).toContainText("With filestore");
+    await nothingMissing(page);
+    await shoot(page, "backups");
+  });
+
+  await test.step("restored: it says the data will be neutralized, and the earlier data is back", async () => {
+    const before = await odooIn(page, instance.path, instance.adminPassword);
+    expect(before("res.partner", "create", [{ name: partner }])).toBeGreaterThan(0);
+    expect(before("res.partner", "search_count", [partners])).toBe(1);
+
+    await page.getByRole("row").filter({ hasText: "Manual" }).getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "Restore…" }).click();
+    const dialog = page.getByRole("alertdialog", { name: /^Restore the backup of / });
+    await expect(dialog).toContainText("Odoo neutralizes the restored data");
+    await dialog.getByRole("textbox", { name: /to confirm/ }).fill(`${name}.zill.test`);
+    await shoot(page, "backup-restore");
+    await dialog.getByRole("button", { name: "Restore" }).click();
+    await expect(dialog).toBeHidden();
+
+    await instanceTab(page, "History").click();
+    const restore = page.getByRole("row").filter({ has: page.locator('[data-kind="restore"]') });
+    await expect(restore).toContainText("Succeeded", { timeout: 5 * 60_000 });
+    await instanceStatus(page, "Running", 1);
+    await expect.poll(() => statusOf("/web/login"), { timeout: 60_000, intervals: [2_000] }).toBe("200");
+    const after = await odooIn(page, instance.path, instance.adminPassword);
+    expect(after("res.partner", "search_count", [partners])).toBe(0);
+    expect(after("ir.config_parameter", "get_param", ["database.is_neutralized"])).toBe("true");
+  });
+
+  const secondPath = await test.step("New instance from this backup… takes the cluster and a volume's size, and reaches Running", async () => {
+    await instanceTab(page, "Backups").click();
+    await page.getByRole("row").filter({ hasText: "Manual" }).getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "New instance from this backup…" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "New instance" })).toBeVisible();
+    await newInstanceHydrated(page);
+    await expect(page.getByRole("radio", { name: /^A backup/ })).toBeChecked();
+    await expect(page.getByRole("list", { name: "What it brings" })).toContainText("Odoo 17.0, which the new instance runs.");
+    await expect(page.getByRole("combobox", { name: "Server" })).toContainText(cluster);
+    const volume = page.getByRole("spinbutton", { name: "Volume size, in GB" });
+    await volume.fill("5");
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill(second);
+    await nothingMissing(page);
+    await shoot(page, "new-instance-from-a-backup");
+    await shoot(page, "new-instance-from-a-backup-volume", volume);
+    await page.getByRole("button", { name: "Create instance" }).click();
+    const dialog = page.getByRole("alertdialog", { name: `${second} starts from the backup` });
+    await dialog.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: second, exact: true })).toBeVisible();
+    await instanceStatus(page, "Running", 15);
+    await expect(page.getByRole("region", { name: "Instance", exact: true })).toContainText("Volume5 GB");
+    const path = new URL(page.url()).pathname;
+    await expect(header.getByRole("link", { name: "Open Odoo" })).toHaveAttribute("href", urlOf(second), { timeout: 3 * 60_000 });
+    await expect.poll(() => statusOf("/web/login", urlOf(second)), { timeout: 2 * 60_000, intervals: [2_000] }).toBe("200");
+    // The backup's users and data, neutralized.
+    const copy = await odooIn(page, path, instance.adminPassword);
+    expect(copy("res.partner", "search_count", [partners])).toBe(0);
+    expect(copy("ir.config_parameter", "get_param", ["database.is_neutralized"])).toBe("true");
+    return path;
+  });
+
+  await test.step("Copy database from… offers the cluster's other instance", async () => {
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Copy database from…" }).click();
+    const dialog = page.getByRole("dialog", { name: `Copy a database into ${second}` });
+    await expect(dialog.getByRole("combobox", { name: "Copy from" })).toContainText(name);
+    await expect(dialog).toContainText("Odoo neutralizes the copy, and it can't send any mail.");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  /** On an instance's page: its removal's dialog, open, which keeps nothing and offers what `supports` says. */
+  async function removal(of: string) {
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Remove instance…" }).click();
+    const dialog = page.getByRole("alertdialog", { name: `Remove ${of}?` });
+    await expect(dialog).toContainText("and its database and filestore with them.");
+    await expect(dialog.getByRole("checkbox")).toHaveCount(2);
+    await expect(dialog.getByRole("checkbox", { name: /^Keep/ })).toHaveCount(0);
+    return dialog;
+  }
+  const listed = async () => ((await (await page.request.get(`/api${team}/instances`)).json()) as unknown[]).length;
+
+  await test.step("the second is removed, with a final backup first", async () => {
+    const dialog = await removal(second);
+    await dialog.getByRole("checkbox", { name: "Take a final backup first" }).click();
+    await shoot(page, "instance-remove");
+    await dialog.getByRole("button", { name: `Back up and remove ${second}`, exact: true }).click();
+    await expect(page).toHaveURL(/\/instances$/);
+    await expect.poll(listed, { timeout: 5 * 60_000, intervals: [2_000] }).toBe(1);
+    await expect.poll(() => statusOf("/web/login", urlOf(second)), { timeout: 60_000, intervals: [2_000] }).toBe("404");
+    const { status } = await page.request.get(`/api${secondPath}`).then((response) => ({ status: response.status() }));
+    expect(status).toBe(404);
+    const backups = (await (await page.request.get(`/api${team}/backups?status=success`)).json()) as { name: string }[];
+    expect(backups.map((backup) => backup.name)).toEqual([second, name]); // newest first
+  });
+
+  await test.step("Settings has the backup storage, and says what Production changes there", async () => {
+    await page.goto(`${instance.path}/settings`);
     await expect(page.getByText("Off: it can't send any mail.").filter({ visible: true })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Backup storage" })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Backup storage" })).toContainText("Default (Backups)");
     await shoot(page, "instance-settings", page.getByRole("switch", { name: "Production" }));
   });
 
@@ -147,16 +353,11 @@ test("the cluster is added, and an instance in it created, opened, stopped, star
     await expect.poll(() => statusOf("/web/login"), { timeout: 2 * 60_000, intervals: [2_000] }).toBe("200");
   });
 
-  await test.step("removed: nothing to keep or back up first, and its site is gone", async () => {
-    await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Remove instance…" }).click();
-    const dialog = page.getByRole("alertdialog", { name: `Remove ${name}?` });
-    await expect(dialog).toContainText("and its database and filestore with them.");
-    await expect(dialog.getByRole("checkbox")).toHaveCount(0);
-    await shoot(page, "instance-remove");
-    await dialog.getByRole("button", { name: `Remove ${name}`, exact: true }).click();
+  await test.step("removed, and its backups with it: its site is gone", async () => {
+    const dialog = await removal(name);
+    await dialog.getByRole("checkbox", { name: "Delete its backups" }).click();
+    await dialog.getByRole("button", { name: `Remove ${name} and its backups`, exact: true }).click();
     await expect(page).toHaveURL(/\/instances$/);
-    const listed = async () => ((await (await page.request.get(`/api${team}/instances`)).json()) as unknown[]).length;
     await expect.poll(listed, { timeout: 5 * 60_000, intervals: [2_000] }).toBe(0);
     await expect.poll(() => statusOf("/web/login"), { timeout: 60_000, intervals: [2_000] }).toBe("404");
   });
