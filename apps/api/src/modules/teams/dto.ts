@@ -43,7 +43,11 @@ export class UpdateTeamDto {
   @Matches(BASE_DOMAIN, { message: 'baseDomain must be a lower-case DNS name' })
   baseDomain?: string;
 
-  @ApiPropertyOptional({ enum: ['none', 'letsencrypt'] })
+  @ApiPropertyOptional({
+    enum: ['none', 'letsencrypt'],
+    description:
+      'Certificates for domains on servers. In the cluster, cert-manager decides',
+  })
   @IsOptional()
   @IsIn(['none', 'letsencrypt'])
   tls?: 'none' | 'letsencrypt';
@@ -108,7 +112,11 @@ export class TeamDto {
   @ApiProperty({ type: String, nullable: true })
   baseDomain: string | null;
 
-  @ApiProperty({ enum: ['none', 'letsencrypt'] })
+  @ApiProperty({
+    enum: ['none', 'letsencrypt'],
+    description:
+      'Certificates for domains on servers. In the cluster, cert-manager decides',
+  })
   tls: 'none' | 'letsencrypt';
 
   @ApiProperty({ type: String, nullable: true })

@@ -50,6 +50,8 @@ import { StaleRuns } from './stale-runs.js';
 const MINUTE = 60_000;
 const FIRST_COMMIT = 'c523b2815122a0d4a111e7fd033b1a567903192c';
 const password = 'a long enough password';
+// Without an issuer, so without HTTPS: cluster-domains.spec.ts has that.
+vi.stubEnv('ZILL_CLUSTER_INGRESS_ANNOTATIONS', '{}');
 const config = loadConfig().cluster as ClusterConfig;
 const kubeconfig = config.kubeconfig ?? '';
 const cluster = () => new ClusterClient(config).connect();
@@ -455,6 +457,8 @@ describe.runIf(reachable)('an instance in the cluster', () => {
       expect(created.log).not.toContain('ZILLSH-RESULT');
       expect(created.result).toMatchObject({
         database: 'created',
+        url: `http://${hostname}`,
+        domains: [{ name: hostname, certificate: 'none', error: null }],
         repositories: [{ id: repository.id, commit: FIRST_COMMIT }],
       });
       const first = (await instanceRow(id))!;

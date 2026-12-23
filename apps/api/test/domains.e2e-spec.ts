@@ -174,6 +174,7 @@ describe('domains', () => {
           createdAt: expect.any(String),
         },
       ],
+      https: false,
       run: null,
     });
   });
@@ -629,6 +630,93 @@ describe('domains', () => {
       .expect(200);
     expect(await probe.probeAll(now)).toBe(0);
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('in the cluster: cert-manager decides about certificates, not the team', async () => {
+    const id = 'c1u5t3r8';
+    const [{ id: clusterId }] = await ctx.dataSource.query(
+      `INSERT INTO servers (team_id, name, kind, status) VALUES ($1, 'K8s', 'cluster', 'ready') RETURNING id`,
+      [teamId],
+    );
+    await ctx.dataSource.query(
+      `INSERT INTO instances (id, team_id, server_id, name, odoo_version, hostname, volume_gb, status, production, current_update_id)
+       VALUES ($1, $2, $3, 'inside', '17.0', 'inside.zill.test', 10, 'running', false, gen_random_uuid())`,
+      [id, teamId, clusterId],
+    );
+    const domain = async (name: string, main: boolean, certificate: string) =>
+      (
+        await ctx.dataSource.query(
+          `INSERT INTO instance_domains (instance_id, name, main, certificate) VALUES ($1, $2, $3, $4) RETURNING id`,
+          [id, name, main, certificate],
+        )
+      )[0].id as string;
+    const main = await domain('inside.zill.test', true, 'issued');
+    const bad = await domain('bad.inside.test', false, 'failed');
+    const done = () =>
+      ctx.dataSource.query(
+        `UPDATE runs SET status = $2, finished_at = now()
+         WHERE id = (SELECT domains_run_id FROM instances WHERE id = $1)`,
+        [id, 'success'],
+      );
+    // The team has no Let's Encrypt here.
+    const [{ tls }] = await ctx.dataSource.query(
+      'SELECT tls FROM teams WHERE id = $1',
+      [teamId],
+    );
+    expect(tls).toBe('none');
+    expect(await list(id)).toMatchObject({ https: true });
+    expect((await instance(id)).url).toBe('https://inside.zill.test');
+
+    // Renew: refused for a certificate that is there, a new try without one.
+    const renew = (domainId: string) =>
+      request(ctx.http)
+        .post(api(`/${domainId}/renew`, id))
+        .set('Cookie', owner);
+    const refused = await renew(main).expect(409);
+    expect(refused.body.message).toBe(
+      'cert-manager renews the certificates of K8s by itself: there is nothing to ask for',
+    );
+    expect(refused.body.code).toBeUndefined();
+    await renew(bad).expect(202);
+    await done();
+    await add({ name: 'www.inside.test', redirect: true }, id).expect(201);
+    await done();
+
+    // The daily expiry, as cert-manager says it.
+    const probe = new CertificateProbe(
+      ctx.dataSource,
+      ctx.app.get(AlertsService),
+      ctx.app.get(ActivityService),
+      ctx.app.get(DnsResolver),
+      queue,
+    );
+    const now = new Date();
+    const expiry = new Date(now.getTime() + 5 * DAY);
+    const read = vi.spyOn(probe, 'read');
+    expect(await probe.probeAll(now, () => null)).toBe(0);
+    expect(
+      await probe.probeAll(now, (of, name) =>
+        of === id && name === 'inside.zill.test' ? expiry : undefined,
+      ),
+    ).toBe(1);
+    expect(read).not.toHaveBeenCalled();
+    const [warning] = await ctx.dataSource.query(
+      `SELECT message FROM notifications WHERE kind = 'certificate_expiring' AND instance_id = $1`,
+      [id],
+    );
+    expect(warning.message).toContain('Certificate of inside.zill.test');
+
+    // One that came late gets a run, unless something runs.
+    expect(await probe.applyIssued(id, ['bad.inside.test'])).toBe(true);
+    expect(await probe.applyIssued(id, ['bad.inside.test'])).toBe(false);
+    expect((await activities('domains.queued')).at(-1)).toBe(
+      'HTTPS for bad.inside.test queued for inside',
+    );
+    await done();
+    await ctx.dataSource.query('DELETE FROM instances WHERE id = $1', [id]);
+    await ctx.dataSource.query('DELETE FROM servers WHERE id = $1', [
+      clusterId,
+    ]);
   });
 
   it('migrates every instance: its host name becomes its main domain', async () => {

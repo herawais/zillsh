@@ -1,4 +1,4 @@
-import { refuseClusterInstance } from '../servers/not-a-cluster.js';
+import { issuesCertificates } from '../servers/not-a-cluster.js';
 import { InjectQueue } from '@nestjs/bullmq';
 import {
   BadRequestException,
@@ -19,10 +19,10 @@ import { runError } from '../../engine/processors/run-error.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { zoneOf } from '../integrations/cloudflare.js';
 import { TeamIntegration } from '../integrations/entities.js';
-import { Run } from '../servers/entities.js';
+import { Run, Server } from '../servers/entities.js';
 import { Team } from '../teams/entities.js';
 import { conflict } from './conflict.js';
-import { checkDomain, DnsResolver } from './domain-check.js';
+import { checkDomain, DnsResolver, PROXY_HINTS } from './domain-check.js';
 import { addProblem, ownDomain, planDomainChange } from './domain-rules.js';
 import { domainsOf } from './domains-store.js';
 import type {
@@ -62,6 +62,7 @@ interface Made {
 @Injectable()
 export class DomainsService {
   private readonly production = loadConfig().production;
+  private readonly clusterIssues = issuesCertificates(loadConfig().cluster);
 
   constructor(
     @InjectQueue(ENGINE_QUEUE) private readonly queue: Queue,
@@ -79,6 +80,7 @@ export class DomainsService {
       : null;
     return {
       domains: (await domainsOf(db, instance.id)).map(toDomainDto),
+      https: await this.getsCertificates(db, instance),
       run: run && {
         id: run.id,
         status: run.status,
@@ -231,14 +233,20 @@ export class DomainsService {
       instanceId,
       userId,
       async (manager, instance, guard) => {
-        const team = await manager.findOneByOrFail(Team, {
-          id: instance.teamId,
-        });
-        if (team.tls !== 'letsencrypt')
+        const server = await this.serverOf(manager, instance);
+        const inCluster = server.kind === 'cluster';
+        if (!(await this.getsCertificates(manager, instance)))
           throw new BadRequestException(
-            "This team doesn't get certificates: turn Let's Encrypt on in the team's settings first",
+            inCluster
+              ? "This cluster gives no certificates: whoever runs Zillsh names a cert-manager issuer in instances.ingress.annotations of its Helm chart first. The team's settings don't count here"
+              : "This team doesn't get certificates: turn Let's Encrypt on in the team's settings first",
           );
         const domain = await this.domainOf(manager, instance.id, domainId);
+        // cert-manager renews by itself, and Zillsh has no right to ask it to.
+        if (inCluster && domain.certificate === 'issued')
+          throw new ConflictException(
+            `cert-manager renews the certificates of ${server.name} by itself: there is nothing to ask for`,
+          );
         await guard();
         if (!instance.currentUpdateId)
           throw conflict(
@@ -304,6 +312,13 @@ export class DomainsService {
       resolve: (host) => this.dns.resolve(host),
       covered: zoneOf(domain.name, cloudflare?.zones ?? []) !== null,
     });
+    // The token is for certbot's certificates, on servers.
+    if (
+      check.hint &&
+      (await this.serverOf(this.dataSource.manager, instance)).kind ===
+        'cluster'
+    )
+      check.hint = PROXY_HINTS.cluster;
     domain.check = check;
     domain.checkedAt = new Date();
     await this.dataSource.manager.update(Domain, domain.id, {
@@ -335,7 +350,6 @@ export class DomainsService {
     try {
       applied = await this.dataSource.transaction(async (manager) => {
         const instance = await this.updates.lock(manager, teamId, instanceId);
-        await refuseClusterInstance(manager, instance, 'Domains and HTTPS');
         const guard = async () => {
           if (instance.status === 'removing')
             throw conflict('removing', 'This instance is being removed');
@@ -394,6 +408,24 @@ export class DomainsService {
         id: instance.id,
       });
     return { runId: run?.id ?? null };
+  }
+
+  private serverOf(
+    manager: EntityManager,
+    instance: Pick<Instance, 'serverId'>,
+  ): Promise<Server> {
+    return manager.findOneByOrFail(Server, { id: instance.serverId });
+  }
+
+  /** On a server, with the team's Let's Encrypt; in the cluster, with its cert-manager. */
+  private async getsCertificates(
+    manager: EntityManager,
+    instance: Pick<Instance, 'serverId' | 'teamId'>,
+  ): Promise<boolean> {
+    if ((await this.serverOf(manager, instance)).kind === 'cluster')
+      return this.clusterIssues;
+    const team = await manager.findOneByOrFail(Team, { id: instance.teamId });
+    return team.tls === 'letsencrypt';
   }
 
   private async domainOf(

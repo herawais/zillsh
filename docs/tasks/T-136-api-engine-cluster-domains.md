@@ -2,7 +2,7 @@
 id: T-136
 title: Domains and HTTPS for instances in the cluster
 area: engine
-status: todo
+status: done
 depends_on: [T-135]
 ---
 
@@ -42,3 +42,48 @@ An instance in the cluster has up to 20 domains, redirects and HTTPS, as on a se
 - Certificates by DNS (wildcards, Cloudflare) in the cluster: the operator's issuer can do it by itself. The dashboard (T-138).
 
 ## Notes
+
+### Results
+
+1. `tsc` and lint pass in the API and the web app, and the web app's unit tests (561). The API's unit and e2e tests outside the engine's server jobs, `domains.e2e-spec.ts` and `this-cluster.e2e-spec.ts` among them, pass: 12 tests of the two backup files failed at first because the `s3` service wasn't started, and passed with it.
+2. `cluster-domains.spec.ts` (new) passed at its first run, 8 tests in 9.5 minutes, 4.4 of them the creation. All on one instance. Times of the runs: a domain that redirects 25 s, one good and three bad domains at once 67 s, applied again with bad ones left 65 s, another main domain 4 s, a removed domain 3 s, stop 12 s, start 8 s, removal 12 s. A certificate that came after its run was served 59 s after its name was put right, with nobody's help.
+3. `instance-domains.spec.ts` passes, unchanged, 2 tests in 5.7 minutes.
+4. `cluster-instance.spec.ts` passes in 16 minutes, with one change, below.
+
+### Choices
+
+- **The limit is 60 seconds.** A good domain has its certificate after 15 to 30, and a name that leads nowhere stays pending for ever. A longer wait only holds up the instance's other runs, since a late certificate is noticed anyway. Domains runs wait for every missing certificate; updates only for those they are the first to ask for; settings, stop, start and restart never wait.
+- **Late certificates** are looked for by the job that collects metrics every minute (`InstanceDomains.noticeIssued`). It reads Zillsh's database first, and the cluster only when a domain there lacks its certificate. It queues an ordinary domains run under the instance's lock, and nothing while something runs. After such a run fails it stops until a person runs one.
+- **A pending domain is `failed`,** with the reason of its `Challenge`. There is no fourth state, so the dashboard needs none; the text says "Waiting for …" where cert-manager does.
+- **Applying again** takes failed certificates out of the Ingress until cert-manager has deleted them, then puts them back, which starts at once. The Role has no right to ask cert-manager itself, and wasn't widened.
+- **A certificate whose renewal failed** stays in use, and applying again doesn't ask anew: that would take the site off HTTPS.
+- **Names:** `zill-<id>-tls-<16 hex digits of the domain's SHA-256>`, the same length for any domain.
+- **The Secrets of removed domains** are found by cert-manager's own label (since its version 1.12, now in the guide) and by the exact pattern of the name with this instance's id.
+- **Websockets:** Traefik says `wss` instead of `https` for them, so the site takes both as secure. Without that, a websocket over HTTPS would be redirected.
+- **`cluster-instance.spec.ts` now runs without an issuer,** as a cluster without cert-manager's annotation would, so its pages stay on HTTP as before. It now also checks that the certificate is `none` with no error. It had to change: with the development issuer, HTTP answers with a redirect to HTTPS.
+
+### For T-137
+
+- An instance's domains go into `zill_domains` in every run's variables, and `serve(desired, {wait: 'new'})` asks for their certificates. A new instance from a backup or a copy gets its own, by its own names; there is nothing to copy.
+- `instance-objects.ts`: `site()` no longer has the Ingress, which is `ingress(domains, certificates)`.
+
+### For T-138
+
+- `GET …/domains` has `https`: whether these domains get certificates. Use it instead of the team's `tls`, which doesn't count in the cluster.
+- `supports.domains` is true. `supports.renewCertificates` is false in the cluster: hide Renew for a domain that is `issued`. For another one it works, and does what "apply again" does.
+- The web app's types and `supports.fixture.ts` have both already; nothing else there changed.
+- `certificateError` may be a long line (500 characters at most) with a URL in it.
+
+### Limits
+
+- **Issuer's annotation taken away:** cert-manager keeps the certificates it has. Domains go back to HTTP at the instance's next run, and a removed domain's Secret stays until an issuer is back or the instance is removed. The run's log warns.
+- **Instances made before this** get HTTPS at their next run of any kind, not by themselves.
+- **Check DNS** still refuses private addresses, also in the cluster. An on-premises cluster whose Ingress has a private address answers `private`.
+- `certificateChallenge` is always `http` in the cluster, even with an issuer that uses DNS.
+
+### Not checked
+
+- A real authority, a real renewal by cert-manager and one that fails, a certificate replaced after a change of issuer, `cert-manager.io/issuer` (only the ClusterIssuer), and any Ingress controller but Traefik.
+- A cluster without cert-manager's kinds: only by unit tests. Without the annotation: by `cluster-instance.spec.ts`.
+- Check DNS from a real Zillsh pod: the test runs beside the cluster, so it is told where the names lead.
+- The chart (`chart-test.sh`): it didn't change.

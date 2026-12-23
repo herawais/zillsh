@@ -1530,7 +1530,10 @@ export interface components {
              */
             role: "owner" | "admin" | "developer";
             baseDomain: string | null;
-            /** @enum {string} */
+            /**
+             * @description Certificates for domains on servers. In the cluster, cert-manager decides
+             * @enum {string}
+             */
             tls: "none" | "letsencrypt";
             tlsEmail: string | null;
         };
@@ -1541,7 +1544,10 @@ export interface components {
              * @example zill.example.com
              */
             baseDomain?: string;
-            /** @enum {string} */
+            /**
+             * @description Certificates for domains on servers. In the cluster, cert-manager decides
+             * @enum {string}
+             */
             tls?: "none" | "letsencrypt";
             /**
              * Format: email
@@ -1556,7 +1562,10 @@ export interface components {
              * @example zill.example.com
              */
             baseDomain?: string;
-            /** @enum {string} */
+            /**
+             * @description Certificates for domains on servers. In the cluster, cert-manager decides
+             * @enum {string}
+             */
             tls?: "none" | "letsencrypt";
             /**
              * Format: email
@@ -2328,6 +2337,8 @@ export interface components {
             copies: boolean;
             /** @description More domains than its main one, another main one, and HTTPS certificates */
             domains: boolean;
+            /** @description Renew a certificate that a domain already has. Never in the cluster, where cert-manager renews by itself; for a domain without one, Renew still asks for it */
+            renewCertificates: boolean;
             logs: boolean;
             /** @description Read the mail caught off production */
             mail: boolean;
@@ -3159,22 +3170,22 @@ export interface components {
             /** @description A 301 to the main domain with the same path; otherwise it serves Odoo. Always false for the main domain */
             redirect: boolean;
             /**
-             * @description As the last update or domains run reported it. issued: served over HTTPS. failed: the last attempt failed, see certificateError; served over HTTP. none: no certificate (always without Let's Encrypt)
+             * @description As the last update or domains run reported it. issued: served over HTTPS. failed: the last attempt failed, see certificateError; served over HTTP. none: no certificate, and none asked for (see https)
              * @enum {string}
              */
             certificate: "none" | "issued" | "failed";
             /**
              * Format: date-time
-             * @description The certificate's expiry: from the last run, then as the daily probe reads it from the domain
+             * @description The certificate's expiry: from the last run, then as the daily probe reads it from the domain, or in the cluster from cert-manager
              */
             certificateExpiresAt: string | null;
             /**
-             * @description certbot's error, as text. With failed: why there is no certificate. With issued: a renewal failed, and the previous certificate stays
+             * @description certbot's error, as text, or cert-manager's. With failed: why there is no certificate. With issued: a renewal failed, and the previous certificate stays. In the cluster, a failed one may still come: Zillsh then applies it by itself
              * @example DNS problem: NXDOMAIN looking up A for shop.acme.test - check that a DNS record exists for this domain
              */
             certificateError: string | null;
             /**
-             * @description How the certificate was proven when certbot last got or renewed it: http (Let's Encrypt's HTTP check) or cloudflare (through Cloudflare's DNS, with the team's token). Null without a certificate. A cloudflare one is renewed by Zillsh itself, 30 days before it expires
+             * @description How the certificate was proven when certbot last got or renewed it: http (Let's Encrypt's HTTP check) or cloudflare (through Cloudflare's DNS, with the team's token). Null without a certificate. A cloudflare one is renewed by Zillsh itself, 30 days before it expires. In the cluster always http, whatever the issuer does
              * @enum {string|null}
              */
             certificateChallenge: "http" | "cloudflare" | null;
@@ -3201,6 +3212,8 @@ export interface components {
             error: string | null;
         };
         DomainsDto: {
+            /** @description Whether these domains get certificates: on a server with the team's Let's Encrypt; in the cluster when the operator named a cert-manager issuer, whatever the team's setting */
+            https: boolean;
             /** @description Main first, then in the order they were added. At most 20 */
             domains: components["schemas"]["DomainDto"][];
             /** @description The instance's latest domains run, whatever its status; null before the first */
@@ -7527,7 +7540,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The domains run that renews its certificate now, or gets a first one. Let's Encrypt allows about 5 a week for one name; its refusal becomes certificateError */
+            /** @description The domains run that renews its certificate now, or gets a first one. Let's Encrypt allows about 5 a week for one name; its refusal becomes certificateError. In the cluster only a first one: 409 for a domain that has one, which cert-manager renews */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -7536,7 +7549,7 @@ export interface operations {
                     "application/json": components["schemas"]["DomainRunDto"];
                 };
             };
-            /** @description The team doesn't use Let's Encrypt */
+            /** @description The domains get no certificates (https of the list is false) */
             400: {
                 headers: {
                     [name: string]: unknown;

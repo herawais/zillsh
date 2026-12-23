@@ -3,7 +3,7 @@ import type { KubernetesObject } from '@kubernetes/client-node';
 import type { ClusterConfig } from '../../config/config.js';
 import { confSecrets } from './cluster-instances.js';
 import { nginxSite, odooConf } from './instance-files.js';
-import { InstanceObjects } from './instance-objects.js';
+import { InstanceObjects, tlsNameOf } from './instance-objects.js';
 import { ContainerLog } from './pods.js';
 
 const conf = (own: string, production = false) =>
@@ -42,14 +42,26 @@ describe('odoo.conf in a cluster', () => {
   });
 });
 
+const domain = (
+  name: string,
+  { https = false, redirectTo = null as string | null } = {},
+) => ({ name, https, redirectTo });
+
 describe('the site', () => {
-  const site = (prefork: boolean, stopped = false) =>
+  const site = (
+    prefork: boolean,
+    stopped = false,
+    domains = [domain('shop.zill.test')],
+  ) =>
     nginxSite('k3x9m2pa', {
-      hostname: 'shop.zill.test',
+      domains,
       odooHost: 'zill-k3x9m2pa-odoo.odoo.svc.cluster.local',
       prefork,
       stopped,
     });
+  /** The part of one domain. */
+  const of = (text: string, name: string) =>
+    text.split('\nserver {').find((s) => s.includes(`server_name ${name};`))!;
 
   it('sends websockets to the second port only with prefork', () => {
     expect(site(false)).not.toContain(':8072');
@@ -61,6 +73,41 @@ describe('the site', () => {
     expect(site(false, true)).not.toContain('proxy_pass');
     expect(site(false, true)).toContain('return 503');
     expect(site(false, true)).toContain('return 200 "k3x9m2pa"');
+  });
+
+  it('gives each domain its rules: HTTPS once it has a certificate, and its redirect', () => {
+    const domains = [
+      domain('shop.zill.test', { https: true }),
+      domain('plain.zill.test'),
+      domain('www.zill.test', {
+        https: true,
+        redirectTo: 'https://shop.zill.test',
+      }),
+      domain('old.zill.test', { redirectTo: 'https://shop.zill.test' }),
+    ];
+    const toHttps = 'return 301 https://$host$request_uri;';
+    const toMain = 'return 301 https://shop.zill.test$request_uri;';
+    const text = site(false, false, domains);
+    const rules = (name: string, whole = text) =>
+      [toHttps, toMain, 'proxy_pass', 'return 503'].map((rule) =>
+        of(whole, name).includes(rule),
+      );
+    expect(rules('shop.zill.test')).toEqual([true, false, true, false]);
+    expect(rules('plain.zill.test')).toEqual([false, false, true, false]);
+    expect(rules('www.zill.test')).toEqual([true, true, false, false]);
+    expect(rules('old.zill.test')).toEqual([false, true, false, false]);
+    // The page takes the place of Odoo and of the redirect, not of HTTPS.
+    const stopped = site(false, true, domains);
+    expect(rules('www.zill.test', stopped)).toEqual([true, false, false, true]);
+    expect(rules('old.zill.test', stopped)).toEqual([
+      false,
+      false,
+      false,
+      true,
+    ]);
+    // The check comes before any of them.
+    for (const { name } of domains)
+      expect(of(text, name)).toMatch(/zillsh-check \{[^}]*return 200/);
   });
 });
 
@@ -106,7 +153,11 @@ describe('an instance’s objects', () => {
       objects.odooConf(conf('')),
       objects.odooService(),
       objects.odoo(of(false), conf(''), 1),
-      ...objects.site('shop.zill.test', true, false).objects,
+      ...objects.site([domain('shop.zill.test')], {
+        prefork: true,
+        stopped: false,
+      }).objects,
+      objects.ingress(['shop.zill.test'], ['shop.zill.test']),
     ];
     // The client leaves out what it doesn't know, without a word.
     for (const object of all)
@@ -115,6 +166,27 @@ describe('an instance’s objects', () => {
       );
     const policies = JSON.stringify(objects.policies().map(sent));
     expect(policies).toContain('"from":[{"podSelector"');
+  });
+
+  it('asks for one certificate per domain, in Secrets with names of their own', () => {
+    const long = `${'a'.repeat(63)}.${'b'.repeat(63)}.${'c'.repeat(63)}.zill.test`;
+    const names = ['a-b.zill.test', 'a.b.zill.test', long, `x${long.slice(1)}`];
+    const { spec } = objects.ingress(names, names.slice(1)) as unknown as {
+      spec: {
+        rules: { host: string }[];
+        tls: { hosts: string[]; secretName: string }[];
+      };
+    };
+    expect(spec.rules.map(({ host }) => host)).toEqual(names);
+    expect(spec.tls.map(({ hosts }) => hosts)).toEqual(
+      names.slice(1).map((name) => [name]),
+    );
+    const secrets = names.map((name) => tlsNameOf('k3x9m2pa', name));
+    expect(spec.tls.map((t) => t.secretName)).toEqual(secrets.slice(1));
+    expect(new Set(secrets).size).toBe(4);
+    for (const name of secrets)
+      expect(name).toMatch(/^zill-k3x9m2pa-tls-[0-9a-f]{16}$/);
+    expect(objects.ingress(names, [])).not.toHaveProperty('spec.tls');
   });
 
   it('shows the deploy keys to the fetch step alone, and to no pod’s spec', () => {

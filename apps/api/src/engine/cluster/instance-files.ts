@@ -75,21 +75,31 @@ export function odooConf(
   };
 }
 
+/** One domain of the site, of up to 20. */
+export interface SiteDomain {
+  name: string;
+  /** It has its certificate: HTTP then sends a visitor to HTTPS. */
+  https: boolean;
+  /** Where it redirects, as `https://shop.example.com`; null when it serves Odoo. */
+  redirectTo: string | null;
+}
+
 /**
  * The instance's site, for its Nginx pods: what nginx.conf.j2 serves on a
- * server, but for certificates, which the Ingress has. Nginx asks the DNS for
- * Odoo's pods themselves, gives up on one after 2 seconds and tries another
- * (decision 0017, point 11).
+ * server. The certificates are the Ingress's, which sends HTTP and HTTPS
+ * here alike and says which it was; it answers cert-manager's proofs itself,
+ * before any redirect here. Nginx asks the DNS for Odoo's pods themselves,
+ * gives up on one after 2 seconds and tries another (decision 0017, point 11).
  */
 export function nginxSite(
   instanceId: string,
   {
-    hostname,
+    domains,
     odooHost,
     prefork,
     stopped,
   }: {
-    hostname: string;
+    domains: SiteDomain[];
     /** The full name of the Service that names Odoo's pods. */
     odooHost: string;
     prefork: boolean;
@@ -105,7 +115,9 @@ export function nginxSite(
         proxy_set_header X-Forwarded-For $zillsh_client;
         proxy_set_header X-Forwarded-Proto $zillsh_scheme;
         proxy_set_header X-Real-IP $zillsh_client;`;
-  const serve = `    client_max_body_size 128m; # Odoo's own upload limit
+  const serve = (
+    toHttps: string,
+  ) => `    client_max_body_size 128m; # Odoo's own upload limit
     proxy_read_timeout 720s;
     proxy_send_timeout 720s;
     proxy_connect_timeout 2s;
@@ -114,7 +126,7 @@ export function nginxSite(
     gzip on;
     gzip_types text/css text/plain text/xml application/xml application/json application/javascript;
 
-    location /websocket {
+    location /websocket {${toHttps}
         proxy_pass http://${prefork ? 'websocket' : 'odoo'};
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
@@ -122,12 +134,17 @@ export function nginxSite(
         ${headers}
     }
 
-    location / {
+    location / {${toHttps}
         proxy_pass http://odoo;
         proxy_redirect off;
         ${headers}
     }`;
-  const stoppedPage = `    # The instance is stopped. The page keeps the status 503; every method gets it.
+  const redirect = (toHttps: string, to: string) => `    location / {${toHttps}
+        return 301 ${to}$request_uri;
+    }`;
+  const stoppedPage = (
+    toHttps: string,
+  ) => `    # The instance is stopped. The page keeps the status 503; every method gets it.
     error_page 503 /zillsh-stopped.html;
 
     location = /zillsh-stopped.html {
@@ -136,23 +153,20 @@ export function nginxSite(
         try_files $uri =503;
     }
 
-    location / {
+    location / {${toHttps}
         return 503;
     }`;
-  return `# Managed by Zillsh: the site of instance ${instanceId}.
-# The Ingress is the only client: what it says of the visitor counts.
-map $http_x_forwarded_proto $zillsh_scheme {
-    default $scheme;
-    https https;
-}
-map $http_x_forwarded_for $zillsh_client {
-    default $http_x_forwarded_for;
-    "" $remote_addr;
-}
-${stopped ? '' : upstream('odoo', HTTP_PORT) + (prefork ? upstream('websocket', GEVENT_PORT) : '')}
+  const server = ({ name, https, redirectTo }: SiteDomain) => {
+    const toHttps = https
+      ? `
+        if ($zillsh_scheme = http) {
+            return 301 https://$host$request_uri;
+        }`
+      : '';
+    return `
 server {
     listen ${SITE_PORT};
-    server_name ${hostname};
+    server_name ${name};
 
     # Zillsh's DNS check, and Kubernetes's: this address reaches this instance.
     location = /.well-known/zillsh-check {
@@ -161,9 +175,28 @@ server {
         return 200 "${instanceId}";
     }
 
-${stopped ? stoppedPage : serve}
+${
+  stopped
+    ? stoppedPage(toHttps)
+    : redirectTo
+      ? redirect(toHttps, redirectTo)
+      : serve(toHttps)
+}
 }
 `;
+  };
+  return `# Managed by Zillsh: the site of instance ${instanceId}.
+# The Ingress is the only client: what it says of the visitor counts. Traefik
+# calls a websocket's scheme ws or wss.
+map $http_x_forwarded_proto $zillsh_scheme {
+    default $scheme;
+    "~*^(https|wss)" https;
+}
+map $http_x_forwarded_for $zillsh_client {
+    default $http_x_forwarded_for;
+    "" $remote_addr;
+}
+${stopped ? '' : upstream('odoo', HTTP_PORT) + (prefork ? upstream('websocket', GEVENT_PORT) : '')}${domains.map(server).join('')}`;
 }
 
 /**

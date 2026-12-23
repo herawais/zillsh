@@ -47,6 +47,7 @@ src/engine/
 │  ├─ instance-files.ts  an instance's odoo.conf and Nginx site, and what keeps its mail in
 │  ├─ instance-objects.ts  everything an instance is in the cluster, as Kubernetes objects
 │  ├─ cluster-instances.ts  carries out an instance's runs there, and puts interrupted ones right
+│  ├─ certificates.ts    what cert-manager says of the domains' certificates
 │  ├─ rights.ts          the chart's Role, as the engine needs it
 │  └─ checks.ts          the checks of "This cluster"
 ├─ metrics/
@@ -73,7 +74,7 @@ Tests live next to the code as `*.spec.ts`, including tests that run real playbo
 
 **Creating a server at a provider** (`server-create-cloud.spec.ts`) also needs `dc up -d --wait cloudserver`, the machine the fake Hetzner and DigitalOcean APIs create; without it that file is skipped. One machine exists at a time, and what a bootstrap installed stays in the container: for a fresh one, `dc up -d --wait --force-recreate cloudserver`.
 
-**The cluster** (`cluster-check.spec.ts`, and `cluster-instance.spec.ts`, an instance's whole life there) needs `dc up -d --wait cluster testserver`; without the cluster those files are skipped.
+**The cluster** (`cluster-check.spec.ts`, `cluster-instance.spec.ts`, an instance's whole life there, and `cluster-domains.spec.ts`, its domains and certificates) needs `dc up -d --wait cluster testserver`; without the cluster those files are skipped.
 
 ## Using Kubernetes
 

@@ -1,5 +1,5 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { DataSource } from 'typeorm';
 import { ActivityService } from '../../modules/activity/activity.service.js';
@@ -20,7 +20,12 @@ import {
 } from '../../modules/integrations/challenges.js';
 import { AlertsService } from '../../modules/monitoring/alerts.service.js';
 import { Server } from '../../modules/servers/entities.js';
+import { issuesCertificates } from '../../modules/servers/not-a-cluster.js';
 import { Team } from '../../modules/teams/entities.js';
+import { loadConfig } from '../../config/config.js';
+import type { Certificate } from '../cluster/certificates.js';
+import { ClusterInstances } from '../cluster/cluster-instances.js';
+import { tlsNameOf } from '../cluster/instance-objects.js';
 import { ENGINE_QUEUE } from '../engine.module.js';
 import { CERTIFICATES_PROBE, type InstanceDomainsJob } from '../jobs.js';
 import { PlaybookRuns } from './playbook-runs.js';
@@ -36,6 +41,8 @@ const DAY_MS = 24 * 60 * 60_000;
  */
 @Injectable()
 export class InstanceDomains implements OnModuleInit {
+  private readonly logger = new Logger(InstanceDomains.name);
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly runs: PlaybookRuns,
@@ -43,6 +50,7 @@ export class InstanceDomains implements OnModuleInit {
     private readonly activity: ActivityService,
     private readonly certificates: CertificateProbe,
     private readonly challenges: DomainChallenges,
+    private readonly clusters: ClusterInstances,
     @InjectQueue(ENGINE_QUEUE) private readonly queue: Queue,
   ) {}
 
@@ -57,11 +65,61 @@ export class InstanceDomains implements OnModuleInit {
   /**
    * CERTIFICATES_PROBE: the daily expiry probe, then the renewals of the
    * certificates proven through Cloudflare's DNS, which certbot's timer
-   * never renews (T-104).
+   * never renews (T-104). In the cluster, cert-manager says each expiry.
    */
   async probe(): Promise<void> {
-    await this.certificates.probeAll();
+    const [{ count }] = (await this.dataSource.query(
+      `SELECT count(*)::int AS count FROM instance_domains d
+       JOIN instances i ON i.id = d.instance_id
+       JOIN servers s ON s.id = i.server_id AND s.kind = 'cluster'
+       WHERE d.certificate = 'issued'`,
+    )) as { count: number }[];
+    const held = count ? await this.inCluster() : null;
+    await this.certificates.probeAll(
+      new Date(),
+      (instanceId, name) => held?.get(tlsNameOf(instanceId, name))?.expiresAt,
+    );
     await this.certificates.queueRenewals();
+  }
+
+  /**
+   * Every minute (with METRICS_COLLECT): a certificate in the cluster may come
+   * after the run that asked for it, once its domain is put right or
+   * cert-manager tries again. Its instance then gets a domains run, which
+   * serves the domain over HTTPS and records it. Not again after such a run
+   * failed: the team was told, and the next one is theirs to ask for.
+   */
+  async noticeIssued(): Promise<void> {
+    if (!issuesCertificates(loadConfig().cluster)) return;
+    const missing: { instance_id: string; name: string }[] =
+      await this.dataSource.query(
+        `SELECT d.instance_id, d.name FROM instance_domains d
+         JOIN instances i ON i.id = d.instance_id
+         JOIN servers s ON s.id = i.server_id AND s.kind = 'cluster'
+         LEFT JOIN runs r ON r.id = i.domains_run_id
+         WHERE d.certificate <> 'issued' AND i.current_update_id IS NOT NULL
+           AND i.status <> 'removing'
+           AND (r.id IS NULL OR r.status <> 'failed' OR r.created_by IS NOT NULL)
+         ORDER BY d.instance_id, d.name`,
+      );
+    const held = missing.length ? await this.inCluster() : null;
+    if (!held) return;
+    const issued = new Map<string, string[]>();
+    for (const { instance_id: id, name } of missing)
+      if (held.get(tlsNameOf(id, name))?.ready)
+        issued.set(id, [...(issued.get(id) ?? []), name]);
+    for (const [id, names] of issued)
+      await this.certificates.applyIssued(id, names);
+  }
+
+  /** Every certificate in the cluster, by name; null, with a warning, when it doesn't answer. */
+  private inCluster(): Promise<Map<string, Certificate> | null> {
+    return this.clusters.certificates().catch((error: Error) => {
+      this.logger.warn(
+        `The cluster's certificates can't be read: ${error.message}`,
+      );
+      return null;
+    });
   }
 
   async run({ instanceId, runId, renew }: InstanceDomainsJob): Promise<void> {
@@ -109,11 +167,15 @@ export class InstanceDomains implements OnModuleInit {
       'instance_domains',
       async (log) => {
         // The zones now (decision 0012, M21); the token only in vars.json.
-        const proof = await this.challenges.forRun(
-          team,
-          domainNames(instance.hostname, domains),
-          log,
-        );
+        // In the cluster, certificates aren't certbot's (decision 0017, point 20).
+        const proof: RunChallenges =
+          server.kind === 'cluster'
+            ? { challenges: {}, token: null }
+            : await this.challenges.forRun(
+                team,
+                domainNames(instance.hostname, domains),
+                log,
+              );
         challenges = proof.challenges;
         return {
           zill_instance_id: instance.id,

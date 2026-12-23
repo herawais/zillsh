@@ -214,7 +214,8 @@ describe('this cluster', () => {
       supports: {
         backups: false,
         copies: false,
-        domains: false,
+        domains: true,
+        renewCertificates: false,
         logs: false,
         mail: false,
         shell: false,
@@ -258,9 +259,6 @@ describe('this cluster', () => {
       fromInstanceId: 'a1b2c3d4',
     });
     await refused(/^Backups need a server/, '/backups');
-    await refused(/^Domains and HTTPS need a server/, '/domains', {
-      name: 'www.zill.test',
-    });
     for (const body of [
       { keepDatabase: true },
       { keepFilestore: true },

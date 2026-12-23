@@ -1,7 +1,7 @@
 // Entities as the API shows them, shared by the instances module, the team
 // overview and the engine's activity messages. Plain objects, so larger DTOs
 // can spread them.
-import type { Run, Server } from '../servers/entities.js';
+import type { Run, Server, ServerKind } from '../servers/entities.js';
 import { supportsOf } from '../servers/not-a-cluster.js';
 import type { Team } from '../teams/entities.js';
 import { currentStepOf } from './current-step.js';
@@ -35,15 +35,16 @@ export const PYTHON_VERSIONS: Record<OdooVersion, '3.10' | '3.12'> = {
 };
 
 /**
- * The main domain's URL: https once it has its certificate, with Let's
- * Encrypt on. Until then the site serves it over HTTP (T-083).
+ * The main domain's URL: https once it has its certificate, on a server with
+ * Let's Encrypt on. Until then the site serves it over HTTP (T-083).
  */
 export const instanceUrl = (
   hostname: string,
+  kind: ServerKind,
   tls: Team['tls'],
   mainCertificate: CertificateState | null | undefined,
 ) =>
-  `${tls === 'letsencrypt' && mainCertificate === 'issued' ? 'https' : 'http'}://${hostname}`;
+  `${(kind === 'cluster' || tls === 'letsencrypt') && mainCertificate === 'issued' ? 'https' : 'http'}://${hostname}`;
 
 export function toInstanceDto(
   instance: Pick<
@@ -73,7 +74,12 @@ export function toInstanceDto(
     odooVersion: instance.odooVersion,
     domain: instance.domain,
     hostname: instance.hostname,
-    url: instanceUrl(instance.hostname, tls, usage?.mainCertificate),
+    url: instanceUrl(
+      instance.hostname,
+      server.kind,
+      tls,
+      usage?.mainCertificate,
+    ),
     memoryUsed: usage?.memoryUsed ?? null,
     memoryLimit: MEMORY_LIMIT,
     cpuPercent: usage?.cpuPercent ?? null,

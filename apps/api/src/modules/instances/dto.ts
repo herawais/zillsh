@@ -572,6 +572,12 @@ export class InstanceSupportsDto {
   })
   domains: boolean;
 
+  @ApiProperty({
+    description:
+      'Renew a certificate that a domain already has. Never in the cluster, where cert-manager renews by itself; for a domain without one, Renew still asks for it',
+  })
+  renewCertificates: boolean;
+
   @ApiProperty() logs: boolean;
   @ApiProperty({ description: 'Read the mail caught off production' })
   mail: boolean;
@@ -1362,7 +1368,7 @@ export class DomainDto {
   @ApiProperty({
     enum: CERTIFICATE_STATES,
     description:
-      "As the last update or domains run reported it. issued: served over HTTPS. failed: the last attempt failed, see certificateError; served over HTTP. none: no certificate (always without Let's Encrypt)",
+      'As the last update or domains run reported it. issued: served over HTTPS. failed: the last attempt failed, see certificateError; served over HTTP. none: no certificate, and none asked for (see https)',
   })
   certificate: CertificateState;
 
@@ -1370,7 +1376,7 @@ export class DomainDto {
     type: Date,
     nullable: true,
     description:
-      "The certificate's expiry: from the last run, then as the daily probe reads it from the domain",
+      "The certificate's expiry: from the last run, then as the daily probe reads it from the domain, or in the cluster from cert-manager",
   })
   certificateExpiresAt: Date | null;
 
@@ -1380,7 +1386,7 @@ export class DomainDto {
     example:
       'DNS problem: NXDOMAIN looking up A for shop.acme.test - check that a DNS record exists for this domain',
     description:
-      "certbot's error, as text. With failed: why there is no certificate. With issued: a renewal failed, and the previous certificate stays",
+      "certbot's error, as text, or cert-manager's. With failed: why there is no certificate. With issued: a renewal failed, and the previous certificate stays. In the cluster, a failed one may still come: Zillsh then applies it by itself",
   })
   certificateError: string | null;
 
@@ -1388,7 +1394,7 @@ export class DomainDto {
     enum: CHALLENGES,
     nullable: true,
     description:
-      "How the certificate was proven when certbot last got or renewed it: http (Let's Encrypt's HTTP check) or cloudflare (through Cloudflare's DNS, with the team's token). Null without a certificate. A cloudflare one is renewed by Zillsh itself, 30 days before it expires",
+      "How the certificate was proven when certbot last got or renewed it: http (Let's Encrypt's HTTP check) or cloudflare (through Cloudflare's DNS, with the team's token). Null without a certificate. A cloudflare one is renewed by Zillsh itself, 30 days before it expires. In the cluster always http, whatever the issuer does",
   })
   certificateChallenge: Challenge | null;
 
@@ -1424,6 +1430,12 @@ export class DomainsRunDto {
 }
 
 export class DomainsDto {
+  @ApiProperty({
+    description:
+      "Whether these domains get certificates: on a server with the team's Let's Encrypt; in the cluster when the operator named a cert-manager issuer, whatever the team's setting",
+  })
+  https: boolean;
+
   @ApiProperty({
     type: [DomainDto],
     description: 'Main first, then in the order they were added. At most 20',
