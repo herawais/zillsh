@@ -74,13 +74,13 @@ Tests live next to the code as `*.spec.ts`, including tests that run real playbo
 
 **Creating a server at a provider** (`server-create-cloud.spec.ts`) also needs `dc up -d --wait cloudserver`, the machine the fake Hetzner and DigitalOcean APIs create; without it that file is skipped. One machine exists at a time, and what a bootstrap installed stays in the container: for a fresh one, `dc up -d --wait --force-recreate cloudserver`.
 
-**The cluster** (`cluster-check.spec.ts`, `cluster-instance.spec.ts`, an instance's whole life there, and `cluster-domains.spec.ts`, its domains and certificates) needs `dc up -d --wait cluster testserver`; without the cluster those files are skipped.
+**The cluster** (`cluster-check.spec.ts`, `cluster-instance.spec.ts`, an instance's whole life there, `cluster-domains.spec.ts`, its domains and certificates, and `cluster-backups.spec.ts`, its backups, restores and copies) needs `dc up -d --wait cluster testserver s3`; without the cluster those files are skipped.
 
 ## Using Kubernetes
 
 Inject `ClusterClient` and call `connect()` once per run. Every call is to the instances' namespace and throws a `ClusterError` whose message is safe to log. The chart's Role gives the rights: `rights.spec.ts` fails when `rights.ts` and the chart differ. Never log an error of the client library itself: it holds the whole answer.
 
-**An instance's runs are one piece of code** for servers and the cluster (T-133). A processor prepares a playbook's variables and records what its result says; `PlaybookRuns.execute` then runs the playbook, or for a server of kind `cluster` gives the same name and variables to `ClusterInstances.run`, which gives back the same result. So a new variable or result of a playbook also needs its meaning in `cluster-instances.ts`, or a clear refusal there and in the API (`refuseCluster`, `supportsOf`). What an instance looks like in the cluster is in [cluster-layout.md](../../../../docs/architecture/cluster-layout.md).
+**An instance's runs are one piece of code** for servers and the cluster (T-133). A processor prepares a playbook's variables and records what its result says; `PlaybookRuns.execute` then runs the playbook, or for a server of kind `cluster` gives the same name and variables to `ClusterInstances.run`, which gives back the same result. So a new variable or result of a playbook also needs its meaning in `cluster-instances.ts`, or a clear refusal there and in the API (`refuseCluster`, `supportsOf`). **An instance's database in the cluster** has the name its record says (`databaseOf` in `modules/instances/rules.ts`), never `zill_<id>` by itself, and only `InstanceRun.drop` deletes one. What an instance looks like in the cluster is in [cluster-layout.md](../../../../docs/architecture/cluster-layout.md).
 
 ## Using the runner
 
@@ -119,4 +119,4 @@ The engine runs `ansible-playbook`, `ssh`, `ssh-keygen` and `ssh-keyscan` from `
 - **Every run has a timeout.** A run that exceeds it is killed and recorded as failed.
 - **A failed playbook is a failed job, not a crash.** Record the failure and its output; never let an exception escape the processor.
 - **Jobs can be retried safely.** Playbooks are idempotent, so the engine may run one again after a failure.
-- **One run at a time per server, or in the cluster per instance.** A job for one that already has a running run waits and is retried later, without failing and without blocking others. This also keeps two jobs from changing the same instance at once.
+- **One run at a time per server, or in the cluster per instance,** and for a copy there also its source. A job for one that already has a running run waits and is retried later, without failing and without blocking others. This also keeps two jobs from changing the same instance at once.

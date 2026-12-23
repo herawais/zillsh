@@ -116,8 +116,8 @@ Percent-encode special characters in the passwords.
 
 Zillsh can run Odoo instances in the cluster it runs on, beside the ones on your servers ([decision 0017](decisions/0017-instances-in-a-cluster.md)). **This is a preview, off by default.** It is being built release by release:
 
-- **What works:** you create, update, configure, restart, stop, start and remove an instance in the dashboard, as on a server, with your own repositories. It has up to 20 domains, with redirects and, through cert-manager, HTTPS.
-- **What comes later:** backups, starting from a backup or a copy, logs, the web shell, metrics, and "Log in as". The dashboard leaves out what an instance in the cluster doesn't have yet.
+- **What works:** you create, update, configure, restart, stop, start and remove an instance in the dashboard, as on a server, with your own repositories. It has up to 20 domains, with redirects and, through cert-manager, HTTPS. It is backed up by hand and by the schedule, restored, and copied, and a new one can start from a backup of your team, a server's too: that is how to move an instance here.
+- **What comes later:** logs, the web shell, metrics, and "Log in as". The dashboard leaves out what an instance in the cluster doesn't have yet.
 - **Mail:** only an instance marked Production can send any. For the others there is no Mail tab yet that would catch it.
 
 Don't put anything you can't lose in it.
@@ -165,7 +165,7 @@ kubectl -n zillsh-instances wait --for=condition=Ready cluster.postgresql.cnpg.i
 - **What instances share:** through that database, one instance could see the names of another's message channels, not its messages. No instance can connect to another's database.
 - **Connections:** Postgres allows 100 in all by default. With many instances, raise `max_connections` under `postgresql.parameters`.
 - **Its copies** are a moment behind the primary, so losing the primary's node can lose the last transactions. CloudNativePG can [wait for a copy](https://cloudnative-pg.io/docs/current/replication) at each commit instead, which is slower.
-- **Back it up** as CloudNativePG's documentation says. Zillsh's own backups don't cover instances in the cluster yet.
+- **Back it up** as CloudNativePG's documentation says. Zillsh's own backups are of one instance at a time, once a day, in a storage of your team's.
 
 ### 4. Shared storage
 
@@ -176,11 +176,14 @@ Each instance has one volume, mounted by its pods on several nodes at once. That
 - **File locks must work between nodes.** Login links need them; NFS 4 has them.
 - **Deleting an instance deletes its volume,** if the class's `reclaimPolicy` is `Delete`.
 
+**Leave room on the volume.** A restore or a copy fills a second filestore beside the one in use, and deletes the old one at its end. When it doesn't fit, the run fails and changes nothing.
+
 ### 5. Ingress and network
 
 - **An Ingress controller,** which sends each instance's domain to it.
 - **[cert-manager](https://cert-manager.io) 1.12 or later,** for HTTPS. See [below](#https-for-instances).
 - **A network that enforces network policies,** such as Calico or Cilium. Zillsh uses policies to keep instances apart. On a network that ignores them, nothing warns you, and instances' pods can reach each other.
+- **A way out to your backup storages:** the instances' pods write backups to them directly, over HTTPS to S3, or over SSH to an SFTP server or a folder on one of your servers. In that server's firewall, allow the cluster's nodes to connect to its SSH port.
 - metrics-server is optional: without it, CPU and memory will show as unavailable.
 
 #### HTTPS for instances
