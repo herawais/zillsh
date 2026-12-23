@@ -41,6 +41,8 @@ export const RIGHTS: Right[] = [
   ...rights('', ['pods/log'], ['get']),
   ...rights('', ['pods/exec'], ['get', 'create']),
   ...rights('', ['events'], ['get', 'list', 'watch']),
+  ...rights('cert-manager.io', ['certificates'], ['get', 'list']),
+  ...rights('acme.cert-manager.io', ['challenges'], ['get', 'list']),
   ...rights('metrics.k8s.io', ['pods'], ['get', 'list']),
   ...rights('', ['namespaces'], ['get'], 'namespace'),
   ...rights('postgresql.cnpg.io', ['clusters'], ['get'], 'postgres'),

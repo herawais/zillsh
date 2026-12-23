@@ -57,6 +57,13 @@ rules:
   - apiGroups: [""]
     resources: [events]
     verbs: [get, list, watch]
+  # A domain's certificate, and why it has none yet. cert-manager makes both.
+  - apiGroups: [cert-manager.io]
+    resources: [certificates]
+    verbs: [get, list]
+  - apiGroups: [acme.cert-manager.io]
+    resources: [challenges]
+    verbs: [get, list]
   - apiGroups: [metrics.k8s.io]
     resources: [pods]
     verbs: [get, list]
