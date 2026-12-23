@@ -438,7 +438,7 @@ with storage.open_backup(key + "/full") as full:
 E
 broken() { # LABEL DESCRIPTION EXPECTED [JSON]
   sql -d postgres -c 'DROP DATABASE IF EXISTS odoo_test_scratch' -c "CREATE DATABASE odoo_test_scratch OWNER odoo_test TEMPLATE template0 ENCODING 'UTF8'" >/dev/null 2>&1
-  says "$2" "$3" "$(stage $1 restore s3 "${4:-$(restore scratch "$1")}" --mount "$data")"
+  says "$2" "$3" "$(stage "$1" restore s3 "${4:-$(restore scratch "$1")}" --mount "$data")"
   check '…and leaves no file' [ -z "$(docker run --rm -v "$name-volume-17.0:/volume:ro" "$image" find /volume/data/filestore -name 'odoo_test_scratch*' -o -name evil)" ]
 }
 now=$SECONDS
