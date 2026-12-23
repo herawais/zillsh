@@ -88,7 +88,7 @@ export class LoginLinksService {
       'SELECT certificate FROM instance_domains WHERE instance_id = $1 AND main',
       [instance.id],
     )) as { certificate: 'none' | 'issued' | 'failed' }[];
-    const url = `${instanceUrl(instance.hostname, instance.team.tls, main?.certificate)}/zillsh/login?token=${token}`;
+    const url = `${instanceUrl(instance.hostname, instance.server.kind, instance.team.tls, main?.certificate)}/zillsh/login?token=${token}`;
 
     await this.activity.record({
       teamId,

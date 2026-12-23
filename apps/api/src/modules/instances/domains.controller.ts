@@ -164,9 +164,11 @@ export class DomainsController {
   @ApiAcceptedResponse({
     type: DomainRunDto,
     description:
-      "The domains run that renews its certificate now, or gets a first one. Let's Encrypt allows about 5 a week for one name; its refusal becomes certificateError",
+      "The domains run that renews its certificate now, or gets a first one. Let's Encrypt allows about 5 a week for one name; its refusal becomes certificateError. In the cluster only a first one: 409 for a domain that has one, which cert-manager renews",
   })
-  @ApiBadRequestResponse({ description: "The team doesn't use Let's Encrypt" })
+  @ApiBadRequestResponse({
+    description: 'The domains get no certificates (https of the list is false)',
+  })
   @ApiConflictResponse({
     type: InstanceConflictDto,
     description: `${BUSY}. no_database: no update has created its database yet`,

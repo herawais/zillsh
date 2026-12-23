@@ -5,10 +5,13 @@
 // moves later. The engine runs it daily (CERTIFICATES_PROBE), then queues the
 // renewals of the certificates proven through Cloudflare's DNS, which
 // certbot's timer never renews (decision 0012, M21).
+// In the cluster, cert-manager says the expiry of its certificates, and renews
+// them; there, a certificate that came after its run ended gets a run here
+// (T-136).
 import { InjectQueue } from '@nestjs/bullmq';
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 import { loadConfig } from '../../config/config.js';
 import { ENGINE_QUEUE } from '../../engine/engine.module.js';
 import {
@@ -44,12 +47,19 @@ export const shouldWarn = (
   expiringSoon(expiresAt, now) &&
   (warnedFor === null || expiresAt.getTime() > warnedFor.getTime());
 
+/** When a domain's certificate in the cluster ends, as cert-manager says; undefined when it has none. */
+export type ClusterExpiry = (
+  instanceId: string,
+  domain: string,
+) => Date | null | undefined;
+
 interface Probed {
   id: string;
   name: string;
   expiry_warned_for: Date | null;
   instance_id: string;
   instance: string;
+  in_cluster: boolean;
   team_id: string;
 }
 
@@ -75,18 +85,24 @@ export class CertificateProbe {
   }
 
   /**
-   * Probes every issued certificate of the teams on Let's Encrypt, and
-   * records what each domain serves. Returns how many it read. A domain that
-   * can't be read is skipped until the next day.
+   * Reads the expiry of every issued certificate, on servers of the teams on
+   * Let's Encrypt from what each domain serves, and in the cluster from
+   * `inCluster`. Returns how many it read. A domain that can't be read is
+   * skipped until the next day.
    */
-  async probeAll(now = new Date()): Promise<number> {
+  async probeAll(
+    now = new Date(),
+    inCluster: ClusterExpiry = () => undefined,
+  ): Promise<number> {
     const rows: Probed[] = await this.dataSource.query(
-      `SELECT d.id, d.name, d.expiry_warned_for, i.id AS instance_id, i.name AS instance, i.team_id
+      `SELECT d.id, d.name, d.expiry_warned_for, i.id AS instance_id, i.name AS instance, i.team_id,
+              s.kind = 'cluster' AS in_cluster
        FROM instance_domains d
        JOIN instances i ON i.id = d.instance_id
-       JOIN servers s ON s.id = i.server_id AND s.kind = 'ssh'
+       JOIN servers s ON s.id = i.server_id
        JOIN teams t ON t.id = i.team_id
-       WHERE d.certificate = 'issued' AND t.tls = 'letsencrypt' AND i.status <> 'removing'
+       WHERE d.certificate = 'issued' AND i.status <> 'removing'
+         AND (s.kind = 'cluster' OR t.tls = 'letsencrypt')
        ORDER BY i.team_id, i.id, d.name`,
     );
     const changed = new Map<string, string>();
@@ -94,7 +110,7 @@ export class CertificateProbe {
     for (let start = 0; start < rows.length; start += AT_ONCE)
       await Promise.all(
         rows.slice(start, start + AT_ONCE).map(async (row) => {
-          if (!(await this.probe(row, now))) return;
+          if (!(await this.probe(row, now, inCluster))) return;
           read++;
           changed.set(row.instance_id, row.team_id);
         }),
@@ -131,9 +147,49 @@ export class CertificateProbe {
     return queued;
   }
 
-  /** One instance's renewal run, if nothing runs on it. True when queued. */
-  private async renew(instanceId: string, before: Date): Promise<boolean> {
-    let queued: { instance: Instance; run: Run; renew: string[] } | null;
+  /** One instance's renewal run. */
+  private renew(instanceId: string, before: Date): Promise<boolean> {
+    return this.queueRun(instanceId, async (manager) => {
+      const domains: { id: string }[] = await manager.query(
+        `SELECT id FROM instance_domains
+         WHERE instance_id = $1 AND certificate = 'issued'
+           AND certificate_challenge = 'cloudflare' AND certificate_expires_at < $2
+         ORDER BY name`,
+        [instanceId, before],
+      );
+      if (!domains.length) return null;
+      return {
+        renew: domains.map((d) => d.id),
+        what: `Renewal of ${domains.length === 1 ? '1 certificate' : `${domains.length} certificates`} through Cloudflare's DNS`,
+      };
+    });
+  }
+
+  /**
+   * A domains run for an instance in the cluster, some of whose domains got
+   * their certificate after their run had ended. False when something runs on
+   * the instance: the next minute, then.
+   */
+  applyIssued(instanceId: string, names: string[]): Promise<boolean> {
+    return this.queueRun(instanceId, async () => ({
+      renew: [],
+      what: `HTTPS for ${names.length === 1 ? names[0] : `${names.length} domains`}`,
+    }));
+  }
+
+  /** One instance's domains run that nobody asked for, if nothing runs on it. True when queued. */
+  private async queueRun(
+    instanceId: string,
+    plan: (
+      manager: EntityManager,
+    ) => Promise<{ renew: string[]; what: string } | null>,
+  ): Promise<boolean> {
+    let queued: {
+      instance: Instance;
+      run: Run;
+      renew: string[];
+      what: string;
+    } | null;
     try {
       // The instance locked: a change, an update or another renewal waits,
       // and then sees this run (UpdatesService.active, DomainsService.apply).
@@ -144,14 +200,8 @@ export class CertificateProbe {
         });
         if (!instance?.currentUpdateId || (await runsOn(manager, instance)))
           return null;
-        const domains: { id: string }[] = await manager.query(
-          `SELECT id FROM instance_domains
-           WHERE instance_id = $1 AND certificate = 'issued'
-             AND certificate_challenge = 'cloudflare' AND certificate_expires_at < $2
-           ORDER BY name`,
-          [instance.id, before],
-        );
-        if (!domains.length) return null;
+        const planned = await plan(manager);
+        if (!planned) return null;
         await lockReadyServer(manager, instance.serverId);
         const run = await manager.save(
           manager.create(Run, {
@@ -161,7 +211,7 @@ export class CertificateProbe {
           }),
         );
         await manager.update(Instance, instance.id, { domainsRunId: run.id });
-        return { instance, run, renew: domains.map((d) => d.id) };
+        return { instance, run, ...planned };
       });
     } catch (error) {
       // A server waiting for its bootstrap: the next day, then.
@@ -169,7 +219,7 @@ export class CertificateProbe {
       throw error;
     }
     if (!queued) return false;
-    const { instance, run, renew } = queued;
+    const { instance, run, renew, what } = queued;
     const job: InstanceDomainsJob = {
       instanceId: instance.id,
       runId: run.id,
@@ -189,17 +239,14 @@ export class CertificateProbe {
         log: 'Could not queue the job. Is Redis running?',
       });
       this.logger.warn(
-        `Could not queue the certificate renewal of instance ${instance.id}`,
+        `Could not queue the domains run of instance ${instance.id}`,
       );
       return false;
     }
     await this.activity.record({
       teamId: instance.teamId,
       kind: 'domains.queued',
-      message:
-        renew.length === 1
-          ? `Renewal of 1 certificate through Cloudflare's DNS queued for ${instance.name}`
-          : `Renewal of ${renew.length} certificates through Cloudflare's DNS queued for ${instance.name}`,
+      message: `${what} queued for ${instance.name}`,
       link: `${instanceLink(instance.teamId, instance.id)}/domains`,
       instanceId: instance.id,
       serverId: instance.serverId,
@@ -212,10 +259,18 @@ export class CertificateProbe {
     return true;
   }
 
-  private async probe(row: Probed, now: Date): Promise<boolean> {
+  private async probe(
+    row: Probed,
+    now: Date,
+    inCluster: ClusterExpiry,
+  ): Promise<boolean> {
     let expiresAt: Date;
     try {
-      expiresAt = await this.read(row.name);
+      if (row.in_cluster) {
+        const known = inCluster(row.instance_id, row.name);
+        if (!known) throw new Error('cert-manager has none');
+        expiresAt = known;
+      } else expiresAt = await this.read(row.name);
     } catch (error) {
       this.logger.warn(
         `Could not read the certificate of ${row.name}: ${(error as Error).message}`,
