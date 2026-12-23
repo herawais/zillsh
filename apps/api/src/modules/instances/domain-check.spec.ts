@@ -262,6 +262,9 @@ describe('Check DNS behind Cloudflare’s proxy', () => {
       message: 'No answer on port 80 in 10 seconds.',
       hint: PROXY_HINTS.uncovered,
     });
+    expect(PROXY_HINTS.cluster).toBe(
+      'Set this record to "DNS only" in Cloudflare until its certificate is issued.',
+    );
   });
 
   it('stays points_here when the check reaches the instance, with proxied', () => {

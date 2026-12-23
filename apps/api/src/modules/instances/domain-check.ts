@@ -84,7 +84,8 @@ export const PROXY_HINTS = {
   uncovered:
     'Set this record to "DNS only" in Cloudflare until its certificate is issued, or add a Cloudflare token that can edit its zone in Settings → Integrations.',
   /** In the cluster, whose certificates never use the team's token. */
-  cluster: 'Set this record to  in Cloudflare until its certificate is issued.',
+  cluster:
+    'Set this record to "DNS only" in Cloudflare until its certificate is issued.',
 };
 
 /**
