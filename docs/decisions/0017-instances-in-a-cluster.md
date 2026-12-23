@@ -2,7 +2,7 @@
 
 Date: 2026-12-22
 
-**Status: approved by the owner on 2026-12-22,** starting with the test under Risks (T-128). The test passed with changes, marked (T-128) below. The owner saw them and said to go on with M31 on 2026-12-23.
+**Status: approved by the owner on 2026-12-22,** starting with the test under Risks (T-128). The test passed with changes, marked (T-128) below. The owner saw them and said to go on with M31 on 2026-12-23, and with M32 the same day.
 
 ## Context
 
@@ -69,8 +69,8 @@ The owner's answers are marked (owner). The rest are the coordinator's calls, op
 
 ### The other features
 
-20. **Domains and HTTPS:** certificates come from cert-manager. The team's Let's Encrypt and Cloudflare certificate settings apply to servers only.
-21. **Backups** use the same storages and the same files, so they move both ways: a backup from a server starts an instance in the cluster, which is how to move one there. The other way needs a server with Postgres 18 (Ubuntu 26.04). An SFTP folder must be reachable from the cluster.
+20. **Domains and HTTPS:** certificates come from cert-manager. One per domain, so a bad one holds up no other, proven the way the operator's issuer does it, and renewed by cert-manager, so Zillsh only reads them (M32). The team's Let's Encrypt and Cloudflare certificate settings apply to servers only.
+21. **Backups** use the same storages and the same files, so they move both ways: a backup from a server starts an instance in the cluster, which is how to move one there. The other way needs a server with Postgres 18 (Ubuntu 26.04). Removing an instance in the cluster can't keep its database or filestore: a final backup does that (M32). An SFTP folder must be reachable from the cluster.
 22. **Logs** come from the running pods. A deleted pod's log is gone unless the cluster collects logs, where a server's journal keeps it.
 23. **The web shell** opens in one of Odoo's pods, as Odoo's own user, and can't write to the release.
 24. **Caught mail** goes to one Mailpit in the namespace, which instances can only send to.
@@ -102,4 +102,4 @@ The owner's answers are marked (owner). The rest are the coordinator's calls, op
 - Until M34 it is released as a preview, off by default.
 - Every later feature of instances has to be built for servers and for clusters. This is the lasting cost of stage 2.
 - `servers` rows gain a kind, and their SSH fields become optional; instances' ports too.
-- The owner creates the public Docker Hub repository `herawais/zillsh-odoo` before M31's release.
+- The public Docker Hub repository `herawais/zillsh-odoo` exists since 2026-12-23 (owner).

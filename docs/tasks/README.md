@@ -121,6 +121,15 @@ T-128 came first and its results changed the design; the owner said to go on on 
 | [T-133 An instance's life in the cluster](T-133-api-engine-cluster-instances.md) | api, engine | T-132 |
 | [T-134 The cluster and its instances in the dashboard, and M31's full test](T-134-web-cluster.md) | web | T-133 |
 
+## M32: domains, HTTPS and backups in the cluster ([decision 0017](../decisions/0017-instances-in-a-cluster.md))
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-135 The runtime image backs up and restores, and the development cluster issues certificates](T-135-platform-cluster-backups-https.md) | platform | T-134 |
+| [T-136 Domains and HTTPS for instances in the cluster](T-136-api-engine-cluster-domains.md) | api, engine | T-135 |
+| [T-137 Backups, restores, copies, and new instances from a backup in the cluster](T-137-api-engine-cluster-backups.md) | api, engine | T-136 |
+| [T-138 Domains and backups of the cluster in the dashboard, and M32's full test](T-138-web-cluster-domains-backups.md) | web | T-137 |
+
 ## M15: a compact dashboard
 
 From the roadmap's "Next: M15". Decision: [0007](../decisions/0007-compact-dashboard.md). Design: [the M15 spec](../superpowers/specs/2026-12-11-compact-dashboard-design.md), the only design reference. M15 is done: T-076, T-077 and T-078 are on `main` (2026-12-11).
