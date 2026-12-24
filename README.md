@@ -334,7 +334,7 @@ Releases up to v0.13.1 have no images: their installer builds, as it always did.
 
 ## Roadmap
 
-Next: **the rest of Odoo in a Kubernetes cluster.** On `main`, Zillsh can run instances in the cluster it is installed on, as a [preview](docs/kubernetes.md#odoo-in-the-cluster-preview) that is off by default. They have domains with HTTPS, backups and restores. Logs, the shell and metrics come next, then several pods per instance and failover when a node dies ([the design](docs/decisions/0017-instances-in-a-cluster.md)).
+Next: **the rest of Odoo in a Kubernetes cluster.** On `main`, Zillsh can run instances in the cluster it is installed on, as a [preview](docs/kubernetes.md#odoo-in-the-cluster-preview) that is off by default. They have domains with HTTPS, backups and restores, logs, a web shell, metrics, caught mail and login links. Next come several pods per instance and failover when a node dies ([the design](docs/decisions/0017-instances-in-a-cluster.md)).
 
 Also planned or under discussion: DNS records created for you, more cloud providers, and Debian servers. See the [roadmap](docs/roadmap.md) for the plan and the known gaps.
 

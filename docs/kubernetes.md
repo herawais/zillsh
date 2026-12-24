@@ -262,7 +262,7 @@ helm upgrade zillsh oci://registry-1.docker.io/herawais/zillsh --namespace zills
 
 `--reset-then-reuse-values` keeps your values and takes the new chart's defaults for the rest. The dashboard's About page shows this command when a newer release is out. There is no Update button on Kubernetes.
 
-- **The API stops for a moment,** as its one pod is replaced. Runs in progress then fail, as on any restart: upgrade when nothing runs.
+- **The API stops for a moment,** as its one pod is replaced. Runs in progress then fail, as on any restart: upgrade when nothing runs. For some seconds afterwards the dashboard can still answer "The API cannot be reached": load the page again.
 - **Migrations run when the new pod starts,** which has an hour for them. Don't use `--atomic` or `--rollback-on-failure`: they could replace the pod in the middle of a long one.
 
 ## Backing up

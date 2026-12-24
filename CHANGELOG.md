@@ -8,8 +8,9 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ### Added
 
-- **Odoo instances in the cluster, a preview (M31):** a Zillsh installed with its Helm chart can run Odoo instances in its own cluster, beside servers. Off by default. Once you have prepared CloudNativePG, Postgres, a shared volume class and an Ingress controller, add "This cluster" under Servers: a check names anything missing. Its instances can be created, updated, configured, restarted, stopped, started and removed, from M32 on with the domains and backups below. Logs, the shell, metrics and login links come in later releases, and an instance there that isn't Production can't send mail. See [the guide](docs/kubernetes.md#odoo-in-the-cluster-preview).
+- **Odoo instances in the cluster, a preview (M31):** a Zillsh installed with its Helm chart can run Odoo instances in its own cluster, beside servers. Off by default. Once you have prepared CloudNativePG, Postgres, a shared volume class and an Ingress controller, add "This cluster" under Servers: a check names anything missing. Its instances can be created, updated, configured, restarted, stopped, started and removed, with the domains, backups and tools below. Several pods per instance, and failover, come in a later release. See [the guide](docs/kubernetes.md#odoo-in-the-cluster-preview).
 - **Domains, HTTPS and backups in the cluster (M32):** an instance there has up to 20 domains, with redirects, and certificates from your cert-manager. It is backed up by hand and by the schedule, to the same storages as on servers, then restored or copied. A new instance can start from any of the team's backups, a server's too, which is how to move one into the cluster. Off production, restored data are neutralized there.
+- **Logs, shell, metrics, mail and login links in the cluster (M33):** an instance there has its live log with search and download, a web shell, CPU and memory (with metrics-server), the sizes of its database and files, and Log in as… (when the shared volume's file locks work). Mail of an instance that isn't Production is caught and shown on its Mail tab. A cluster that stops answering is marked unreachable, with a notification, as a server is.
 - **An image for Odoo,** `herawais/zillsh-odoo`, which those instances run on.
 
 ### Changed
@@ -26,7 +27,8 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 - **A backup cut off by a restart of Zillsh** is now marked failed. So is an instance on a server whose restore was cut off.
 - **Log in as…** waits up to 10 seconds when another request holds its lock.
-- **On Kubernetes,** a page asked for right after `helm upgrade` no longer gets a 502 or 504 from the dashboard's old pod.
+- **On Kubernetes,** a page asked for right after `helm upgrade` no longer gets a 502 or 504 from the dashboard's old pod. For some seconds the dashboard can still answer "The API cannot be reached"; load the page again.
+- **An instance's CPU chart** no longer starts with a false zero, and small values show enough digits to tell them apart.
 
 ## [0.16.1] - 2026-12-22
 
