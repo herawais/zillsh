@@ -1328,7 +1328,12 @@ install_rclone() {
 }
 
 install_redis() {
-  apt_repository redis https://packages.redis.io/gpg https://packages.redis.io/deb "$VERSION_CODENAME"
+  # Redis revoked its signing key on 2026-12-16 and signs with a new one. An
+  # earlier run's source is added again, with the key Redis serves now.
+  if grep -qs -- 'signed-by=/etc/apt/keyrings/redis.asc' /etc/apt/sources.list.d/redis.list; then
+    rm -f /etc/apt/sources.list.d/redis.list /etc/apt/keyrings/redis.asc
+  fi
+  apt_repository redis https://packages.redis.io/keys/deb https://packages.redis.io/deb "$VERSION_CODENAME"
   install_file /etc/apt/preferences.d/zillsh-redis 0644 root:root <<'EOF'
 # Written by the Zillsh installer: Redis 8 from packages.redis.io, the major
 # version Docker mode runs (decision 0005).
