@@ -4,6 +4,12 @@
   hosts: target
   become: true
   gather_facts: false
+  # Ubuntu's needrestart restarts every service that uses a library a package just
+  # upgraded. On "This server" those are Zillsh's own PostgreSQL and Redis, and the run
+  # dies with them; elsewhere, running Odoo instances. So it only lists them here, and
+  # the next apt run outside Zillsh, unattended-upgrades included, restarts them.
+  environment:
+    NEEDRESTART_MODE: l
 
   pre_tasks:
     - name: Check the engine passed a result file

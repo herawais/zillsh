@@ -9,6 +9,7 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 ### Fixed
 
 - **Installing without Docker** works again. Redis's signing key was compromised and revoked on 2026-12-16, which stopped the installer; it now takes the new key. **If you installed without Docker, run the installer again:** it replaces the old key on your server.
+- **Bootstrapping "This server"** no longer stops half-way when a package it installs upgrades a library Zillsh's own PostgreSQL or Redis uses: Ubuntu's needrestart restarted them during the run.
 
 ## [0.16.1] - 2026-12-22
 
