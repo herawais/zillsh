@@ -164,7 +164,7 @@ In a server component, `getCurrentUser()` returns the user and their teams from 
 
 ## Talking to the API
 
-The browser only talks to the dashboard. `/api/<path>` is forwarded to `ZILL_API_URL` + `/<path>` with its method, query, body, status and headers, cookies included, so the session cookie belongs to the dashboard's origin. `ZILL_API_URL` is read at run time, never at build time.
+The browser only talks to the dashboard. `/api/<path>` is forwarded to `ZILL_API_URL` + `/<path>` with its method, query, body, status and headers, cookies included, so the session cookie belongs to the dashboard's origin. It sets `X-Forwarded-Host` itself, from the `Host` it was asked at: the API compares a change's `Origin` with it. `ZILL_API_URL` is read at run time, never at build time.
 
 Call the API only through the typed client in `@/lib/api/client`:
 

@@ -1,6 +1,9 @@
 // Forwards /api/<path> to the API at ZILL_API_URL/<path>, so the browser only ever
 // talks to the dashboard's origin (open decision 14). ZILL_API_URL is read on each
 // request, never at build time, so one production image works anywhere.
+//
+// The API learns which host the browser asked for from X-Forwarded-Host, set here from
+// Host whatever a client sent under that name: it compares a change's Origin with it.
 
 // Headers that describe one connection, not the message (RFC 9110, section 7.6.1).
 const HOP_BY_HOP = [
@@ -30,12 +33,15 @@ async function forward(request: Request) {
   const target = process.env.ZILL_API_URL + pathname.slice("/api".length) + search;
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
 
+  // fetch sets Host and Content-Length itself, for the API and the body it sends.
+  const headers = copyHeaders(request.headers, ["host", "content-length"]);
+  headers.set("x-forwarded-host", request.headers.get("host") ?? "");
+
   let upstream: Response;
   try {
     upstream = await fetch(target, {
       method: request.method,
-      // fetch sets Host and Content-Length itself, for the API and the body it sends.
-      headers: copyHeaders(request.headers, ["host", "content-length"]),
+      headers,
       body: hasBody ? await request.arrayBuffer() : undefined,
       redirect: "manual",
       // When the browser goes away, so does the API's answer: closing an EventSource

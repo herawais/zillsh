@@ -13,7 +13,7 @@ Rules:
 - `openapi.json` is **generated, never edited by hand**. The api area regenerates and commits it in the same branch as any endpoint change.
 - The dashboard's client is generated from this file. The web area never writes API types by hand.
 - If the dashboard needs an endpoint or field that is not here, that is a task for the api area.
-- **Changes come from the dashboard's own pages.** A `POST`, `PATCH`, `PUT` or `DELETE` whose `Sec-Fetch-Site` header is neither `same-origin` nor `none` gets 403 ("This request came from another site") before anything else, whatever the route. A browser sets that header and no page can change it; a client that is no browser, such as a git host's webhook, sends none and passes. A body must be JSON, else 415.
+- **Changes come from the dashboard's own pages.** A `POST`, `PATCH`, `PUT` or `DELETE` whose `Sec-Fetch-Site` header is neither `same-origin` nor `none` gets 403 ("This request came from another site") before anything else, whatever the route. A browser sets that header and no page can change it; a client that is no browser, such as a git host's webhook, sends none and passes. A change whose `Origin` header is `null`, or names a host other than the one the request was sent to, ports and schemes aside, gets the same 403, with both hosts in its message; one without `Origin` passes. That host is `X-Forwarded-Host`, which the dashboard sets itself from the `Host` it was asked at; without it, when the API is called directly, the API's own `Host`; and `ZILL_PUBLIC_URL`'s host always counts. The API trusts `X-Forwarded-Host` as it is: a page of another site can't send it. A body must be JSON, else 415.
 
 ## Paginated lists
 

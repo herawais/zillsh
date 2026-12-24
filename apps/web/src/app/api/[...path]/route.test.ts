@@ -59,6 +59,18 @@ test("forwards Content-Type and Cookie, and passes every Set-Cookie back", async
   expect(await response.json()).toEqual({ ok: true });
 });
 
+test("tells the API which host the browser asked for, whatever a client says", async () => {
+  await POST(
+    new Request("http://dashboard.test:8443/api/auth/logout", {
+      method: "POST",
+      headers: { Host: "dashboard.test:8443", "X-Forwarded-Host": "other.test" },
+    }),
+  );
+
+  expect(received.headers["x-forwarded-host"]).toBe("dashboard.test:8443");
+  expect(received.headers.host).toBe(apiHost);
+});
+
 test("closes the API's stream when the browser goes away", async () => {
   // An event stream that never ends on its own, like a shell's output.
   let closed!: () => void;

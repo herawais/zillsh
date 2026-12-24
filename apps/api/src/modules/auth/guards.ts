@@ -10,8 +10,10 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
+import { loadConfig } from '../../config/config.js';
 import type { User } from '../users/user.entity.js';
 import { AuthService } from './auth.service.js';
+import { ownOrigin } from './own-origin.js';
 import { readSessionCookie } from './session-cookie.js';
 
 type AuthedRequest = Request & { user?: User };
@@ -62,6 +64,12 @@ const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
  * origins. Clients that are no browser, such as a git host's webhook, send no
  * such header and pass.
  *
+ * A browser sends Sec-Fetch-Site only to an address it trusts, but Origin
+ * with every change: its host must be the one the browser asked for. That is
+ * X-Forwarded-Host, which the dashboard's forwarder sets itself; the API's
+ * own Host when it is called directly; or ZILL_PUBLIC_URL's, for a proxy in
+ * front that changes Host.
+ *
  * Requests with a body must also be JSON, which no form can send: for
  * browsers too old to say where a request comes from.
  */
@@ -77,6 +85,18 @@ export class JsonOnlyGuard implements CanActivate {
       site !== 'none'
     )
       throw new ForbiddenException('This request came from another site');
+    const origin = req.get('origin');
+    const host =
+      req.get('x-forwarded-host')?.split(',')[0].trim() || req.get('host');
+    if (
+      !READS.has(req.method) &&
+      origin !== undefined &&
+      !ownOrigin(origin, host) &&
+      !ownOrigin(origin, new URL(loadConfig().publicUrl).host)
+    )
+      throw new ForbiddenException(
+        `This request came from another site: its page is at ${origin}, and the dashboard was asked at ${host}`,
+      );
     const hasBody =
       Number(req.headers['content-length'] ?? 0) > 0 ||
       req.headers['transfer-encoding'] !== undefined;
