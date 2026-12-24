@@ -74,18 +74,18 @@ test("off production, the confirm says what goes back", () => {
   });
 });
 
-test("in the cluster: daily backups, no mail at all off production, and nothing of the shell or of renewing", () => {
+test("in the cluster: the same changes as on a server, and nothing of renewing certificates", () => {
   expect(productionChange("shop", true, inTheCluster).description).toBe(
-    "Its mail is sent for real and it is backed up daily. An update applies it and restarts Odoo.",
+    "Its mail is sent for real, it is backed up daily, its Mail tab goes away, and developers lose its shell. An update applies it and restarts Odoo.",
   );
   expect(productionChange("shop", false, inTheCluster).description).toBe(
-    "It can't send mail any more and its daily backups stop. An update applies it and restarts Odoo.",
+    "Its mail is caught instead of sent, its daily backups stop, and developers get its shell back. An update applies it and restarts Odoo.",
   );
   renderGeneral(true, { ...shop, supports: inTheCluster });
   expect(document.querySelector("[data-domains-line]")!.textContent).toBe(
     "Its main domain is shop.zill.test. Add domains and choose the main one in the Domains tab.",
   );
-  expect(screen.getByText(/^On: mail/).textContent).toContain("Off: it can't send any mail.");
+  expect(screen.getByText(/^On: mail/).textContent).not.toContain("can't send");
   expect(screen.getByText(/^On: mail/).textContent).toContain("a backup runs daily");
 });
 

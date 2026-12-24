@@ -506,6 +506,31 @@ describe('instances, repositories, updates and the push webhook', () => {
       await request(ctx.http).get(path).set('Cookie', developer).expect(200);
   });
 
+  it('gives no CPU for the first reading, rather than zero, and zero after a restart', async () => {
+    for (const [minutesAgo, cpuSeconds] of [
+      [30, 100],
+      [20, 160],
+      [10, 5],
+    ])
+      await ctx.dataSource.query(
+        `INSERT INTO metrics (server_id, instance_id, at, memory_used, cpu_seconds)
+         SELECT server_id, id, now() - make_interval(mins => $2), 1000, $3 FROM instances WHERE id = $1`,
+        [shop.id, minutesAgo, cpuSeconds],
+      );
+    const { body } = await request(ctx.http)
+      .get(api(`/${shop.id}/metrics`))
+      .set('Cookie', owner)
+      .expect(200);
+    expect(body).toMatchObject([
+      { memoryUsed: 1000, cpu: null },
+      { cpu: expect.closeTo(0.1, 3) },
+      { cpu: 0 },
+    ]);
+    await ctx.dataSource.query('DELETE FROM metrics WHERE instance_id = $1', [
+      shop.id,
+    ]);
+  });
+
   it("answers 404 for another team's instance or repository", async () => {
     // The owner belongs to both teams: the path's team decides.
     for (const path of [

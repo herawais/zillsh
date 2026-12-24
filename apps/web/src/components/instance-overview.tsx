@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { lastBackupText, ramOf } from "@/components/instance-card";
+import { hasCpuShare, lastBackupText, ramOf } from "@/components/instance-card";
 import { EditionPill } from "@/components/kit/instance-pills";
 import { PageContent } from "@/components/kit/page-content";
 import { Panel, panelRow, panelRows } from "@/components/kit/panel";
@@ -10,7 +10,7 @@ import { UsageBar } from "@/components/kit/usage-bar";
 import { ActivityFeed } from "@/components/live/activity-feed";
 import { serverApi } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { inCluster } from "@/lib/cluster";
+import { inCluster, NO_METRICS } from "@/lib/cluster";
 import { duration, timeAgo } from "@/lib/format";
 import { getInstance } from "@/lib/instance";
 import { requestTime } from "@/lib/request-time";
@@ -194,12 +194,22 @@ function BackupAndResources({ instance, base, now }: { instance: Instance; base:
             </dd>
           </>
         )}
-        {metrics && (
+        {metrics && !instance.metricsAvailable && (
           <>
-            <dt className="text-muted-foreground">CPU</dt>
-            <dd>
-              <UsageBar label="CPU" percent={instance.cpuPercent} />
-            </dd>
+            <dt className="text-muted-foreground">CPU, RAM</dt>
+            <dd>Unavailable: {NO_METRICS}.</dd>
+          </>
+        )}
+        {metrics && instance.metricsAvailable && (
+          <>
+            {hasCpuShare(instance) && (
+              <>
+                <dt className="text-muted-foreground">CPU</dt>
+                <dd>
+                  <UsageBar label="CPU" percent={instance.cpuPercent} />
+                </dd>
+              </>
+            )}
             <dt className="text-muted-foreground">RAM</dt>
             <dd>
               <UsageBar label="RAM" percent={ram.percent} detail={ram.detail} />

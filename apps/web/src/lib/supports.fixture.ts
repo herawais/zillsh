@@ -17,17 +17,17 @@ export const onServer: Supports = {
   loginLinks: true,
 };
 
-/** For tests: what one in the cluster supports so far. */
+/** For tests: what one in the cluster supports, where file locks work. */
 export const inTheCluster: Supports = {
   backups: true,
   copies: true,
   keepOnRemoval: false,
   domains: true,
   renewCertificates: false,
-  logs: false,
-  mail: false,
-  shell: false,
-  metrics: false,
-  sizes: false,
-  loginLinks: false,
+  logs: true,
+  mail: true,
+  shell: true,
+  metrics: true,
+  sizes: true,
+  loginLinks: true,
 };

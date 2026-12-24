@@ -116,8 +116,12 @@ Percent-encode special characters in the passwords.
 
 Zillsh can run Odoo instances in the cluster it runs on, beside the ones on your servers ([decision 0017](decisions/0017-instances-in-a-cluster.md)). **This is a preview, off by default.** It is being built release by release:
 
-- **What works:** you create, update, configure, restart, stop, start and remove an instance in the dashboard, as on a server, with your own repositories. It has up to 20 domains, with redirects and, through cert-manager, HTTPS. It is backed up by hand and by the schedule, restored, and copied, and a new one can start from a backup of your team, a server's too: that is how to move an instance here.
-- **What comes later:** several pods per instance, for scaling and failover. The dashboard leaves out what an instance in the cluster doesn't have yet.
+- **What works:** you create, update, configure, restart, stop, start and remove an instance in the dashboard, as on a server, with your own repositories. It has up to 20 domains, with redirects and, through cert-manager, HTTPS. It is backed up by hand and by the schedule, restored, and copied, and a new one can start from a backup of your team, a server's too: that is how to move an instance here. It has its log, a web shell, CPU, memory and sizes, caught mail and "Log in as…" in the dashboard.
+- **What comes later:** several pods per instance, for scaling and failover. Until then an instance is down for a while when its node fails.
+- **Logs** come from the pods running now. When a pod is replaced or stopped, its log is gone: collect the namespace's logs with a tool of your own to keep them.
+- **CPU and memory** need [metrics-server](#5-ingress-and-network), and the CPU is in cores, not a share. The sizes of the database and the files don't need it.
+- **"Log in as…"** needs file locks that work [between nodes](#4-shared-storage). The cluster's page shows whether they do.
+- **The web shell** runs in the instance's pod as Odoo's own user, and ends with that pod.
 - **Mail:** only an instance marked Production sends any. The others' goes to the [mail catcher](#the-mail-catcher). An instance made by an earlier release can't send any at all until its next update or restart.
 - **Removing an instance** deletes its database and files; unlike on a server, neither can be kept aside. A final backup can go first.
 

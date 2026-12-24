@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { teamUrl } from "./test-user";
@@ -57,6 +58,19 @@ export function odooError(url: string, instanceId: string, password: string, met
   if (typeof uid !== "number" || !uid) throw new Error(`Cannot log in to ${url} as admin`);
   const answer = jsonRpc(url, "object", "execute_kw", [db, uid, password, "res.partner", method, [[]]]);
   if (!answer.error?.data?.message?.includes(method)) throw new Error(`Odoo answered ${method}: ${JSON.stringify(answer)}`);
+}
+
+/** Who Odoo says the tab's session is, from Odoo itself. */
+export function sessionOf(odoo: Page) {
+  return odoo.evaluate(async () => {
+    const answer = await fetch("/web/session/get_session_info", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", method: "call", params: {} }),
+    });
+    const { result } = (await answer.json()) as { result: { uid: number; username: string } };
+    return { uid: result.uid, username: result.username };
+  });
 }
 
 /** The test server's host key fingerprint, as `ssh-keygen -lf` prints it: SHA256:… */
@@ -226,6 +240,30 @@ export async function backUpNow(
   if (shoot) await shoot();
   await dialog.getByRole("button", { name: "Back up now" }).click();
   await expect(dialog).toBeHidden();
+}
+
+/**
+ * Reads every instance's sizes now, as the daily job does: its job on the
+ * engine's queue, with the API's own BullMQ, and waits until the instance at `path` has one. The job also runs when the API
+ * starts, before any instance exists, and then once a day.
+ */
+export async function collectSizes(page: Page, path: string) {
+  type Queue = { add(name: string, data: object, options: object): Promise<unknown>; close(): Promise<void> };
+  const { Queue } = createRequire("/workspace/apps/api/package.json")("bullmq") as {
+    Queue: new (name: string, options: object) => Queue;
+  };
+  const queue = new Queue("engine", { connection: { host: "redis", port: 6379 } });
+  try {
+    await queue.add("sizes.collect", {}, { removeOnComplete: true, removeOnFail: true });
+  } finally {
+    await queue.close();
+  }
+  await expect
+    .poll(async () => ((await (await page.request.get(`/api${path}/database`)).json()) as { sizes: unknown[] }).sizes.length, {
+      timeout: 3 * 60_000,
+      intervals: [2_000],
+    })
+    .toBeGreaterThan(0);
 }
 
 /** On an instance's record: waits for its status pill to read `status`. */

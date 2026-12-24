@@ -23,7 +23,7 @@ import { useApiCall } from "@/hooks/use-api-call";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { CLUSTER_PLACE } from "@/lib/cluster";
+import { CLUSTER_PLACE, fileLocksText } from "@/lib/cluster";
 import { PROVIDER_NAMES } from "@/lib/providers";
 import { creationError, runFailure } from "@/lib/run-failure";
 
@@ -277,6 +277,12 @@ export function ServerView({
                   <dd className="font-mono text-mono">{server.facts?.[key] ?? "unknown"}</dd>
                 </div>
               ))}
+              {cluster && (
+                <div className="contents">
+                  <dt className="text-muted-foreground">File locks</dt>
+                  <dd>{fileLocksText(server.facts.fileLocks)}</dd>
+                </div>
+              )}
             </dl>
           </Panel>
         )}

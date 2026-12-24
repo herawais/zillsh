@@ -28,8 +28,17 @@ const when = (date: string | null) =>
     ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(date))
     : "Unknown";
 
-/** The mail the instance sent, caught by the server's mail catcher (docs/api/web-shell.md). */
-export function InstanceMail({ teamId, instanceId }: { teamId: string; instanceId: string }) {
+/** The mail the instance sent, caught by its server's or the cluster's mail catcher (docs/api/web-shell.md). */
+export function InstanceMail({
+  teamId,
+  instanceId,
+  cluster = false,
+}: {
+  teamId: string;
+  instanceId: string;
+  /** In the cluster, whose catcher keeps less. For its words alone. */
+  cluster?: boolean;
+}) {
   const hydrated = useHydrated();
   const [mails, setMails] = useState<MailSummary[]>();
   const [listError, setListError] = useState<string>();
@@ -77,8 +86,10 @@ export function InstanceMail({ teamId, instanceId }: { teamId: string; instanceI
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-muted-foreground">
+        <p className="min-w-0 flex-[1_1_16rem] text-muted-foreground">
           Mail this instance sends is caught here instead of being delivered.
+          {cluster &&
+            " The cluster keeps the newest 500 of all its instances, until its mail catcher is replaced."}
         </p>
         <Button
           variant="outline"

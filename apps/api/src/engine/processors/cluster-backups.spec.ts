@@ -863,9 +863,11 @@ describe.runIf(reachable)('backups in the cluster', () => {
         await becomes(dev.id, 'running');
         expect(await databaseOf(dev.id)).toBe(database);
       } finally {
-        await db.query('UPDATE servers SET port = 22 WHERE id = $1', [
-          serverId,
-        ]);
+        // The metrics, read each minute, may have found it unreachable meanwhile.
+        await db.query(
+          `UPDATE servers SET port = 22, status = 'ready' WHERE id = $1`,
+          [serverId],
+        );
       }
       await nothingElse(dev.id);
       await useStorage(dev.id, null);

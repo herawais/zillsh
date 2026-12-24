@@ -5,6 +5,7 @@ import {
   memo,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -101,8 +102,8 @@ function useWrap(): [boolean, (wrap: boolean) => void] {
 }
 
 type Entry = { id: number; text: string };
-/** The lines shown, oldest first, and the cursor of the oldest, for the lines before it. */
-type Shown = { entries: Entry[]; cursor: string | null };
+/** The lines shown, oldest first, and the cursor of the oldest, for the lines before it; `noPod` when the cluster has no pod to read. */
+type Shown = { entries: Entry[]; cursor: string | null; noPod?: boolean };
 
 /** Lines as entries, each with the next id of `ids`: React's key, and what a jump goes to. */
 const numbered = (ids: { current: number }, lines: string[]): Entry[] =>
@@ -115,8 +116,20 @@ const numbered = (ids: { current: number }, lines: string[]): Entry[] =>
  * seconds; scrolling up pauses it, and Resume goes back to the end. "Load
  * older", at the top, fetches 2000 lines before the oldest shown. Each line's
  * level word has its level's color, and error lines are tinted.
+ *
+ * In the cluster (`cluster`, for its words alone) it is the log of the pods
+ * there now, and the search is plain text.
  */
-export function InstanceLog({ teamId, instanceId }: { teamId: string; instanceId: string }) {
+export function InstanceLog({
+  teamId,
+  instanceId,
+  cluster = false,
+}: {
+  teamId: string;
+  instanceId: string;
+  cluster?: boolean;
+}) {
+  const hintId = useId();
   const hydrated = useHydrated();
   const [log, setLog] = useState<Shown>();
   const [error, setError] = useState<string>();
@@ -169,8 +182,10 @@ export function InstanceLog({ teamId, instanceId }: { teamId: string; instanceId
       if (result?.data) {
         const page = result.data;
         setLog((shown) => {
+          // Its log went with its pods: a stopped instance's, or one between two pods.
+          if (page.pods?.length === 0) return shown?.noPod ? shown : { entries: [], cursor: null, noPod: true };
           if (shown) {
-            if (shown.entries.length === 0 && page.lines.length === 0) return shown;
+            if (shown.entries.length === 0 && page.lines.length === 0 && !shown.noPod) return shown;
             const tail = shown.entries.slice(-page.lines.length).map((entry) => entry.text);
             const added = newLines(tail, page.lines);
             if (added) {
@@ -287,7 +302,7 @@ export function InstanceLog({ teamId, instanceId }: { teamId: string; instanceId
     // The log fills the content's height under its toolbar.
     <div className="flex flex-1 flex-col gap-4">
       <ListToolbar
-        search={{ placeholder: "Search the log", value: query, onChange: setQuery }}
+        search={{ placeholder: "Search the log", value: query, onChange: setQuery, describedBy: hintId }}
         filters={
           <>
             <NativeSelect aria-label="Level" value={least} onChange={(event) => setLeast(event.target.value as Level)}>
@@ -357,6 +372,11 @@ export function InstanceLog({ teamId, instanceId }: { teamId: string; instanceId
           )
         }
       />
+      <p id={hintId} className="text-xs text-muted-foreground">
+        {cluster
+          ? "From the pods running now: the log of a pod that was replaced or stopped is gone. The search takes plain text."
+          : "The search takes a regular expression."}
+      </p>
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
@@ -386,7 +406,7 @@ export function InstanceLog({ teamId, instanceId }: { teamId: string; instanceId
                   {typeof older === "object" && <span className="text-destructive">{older.error}</span>}
                 </span>
               ) : (
-                log.entries.length > 0 && (grep ? "No older line matches the search." : "The start of the log.")
+                log.entries.length > 0 && (grep ? "No older line matches the search." : cluster ? "The start of these pods' log." : "The start of the log.")
               )}
             </div>
           )}
@@ -408,7 +428,9 @@ export function InstanceLog({ teamId, instanceId }: { teamId: string; instanceId
                 ? grep
                   ? "Searching the log…"
                   : "Loading the log…"
-                : log.entries.length === 0
+                : log.noPod
+                  ? "No pod of this instance is running, so there is no log to show."
+                  : log.entries.length === 0
                   ? grep
                     ? "No line matches the search."
                     : "The log is empty."

@@ -42,3 +42,9 @@ export function formatDay(iso: string): string {
 export function formatMoment(iso: string): string {
   return `${new Date(iso).toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC`;
 }
+
+/** CPU in cores: "0.30", and more digits for the little an idle Odoo takes: "0.012", "0.0025". */
+export function formatCores(cores: number): string {
+  if (cores === 0) return "0";
+  return cores.toFixed(cores < 0.01 ? 4 : cores < 0.1 ? 3 : 2);
+}

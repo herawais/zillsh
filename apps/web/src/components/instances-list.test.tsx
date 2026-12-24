@@ -39,6 +39,7 @@ const shop: components["schemas"]["InstanceDto"] = {
   lastBackup: { at: hoursAgo(5), storage: "s3.example.com" },
   firstRepository: { branch: "main", deployedAt: hoursAgo(26) },
   supports: onServer,
+  metricsAvailable: true,
   createdAt: hoursAgo(100),
 };
 const staging = {
@@ -102,6 +103,15 @@ test("as a list: Name, Status, Server, Version, Edition, Last update, Last backu
     expect(meter.className).not.toContain("justify-end");
     expect(meter.closest("td")!.className).not.toContain("text-right");
   }
+});
+
+test("in the cluster: a dash for the CPU share it never has, and for both without metrics-server", () => {
+  const clustered = { ...shop, cpuPercent: null };
+  const unread = { ...staging, metricsAvailable: false };
+  render(<InstancesList teamId="t1" instances={[clustered, unread]} view="list" total={2} searching={false} now={now} />);
+  const [, first, second] = screen.getAllByRole("row");
+  expect(within(first).getAllByRole("meter").map((meter) => meter.getAttribute("aria-label"))).toEqual(["RAM"]);
+  expect(within(second).queryAllByRole("meter")).toEqual([]);
 });
 
 test("CPU and RAM are asked again every minute", async () => {

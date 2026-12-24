@@ -235,3 +235,35 @@ test("Download offers the last hour, 24 hours or 7 days as files", async () => {
     ["Last 7 days", "/api/teams/t1/instances/k3x9m2pa/log/download?range=7d", true],
   ]);
 });
+
+test("the hint says what the search takes, and in the cluster where the log comes from", async () => {
+  const { unmount } = await renderLog([startup]);
+  const hint = () => {
+    const search = screen.getByRole("searchbox", { name: "Search the log" });
+    return document.getElementById(search.getAttribute("aria-describedby")!)!.textContent;
+  };
+  expect(hint()).toBe("The search takes a regular expression.");
+  unmount();
+  render(<InstanceLog teamId="t1" instanceId="k3x9m2pa" cluster />);
+  await tick();
+  expect(hint()).toMatch(/^From the pods running now: .* is gone\. The search takes plain text\.$/);
+});
+
+test("in the cluster: without a pod there is no log, and it says so until the next pod's comes", async () => {
+  vi.useFakeTimers();
+  const pods = (names: string[], lines: string[]) => ({ data: { lines, cursor: null, pods: names }, response: { status: 200 } });
+  get.mockResolvedValueOnce(pods(["shop-1"], [startup]));
+  get.mockResolvedValueOnce(pods([], []));
+  get.mockResolvedValueOnce(pods(["shop-2"], []));
+  get.mockResolvedValue(pods(["shop-2"], [request]));
+  render(<InstanceLog teamId="t1" instanceId="k3x9m2pa" cluster />);
+  await tick();
+  expect(shown()).toEqual([startup]);
+  await tick(2000);
+  expect(shown()).toEqual([]);
+  expect(log().textContent).toBe("No pod of this instance is running, so there is no log to show.");
+  await tick(2000);
+  expect(log().textContent).toBe("The log is empty.");
+  await tick(2000);
+  expect(shown()).toEqual([request]);
+});

@@ -126,7 +126,8 @@ export function InstanceRecord({
   const { supports } = instance;
   const copies = supports.copies && manage && !instance.production;
   const backUp = supports.backups && canBackUp(role);
-  const logIn = supports.loginLinks && canLogInAs(role);
+  // Offered even where `supports.loginLinks` is false (file locks that fail in the cluster): the API's reason says what to put right.
+  const logIn = canLogInAs(role);
   const hydrated = useHydrated();
   const retry = useUpdateNow(teamId, instance);
   const failed = instance.latestUpdate?.status === "failed" ? instance.latestUpdate : null;

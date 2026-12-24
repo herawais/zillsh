@@ -150,7 +150,7 @@ const k8s = {
   publicKey: null,
   hostKeyFingerprint: null,
   status: "ready" as const,
-  facts: { kubernetesVersion: "1.37.4", cloudnativepgVersion: "1.27.0", postgresVersion: "17.7" },
+  facts: { kubernetesVersion: "1.37.4", cloudnativepgVersion: "1.27.0", postgresVersion: "17.7", fileLocks: "ok" as const },
   latestRun: { ...summary, playbook: "cluster_check", status: "success" as const },
 };
 
@@ -161,13 +161,23 @@ test("the cluster: its facts, Check again, and nothing of an address, a key or S
   expect(within(header).getAllByRole("definition").map((value) => value.textContent)).toEqual(["The cluster Zillsh runs in"]);
   expect(within(header).getByText("Preview")).toBeDefined();
   expect(screen.getAllByRole("term").map((term) => term.textContent)).toEqual(
-    expect.arrayContaining(["Kubernetes", "CloudNativePG", "PostgreSQL"]),
+    expect.arrayContaining(["Kubernetes", "CloudNativePG", "PostgreSQL", "File locks"]),
   );
   expect(screen.queryByText("Ubuntu")).toBeNull();
   expect(document.body.textContent).not.toMatch(/null|SSH|key|unknown|Bootstrap/);
   expect(screen.getByRole("region", { name: "Danger zone" }).textContent).toContain("Remove cluster…");
   await act(async () => fireEvent.click(within(header).getByRole("button", { name: "Check again" })));
   expect(post).toHaveBeenCalledWith("/teams/{teamId}/servers/{serverId}/bootstrap", expect.anything());
+});
+
+test.each([
+  ["ok", /^Work between pods$/],
+  ["slow", /slowly: "Log in as…" can take longer/],
+  ["failed", /^Don't work on its storage, so "Log in as…" is off/],
+  [undefined, /^Not known, so "Log in as…" is off/],
+] as const)("the cluster's file locks, %s, and what that means for login links", (fileLocks, words) => {
+  render(<ServerView team={{ id: "t1" }} initialServer={{ ...k8s, facts: { ...k8s.facts, fileLocks } }} initialRun={null} canManage />);
+  expect(screen.getByText("File locks").nextElementSibling!.textContent).toMatch(words);
 });
 
 test("a failed check of the cluster: a banner with what is missing, and Retry", () => {

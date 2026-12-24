@@ -53,6 +53,7 @@ const instance: components["schemas"]["InstanceDetailDto"] = {
   managedConf: null,
   loginLinks: { available: true, code: null, reason: null },
   supports: onServer,
+  metricsAvailable: true,
   volumeGb: null,
   currentUpdate: null,
   latestUpdate: null,
@@ -160,12 +161,15 @@ test("in the cluster: only the tabs and actions it supports, and its removal kee
     "Overview",
     "Repositories",
     "History",
+    "Logs",
+    "Shell",
+    "Metrics",
     "Backups",
     "Domains",
     "Database",
     "Settings",
   ]);
-  expect(screen.queryByRole("button", { name: "Log in as…" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Log in as…" })).toBeDefined();
   expect(await openMenu()).toEqual(["Restart", "Stop…", "Back up now…", "---", "Remove instance…"]);
   await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Remove instance…" })));
   const dialog = screen.getByRole("alertdialog", { name: "Remove shop?" });
@@ -175,9 +179,11 @@ test("in the cluster: only the tabs and actions it supports, and its removal kee
   expect(within(dialog).getByRole("button", { name: "Back up and remove shop" })).toBeDefined();
   cleanup();
 
-  // Off production, a copy into it too, which can't send mail.
+  // Off production, its caught mail and a copy into it too. A tab it doesn't support is absent.
   get.mockReturnValue(new Promise(() => {}));
-  renderRecord("owner", cluster);
+  renderRecord("owner", { ...cluster, supports: { ...inTheCluster, metrics: false } });
+  expect(screen.getByRole("link", { name: "Mail" })).toBeDefined();
+  expect(screen.queryByRole("link", { name: "Metrics" })).toBeNull();
   expect(await openMenu()).toEqual(["Restart", "Stop…", "Copy database from…", "Back up now…", "---", "Remove instance…"]);
 });
 
@@ -222,6 +228,17 @@ test("Log in as… is disabled with the API's reason until the instance can make
   fireEvent.click(logIn);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(get).not.toHaveBeenCalled();
+});
+
+test("Log in as… in a cluster whose file locks fail: there, disabled, with the API's reason", () => {
+  const reason = "Login links are off: file locks don't work on the storage of k8s, so a link could work twice.";
+  renderRecord("owner", {
+    supports: { ...inTheCluster, loginLinks: false },
+    loginLinks: { available: false, code: null, reason },
+  });
+  const logIn = screen.getByRole("button", { name: "Log in as…" });
+  expect(logIn.getAttribute("aria-disabled")).toBe("true");
+  expect(document.getElementById(logIn.getAttribute("aria-describedby")!)!.textContent).toBe(reason);
 });
 
 /** Opens Back up now…'s dialog from the record's menu. */

@@ -28,7 +28,7 @@ export function UsageBar({
 }) {
   const share = percent === null ? null : Math.min(100, Math.max(0, percent));
   const text = share === null ? "–" : formatPercent(percent!);
-  const spoken = share === null ? "No reading yet" : detail ? `${text}, ${detail}` : text;
+  const spoken = share === null ? "No reading" : detail ? `${text}, ${detail}` : text;
 
   return (
     <div data-usage-bar className={cn("flex items-center gap-3", compact && "gap-2")} title={detail}>
