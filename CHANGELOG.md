@@ -15,6 +15,7 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 - **Log in as…** waits up to 10 seconds when another request holds its lock.
 - **On Kubernetes,** a page asked for right after `helm upgrade` no longer gets a 502 or 504 from the dashboard's old pod.
+- **Bootstrapping "This server"** no longer stops half-way when a package it installs upgrades a library Zillsh's own PostgreSQL or Redis uses: Ubuntu's needrestart restarted them during the run.
 
 ## [0.16.1] - 2026-12-22
 
