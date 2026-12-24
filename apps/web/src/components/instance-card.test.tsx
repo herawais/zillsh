@@ -123,7 +123,7 @@ test("in the cluster: its RAM and Mail, and no share of CPU, which it never has"
 test("in a cluster without metrics-server: CPU and RAM are unavailable, never an empty bar", () => {
   const article = card({ supports: inTheCluster, metricsAvailable: false, cpuPercent: null, memoryUsed: null });
   expect(within(article).queryAllByRole("meter")).toEqual([]);
-  expect(valueOf(article, "CPU, RAM").textContent).toMatch(/^Unavailable: .*metrics-server/);
+  expect(valueOf(article, "CPU, RAM").textContent).toBe("Needs metrics-server");
 });
 
 test("what it doesn't support is left out", () => {

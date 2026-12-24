@@ -264,8 +264,8 @@ function Metrics({
     >
       {!available && (
         <p>
-          CPU and memory are unavailable: {NO_METRICS}. Zillsh asks it again every minute. The Database tab&apos;s sizes
-          don&apos;t need it.
+          CPU and memory are unavailable: {NO_METRICS}. Zillsh asks every minute. The sizes, on the
+          Database tab, don&apos;t need it.
         </p>
       )}
       {!points ? (

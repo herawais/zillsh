@@ -86,10 +86,10 @@ export function InstanceMail({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-muted-foreground">
+        <p className="min-w-0 flex-[1_1_16rem] text-muted-foreground">
           Mail this instance sends is caught here instead of being delivered.
           {cluster &&
-            " The cluster keeps the newest 500 messages of all its instances, until its mail catcher is replaced."}
+            " The cluster keeps the newest 500 of all its instances, until its mail catcher is replaced."}
         </p>
         <Button
           variant="outline"

@@ -111,7 +111,7 @@ export function InstanceCard({ teamId, instance, now }: { teamId: string; instan
               <>
                 <dt className="text-muted-foreground">CPU, RAM</dt>
                 <dd className="truncate text-muted-foreground" title={`Unavailable: ${NO_METRICS}`}>
-                  Unavailable: {NO_METRICS}
+                  Needs metrics-server
                 </dd>
               </>
             )}
