@@ -6,6 +6,8 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-25
+
 ### Added
 
 - **Odoo instances in the cluster, a preview (M31):** a Zillsh installed with its Helm chart can run Odoo instances in its own cluster, beside servers. Off by default. Once you have prepared CloudNativePG, Postgres, a shared volume class and an Ingress controller, add "This cluster" under Servers: a check names anything missing. Its instances can be created, updated, configured, restarted, stopped, started and removed, with the domains, backups and tools below. Several pods per instance, and failover, come in a later release. See [the guide](docs/kubernetes.md#odoo-in-the-cluster-preview).
