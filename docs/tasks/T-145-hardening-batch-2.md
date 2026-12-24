@@ -91,6 +91,7 @@ The owner, 2026-12-24: three more small hardening changes, each with its test, f
 - **The engine's six cluster specs,** with `cluster`, `testserver` and `s3` up, 80 minutes: 29 of 33 tests passed at once. `cluster-backups` (9), `cluster-domains` (8), `cluster-instance` (1) and `cluster-tools` (5) passed whole.
   - `cluster-check` (4) had 3 failures: it expects an empty cluster, and `cluster-backups`, which ran before it, leaves two instances (as in T-141's notes). With those deleted it passed, 4 of 4.
   - `cluster-mail-login` (6) had 1 failure, twice: "stopped, it has no users to read; and no token or message is anywhere" found the last Nginx pod's log empty a second after its request. It fails the same way on `main` at `edbc590`, without this branch, in the same cluster. Its five other tests, which create, restore and stop an instance through the queue, passed each time. The cluster was built new for this task; the cause was not looked for further.
+    - After the hand-off, the coordinator changed that wait: it read only the last pod listed, for one second; now it asks again, for up to a minute, until any of Nginx's pods has the line. The spec then passed, 6 of 6. Which of the two was the cause was not proven.
 - **Memory:** 5.2 GB of Docker's 11.7 was free at the lowest, with the cluster up.
 
 ### Not checked

@@ -577,11 +577,21 @@ describe.runIf(reachable)('mail and login links in the cluster', () => {
         async () => expect((await page(host, path)).status).toBe(503),
         { timeout: MINUTE, interval: 1000 },
       );
-      await page(host, '/seen-in-the-log');
-      await vi.waitFor(async () => {
-        await collect(shop.id);
-        expect(said.at(-1)).toContain('/seen-in-the-log');
-      });
+      // A Stop replaces Nginx's pod, so for a moment two may run, and a line can
+      // take a moment to reach its log: ask again until any of them has it.
+      const logged = (path: string) =>
+        vi.waitFor(
+          async () => {
+            await page(host, path);
+            const before = said.length;
+            await collect(shop.id);
+            expect(said.slice(before).join('\n')).toContain(path);
+          },
+          { timeout: MINUTE, interval: 1000 },
+        );
+      await logged('/stopped');
+      expect((await page(host, path)).status).toBe(503);
+      await logged('/seen-in-the-log');
 
       expect(said.join('\n')).toContain('Zillsh login link used');
       const table = async (name: string) =>
