@@ -30,6 +30,8 @@ export function newLoginKey(): { privatePem: string; publicKey: string } {
 
 export interface LoginClaims {
   instanceId: string;
+  /** The database it logs in to: `zill_<instance id>` on a server, the recorded one in the cluster. */
+  database: string;
   /** The Odoo user's login, exactly as its database holds it. */
   login: string;
   /** Unix seconds, a whole number. */
@@ -41,10 +43,12 @@ export interface LoginClaims {
 /** A link's claims at `now` (ms): it expires 60 s later, and its nonce is 16 random bytes. */
 export const newClaims = (
   instanceId: string,
+  database: string,
   login: string,
   now = Date.now(),
 ): LoginClaims => ({
   instanceId,
+  database,
   login,
   expiresAt: Math.floor(now / 1000) + LINK_LIFETIME,
   nonce: randomBytes(16).toString('base64url'),
@@ -55,7 +59,7 @@ export const loginPayload = (claims: LoginClaims) =>
   Buffer.from(
     JSON.stringify({
       i: claims.instanceId,
-      d: `zill_${claims.instanceId}`,
+      d: claims.database,
       l: claims.login,
       e: claims.expiresAt,
       n: claims.nonce,

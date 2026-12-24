@@ -501,7 +501,7 @@ describe('team overview', { timeout: 120_000 }, () => {
         cpuPercent: null,
         lastBackup: null,
         firstRepository: null,
-        supports: supportsOf('ssh'),
+        supports: supportsOf({ kind: 'ssh', name: 'Box', facts: null }),
         metricsAvailable: true,
         createdAt: expect.any(String),
       },

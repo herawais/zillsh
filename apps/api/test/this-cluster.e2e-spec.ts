@@ -1,7 +1,11 @@
 import { getQueueToken } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import request from 'supertest';
+import { ClusterError } from '../src/engine/cluster/cluster-client.js';
+import { InstancePods, NoPod } from '../src/engine/cluster/instance-pods.js';
+import { MailCatcher } from '../src/engine/cluster/mail-catcher.js';
 import { ENGINE_QUEUE } from '../src/engine/engine.module.js';
+import { podUsersCommand } from '../src/modules/login-links/odoo-users.js';
 import { createTestApp, resetDatabase, sessionCookie } from './app.js';
 import { SETUP_TOKEN } from './test-env.js';
 
@@ -11,8 +15,24 @@ import { SETUP_TOKEN } from './test-env.js';
 // src/engine/processors/cluster-check.spec.ts runs it.
 const password = 'a long enough password';
 
+/** What the cluster's stand-in was asked, and its next answer. */
+const asked: unknown[][] = [];
+let answer: () => unknown = () => null;
+const standIn =
+  (what: string) =>
+  (...args: unknown[]) => {
+    asked.push([what, ...args]);
+    return Promise.resolve().then(() => answer());
+  };
+
 async function setup() {
-  const ctx = await createTestApp();
+  const ctx = await createTestApp((builder) =>
+    builder
+      .overrideProvider(MailCatcher)
+      .useValue({ get: standIn('mail') })
+      .overrideProvider(InstancePods)
+      .useValue({ run: standIn('run') }),
+  );
   await resetDatabase(ctx.dataSource);
   const owner = sessionCookie(
     await request(ctx.http).post('/setup').send({
@@ -243,7 +263,7 @@ describe('this cluster', () => {
         domains: true,
         renewCertificates: false,
         logs: true,
-        mail: false,
+        mail: true,
         shell: true,
         metrics: true,
         sizes: true,
@@ -252,8 +272,9 @@ describe('this cluster', () => {
       metricsAvailable: true,
       loginLinks: { available: false, code: null },
     });
+    // The check of the cluster hasn't said yet whether file locks work.
     expect(created.body.instance.loginLinks.reason).toMatch(
-      /^Login links need a server/,
+      /^Login links are off: Zillsh doesn't know .* Check the cluster again$/,
     );
     expect(
       await sql('SELECT http_port, gevent_port FROM instances WHERE id = $1', [
@@ -269,6 +290,184 @@ describe('this cluster', () => {
     expect(other.body.instance.volumeGb).toBe(1000);
     await endRuns('success');
     await sql('DELETE FROM instances WHERE server_id = $1', [clusterId]);
+  });
+
+  it('reads the mail its catcher has, each instance its own alone', async () => {
+    const id = 'c1u5t3r1';
+    await sql(
+      `INSERT INTO instances (id, team_id, server_id, name, odoo_version, hostname, volume_gb, status, database_name)
+       VALUES ($1, $2, $3, 'mails', '17.0', 'mails.zill.test', 10, 'running', 'zill_c1u5t3r1_0badc0de')`,
+      [id, ops, clusterId],
+    );
+    const mail = (rest = '', cookie = developer) =>
+      get(`/instances/${id}/mail${rest}`, cookie);
+    const api = 'http://127.0.0.1:8025/api/v1';
+    asked.length = 0;
+    answer = () =>
+      JSON.stringify({
+        messages: [
+          {
+            ID: 'abcdefgh1',
+            From: { Address: 'odoo@a.test' },
+            To: [{ Name: 'Ada', Address: 'ada@a.test' }],
+            Subject: 'Hello',
+            Created: '2026-12-24T10:00:00Z',
+          },
+        ],
+      });
+    expect((await mail().expect(200)).body).toEqual([
+      {
+        id: 'abcdefgh1',
+        from: 'odoo@a.test',
+        to: ['Ada <ada@a.test>'],
+        subject: 'Hello',
+        createdAt: '2026-12-24T10:00:00Z',
+      },
+    ]);
+    // By its id, whatever its database is called.
+    expect(asked).toEqual([
+      ['mail', `${api}/search?query=tag%3Azill_${id}&limit=100`],
+    ]);
+
+    const message = (tags: string[]) => () =>
+      JSON.stringify({ ID: 'abcdefgh1', Subject: 'Hello', Tags: tags });
+    answer = message(['zill_c1u5t3r1']);
+    expect((await mail('/abcdefgh1').expect(200)).body.subject).toBe('Hello');
+    expect(asked.at(-1)).toEqual(['mail', `${api}/message/abcdefgh1`]);
+    for (const other of [
+      message(['zill_a1b2c3d4']),
+      message(['zill_c1u5t3r1_0badc0de']),
+      message([]),
+      () => null,
+    ]) {
+      answer = other;
+      const { body } = await mail('/abcdefgh1').expect(404);
+      expect(body.message).toBe('Message not found');
+    }
+    // No id that is more than one gets near the pod.
+    asked.length = 0;
+    for (const bad of ['a.b', '..%2Finfo', 'abcdefgh1%3Fx', '%24(id)12345'])
+      await mail(`/${bad}`).expect(404);
+    await mail('', outsider).expect(404);
+    expect(asked).toEqual([]);
+
+    answer = () => {
+      throw new ClusterError("The cluster's mail catcher isn't running");
+    };
+    expect((await mail().expect(503)).body.message).toBe(
+      "Could not read caught mail: The cluster's mail catcher isn't running",
+    );
+    answer = () => 'cut off {';
+    await mail().expect(503);
+    await sql('UPDATE instances SET production = true WHERE id = $1', [id]);
+    await mail().expect(404);
+    await sql('DELETE FROM instances WHERE id = $1', [id]);
+  });
+
+  it('makes login links where file locks work, for the database it has now', async () => {
+    const id = 'c1u5t3r2';
+    await sql(
+      `INSERT INTO instances (id, team_id, server_id, name, odoo_version, hostname, volume_gb, status, login_ready, current_update_id, database_name)
+       VALUES ($1, $2, $3, 'logins', '17.0', 'logins.zill.test', 10, 'running', true, gen_random_uuid(), 'zill_c1u5t3r2_0badc0de')`,
+      [id, ops, clusterId],
+    );
+    const facts = (lock: string | null) =>
+      sql('UPDATE servers SET facts = $2 WHERE id = $1', [
+        clusterId,
+        JSON.stringify(lock === null ? {} : { lock }),
+      ]);
+    const users = () => get(`/instances/${id}/odoo-users`);
+    const link = () => post(`/instances/${id}/login-links`, { login: 'admin' });
+    const state = async () => {
+      const { body } = await get(`/instances/${id}`).expect(200);
+      const server = await get(`/servers/${clusterId}`).expect(200);
+      return {
+        supported: body.supports.loginLinks as boolean,
+        fileLocks: server.body.facts.fileLocks as string | undefined,
+        ...(body.loginLinks as { available: boolean; reason: string | null }),
+      };
+    };
+    asked.length = 0;
+    for (const [lock, why] of [
+      ['failed', /file locks don't work .* check the cluster again$/],
+      [
+        null,
+        /doesn't know whether file locks work .* Check the cluster again$/,
+      ],
+    ] as const) {
+      await facts(lock);
+      expect(await state()).toMatchObject({
+        supported: false,
+        fileLocks: lock ?? undefined,
+        available: false,
+        reason: expect.stringMatching(why),
+      });
+      for (const refused of [await users(), await link()]) {
+        expect(refused.status).toBe(409);
+        expect(refused.body.message).toMatch(why);
+      }
+    }
+    expect(asked).toEqual([]);
+
+    const rows = [{ login: 'admin', name: 'Ada', share: false, admin: true }];
+    answer = () => ({
+      exitCode: 0,
+      stdout: Buffer.from(JSON.stringify(rows)).toString('base64'),
+      stderr: '',
+    });
+    for (const lock of ['slow', 'ok']) {
+      await facts(lock);
+      expect(await state()).toMatchObject({
+        supported: true,
+        fileLocks: lock,
+        available: true,
+        reason: null,
+      });
+    }
+    expect((await users().expect(200)).body.users).toEqual([
+      { login: 'admin', name: 'Ada', kind: 'internal' },
+    ]);
+    expect(asked).toEqual([
+      [
+        'run',
+        expect.objectContaining({ id, databaseName: `zill_${id}_0badc0de` }),
+        podUsersCommand,
+        { timeoutMs: 15_000 },
+      ],
+    ]);
+    const { url } = (await link().expect(200)).body as { url: string };
+    const [payload] = new URL(url).searchParams.get('token')!.split('.');
+    expect(JSON.parse(Buffer.from(payload, 'base64url').toString())).toEqual(
+      expect.objectContaining({
+        i: id,
+        d: `zill_${id}_0badc0de`,
+        l: 'admin',
+      }),
+    );
+
+    answer = () => {
+      throw new NoPod();
+    };
+    expect((await users().expect(409)).body.code).toBe('busy');
+    answer = () => {
+      throw new ClusterError('Kubernetes did not answer');
+    };
+    await users().expect(503);
+    answer = () => ({ exitCode: null, stdout: '', stderr: 'late' });
+    await users().expect(503);
+    // Stopped, it has no pod to ask.
+    await sql(`UPDATE instances SET status = 'stopped' WHERE id = $1`, [id]);
+    asked.length = 0;
+    for (const refused of [await users(), await link()]) {
+      expect(refused.status).toBe(409);
+      expect(refused.body).toMatchObject({
+        code: 'stopped',
+        message: 'Start the instance first',
+      });
+    }
+    expect(asked).toEqual([]);
+    await sql('DELETE FROM instances WHERE id = $1', [id]);
+    await sql('UPDATE servers SET facts = NULL WHERE id = $1', [clusterId]);
   });
 
   it('backs up, restores and copies in it, and builds its backups’ zips there', async () => {
@@ -403,8 +602,6 @@ describe('this cluster', () => {
     expect(log.body.message).toBe(
       "before is not a cursor of this instance's log",
     );
-    const mail = await get(`/instances/${id}/mail`).expect(409);
-    expect(mail.body.message).toMatch(/^Caught messages need a server/);
     // Without metrics-server: supported, and not there now.
     await sql(`UPDATE servers SET facts = '{"metrics": false}' WHERE id = $1`, [
       clusterId,
@@ -413,8 +610,6 @@ describe('this cluster', () => {
       supports: { metrics: true },
       metricsAvailable: false,
     });
-    const users = await get(`/instances/${id}/odoo-users`).expect(409);
-    expect(users.body.message).toMatch(/^Login links need a server/);
     const remove = () =>
       request(ctx.http)
         .delete(`/teams/${ops}/servers/${clusterId}`)

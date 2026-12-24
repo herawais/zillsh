@@ -4,6 +4,7 @@ import { AnsibleRunner } from './ansible/ansible-runner.js';
 import { loadConfig } from '../config/config.js';
 import { ClusterClient } from './cluster/cluster-client.js';
 import { InstancePods } from './cluster/instance-pods.js';
+import { MailCatcher } from './cluster/mail-catcher.js';
 import { loadEngineConfig } from './engine.config.js';
 import { Rclone } from './rclone/rclone.js';
 import { ShellSessions } from './ssh/shell-sessions.js';
@@ -38,6 +39,11 @@ export const ENGINE_QUEUE = 'engine';
       useFactory: (client: ClusterClient) => new InstancePods(client),
       inject: [ClusterClient],
     },
+    {
+      provide: MailCatcher,
+      useFactory: (client: ClusterClient) => new MailCatcher(client),
+      inject: [ClusterClient],
+    },
   ],
   exports: [
     BullModule,
@@ -48,6 +54,7 @@ export const ENGINE_QUEUE = 'engine';
     Rclone,
     ClusterClient,
     InstancePods,
+    MailCatcher,
   ],
 })
 export class EngineModule {}

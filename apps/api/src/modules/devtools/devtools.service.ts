@@ -13,6 +13,7 @@ import { DataSource } from 'typeorm';
 import type { Target } from '../../engine/ansible/ansible-runner.js';
 import { ClusterError } from '../../engine/cluster/cluster-client.js';
 import { InstancePods, NoPod } from '../../engine/cluster/instance-pods.js';
+import { MailCatcher } from '../../engine/cluster/mail-catcher.js';
 import { POD_CURSOR } from '../../engine/cluster/pod-log.js';
 import { serverTarget } from '../../engine/ssh/server-target.js';
 import {
@@ -24,7 +25,6 @@ import { Instance } from '../instances/entities.js';
 import { allowed } from '../instances/permissions.js';
 import { refuseWhileStopped } from '../instances/stopped.js';
 import { SecretBox } from '../secrets/secret-box.js';
-import { refuseCluster } from '../servers/not-a-cluster.js';
 import type { Role } from '../teams/roles.js';
 import {
   CURSOR,
@@ -70,6 +70,7 @@ export class DevtoolsService {
     private readonly ssh: SshExec,
     private readonly shells: ShellSessions,
     private readonly pods: InstancePods,
+    private readonly catcher: MailCatcher,
   ) {}
 
   /**
@@ -245,15 +246,34 @@ export class DevtoolsService {
 
   private async mailable(teamId: string, instanceId: string) {
     const { target, instance } = await this.locate(teamId, instanceId);
-    refuseCluster(instance.server, 'Caught messages');
-    if (!target || instance.production)
+    if (instance.production)
       throw new NotFoundException(
         'Production sends real mail: nothing is caught',
       );
     return { target, tag: `zill_${instance.id}` };
   }
 
-  private async mailpit(target: Target, path: string): Promise<unknown> {
+  /** What Mailpit's API answers, on the server or in the cluster: null for its 404. */
+  private async mailpit(target: Target | null, path: string): Promise<unknown> {
+    const answer = target
+      ? await this.mailpitOn(target, path)
+      : await this.catcher
+          .get(`${MAILPIT}${path}`)
+          .catch(unavailable('Could not read caught mail'));
+    if (answer === null) return null;
+    try {
+      return JSON.parse(answer);
+    } catch {
+      throw new ServiceUnavailableException(
+        "The mail catcher's answer could not be read",
+      );
+    }
+  }
+
+  private async mailpitOn(
+    target: Target,
+    path: string,
+  ): Promise<string | null> {
     const result = await this.ssh.run(target, [
       'curl',
       '-sf',
@@ -266,13 +286,7 @@ export class DevtoolsService {
       throw new ServiceUnavailableException(
         "Could not reach the server's mail catcher",
       );
-    try {
-      return JSON.parse(result.stdout);
-    } catch {
-      throw new ServiceUnavailableException(
-        "The mail catcher's answer could not be read",
-      );
-    }
+    return result.stdout;
   }
 
   /** The instance in this team, with its server, and how to reach that. */

@@ -44,6 +44,7 @@ describe('LoginKeys', () => {
     const keys = new LoginKeys(ctx.dataSource, secrets);
     const token = await keys.token({
       instanceId: 'k3x9m2pa',
+      database: 'zill_k3x9m2pa',
       login: 'admin',
       expiresAt: 1798761600,
       nonce: 'AAECAwQFBgcICQoLDA0ODw',

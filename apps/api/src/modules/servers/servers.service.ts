@@ -67,6 +67,8 @@ import { planServerEdit } from './server-edit.js';
 const text = (value: unknown) =>
   typeof value === 'string' ? value : undefined;
 
+const LOCKS = ['ok', 'slow', 'failed'] as const;
+
 const toFacts = (raw: Record<string, unknown> | null): FactsDto | null =>
   raw && {
     ubuntuVersion: text(raw.ubuntu_version),
@@ -79,6 +81,7 @@ const toFacts = (raw: Record<string, unknown> | null): FactsDto | null =>
     wkhtmltopdfVersion: text(raw.wkhtmltopdf_version),
     kubernetesVersion: text(raw.kubernetes_version),
     cloudnativepgVersion: text(raw.cloudnativepg_version),
+    fileLocks: LOCKS.find((lock) => lock === raw.lock),
   };
 
 // Plain objects, not DTO instances, so they can be spread into larger ones.

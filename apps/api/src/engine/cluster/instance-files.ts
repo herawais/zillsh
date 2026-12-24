@@ -2,7 +2,9 @@
 // What a server gets instead: infra/ansible/roles/odoo_instance, its
 // odoo.conf's lines (defaults/main.yml) and nginx.conf.j2. Change both together.
 import { randomBytes } from 'node:crypto';
+import type { OdooVersion } from '../../modules/instances/entities.js';
 import { linesOf } from '../../modules/instances/settings-files.js';
+import { CATCHER } from './mail-catcher.js';
 
 /** The ports in Odoo's pods. The second serves websockets when Odoo runs prefork. */
 export const HTTP_PORT = 8069;
@@ -13,6 +15,13 @@ export const SITE_PORT = 8080;
 /** The instance's Postgres role, for good, as on a server. It owns every database it has. */
 export const roleName = (instanceId: string) => `zill_${instanceId}`;
 
+/**
+ * What becomes of an instance's mail: `sent` in Production. Off it, `caught`
+ * by the cluster's mail catcher, or `blocked` in a cluster that has none (an
+ * older chart), where Odoo can't send any.
+ */
+export type Mail = 'sent' | 'caught' | 'blocked';
+
 export interface OdooConf {
   text: string;
   /** Zillsh's own lines, for the dashboard: the database manager's password masked. */
@@ -22,31 +31,63 @@ export interface OdooConf {
 }
 
 const WORKERS = /^workers[ \t]*=/;
+const SERVER_WIDE = /^server_wide_modules[ \t]*=/;
+
+/** Odoo's own server_wide_modules, for an instance whose text sets none. */
+const SERVER_WIDE_DEFAULTS: Record<OdooVersion, string> = {
+  '16.0': 'base,web',
+  '17.0': 'base,web',
+  '18.0': 'base,web',
+  '19.0': 'base,rpc,web',
+};
 
 /**
  * odoo.conf: Zillsh's lines, then the instance's own, which were checked when
  * they were stored. Without the password of the database, which is in the
- * environment, and without `addons_path`, which the release brings.
+ * environment, and without `addons_path`, which the release brings, with
+ * Zillsh's own modules first because of the login lines.
  */
 export function odooConf(
   instanceId: string,
   {
+    odooVersion,
     databaseHost,
     database,
-    production,
+    mail,
+    loginKey,
     own,
   }: {
+    odooVersion: OdooVersion;
     databaseHost: string;
     database: string;
-    production: boolean;
+    mail: Mail;
+    /** The public key of Zillsh's login links. */
+    loginKey: string;
     own: string;
   },
 ): OdooConf {
   const lines = linesOf(own);
-  const workersLine = lines.find((line) => WORKERS.test(line));
-  const workers = workersLine?.replace(WORKERS, '').trim() || '0';
-  const rest = lines.filter((line) => !WORKERS.test(line));
-  const managed = (adminPassword: string, withWorkers: boolean) =>
+  /** The value of the instance's own line of this key, which Zillsh writes in its place. */
+  const ownValue = (key: RegExp) =>
+    lines
+      .find((line) => key.test(line))
+      ?.replace(key, '')
+      .trim();
+  const ownWorkers = ownValue(WORKERS);
+  const ownModules = ownValue(SERVER_WIDE);
+  const workers = ownWorkers || '0';
+  const modules = new Set([
+    ...(ownModules || SERVER_WIDE_DEFAULTS[odooVersion])
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean),
+    'zillsh_login',
+  ]);
+  const rest = lines.filter(
+    (line) => !WORKERS.test(line) && !SERVER_WIDE.test(line),
+  );
+  /** `shown`: for the dashboard, which has the instance's own lines below these. */
+  const managed = (adminPassword: string, shown: boolean) =>
     [
       "; Managed by Zillsh: edit the instance's Odoo configuration in Zillsh.",
       '[options]',
@@ -57,25 +98,38 @@ export function odooConf(
       'list_db = False',
       `admin_passwd = ${adminPassword}`,
       'proxy_mode = True',
-      ...(withWorkers ? [`workers = ${workers}`] : []),
+      ...(shown && ownWorkers !== undefined ? [] : [`workers = ${workers}`]),
       'http_interface = 0.0.0.0',
       `http_port = ${HTTP_PORT}`,
       `gevent_port = ${GEVENT_PORT}`,
       'data_dir = /data',
-      ...(production
+      "; Login links from Zillsh: zillsh_login checks them with Zillsh's public key.",
+      ...(shown && ownModules !== undefined
         ? []
-        : [
-            '; Not production: Zillsh keeps this instance from sending any mail.',
-          ]),
+        : [`server_wide_modules = ${[...modules].join(',')}`]),
+      `zillsh_login_public_key = ${loginKey}`,
+      `zillsh_instance_id = ${instanceId}`,
+      ...{
+        sent: [],
+        caught: [
+          "; Mail goes to the cluster's mail catcher, tagged with the SMTP user.",
+          `smtp_server = ${CATCHER.name}`,
+          `smtp_port = ${CATCHER.port}`,
+          `smtp_user = ${roleName(instanceId)}`,
+        ],
+        blocked: [
+          '; Not production: Zillsh keeps this instance from sending any mail.',
+        ],
+      }[mail],
     ].join('\n');
   return {
     // Nobody uses the database manager, which is off: its password is only unguessable.
-    text: `${managed(randomBytes(24).toString('hex'), true)}\n${
+    text: `${managed(randomBytes(24).toString('hex'), false)}\n${
       rest.some((line) => line.trim())
         ? `; From the instance's configuration in Zillsh.\n${rest.join('\n')}\n`
         : ''
     }`,
-    managed: managed('********', !workersLine),
+    managed: managed('********', true),
     prefork: Number.parseInt(workers, 10) > 0,
   };
 }
@@ -143,8 +197,24 @@ export function nginxSite(
         proxy_pass http://odoo;
         proxy_redirect off;
         ${headers}
+    }
+
+    # A login link's token, in its query, stays out of both logs: the error log
+    # quotes the request when Odoo doesn't answer.
+    location = /zillsh/login {
+        access_log off;
+        error_log /dev/null emerg;${toHttps}
+        proxy_pass http://odoo;
+        proxy_redirect off;
+        ${headers}
     }`;
   const redirect = (toHttps: string, to: string) => `    location / {${toHttps}
+        return 301 ${to}$request_uri;
+    }
+
+    # A login link's token, in its query, stays out of the log.
+    location = /zillsh/login {
+        access_log off;${toHttps}
         return 301 ${to}$request_uri;
     }`;
   const stoppedPage = (
@@ -160,6 +230,20 @@ export function nginxSite(
 
     location / {${toHttps}
         return 503;
+    }
+
+    # A login link's token, in its query, stays out of the log. Nginx logs a
+    # request where it ends, so the page comes from a location that logs nothing.
+    location = /zillsh/login {
+        access_log off;${toHttps}
+        error_page 503 @zillsh_login_stopped;
+        return 503;
+    }
+
+    location @zillsh_login_stopped {
+        access_log off;
+        root /opt/zillsh/www;
+        try_files /zillsh-stopped.html =503;
     }`;
   const server = ({ name, https, redirectTo }: SiteDomain) => {
     const toHttps = https
@@ -205,9 +289,9 @@ ${stopped ? '' : upstream('odoo', HTTP_PORT) + (prefork ? upstream('websocket', 
 }
 
 /**
- * Python runs this file as it starts, wherever it is on PYTHONPATH. Until
- * M33 brings the mail catcher, an instance off production sends no mail: not
- * through odoo.conf, nor through a mail server its database names. Its
+ * Python runs this file as it starts, wherever it is on PYTHONPATH. In a
+ * cluster without the mail catcher, an instance off production sends no mail:
+ * not through odoo.conf, nor through a mail server its database names. Its
  * network policy closes the mail ports too, against code that goes around this.
  */
 export const MAIL_GUARD = `import smtplib

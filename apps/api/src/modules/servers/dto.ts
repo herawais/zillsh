@@ -193,6 +193,13 @@ export class FactsDto {
 
   @ApiPropertyOptional({ example: '1.31.0', description: 'A cluster only' })
   cloudnativepgVersion?: string;
+
+  @ApiPropertyOptional({
+    enum: ['ok', 'slow', 'failed'],
+    description:
+      "A cluster only: whether file locks work between pods on its storage, by its last check that passed. Its instances' login links are off when they failed, or when this is missing",
+  })
+  fileLocks?: 'ok' | 'slow' | 'failed';
 }
 
 export class RunSummaryDto {

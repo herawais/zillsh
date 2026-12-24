@@ -1,6 +1,7 @@
 import {
   odooUsersCommand,
   parseOdooUsers,
+  podUsersCommand,
   USERS_MAX,
   USERS_QUERY,
 } from './odoo-users.js';
@@ -37,6 +38,18 @@ describe('the Odoo user list', () => {
       'ON_ERROR_STOP=1',
       '-d',
       'zill_k3x9m2pa',
+      '-c',
+      USERS_QUERY,
+    ]);
+    // In a pod, whose environment names the role and the database.
+    expect(podUsersCommand).toEqual([
+      'psql',
+      '-X',
+      '-q',
+      '-t',
+      '-A',
+      '-v',
+      'ON_ERROR_STOP=1',
       '-c',
       USERS_QUERY,
     ]);

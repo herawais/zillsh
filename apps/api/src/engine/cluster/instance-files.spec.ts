@@ -1,23 +1,34 @@
 import { ObjectSerializer } from '@kubernetes/client-node/dist/serializer.js';
-import type { KubernetesObject } from '@kubernetes/client-node';
+import type {
+  KubernetesObject,
+  V1Deployment,
+  V1NetworkPolicy,
+} from '@kubernetes/client-node';
 import type { ClusterConfig } from '../../config/config.js';
 import { type ClusterConnection, LOG_LIMIT } from './cluster-client.js';
 import { confSecrets } from './cluster-instances.js';
-import { nginxSite, odooConf } from './instance-files.js';
+import { type Mail, nginxSite, odooConf } from './instance-files.js';
 import {
   databaseRef,
   InstanceObjects,
   isDatabaseOf,
+  mailOf,
   newDatabaseName,
   tlsNameOf,
 } from './instance-objects.js';
 import { ContainerLog } from './pods.js';
 
-const conf = (own: string, production = false) =>
+const conf = (
+  own: string,
+  mail: Mail = 'caught',
+  odooVersion: '17.0' | '19.0' = '17.0',
+) =>
   odooConf('k3x9m2pa', {
+    odooVersion,
     databaseHost: 'postgres-rw',
     database: 'zill_k3x9m2pa_1f0c2a9b',
-    production,
+    mail,
+    loginKey: 'THE-PUBLIC-KEY=',
     own,
   });
 
@@ -35,6 +46,34 @@ describe('odoo.conf in a cluster', () => {
     // The dashboard shows these lines, then the instance's own.
     expect(managed).not.toMatch(/^workers/m);
     expect(managed).toContain('admin_passwd = ********');
+  });
+
+  it('hands mail to the catcher as its own user, off production only', () => {
+    expect(conf('').managed).toMatch(
+      /^smtp_server = zillsh-mailpit\nsmtp_port = 1025\nsmtp_user = zill_k3x9m2pa$/m,
+    );
+    for (const mail of ['sent', 'blocked'] as const)
+      expect(conf('', mail).text).not.toMatch(/^smtp_/m);
+    // Its own lines, in Production, are there once.
+    expect(
+      conf('smtp_server = a.test\n', 'sent').text.match(/^smtp_server/gm),
+    ).toHaveLength(1);
+  });
+
+  it('has the login lines, and zillsh_login beside its own server-wide modules', () => {
+    const modules = (text: string) =>
+      [...text.matchAll(/^server_wide_modules = (.*)$/gm)].map(([, m]) => m);
+    for (const mail of ['sent', 'caught', 'blocked'] as const)
+      expect(conf('', mail).managed).toMatch(
+        /^server_wide_modules = base,web,zillsh_login\nzillsh_login_public_key = THE-PUBLIC-KEY=\nzillsh_instance_id = k3x9m2pa$/m,
+      );
+    expect(modules(conf('', 'caught', '19.0').text)).toEqual([
+      'base,rpc,web,zillsh_login',
+    ]);
+    const own = conf('server_wide_modules = web , base,queue_job\n');
+    expect(modules(own.text)).toEqual(['web,base,queue_job,zillsh_login']);
+    // The dashboard shows the instance's own line below these.
+    expect(modules(own.managed)).toEqual([]);
   });
 
   it('names the database it is given, and the one role', () => {
@@ -85,6 +124,28 @@ describe('the site', () => {
     expect(site(false)).not.toContain(':8072');
     expect(site(true)).toMatch(/upstream websocket \{[^}]*:8072 resolve;/);
     expect(site(true)).toContain('proxy_pass http://websocket;');
+  });
+
+  it("keeps a login link's token out of every log", () => {
+    for (const stopped of [false, true])
+      for (const https of [false, true])
+        for (const redirectTo of [null, 'https://shop.zill.test']) {
+          const text = site(false, stopped, [
+            domain('a.zill.test', { https, redirectTo }),
+          ]);
+          const [, location] =
+            /location = \/zillsh\/login \{\n([\s\S]*?)\n    \}/.exec(text)!;
+          expect(location).toMatch(/^ {8}access_log off;/);
+          expect(location.includes('return 301 https://$host')).toBe(https);
+          if (location.includes('proxy_pass'))
+            expect(location).toContain('error_log /dev/null emerg;');
+          if (stopped) {
+            expect(location).toContain('error_page 503 @zillsh_login_stopped;');
+            expect(text).toMatch(
+              /location @zillsh_login_stopped \{\n {8}access_log off;/,
+            );
+          }
+        }
   });
 
   it('answers the check, and nothing else of Odoo, while stopped', () => {
@@ -141,9 +202,9 @@ describe('an instance’s objects', () => {
     'k3x9m2pa',
     '1f0c2a9b-0000-4000-8000-000000000000',
   );
-  const of = (production: boolean) => ({
+  const of = (mail: Mail) => ({
     id: 'k3x9m2pa',
-    production,
+    mail,
     release: { name: 'r1', arch: 'arm64' },
   });
 
@@ -156,7 +217,7 @@ describe('an instance’s objects', () => {
           : `V1${object.kind}`,
       ) as object;
     const built = objects.build({ fetch: {}, build: {} }, { a: 'b' }, {}, 60);
-    const filled = objects.databaseJob(of(false), {}, 'c', 60);
+    const filled = objects.databaseJob(of('blocked'), {}, 'c', 60);
     const storage = { zill_storage_kind: 's3' };
     const steps = [
       objects.dataJob('backup', {}, { storage }, 60),
@@ -179,7 +240,7 @@ describe('an instance’s objects', () => {
       ...filled.reads,
       objects.odooConf(conf('')),
       objects.odooService(),
-      objects.odoo(of(false), conf(''), 1),
+      objects.odoo(of('blocked'), conf(''), 1),
       ...objects.site([domain('shop.zill.test')], {
         prefork: true,
         stopped: false,
@@ -236,7 +297,7 @@ describe('an instance’s objects', () => {
 
   it('gives a new admin password through a Secret alone', () => {
     const { job, reads } = objects.databaseJob(
-      of(true),
+      of('sent'),
       {},
       'THE-PASSWORD',
       60,
@@ -309,14 +370,52 @@ describe('an instance’s objects', () => {
       expect(isDatabaseOf('k3x9m2pa', other)).toBe(false);
   });
 
-  it('guards against mail off production only', () => {
-    const odoo = (production: boolean) =>
-      JSON.stringify(objects.odoo(of(production), conf('', production), 1));
-    expect(odoo(false)).toContain('mail-guard');
-    expect(odoo(true)).not.toContain('mail-guard');
-    expect(
-      JSON.stringify(objects.databaseJob(of(false), {}, null, 60).job),
-    ).toContain('mail-guard');
+  it('tells pods apart by what becomes of their mail', () => {
+    const odoo = (mail: Mail) => objects.odoo(of(mail), conf('', mail), 1);
+    for (const mail of ['sent', 'caught', 'blocked'] as const) {
+      expect(mailOf(odoo(mail))).toBe(mail);
+      // Python refuses to send only where nothing would catch it.
+      const guarded = mail === 'blocked';
+      const { job } = objects.databaseJob(of(mail), {}, null, 60);
+      for (const object of [odoo(mail), job])
+        expect(JSON.stringify(object).includes('mail-guard')).toBe(guarded);
+    }
+    // Each is a pod of its own, or a switch would leave the old one in place.
+    const templates = (['sent', 'caught', 'blocked'] as const).map((mail) =>
+      JSON.stringify((odoo(mail) as V1Deployment).spec!.template),
+    );
+    expect(new Set(templates).size).toBe(3);
+  });
+
+  it('closes every port of mail but the catcher’s own', () => {
+    const { egress } = (objects.noMail() as V1NetworkPolicy).spec!;
+    const open = (port: number, rule: (typeof egress & object)[number]) =>
+      rule.ports!.some(
+        (p) =>
+          p.protocol === 'TCP' &&
+          Number(p.port) <= port &&
+          port <= (p.endPort ?? Number(p.port)),
+      );
+    const [anywhere, catcher, ...more] = egress!;
+    expect(more).toEqual([]);
+    expect(anywhere.to).toBeUndefined();
+    for (const port of [25, 465, 587, 1025, 2525])
+      expect(open(port, anywhere)).toBe(false);
+    for (const port of [1, 24, 26, 80, 443, 1024, 1026, 5432, 2526, 65535])
+      expect(open(port, anywhere)).toBe(true);
+    expect(catcher).toEqual({
+      to: [
+        {
+          podSelector: {
+            matchLabels: {
+              'app.kubernetes.io/name': 'zillsh',
+              'app.kubernetes.io/component': 'mailpit',
+            },
+          },
+        },
+      ],
+      ports: [{ protocol: 'TCP', port: 1025 }],
+    });
   });
 });
 

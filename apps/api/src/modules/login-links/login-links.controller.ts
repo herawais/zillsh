@@ -33,7 +33,7 @@ import { LoginLinkDto, NewLoginLinkDto, OdooUsersDto } from './dto.js';
 import { LoginLinksService } from './login-links.service.js';
 
 const UNAVAILABLE =
-  "The users couldn't be read: the server didn't answer within 15 seconds, couldn't be reached, or psql failed";
+  "The users couldn't be read: the server or the cluster didn't answer within 15 seconds, couldn't be reached, or psql failed";
 
 @ApiTags('instances')
 @ApiCookieAuth()
@@ -50,12 +50,12 @@ export class LoginLinksController {
   @ApiOkResponse({
     type: OdooUsersDto,
     description:
-      "The database's active users, read now over SSH as the instance's own user, also while it is stopped. Owners and admins, production included",
+      "The database's active users, read now as the instance's own user, on a server also while it is stopped. Owners and admins, production included",
   })
   @ApiConflictResponse({
     type: InstanceConflictDto,
     description:
-      'code removing: it is being removed. no_database: no update has created its database yet. Without a code: its server has no trusted host key yet',
+      'code removing: it is being removed. no_database: no update has created its database yet. In the cluster also stopped: start it first, and busy: Odoo has no pod right now. Without a code: its server has no trusted host key yet, or login links are off in the cluster, and the message says why',
   })
   @ApiServiceUnavailableResponse({ description: UNAVAILABLE })
   users(
@@ -80,7 +80,7 @@ export class LoginLinksController {
   @ApiConflictResponse({
     type: InstanceConflictDto,
     description:
-      'code removing, no_database, stopped (start it first), busy (Odoo is down or restarting for a running update, restore, settings change, restart, Stop or Start), not_ready ("Available after the instance\'s next deploy or restart"). In that order, as the instance\'s loginLinks says. Without a code: its server has no trusted host key yet',
+      'code removing, no_database, stopped (start it first), busy (Odoo is down or restarting for a running update, restore, settings change, restart, Stop or Start), not_ready ("Available after the instance\'s next deploy or restart"). In that order, as the instance\'s loginLinks says. Without a code: its server has no trusted host key yet, or login links are off in the cluster, and the message says why',
   })
   @ApiServiceUnavailableResponse({ description: UNAVAILABLE })
   link(

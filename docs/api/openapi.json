@@ -5978,7 +5978,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The database's active users, read now over SSH as the instance's own user, also while it is stopped. Owners and admins, production included",
+            "description": "The database's active users, read now as the instance's own user, on a server also while it is stopped. Owners and admins, production included",
             "content": {
               "application/json": {
                 "schema": {
@@ -5994,7 +5994,7 @@
             "description": "Not in your team, or no such instance"
           },
           "409": {
-            "description": "code removing: it is being removed. no_database: no update has created its database yet. Without a code: its server has no trusted host key yet",
+            "description": "code removing: it is being removed. no_database: no update has created its database yet. In the cluster also stopped: start it first, and busy: Odoo has no pod right now. Without a code: its server has no trusted host key yet, or login links are off in the cluster, and the message says why",
             "content": {
               "application/json": {
                 "schema": {
@@ -6004,7 +6004,7 @@
             }
           },
           "503": {
-            "description": "The users couldn't be read: the server didn't answer within 15 seconds, couldn't be reached, or psql failed"
+            "description": "The users couldn't be read: the server or the cluster didn't answer within 15 seconds, couldn't be reached, or psql failed"
           }
         },
         "security": [
@@ -6070,7 +6070,7 @@
             "description": "Not in your team, or no such instance"
           },
           "409": {
-            "description": "code removing, no_database, stopped (start it first), busy (Odoo is down or restarting for a running update, restore, settings change, restart, Stop or Start), not_ready (\"Available after the instance's next deploy or restart\"). In that order, as the instance's loginLinks says. Without a code: its server has no trusted host key yet",
+            "description": "code removing, no_database, stopped (start it first), busy (Odoo is down or restarting for a running update, restore, settings change, restart, Stop or Start), not_ready (\"Available after the instance's next deploy or restart\"). In that order, as the instance's loginLinks says. Without a code: its server has no trusted host key yet, or login links are off in the cluster, and the message says why",
             "content": {
               "application/json": {
                 "schema": {
@@ -6080,7 +6080,7 @@
             }
           },
           "503": {
-            "description": "The users couldn't be read: the server didn't answer within 15 seconds, couldn't be reached, or psql failed"
+            "description": "The users couldn't be read: the server or the cluster didn't answer within 15 seconds, couldn't be reached, or psql failed"
           }
         },
         "security": [
@@ -6274,7 +6274,7 @@
             "description": "Not in your team, or no such instance"
           },
           "503": {
-            "description": "The server's mail catcher could not be reached"
+            "description": "The mail catcher of the server or the cluster could not be reached"
           }
         },
         "security": [
@@ -6332,7 +6332,7 @@
             "description": "Not in your team, or no such instance"
           },
           "503": {
-            "description": "The server's mail catcher could not be reached"
+            "description": "The mail catcher of the server or the cluster could not be reached"
           }
         },
         "security": [
@@ -8793,6 +8793,15 @@
             "type": "string",
             "example": "1.31.0",
             "description": "A cluster only"
+          },
+          "fileLocks": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "slow",
+              "failed"
+            ],
+            "description": "A cluster only: whether file locks work between pods on its storage, by its last check that passed. Its instances' login links are off when they failed, or when this is missing"
           }
         }
       },
@@ -9267,7 +9276,8 @@
             "description": "The daily sizes of its database and filestore"
           },
           "loginLinks": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Log in to its Odoo as one of its users. In the cluster only while the cluster's fileLocks is ok or slow"
           }
         },
         "required": [
@@ -9385,7 +9395,7 @@
             ]
           },
           "supports": {
-            "description": "What works for this instance. What is false answers 409: in the cluster, more will come with later releases",
+            "description": "What works for this instance. What is false answers 409",
             "allOf": [
               {
                 "$ref": "#/components/schemas/InstanceSupportsDto"
@@ -9816,7 +9826,7 @@
             ]
           },
           "supports": {
-            "description": "What works for this instance. What is false answers 409: in the cluster, more will come with later releases",
+            "description": "What works for this instance. What is false answers 409",
             "allOf": [
               {
                 "$ref": "#/components/schemas/InstanceSupportsDto"

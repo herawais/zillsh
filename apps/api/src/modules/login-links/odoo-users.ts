@@ -49,27 +49,27 @@ SELECT encode(convert_to(coalesce(json_agg(json_build_object(
   'login', login, 'name', name, 'share', share, 'admin', admin) ORDER BY n)::text, '[]'), 'UTF8'), 'base64')
 FROM ranked WHERE n <= ${USERS_MAX + 1}`;
 
+const psql = (...options: string[]) => [
+  'psql',
+  '-X',
+  '-q',
+  '-t',
+  '-A',
+  '-v',
+  'ON_ERROR_STOP=1',
+  ...options,
+  '-c',
+  USERS_QUERY,
+];
+
+/** The same in one of the instance's pods, whose environment names the database (InstancePods.run). */
+export const podUsersCommand = psql();
+
 /** psql as the instance's own role, over peer authentication, as the size reading does. */
 export function odooUsersCommand(instanceId: string): string[] {
   if (!INSTANCE_ID.test(instanceId)) throw new Error('Not an instance id');
   const role = `zill_${instanceId}`;
-  return [
-    'sudo',
-    '-n',
-    '-u',
-    role,
-    'psql',
-    '-X',
-    '-q',
-    '-t',
-    '-A',
-    '-v',
-    'ON_ERROR_STOP=1',
-    '-d',
-    role,
-    '-c',
-    USERS_QUERY,
-  ];
+  return ['sudo', '-n', '-u', role, ...psql('-d', role)];
 }
 
 interface Row {

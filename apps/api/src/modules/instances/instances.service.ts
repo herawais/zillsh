@@ -23,7 +23,7 @@ import { newBackupKey, notReady, storageOf } from '../backups/stores.js';
 import { loginRefusal, odooDown } from '../login-links/rules.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Run, Server } from '../servers/entities.js';
-import { supportsOf } from '../servers/not-a-cluster.js';
+import { noLoginLinks, supportsOf } from '../servers/not-a-cluster.js';
 import { Team } from '../teams/entities.js';
 import type { Role } from '../teams/roles.js';
 import type {
@@ -134,6 +134,7 @@ export class InstancesService {
       : null;
     if (!instance) throw new NotFoundException('Instance not found');
     const [card] = await this.cards([instance]);
+    const off = noLoginLinks(instance.server);
     const refusal = loginRefusal(
       instance,
       await odooDown(this.dataSource.manager, instance),
@@ -148,17 +149,14 @@ export class InstancesService {
       backupStorageId: instance.backupStorageId,
       managedConf: instance.managedConf,
       volumeGb: instance.volumeGb,
-      loginLinks: card.supports.loginLinks
-        ? {
-            available: refusal === null,
-            code: refusal?.code ?? null,
-            reason: refusal?.message ?? null,
-          }
-        : {
-            available: false,
-            code: null,
-            reason: `Login links need a server Zillsh reaches over SSH, and ${instance.server.name} is a cluster`,
-          },
+      loginLinks:
+        off === null
+          ? {
+              available: refusal === null,
+              code: refusal?.code ?? null,
+              reason: refusal?.message ?? null,
+            }
+          : { available: false, code: null, reason: off },
       ...(await this.updates.latest(instance)),
     };
   }
@@ -504,7 +502,7 @@ export class InstancesService {
           const server = await manager.findOneByOrFail(Server, {
             id: instance.serverId,
           });
-          if (!supportsOf(server.kind).keepOnRemoval)
+          if (!supportsOf(server).keepOnRemoval)
             throw new ConflictException(
               `${server.name} is a cluster, which can't keep the database or the filestore of a removed instance: take a final backup instead`,
             );

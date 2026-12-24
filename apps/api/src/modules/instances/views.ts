@@ -85,7 +85,7 @@ export function toInstanceDto(
     cpuPercent: usage?.cpuPercent ?? null,
     lastBackup: usage?.lastBackup ?? null,
     firstRepository: usage?.firstRepository ?? null,
-    supports: supportsOf(server.kind),
+    supports: supportsOf(server),
     metricsAvailable: server.facts?.metrics !== false,
     createdAt: instance.createdAt,
   };

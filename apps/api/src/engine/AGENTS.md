@@ -49,6 +49,7 @@ src/engine/
 │  ├─ cluster-instances.ts  carries out an instance's runs there, and puts interrupted ones right
 │  ├─ certificates.ts    what cert-manager says of the domains' certificates
 │  ├─ instance-pods.ts   InstancePods: an instance's log, a shell and commands in its Odoo pods
+│  ├─ mail-catcher.ts    MailCatcher: reads the cluster's caught mail, in Mailpit's pod
 │  ├─ pod-log.ts         a container's output as lines, pages and a search
 │  ├─ rights.ts          the chart's Role, as the engine needs it
 │  └─ checks.ts          the checks of "This cluster"
@@ -77,7 +78,7 @@ Tests live next to the code as `*.spec.ts`, including tests that run real playbo
 
 **Creating a server at a provider** (`server-create-cloud.spec.ts`) also needs `dc up -d --wait cloudserver`, the machine the fake Hetzner and DigitalOcean APIs create; without it that file is skipped. One machine exists at a time, and what a bootstrap installed stays in the container: for a fresh one, `dc up -d --wait --force-recreate cloudserver`.
 
-**The cluster** (`cluster-check.spec.ts`, `cluster-instance.spec.ts`, an instance's whole life there, `cluster-domains.spec.ts`, its domains and certificates, `cluster-backups.spec.ts`, its backups, restores and copies, and `cluster-tools.spec.ts`, its log, shell, metrics and sizes) needs `dc up -d --wait cluster testserver s3`; without the cluster those files are skipped.
+**The cluster** (`cluster-check.spec.ts`, `cluster-instance.spec.ts`, an instance's whole life there, `cluster-domains.spec.ts`, its domains and certificates, `cluster-backups.spec.ts`, its backups, restores and copies, `cluster-tools.spec.ts`, its log, shell, metrics and sizes, and `cluster-mail-login.spec.ts`, its caught mail and login links) needs `dc up -d --wait cluster testserver s3`; without the cluster those files are skipped.
 
 ## Using Kubernetes
 
@@ -98,19 +99,21 @@ Besides playbooks, `EngineModule` exports two ways to reach a server (contracts 
 
 **`InstancePods`** is the same for an instance in the cluster (contract for the api): `log()`, `download()`, `shell()` and `run(instance, ['psql', …])`, one fixed command in a running Odoo pod with its database's settings. It throws `NoPod` when none runs, and `ClusterError` when Kubernetes doesn't answer. Closing the connection of an exec does not end its command.
 
+**`MailCatcher`** is for the mail caught in the cluster (contract for the api): `get(url)`, what Mailpit's API answers, or null for its 404. Every instance's messages are there: the api checks the tag, as on a server. It throws `ClusterError` when no catcher runs or it doesn't answer.
+
 ## Configuration
 
 The engine reads its environment only in `engine.config.ts`:
 
-| Variable                | Meaning                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `REDIS_URL`             | BullMQ's Redis                                                                                                            |
-| `ZILL_ANSIBLE_DIR`      | The folder holding `ansible.cfg` and `playbooks/`: `infra/ansible` in the repo, wherever the image puts it in production  |
-| `ZILL_PLAYBOOK_TIMEOUT` | Seconds before a playbook run is killed. Default 3600: a first deploy on a busy server can build packages for 30 minutes |
-| `ZILL_ENGINE_WORKERS`   | `false` turns off job processing and the startup sweep in this process. Default `true`. The API's tests set it to `false` |
-| `ZILL_ODOO_SOURCE_URL`  | Optional, unset in production: where Odoo's code is cloned from in place of GitHub, passed as `zill_odoo_repo`. An `https://`, `http://` or `git://` URL without a user name, password, query or fragment |
-| `ZILL_RELEASE_MIRROR`   | Optional, unset in production: a base URL in place of `https://github.com` for the release files, passed as `zill_release_mirror`. An `https://` or `http://` URL, same rules; a final slash is dropped |
-| `ZILL_PACKAGE_INDEX_URL` | Optional, unset in production: a package index in place of PyPI for the builds of instances in the cluster, given to pip and uv. An `https://` or `http://` URL, same rules |
+| Variable                 | Meaning                                                                                                                                                                                                   |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `REDIS_URL`              | BullMQ's Redis                                                                                                                                                                                            |
+| `ZILL_ANSIBLE_DIR`       | The folder holding `ansible.cfg` and `playbooks/`: `infra/ansible` in the repo, wherever the image puts it in production                                                                                  |
+| `ZILL_PLAYBOOK_TIMEOUT`  | Seconds before a playbook run is killed. Default 3600: a first deploy on a busy server can build packages for 30 minutes                                                                                  |
+| `ZILL_ENGINE_WORKERS`    | `false` turns off job processing and the startup sweep in this process. Default `true`. The API's tests set it to `false`                                                                                 |
+| `ZILL_ODOO_SOURCE_URL`   | Optional, unset in production: where Odoo's code is cloned from in place of GitHub, passed as `zill_odoo_repo`. An `https://`, `http://` or `git://` URL without a user name, password, query or fragment |
+| `ZILL_RELEASE_MIRROR`    | Optional, unset in production: a base URL in place of `https://github.com` for the release files, passed as `zill_release_mirror`. An `https://` or `http://` URL, same rules; a final slash is dropped   |
+| `ZILL_PACKAGE_INDEX_URL` | Optional, unset in production: a package index in place of PyPI for the builds of instances in the cluster, given to pip and uv. An `https://` or `http://` URL, same rules                               |
 
 `compose.dev.yml` sets all three to its mirror service, for `api` and `dev`. Empty is unset.
 

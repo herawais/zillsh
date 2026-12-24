@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import type {
   KubernetesObject,
   V1Container,
+  V1Deployment,
   V1Job,
   V1PodSpec,
   V1Volume,
@@ -13,6 +14,7 @@ import type { ObjectRef, Plain } from './cluster-client.js';
 import {
   GEVENT_PORT,
   HTTP_PORT,
+  type Mail,
   MAIL_GUARD,
   nginxSite,
   type OdooConf,
@@ -20,6 +22,7 @@ import {
   SITE_PORT,
   type SiteDomain,
 } from './instance-files.js';
+import { CATCHER } from './mail-catcher.js';
 import { MANAGED, restrictedPod } from './pods.js';
 
 export const INSTANCE = 'zillsh/instance';
@@ -27,6 +30,9 @@ export const INSTANCE = 'zillsh/instance';
 export const RUN = 'zillsh/run';
 /** `odoo`, `nginx`, or `job`: a run's Jobs and what they read, gone when it ends. */
 export const PART = 'zillsh/part';
+/** On Odoo's pods whose mail the catcher gets: `caught`. */
+const MAIL = 'zillsh/mail';
+const GUARD = 'mail-guard';
 
 /** Every kind an instance has objects of, in an order they can be deleted in. */
 export const KINDS = [
@@ -69,6 +75,7 @@ export const refs = (id: string) => ({
   nginx: kubernetes('apps/v1', 'Deployment', nameOf(id, 'nginx')),
   password: kubernetes('v1', 'Secret', nameOf(id, 'password')),
   mail: kubernetes('networking.k8s.io/v1', 'NetworkPolicy', nameOf(id, 'mail')),
+  mailGuard: kubernetes('v1', 'ConfigMap', nameOf(id, GUARD)),
 });
 
 /** The database a run fills beside the one in use: `zill_k3x9m2pa_1f0c2a9b`. */
@@ -101,8 +108,18 @@ export const tlsNameOf = (instanceId: string, domain: string) =>
 /** The part of an instance that its pods depend on. */
 export interface PodsOf {
   id: string;
-  production: boolean;
+  mail: Mail;
   release: { name: string; arch: string };
+}
+
+/**
+ * What becomes of the mail of the pods a Deployment of Odoo makes. By the
+ * pods themselves, not by the record, which a run may not have followed yet.
+ */
+export function mailOf({ spec }: V1Deployment): Mail {
+  const { metadata, spec: pod } = spec!.template;
+  if (pod?.volumes?.some(({ name }) => name === GUARD)) return 'blocked';
+  return metadata?.labels?.[MAIL] === 'caught' ? 'caught' : 'sent';
 }
 
 const secretVolume = (name: string, secretName: string): V1Volume => ({
@@ -136,6 +153,10 @@ export class InstanceObjects {
         ...(part && { [PART]: part }),
       },
     };
+  }
+
+  private get guard() {
+    return nameOf(this.instanceId, GUARD);
   }
 
   /** Names a run's own objects: `zill-k3x9m2pa-build-1f0c2a9b`. */
@@ -194,7 +215,7 @@ export class InstanceObjects {
 
   /**
    * Nothing reaches the instance's pods, but Nginx anybody, and Odoo its own
-   * Nginx. Off production, its pods also reach no mail port (`noMail`).
+   * Nginx. Off production, its pods also reach no mail server (`noMail`).
    */
   policies(): KubernetesObject[] {
     const policy = (part: string | undefined, spec: object) =>
@@ -233,13 +254,14 @@ export class InstanceObjects {
     ];
   }
 
-  /** Every port but those of mail: 25, 465, 587 and 2525. */
+  /** Every port but those of mail, 25, 465, 587, 1025 and 2525; of these, the mail catcher's own. */
   noMail(): KubernetesObject {
     const ports = [
       [1, 24],
       [26, 464],
       [466, 586],
-      [588, 2524],
+      [588, 1024],
+      [1026, 2524],
       [2526, 65535],
     ].map(([port, endPort]) => ({ protocol: 'TCP', port, endPort }));
     return {
@@ -251,13 +273,17 @@ export class InstanceObjects {
         policyTypes: ['Egress'],
         egress: [
           { ports: [...ports, { protocol: 'UDP', port: 1, endPort: 65535 }] },
+          {
+            to: [{ podSelector: { matchLabels: CATCHER.labels } }],
+            ports: [{ protocol: 'TCP', port: CATCHER.port }],
+          },
         ],
       },
     } as KubernetesObject;
   }
 
   mailGuard(): KubernetesObject {
-    return this.configMap(nameOf(this.instanceId, 'mail-guard'), undefined, {
+    return this.configMap(this.guard, undefined, {
       'sitecustomize.py': MAIL_GUARD,
     });
   }
@@ -590,7 +616,12 @@ export class InstanceObjects {
         replicas,
         // Nginx knows the new pod by then.
         minReadySeconds: 10,
-        labels: { [RUN]: this.runId },
+        labels: {
+          [RUN]: this.runId,
+          // Without it, a pod that sends and one whose mail is caught would look
+          // the same to Kubernetes, and one could stay in the other's place.
+          ...(of.mail === 'caught' && { [MAIL]: of.mail }),
+        },
       },
     );
   }
@@ -603,14 +634,9 @@ export class InstanceObjects {
           { name: 'release', emptyDir: {} },
           this.volumeOfPod(),
           secretVolume('odoo-conf', this.ofRun('odoo')),
-          ...(of.production
-            ? []
-            : [
-                {
-                  name: 'mail-guard',
-                  configMap: { name: nameOf(this.instanceId, 'mail-guard') },
-                },
-              ]),
+          ...(of.mail === 'blocked'
+            ? [{ name: GUARD, configMap: { name: this.guard } }]
+            : []),
         ],
         {
           init: [
@@ -647,17 +673,17 @@ export class InstanceObjects {
             },
           },
         },
-        ...(of.production
-          ? []
-          : [{ name: 'PYTHONPATH', value: '/run/zillsh/mail-guard' }]),
+        ...(of.mail === 'blocked'
+          ? [{ name: 'PYTHONPATH', value: '/run/zillsh/mail-guard' }]
+          : []),
       ],
       volumeMounts: [
         mount('release', '/release'),
         onVolume('data', false),
         mount('odoo-conf', '/run/zillsh/odoo'),
-        ...(of.production
-          ? []
-          : [mount('mail-guard', '/run/zillsh/mail-guard')]),
+        ...(of.mail === 'blocked'
+          ? [mount(GUARD, '/run/zillsh/mail-guard')]
+          : []),
       ],
     };
   }

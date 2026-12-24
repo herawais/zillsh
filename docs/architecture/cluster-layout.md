@@ -23,14 +23,16 @@ kubectl -n zillsh-instances get all,ingress,pvc,secret,configmap,networkpolicy,d
 | `zill-<id>` | **The Ingress**, which sends every domain to Nginx, with the chart's class and annotations |
 | `zill-<id>-tls-<hash>` | One domain's certificate and key (`Secret`), and its `Certificate`: [cert-manager's](#domains-and-https). The Secret has none of the labels |
 | `zill-<id>`, `-odoo`, `-nginx` | **Network policies**: nothing reaches the instance's pods, but anybody Nginx, and Odoo only its own Nginx |
-| `zill-<id>-mail`, `-mail-guard` | Off production only: what keeps mail in, below |
+| `zill-<id>-mail` | Off production only: the [network policy](#mail-off-production) that lets mail go to the mail catcher alone |
+| `zill-<id>-mail-guard` | Only where there is no mail catcher: a `ConfigMap` that keeps Odoo from sending mail |
 | `zill-<id>-<step>-<run>` | A run's Jobs with the `ConfigMap` and `Secret` they read: `build`, `database`, `backup`, `restore`, `copy`, `delete-filestores`. Gone when the run ends |
 | `zill-export-<run>` | The Job of a backup's zip, which is of no instance: only `zillsh/run` and `zillsh/part=job` are on it |
 
 - **Every pod** meets the `restricted` standard, runs as user 1000 with a read-only root, and has no Kubernetes token.
 - **Odoo's pod** first unpacks the release to its own disk. It may use 2 GB of memory, as on a server, and runs only on nodes with the processor its release was built on. It leaves a node that stops answering after 30 seconds.
 - **Nginx** serves what a server's site does, but not certificates, which are the Ingress's. It asks the DNS for Odoo's pods, gives up on one after 2 seconds and tries another. What the Ingress says of the visitor's address and scheme counts.
-- **`odoo.conf`** has Zillsh's lines, then the instance's own, as on a server. There are no login lines yet (M33).
+- **`odoo.conf`** has Zillsh's lines, then the instance's own, as on a server. Zillsh's have the [login lines](playbook-contract.md#login-links) too, always.
+- **Login links** are a server's, checked by the same `zillsh_login`. A link names the database the record has, so one made before a restore doesn't work after it. The file of used links is `/data/zillsh_login_nonces`, on the volume, so every pod of the instance sees it, and one lock covers them: without file locks that work, the API makes no links. In Nginx, `/zillsh/login` is in no log. The Ingress controller's own log is the operator's ([docs/kubernetes.md](../kubernetes.md#5-ingress-and-network)).
 - **In Zillsh's database,** `instances.cluster` holds the release that runs, the commits and requirements it was built from, Odoo's commit, and the git hosts' keys. `instances.database_name` is the database, null for `zill_<id>`.
 
 ## What a run does
@@ -104,7 +106,7 @@ An instance's domains ([decision 0009](../decisions/0009-domains.md)) are all in
 
 ## Seeing into it
 
-Logs, the web shell, metrics and sizes (T-140) come from Odoo's pods, those with `zillsh/part=odoo`, with the chart's Role and nothing installed in them:
+Logs, the web shell, metrics, sizes (T-140) and Odoo's users, for login links, come from Odoo's pods, those with `zillsh/part=odoo`, with the chart's Role and nothing installed in them:
 
 | What | How |
 |---|---|
@@ -118,18 +120,25 @@ Logs, the web shell, metrics and sizes (T-140) come from Odoo's pods, those with
 - **The password** stays in the pod's own `PGPASSWORD`: no command has it as an argument.
 - **If Zillsh is killed,** a shell stays in its pod until the pod goes. Stopping Zillsh in order ends them all.
 
-## No mail off production
+## Mail off production
 
-A server hands such an instance's mail to its mail catcher. The cluster gets one with M33; until then **an instance that isn't Production can't send mail at all**:
+Each run gives Odoo's pods one of three ways with mail, and an old pod keeps its own until a new one has taken its place:
 
-1. **In Python:** its pods run a `sitecustomize.py` that makes every `smtplib` connection fail, on any port. Odoo sends all its mail through `smtplib`, so this covers `odoo.conf` and the mail servers recorded in the database. Odoo shows the reason: "Zillsh sends no mail from this instance, because it is not marked Production".
-2. **On the network:** its pods reach no port 25, 465, 587 or 2525, for code that goes around the first.
+| Way | When | What the pods have |
+|---|---|---|
+| Sent | Production | The instance's own `smtp_*` settings, and no `zill-<id>-mail` |
+| Caught | Off production | In `odoo.conf`, the [mail catcher](#the-mail-catcher) as the mail server and `zill_<id>` as its user, so each message has the instance's tag. The pods' label `zillsh/mail=caught` |
+| Blocked | Off production, in a cluster without the mail catcher, as with an older chart | `zill-<id>-mail-guard`: a `sitecustomize.py` that makes every `smtplib` connection fail. The run's log says to upgrade the chart |
 
-Neither stops a module that sends mail through a provider's web API. Nor does a server.
+- **On the network,** caught or blocked, the pods reach no port 25, 465, 587, 1025 or 2525, but the mail catcher's 1025. So mail doesn't leave through a mail server recorded in the database either, unless that listens on another port. A module that sends mail through a provider's web API isn't stopped. Nor is it on a server.
+- **The order:** off production, a run first applies the network policy, then `odoo.conf`, then starts pods. The policy goes only in a run for Production. If such a run then fails and the old pod stays, the policy comes back.
+- **An instance from before the mail catcher** is blocked until its next update, settings change, restart, start or restore, and caught from then on. That run also deletes the mail server `invalid` that Odoo's `neutralize` had added to its data, or Odoo would go on using it.
+- **Settings that are undone** put back the pod as it was, so one that was blocked stays blocked.
+- **An `smtp_*` setting** of the instance's own is left out off production, as on a server.
 
 ## The mail catcher
 
-The chart runs one Mailpit in the instances' namespace, for all instances ([`mailpit.yaml`](../../infra/helm/zillsh/templates/mailpit.yaml), T-139). It is platform's; **no instance sends to it yet.** The version and the options are [a server's](server-layout.md), without reverse DNS lookups, since its pod reaches no DNS.
+The chart runs one Mailpit in the instances' namespace, for all instances ([`mailpit.yaml`](../../infra/helm/zillsh/templates/mailpit.yaml), T-139). It is platform's. The version and the options are [a server's](server-layout.md), without reverse DNS lookups, since its pod reaches no DNS.
 
 | What | Name |
 |---|---|
@@ -139,8 +148,8 @@ The chart runs one Mailpit in the instances' namespace, for all instances ([`mai
 | Its API | `http://127.0.0.1:8025/api/v1`, inside the pod only |
 
 - **The tag:** any SMTP user and password are accepted, and the user becomes the message's tag. As on a server, nothing checks that the user is the sender's own.
-- **Who reaches it:** SMTP, any pod with the label `zillsh/instance`; its ports for mail that are closed off production don't include 1025. Nothing reaches its API, and its pod reaches nothing.
-- **Reading it** is a command in the pod, with the Role's `pods/exec`. The image has BusyBox's `wget`, and no `curl`:
+- **Who reaches it:** SMTP, any pod with the label `zillsh/instance`. Nothing reaches its API, and its pod reaches nothing.
+- **Reading it** is a command in the pod, with the Role's `pods/exec`. All instances' messages are there, so the API gives an instance only those with its own tag. The image has BusyBox's `wget`, and no `curl`:
 
   ```sh
   wget -qO- -T 10 'http://127.0.0.1:8025/api/v1/search?query=tag%3Azill_k3x9m2pa&limit=100'

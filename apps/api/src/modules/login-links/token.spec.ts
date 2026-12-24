@@ -28,6 +28,7 @@ const VECTOR_TOKEN =
   'eyJpIjoiazN4OW0ycGEiLCJkIjoiemlsbF9rM3g5bTJwYSIsImwiOiJhZG1pbiIsImUiOjE3OTg3NjE2MDAsIm4iOiJBQUVDQXdRRkJnY0lDUW9MREEwT0R3In0.H8awSuYkxgmdyeTOgy40GLPO0tBKtyH1AJvoxdDXDDYLlSssAFrgx_hmCpUppH4MqJcnpUn15jEB1nHa7YzJAQ';
 const VECTOR_CLAIMS = {
   instanceId: 'k3x9m2pa',
+  database: 'zill_k3x9m2pa',
   login: 'admin',
   expiresAt: 1798761600,
   nonce: 'AAECAwQFBgcICQoLDA0ODw',
@@ -68,8 +69,8 @@ describe('login tokens', () => {
 
   it('makes claims that expire 60 s from now, with a fresh 16-byte nonce', () => {
     const now = Date.UTC(2026, 11, 17, 12, 0, 0, 750);
-    const a = newClaims('k3x9m2pa', 'admin', now);
-    const b = newClaims('k3x9m2pa', 'admin', now);
+    const a = newClaims('k3x9m2pa', 'zill_k3x9m2pa', 'admin', now);
+    const b = newClaims('k3x9m2pa', 'zill_k3x9m2pa', 'admin', now);
     expect(a.expiresAt).toBe(Math.floor(now / 1000) + LINK_LIFETIME);
     expect(LINK_LIFETIME).toBe(60);
     expect(a.nonce).toMatch(/^[A-Za-z0-9_-]{22}$/);
