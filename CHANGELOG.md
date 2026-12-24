@@ -20,6 +20,7 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 - **With Docker, Zillsh's Redis asks for a password.** The installer and the dashboard's updater add it by themselves. If you keep `.env` by hand, add `REDIS_PASSWORD` (`openssl rand -hex 32`) before you upgrade.
 - **Zillsh's own address** is refused as an instance's host name or domain.
 - **Changes come from the dashboard's own pages only,** and no other site can show the dashboard inside a frame. Webhooks and scripts are unaffected.
+- **Behind a proxy of your own,** pass the `Host` header on, as the installer's Nginx and Caddy do. If the proxy changes it, logins and changes work only at `ZILL_PUBLIC_URL`'s address.
 
 ### Fixed
 
