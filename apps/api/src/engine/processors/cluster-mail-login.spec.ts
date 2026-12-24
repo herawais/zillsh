@@ -142,11 +142,11 @@ describe.runIf(reachable)('mail and login links in the cluster', () => {
       .set('Cookie', owner)
       .send({ production: on })
       .expect(200);
-    const [{ id }] = await db.query(
-      `SELECT id FROM runs WHERE instance_id = $1 ORDER BY created_at DESC LIMIT 1`,
+    const [{ run_id }] = await db.query(
+      `SELECT run_id FROM updates WHERE instance_id = $1 ORDER BY created_at DESC LIMIT 1`,
       [shop.id],
     );
-    await ended(id as string);
+    await ended(run_id as string);
   };
   const restart = async (id: string) =>
     ended((await post(`/instances/${id}/restart`)).runId as string);
@@ -215,7 +215,12 @@ describe.runIf(reachable)('mail and login links in the cluster', () => {
     return { host, path: `${pathname}${search}` };
   };
   /** Opens a link twice at once, and once more: one of these logs in. */
-  const logsInOnce = async (id: string) => {
+  const logsInOnce = async ({ id, hostname }: Created['instance']) => {
+    // Nginx takes a few seconds to know a pod that came after a Stop.
+    await vi.waitFor(
+      async () => expect((await page(hostname, '/web/login')).status).toBe(200),
+      { timeout: 30_000, interval: 500 },
+    );
     const { host, path } = await link(id);
     const both = await Promise.all([page(host, path), page(host, path)]);
     const [first, second] = both.sort((a, b) => a.status - b.status);
@@ -419,7 +424,7 @@ describe.runIf(reachable)('mail and login links in the cluster', () => {
       expect(await users()).toContainEqual(
         expect.objectContaining({ login: 'admin', kind: 'internal' }),
       );
-      await logsInOnce(shop.id);
+      await logsInOnce(shop);
       await collect(shop.id);
 
       const backup = (await post(`/instances/${shop.id}/backups`)) as {
@@ -445,7 +450,7 @@ describe.runIf(reachable)('mail and login links in the cluster', () => {
       expect(now).toMatch(/^zill_\w{8}_\w{8}$/);
 
       expect(await users()).toHaveLength(1);
-      await logsInOnce(shop.id);
+      await logsInOnce(shop);
       // Neutralized by the restore, and still caught.
       expect((await send(shop.id, 'After the restore')).sent).toBe(true);
       expect((await subjects(shop.id))[0]).toBe('After the restore');
