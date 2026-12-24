@@ -197,6 +197,19 @@ export class ClusterInstances implements OnModuleDestroy {
       await clearJobs(cluster, this.timing, EXPORTS).catch(reached);
       return this.export(cluster, runId, vars as unknown as Vars, line);
     }
+    // A run is one instance's, by Zillsh's own records: its variables must
+    // name the same one.
+    const [recorded] = (await this.dataSource.query(
+      `SELECT ${INSTANCE_OF_RUN} AS instance_id FROM runs r WHERE r.id = $1`,
+      [runId],
+    )) as { instance_id: string | null }[];
+    if (
+      !recorded?.instance_id ||
+      recorded.instance_id !== vars.zill_instance_id
+    )
+      throw new CheckFailed(
+        `Run ${runId} isn't a run of this instance: nothing was changed`,
+      );
     const carry = await this.carrier(
       vars as unknown as Vars,
       runId,
