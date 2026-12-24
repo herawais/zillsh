@@ -30,5 +30,11 @@ RUN printf '%s\n' \
       'PermitRootLogin no' \
     > /etc/ssh/sshd_config.d/zill.conf
 
+# This privileged container shares the kernel's list of program emulators (binfmt_misc)
+# with all of Docker. At its start and its stop, systemd would empty the list, and no
+# amd64 container on an arm64 machine could start a program any more. Without the mount
+# it can't: at a stop it empties the list only where that is mounted.
+RUN systemctl mask systemd-binfmt.service proc-sys-fs-binfmt_misc.automount proc-sys-fs-binfmt_misc.mount
+
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]

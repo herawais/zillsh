@@ -86,6 +86,6 @@ Also checked:
 - Mailpit pulled by its digest into a cluster, on amd64, or on a network other than k3s's; an eviction at 1 GB.
 - `rights.spec.ts`: neither the Role nor `rights.ts` changed.
 
-### Found, not changed
+### Found, and fixed by the coordinator
 
-- **Starting `testserver` seems to turn off amd64 emulation for all of Docker.** Within seconds of `odoo-test.sh` starting it, an unrelated amd64 container on the same arm64 Mac could run no new program (`exec format error`), and the list of emulators, `/proc/sys/fs/binfmt_misc`, was empty. The likely cause is systemd's `systemd-binfmt.service` in that privileged container, which doesn't mask it; this was not proven. If so, masking it in `testserver.Dockerfile`, whose image `cloudserver` uses too, would be a small platform task.
+- **Starting `testserver` turned off amd64 emulation for all of Docker.** The privileged container shares the kernel's list of emulators, `/proc/sys/fs/binfmt_misc`. Ubuntu's Python brings an entry for it, so systemd mounted the list and set it up anew at every start, without Docker's own entries; at a stop, systemd empties it where it is mounted. An unrelated amd64 container on the same arm64 Mac could then start no program (`exec format error`) until Docker restarted. `testserver.Dockerfile` now masks the service and both mounts, for `cloudserver` and the installer test too. Checked: all three masked, nothing mounted in a running test server. Not yet seen: that Docker's entries survive its start and stop, as the list was already empty.
