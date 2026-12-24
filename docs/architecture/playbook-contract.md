@@ -395,7 +395,7 @@ The list holds `zill_hostname`, the main domain, with `redirect: false`. Its ord
 - **certbot renews** every `http` domain's certificate on its own timer. A `cloudflare` domain's is renewed only by `zill_renew`, until an `http` renewal puts it back on the timer.
 - **Without `letsencrypt`,** nothing is asked for or renewed, the site serves every domain over HTTP, and each reports `none`. Certificates already there stay, unused.
 
-**Removed domains:** `instance_deploy` and `instance_domains` record the instance's domains in its home, `domains.txt`. A name there that `zill_domains` no longer lists is a removed domain: once the site is loaded without it, its certificate is deleted (`certbot delete`), with or without `letsencrypt`. A domain that another Zillsh site on the server names has moved to that instance, so its certificate stays. A deletion that fails doesn't fail the run: the name stays in `domains.txt`, and the next run tries again.
+**Removed domains:** `instance_deploy` and `instance_domains` record the instance's domains in its home, `domains.txt`. A name there that `zill_domains` no longer lists is a removed domain: once the site is loaded without it, its certificate is deleted (`certbot delete`), with or without `letsencrypt`. A domain that another site in `/etc/nginx/sites-available` names keeps its certificate: it has moved to that instance, or the site is the server's own, such as Zillsh's dashboard. A deletion that fails doesn't fail the run: the name stays in `domains.txt`, and the next run tries again.
 
 **The result's `domains`:** one object per domain, in the order of `zill_domains`:
 
@@ -427,7 +427,7 @@ Variables:
 | Variable | Example | Meaning |
 |---|---|---|
 | `zill_instance_id` | `k3x9m2pa` | The instance to remove |
-| `zill_hostname` | `main-addons.zill.test` | Its host name. Its certificate is deleted if it has one, and so is every certificate of a domain in the instance's `domains.txt`, except a domain another Zillsh site names |
+| `zill_hostname` | `main-addons.zill.test` | Its host name. Its certificate is deleted if it has one, and so is every certificate of a domain in the instance's `domains.txt`, except a domain another site names |
 | `zill_keep_database` | `false` | Optional, `false` without it: `true` keeps the database, see below |
 | `zill_keep_filestore` | `false` | Optional, `false` without it: `true` keeps the filestore, see below |
 
