@@ -117,8 +117,8 @@ Percent-encode special characters in the passwords.
 Zillsh can run Odoo instances in the cluster it runs on, beside the ones on your servers ([decision 0017](decisions/0017-instances-in-a-cluster.md)). **This is a preview, off by default.** It is being built release by release:
 
 - **What works:** you create, update, configure, restart, stop, start and remove an instance in the dashboard, as on a server, with your own repositories. It has up to 20 domains, with redirects and, through cert-manager, HTTPS. It is backed up by hand and by the schedule, restored, and copied, and a new one can start from a backup of your team, a server's too: that is how to move an instance here.
-- **What comes later:** logs, the web shell, metrics, caught mail and "Log in as", then several pods per instance, for scaling and failover. The dashboard leaves out what an instance in the cluster doesn't have yet.
-- **Mail:** only an instance marked Production can send any. For the others there is no Mail tab yet that would catch it.
+- **What comes later:** several pods per instance, for scaling and failover. The dashboard leaves out what an instance in the cluster doesn't have yet.
+- **Mail:** only an instance marked Production sends any. The others' goes to the [mail catcher](#the-mail-catcher). An instance made by an earlier release can't send any at all until its next update or restart.
 - **Removing an instance** deletes its database and files; unlike on a server, neither can be kept aside. A final backup can go first.
 
 Back up what you can't lose, to a storage outside the cluster.
@@ -174,7 +174,7 @@ Each instance has one volume, mounted by its pods on several nodes at once. That
 
 - **Failover is only as good as this storage.** If it is one NFS server, every instance stops when that server does.
 - **Odoo runs as user and group 1000, which must be able to write to a new volume's top folder.** Many classes see to it through the pod's `fsGroup`. NFS ignores `fsGroup`: there, the class must make each volume's folder writable for user 1000, by its owner or its mode. The provisioner has a setting for it, for example `mountPermissions: "0777"` for the NFS CSI driver.
-- **File locks must work between nodes.** Login links need them; NFS 4 has them.
+- **File locks must work between nodes.** NFS 4 has them. Login links ("Log in as") need them, and are off when the check of the cluster finds that they don't work. Once they do, check the cluster again.
 - **To the storage, all instances are one user.** Every pod of every instance runs as user 1000, and with most NFS classes each volume is a folder of one export. NFS knows a client by its address and by the user it names, and a pod's connection arrives from its node's address: NFS itself can't tell one instance from another. Either use a class that gives each volume a credential or an export of its own, as CephFS does through its CSI driver, or refuse the instances' pods the way to the storage server with a rule of your network's own that can deny, as Calico's and Cilium's can. A plain `NetworkPolicy` can't: Zillsh's own lets these pods out, and policies only add up.
 - **Deleting an instance deletes its volume,** if the class's `reclaimPolicy` is `Delete`.
 
@@ -182,7 +182,7 @@ Each instance has one volume, mounted by its pods on several nodes at once. That
 
 ### 5. Ingress and network
 
-- **An Ingress controller,** which sends each instance's domain to it.
+- **An Ingress controller,** which sends each instance's domain to it. If it logs requests, leave the queries of `/zillsh/login` out: they hold login links, each valid once and for 60 seconds.
 - **[cert-manager](https://cert-manager.io) 1.12 or later,** for HTTPS. See [below](#https-for-instances).
 - **A network that enforces network policies,** such as Calico or Cilium. Zillsh uses policies to keep instances apart. On a network that ignores them, nothing warns you, and instances' pods can reach each other.
 - **A way out to your backup storages:** the instances' pods write backups to them directly, over HTTPS to S3, or over SSH to an SFTP server or a folder on one of your servers. In that server's firewall, allow the cluster's nodes to connect to its SSH port.
@@ -236,6 +236,8 @@ kubectl -n zillsh-instances patch serviceaccount default \
 The chart also starts one [Mailpit](https://mailpit.axllent.org) in the instances' namespace, to catch the mail of instances that aren't marked Production. Instances' pods can only send to it: nothing reaches its messages over the network, and it can't send any on. Zillsh reads them with a command in its pod.
 
 **Caught mail is kept in that pod only,** the newest 500 messages of all instances together. It is gone when the pod is replaced: when its node is drained or dies, or when an upgrade brings a new Mailpit. It may use 512 MB of memory and 1 GB of the node's disk.
+
+**Without it,** as with a chart older than Zillsh, instances that aren't marked Production can't send mail at all, and their runs' logs say so. After an upgrade, restart them.
 
 ### 7. Add the cluster
 

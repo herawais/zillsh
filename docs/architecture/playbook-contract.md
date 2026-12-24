@@ -354,7 +354,7 @@ zillsh_instance_id = <zill_instance_id>
 
 **The link:** `GET https://<main domain>/zillsh/login?token=<payload>.<signature>` (`http://` without a certificate). Both parts are base64url without padding:
 
-- **`payload`:** a JSON object, as UTF-8: `i`, the instance's id; `d`, its database (`zill_<id>`); `l`, the user's login; `e`, the expiry in Unix seconds, a whole number, 60 s after signing; `n`, the nonce, 16 to 64 of `A-Z a-z 0-9 _ -` (Zillsh sends 16 random bytes in base64url). Other keys are ignored.
+- **`payload`:** a JSON object, as UTF-8: `i`, the instance's id; `d`, its database (`zill_<id>`; in the cluster, the one [its record names](cluster-layout.md#its-data)); `l`, the user's login; `e`, the expiry in Unix seconds, a whole number, 60 s after signing; `n`, the nonce, 16 to 64 of `A-Z a-z 0-9 _ -` (Zillsh sends 16 random bytes in base64url). Other keys are ignored.
 - **`signature`:** Ed25519 over exactly the payload's bytes, 64 bytes.
 
 The module checks, in order, answering 403 at the first that fails: the method is `GET`; `odoo.conf` has both keys; the token is at most 2048 characters, of two base64url parts; the signature, before anything is read from the payload; the payload is an object with those types; `i` is `zillsh_instance_id`; `d` is the database it serves; `n`'s form; `e` plus 30 s of clock skew is not past; `e` is at most 90 s ahead (60 plus the skew); then it records `n`, refusing one already used; then the user, by exact login, must exist, be active, and be neither public nor the system user (`__system__`, id 1). Portal users may log in.

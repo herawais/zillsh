@@ -198,7 +198,7 @@ The role needs CONNECT on the database `postgres` too, which Odoo opens at start
 
 ### Commands in its container
 
-What Zillsh runs there with `pods/exec`, as user 1000 like Odoo: `bash`, the user's own shell, with `less`, `ps`, `git` and `stty`; `psql`, `pg_dump` and the rest of Postgres 18's client tools; `du`. There is no editor. `/release` is read-only; `/data` and `/tmp` aren't.
+What Zillsh runs there with `pods/exec`, as user 1000 like Odoo: `bash`, the user's own shell, with `less`, `git` and `stty`; `psql`, `pg_dump` and the rest of Postgres 18's client tools; `du`, `ionice`, `pkill` and `ps`. There is no editor. `/release` is read-only; `/data` and `/tmp` aren't.
 
 `psql` needs `PGHOST`, `PGUSER` and `PGDATABASE`, or the same as arguments. `PGPASSWORD` is in the container's environment when the engine sets it there; otherwise only `odoo.conf` has the password. Odoo's own shell, with the file `run` wrote:
 
