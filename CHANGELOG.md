@@ -16,6 +16,10 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 - **A certificate's error** on the Domains tab opens in full, on phones too.
 - **Check DNS** accepts internal addresses, such as 10.x and 192.168.x, for an instance in the cluster.
+- **Only the account that set Zillsh up** can add "This server" or "This cluster". One already added stays as it is.
+- **With Docker, Zillsh's Redis asks for a password.** The installer and the dashboard's updater add it by themselves. If you keep `.env` by hand, add `REDIS_PASSWORD` (`openssl rand -hex 32`) before you upgrade.
+- **Zillsh's own address** is refused as an instance's host name or domain.
+- **Changes come from the dashboard's own pages only,** and no other site can show the dashboard inside a frame. Webhooks and scripts are unaffected.
 
 ### Fixed
 
