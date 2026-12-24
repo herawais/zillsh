@@ -83,11 +83,11 @@ class LogDto {
 
   @ApiProperty({
     type: [String],
-    nullable: true,
+    required: false,
     description:
-      'In the cluster, the pods the log was read from: that of a pod that was replaced or stopped is gone. Empty when there is none. Null on a server, which keeps its journal',
+      'In the cluster only, the pods the log was read from: that of a pod that was replaced or stopped is gone. Empty when there is none.',
   })
-  pods: string[] | null;
+  pods?: string[];
 }
 
 class LogQuery {

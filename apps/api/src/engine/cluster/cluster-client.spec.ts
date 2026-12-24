@@ -151,4 +151,24 @@ describe("Kubernetes's answers that come as a stream", () => {
       pods: ['breaks', 'works'],
     });
   });
+
+  it('a download stops before the line that passes its limit', async () => {
+    const pods = new InstancePods(client);
+    const download = async (maxBytes: number) => {
+      let text = '';
+      const out = new Writable({
+        write(chunk: Buffer, _encoding, done) {
+          text += chunk.toString();
+          done();
+        },
+      });
+      return {
+        ...(await pods.download('leaving1', 60, out, { maxBytes })),
+        text,
+      };
+    };
+    const line = '2026-12-24T10:00:01+00:00 works odoo[1]: fine\n';
+    expect(await download(line.length)).toEqual({ cut: false, text: line });
+    expect(await download(line.length - 1)).toEqual({ cut: true, text: '' });
+  });
 });

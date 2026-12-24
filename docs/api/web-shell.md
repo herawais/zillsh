@@ -21,7 +21,7 @@ The browser's `EventSource` sends cookies on the same origin, so `new EventSourc
 
 The instance's Odoo service journal (`zill-odoo@<id>`), read with `journalctl` over SSH. Every role may read it.
 
-`GET /log` returns `{ "lines": [...], "cursor": "s=…" | null, "pods": null }`, oldest line first, as `journalctl -o short-iso` prints them; a multi-line entry keeps its indented lines after it. Poll it to follow the log (open decision 22). Its parameters, each optional (T-089):
+`GET /log` returns `{ "lines": [...], "cursor": "s=…" | null }`, oldest line first, as `journalctl -o short-iso` prints them; a multi-line entry keeps its indented lines after it. Poll it to follow the log (open decision 22). Its parameters, each optional (T-089):
 
 | Parameter | What |
 |---|---|
@@ -41,7 +41,7 @@ An instance in the cluster (T-140) has the same endpoints, answers, roles and li
 
 **Log**, from the instance's Odoo pods:
 
-- **`pods`** names the pods it was read from. A pod's log goes with the pod: a restart, an update or a Stop starts it anew. An empty list means that no pod is there, so no log either. On a server it is null.
+- **`pods`**, which a server's answer doesn't have, names the pods it was read from. A pod's log goes with the pod: a restart, an update or a Stop starts it anew. An empty list means that no pod is there, so no log either.
 - **`lines`** have the same form, with the pod's name in place of the host. A container that restarted in its pod also gives the log it ended with; the one before that is gone. Kubernetes keeps about 10 MB of each.
 - **`cursor`** is `t=<time>`, only good for the cluster; a journal's cursor there, or this one on a server, is a 400. Pages go by time, across pods: no line is twice, none is missing. Lines of one very time stay together, so a page can hold a few more than asked. One with very long lines holds fewer, and still has a cursor.
 - **`grep`** is plain text, not a regular expression, so no pattern is refused. It ignores case when it is all lowercase, as on a server.

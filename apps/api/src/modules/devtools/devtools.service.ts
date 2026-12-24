@@ -86,7 +86,7 @@ export class DevtoolsService {
   ): Promise<{
     lines: string[];
     cursor: string | null;
-    pods: string[] | null;
+    pods?: string[];
   }> {
     const { target } = await this.locate(teamId, instanceId);
     const lines = query.lines ?? (query.before ? LINES_MAX : 200);
@@ -103,10 +103,9 @@ export class DevtoolsService {
       target,
       logCommand(instanceId, { ...query, lines }),
     );
-    if (result.exitCode === 0)
-      return { ...parseLog(result.stdout, lines), pods: null };
+    if (result.exitCode === 0) return parseLog(result.stdout, lines);
     const failure = logFailure(result);
-    if (failure === 'empty') return { lines: [], cursor: null, pods: null };
+    if (failure === 'empty') return { lines: [], cursor: null };
     if (failure !== 'unavailable')
       throw new BadRequestException(failure.badRequest);
     throw new ServiceUnavailableException(
