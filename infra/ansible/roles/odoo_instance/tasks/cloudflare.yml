@@ -25,6 +25,8 @@
         name: python3-certbot-dns-cloudflare
         state: present
         cache_valid_time: 3600
+      environment:
+        NEEDRESTART_MODE: l # as in server_bootstrap.yml: restart no service during a run
       failed_when: false
 
     # A run that is killed cannot remove its token; no run lasts a day.
