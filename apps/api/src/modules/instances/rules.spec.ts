@@ -8,8 +8,35 @@ import {
   newAdminPassword,
   newId,
   orderProblem,
+  ownHostProblem,
   repositoryChangeQueues,
 } from './rules.js';
+
+describe("Zillsh's own host name", () => {
+  it('is refused, whatever the port, path or case of ZILL_PUBLIC_URL', () => {
+    for (const url of [
+      'https://zillsh.example.com',
+      'https://Zillsh.Example.com:8443/base',
+      'http://zillsh.example.com:3000',
+    ])
+      expect(ownHostProblem('zillsh.example.com', url)).toBe(
+        "zillsh.example.com is Zillsh's own address: no instance can answer there",
+      );
+  });
+
+  it('leaves every other name alone, its neighbours included', () => {
+    for (const name of [
+      'staging.example.com',
+      'example.com',
+      'shop.zillsh.example.com',
+      'zillsh.example.com.evil.test',
+    ])
+      expect(ownHostProblem(name, 'https://zillsh.example.com')).toBeNull();
+    expect(
+      ownHostProblem('shop.example.com', 'http://localhost:3000'),
+    ).toBeNull();
+  });
+});
 
 describe('instance names', () => {
   it('takes 2 to 32 lowercase letters, digits and -, a letter first, not - last', () => {

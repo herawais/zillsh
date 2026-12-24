@@ -49,7 +49,13 @@ import {
 } from './entities.js';
 import { allowed } from './permissions.js';
 import { removalChoices, removalJob, removalRefusal } from './removal.js';
-import { databaseOf, defaultHostname, domainProblem, newId } from './rules.js';
+import {
+  databaseOf,
+  defaultHostname,
+  domainProblem,
+  newId,
+  ownHostProblem,
+} from './rules.js';
 import { lockReadyServer } from './server-ready.js';
 import {
   type Inserted,
@@ -662,8 +668,13 @@ export class InstancesService {
     return defaultHostname(name, team.baseDomain);
   }
 
-  /** Every domain of every instance is unique across Zillsh, main or not. */
+  /**
+   * Every domain of every instance is unique across Zillsh, main or not, and
+   * none is Zillsh's own.
+   */
   private async refuseTakenHostname(manager: EntityManager, hostname: string) {
+    const own = ownHostProblem(hostname, loadConfig().publicUrl);
+    if (own) throw new ConflictException(own);
     if (await manager.existsBy(Domain, { name: hostname }))
       throw new ConflictException(
         `Another instance already answers at ${hostname}`,
