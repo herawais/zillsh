@@ -307,6 +307,9 @@ export class Rclone {
         clearTimeout(timer);
         resolve({ code, stdout, stderr });
       });
+      // An rclone that ends before it has read its input (EPIPE): its `close`
+      // says how it went, and this error must not be nobody's.
+      child.stdin?.on('error', () => undefined);
       if (input !== undefined) child.stdin?.end(input);
     });
   }
