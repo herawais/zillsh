@@ -175,6 +175,7 @@ Each instance has one volume, mounted by its pods on several nodes at once. That
 - **Failover is only as good as this storage.** If it is one NFS server, every instance stops when that server does.
 - **Odoo runs as user and group 1000, which must be able to write to a new volume's top folder.** Many classes see to it through the pod's `fsGroup`. NFS ignores `fsGroup`: there, the class must make each volume's folder writable for user 1000, by its owner or its mode. The provisioner has a setting for it, for example `mountPermissions: "0777"` for the NFS CSI driver.
 - **File locks must work between nodes.** Login links need them; NFS 4 has them.
+- **To the storage, all instances are one user.** Every pod of every instance runs as user 1000, and with most NFS classes each volume is a folder of one export. NFS knows a client by its address and by the user it names, and a pod's connection arrives from its node's address: NFS itself can't tell one instance from another. Either use a class that gives each volume a credential or an export of its own, as CephFS does through its CSI driver, or refuse the instances' pods the way to the storage server with a rule of your network's own that can deny, as Calico's and Cilium's can. A plain `NetworkPolicy` can't: Zillsh's own lets these pods out, and policies only add up.
 - **Deleting an instance deletes its volume,** if the class's `reclaimPolicy` is `Delete`.
 
 **Leave room on the volume.** A restore or a copy fills a second filestore beside the one in use, and deletes the old one at its end. When it doesn't fit, the run fails and changes nothing.
@@ -240,7 +241,7 @@ The chart also starts one [Mailpit](https://mailpit.axllent.org) in the instance
 
 In the dashboard, the account that set Zillsh up opens **Servers**, then **Add server**, picks **This cluster** and names it. No other account is offered it, and one team at a time can use it.
 
-Zillsh then checks steps 1 to 6: its rights, CloudNativePG and Postgres, a volume two pods share, the Ingress, the network rules and Odoo's image. The cluster's page shows the check as it runs. If something is missing, it says what to put right, all of it at once; do so, then **Check again**. It is **Ready** when all of it passed, and New instance offers it beside your servers.
+Zillsh then checks steps 1 to 6: its rights, the namespace and its label, CloudNativePG and Postgres, a volume two pods share, the Ingress and Odoo's image. It doesn't check that your network enforces network policies (step 5): nothing in the cluster says so, so test it yourself. The cluster's page shows the check as it runs. If something is missing, it says what to put right, all of it at once; do so, then **Check again**. It is **Ready** when all of it passed, and New instance offers it beside your servers.
 
 New instance asks for the volume's size too, which can't be changed later: leave room for a second filestore, which a restore or a copy fills beside the first. To take the cluster out of Zillsh, remove its instances, then choose **Remove cluster…** on its page. Nothing you prepared is deleted.
 
