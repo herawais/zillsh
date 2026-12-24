@@ -6130,7 +6130,7 @@
             "name": "grep",
             "required": false,
             "in": "query",
-            "description": "Only lines matching it, searched on the server (journalctl --grep): a regular expression, case-insensitive when all lowercase. 400 when it is not a valid one",
+            "description": "Only lines matching it, searched on the server (journalctl --grep): a regular expression, case-insensitive when all lowercase. 400 when it is not a valid one. In the cluster, plain text instead, in any case when it is all lowercase, and never a 400",
             "schema": {
               "minLength": 1,
               "maxLength": 200,
@@ -6165,7 +6165,7 @@
             "description": "Not in your team, or no such instance"
           },
           "503": {
-            "description": "The server could not be reached"
+            "description": "The server, or Kubernetes, could not be reached"
           }
         },
         "security": [
@@ -6395,10 +6395,13 @@
             "description": "Not in your team, or no such instance"
           },
           "409": {
-            "description": "code stopped: the instance is stopped, start it first. Without a code: its server has no trusted host key yet"
+            "description": "code stopped: the instance is stopped, start it first. Without a code: its server has no trusted host key yet, or in the cluster none of its pods is running"
           },
           "429": {
             "description": "Too many shells are open"
+          },
+          "503": {
+            "description": "Kubernetes could not be reached, or refused the shell"
           }
         },
         "security": [
@@ -9389,6 +9392,10 @@
               }
             ]
           },
+          "metricsAvailable": {
+            "type": "boolean",
+            "description": "Whether its CPU and memory can be read now. False in a cluster that has no metrics-server, or whose does not answer: then they are missing, not zero. Sizes need none. Always true on a server"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -9412,6 +9419,7 @@
           "lastBackup",
           "firstRepository",
           "supports",
+          "metricsAvailable",
           "createdAt"
         ]
       },
@@ -9815,6 +9823,10 @@
               }
             ]
           },
+          "metricsAvailable": {
+            "type": "boolean",
+            "description": "Whether its CPU and memory can be read now. False in a cluster that has no metrics-server, or whose does not answer: then they are missing, not zero. Sizes need none. Always true on a server"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -9905,6 +9917,7 @@
           "lastBackup",
           "firstRepository",
           "supports",
+          "metricsAvailable",
           "createdAt",
           "volumeGb",
           "language",
@@ -11543,7 +11556,7 @@
         "type": "object",
         "properties": {
           "lines": {
-            "description": "Oldest first, as journalctl prints them (short-iso)",
+            "description": "Oldest first, as journalctl prints them (short-iso). In the cluster, the name of the pod is in place of the host",
             "type": "array",
             "items": {
               "type": "string"
@@ -11552,12 +11565,21 @@
           "cursor": {
             "type": "string",
             "nullable": true,
-            "description": "The oldest line's journal cursor: send it as before for the lines before them. Null when nothing older is left (or, with grep, nothing older matches)"
+            "description": "The oldest line's cursor: send it as before for the lines before them. Null when nothing older is left (or, with grep, nothing older matches)"
+          },
+          "pods": {
+            "nullable": true,
+            "description": "In the cluster, the pods the log was read from: that of a pod that was replaced or stopped is gone. Empty when there is none. Null on a server, which keeps its journal",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "lines",
-          "cursor"
+          "cursor",
+          "pods"
         ]
       },
       "MailSummaryDto": {

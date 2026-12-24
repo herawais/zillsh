@@ -35,11 +35,11 @@ export const supportsOf = (kind: ServerKind) => {
     keepOnRemoval: onServer,
     domains: true,
     renewCertificates: onServer,
-    logs: onServer,
+    logs: true,
     mail: onServer,
-    shell: onServer,
-    metrics: onServer,
-    sizes: onServer,
+    shell: true,
+    metrics: true,
+    sizes: true,
     loginLinks: onServer,
   };
 };

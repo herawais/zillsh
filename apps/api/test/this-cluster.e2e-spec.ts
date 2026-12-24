@@ -242,13 +242,14 @@ describe('this cluster', () => {
         keepOnRemoval: false,
         domains: true,
         renewCertificates: false,
-        logs: false,
+        logs: true,
         mail: false,
-        shell: false,
-        metrics: false,
-        sizes: false,
+        shell: true,
+        metrics: true,
+        sizes: true,
         loginLinks: false,
       },
+      metricsAvailable: true,
       loginLinks: { available: false, code: null },
     });
     expect(created.body.instance.loginLinks.reason).toMatch(
@@ -393,10 +394,25 @@ describe('this cluster', () => {
       host: 'postgres-rw',
       connectCommand: `kubectl -n zillsh-instances exec -it service/postgres-rw -- psql zill_${id}_1f0c2a9b`,
     });
-    const logs = await get(`/instances/${id}/log`).expect(409);
-    expect(logs.body.message).toMatch(
-      /^The shell, logs and database tools need a server/,
+    // A journal's cursor is none of its log's.
+    const cursor =
+      's=01a4cf9efcf54d1fa0dd934aec725335;i=ffb;b=25ce429ca4984731800bc7fab3b074db;m=5b57a69a1;t=6627711493f85;x=b00f1ca42bc21dd5';
+    const log = await get(
+      `/instances/${id}/log?before=${encodeURIComponent(cursor)}`,
+    ).expect(400);
+    expect(log.body.message).toBe(
+      "before is not a cursor of this instance's log",
     );
+    const mail = await get(`/instances/${id}/mail`).expect(409);
+    expect(mail.body.message).toMatch(/^Caught messages need a server/);
+    // Without metrics-server: supported, and not there now.
+    await sql(`UPDATE servers SET facts = '{"metrics": false}' WHERE id = $1`, [
+      clusterId,
+    ]);
+    expect((await get(`/instances/${id}`).expect(200)).body).toMatchObject({
+      supports: { metrics: true },
+      metricsAvailable: false,
+    });
     const users = await get(`/instances/${id}/odoo-users`).expect(409);
     expect(users.body.message).toMatch(/^Login links need a server/);
     const remove = () =>

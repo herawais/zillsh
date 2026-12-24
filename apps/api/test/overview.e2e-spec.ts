@@ -502,6 +502,7 @@ describe('team overview', { timeout: 120_000 }, () => {
         lastBackup: null,
         firstRepository: null,
         supports: supportsOf('ssh'),
+        metricsAvailable: true,
         createdAt: expect.any(String),
       },
       expect.objectContaining({

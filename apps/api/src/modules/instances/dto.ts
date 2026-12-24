@@ -678,6 +678,12 @@ export class InstanceDto {
   })
   supports: InstanceSupportsDto;
 
+  @ApiProperty({
+    description:
+      'Whether its CPU and memory can be read now. False in a cluster that has no metrics-server, or whose does not answer: then they are missing, not zero. Sizes need none. Always true on a server',
+  })
+  metricsAvailable: boolean;
+
   @ApiProperty() createdAt: Date;
 }
 

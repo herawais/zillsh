@@ -45,6 +45,7 @@ import {
   Min,
 } from 'class-validator';
 import type { Response } from 'express';
+import { POD_CURSOR } from '../../engine/cluster/pod-log.js';
 import {
   ShellSessionError,
   ShellSessions,
@@ -67,7 +68,8 @@ import {
 class LogDto {
   @ApiProperty({
     type: [String],
-    description: 'Oldest first, as journalctl prints them (short-iso)',
+    description:
+      'Oldest first, as journalctl prints them (short-iso). In the cluster, the name of the pod is in place of the host',
   })
   lines: string[];
 
@@ -75,9 +77,17 @@ class LogDto {
     type: String,
     nullable: true,
     description:
-      "The oldest line's journal cursor: send it as before for the lines before them. Null when nothing older is left (or, with grep, nothing older matches)",
+      "The oldest line's cursor: send it as before for the lines before them. Null when nothing older is left (or, with grep, nothing older matches)",
   })
   cursor: string | null;
+
+  @ApiProperty({
+    type: [String],
+    nullable: true,
+    description:
+      'In the cluster, the pods the log was read from: that of a pod that was replaced or stopped is gone. Empty when there is none. Null on a server, which keeps its journal',
+  })
+  pods: string[] | null;
 }
 
 class LogQuery {
@@ -101,14 +111,16 @@ class LogQuery {
   @IsOptional()
   @IsString()
   @MaxLength(CURSOR_MAX)
-  @Matches(CURSOR, { message: 'before must be a cursor this log returned' })
+  @Matches(new RegExp(`${CURSOR.source}|${POD_CURSOR.source}`), {
+    message: 'before must be a cursor this log returned',
+  })
   before?: string;
 
   @ApiPropertyOptional({
     minLength: 1,
     maxLength: GREP_MAX,
     description:
-      'Only lines matching it, searched on the server (journalctl --grep): a regular expression, case-insensitive when all lowercase. 400 when it is not a valid one',
+      'Only lines matching it, searched on the server (journalctl --grep): a regular expression, case-insensitive when all lowercase. 400 when it is not a valid one. In the cluster, plain text instead, in any case when it is all lowercase, and never a 400',
   })
   @IsOptional()
   @IsString()
@@ -219,7 +231,7 @@ export class DevtoolsController {
       "A parameter out of its limits; grep not a valid regular expression; before not a cursor of this instance's log",
   })
   @ApiServiceUnavailableResponse({
-    description: 'The server could not be reached',
+    description: 'The server, or Kubernetes, could not be reached',
   })
   log(
     @CurrentMembership() me: Membership,
@@ -281,7 +293,10 @@ export class DevtoolsController {
   @ApiTooManyRequestsResponse({ description: 'Too many shells are open' })
   @ApiConflictResponse({
     description:
-      'code stopped: the instance is stopped, start it first. Without a code: its server has no trusted host key yet',
+      'code stopped: the instance is stopped, start it first. Without a code: its server has no trusted host key yet, or in the cluster none of its pods is running',
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'Kubernetes could not be reached, or refused the shell',
   })
   openShell(
     @CurrentMembership() me: Membership,

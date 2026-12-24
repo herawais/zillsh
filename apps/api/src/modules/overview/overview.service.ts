@@ -6,7 +6,7 @@ import { instanceUsage } from '../instances/usage.js';
 import { instanceLink, toInstanceDto, updateLink } from '../instances/views.js';
 import { openAlertMessage } from '../monitoring/alerts.service.js';
 import type { AlertKind } from '../monitoring/entities.js';
-import type { ServerKind } from '../servers/entities.js';
+import type { Server, ServerKind } from '../servers/entities.js';
 import type { Team } from '../teams/entities.js';
 import type {
   AttentionItemDto,
@@ -309,6 +309,7 @@ export class OverviewService {
       server_id: string;
       server_name: string;
       server_kind: ServerKind;
+      server_facts: Server["facts"];
       odoo_version: OdooVersion;
       domain: string | null;
       hostname: string;
@@ -316,7 +317,7 @@ export class OverviewService {
       tls: Team['tls'];
       total: string;
     }[] = await this.dataSource.query(
-      `SELECT i.id, i.name, i.status, i.production, i.server_id, s.name AS server_name, s.kind AS server_kind,
+      `SELECT i.id, i.name, i.status, i.production, i.server_id, s.name AS server_name, s.kind AS server_kind, s.facts AS server_facts,
               i.odoo_version, i.domain, i.hostname, i.created_at, t.tls,
               count(*) OVER () AS total
        FROM instances i
@@ -343,7 +344,11 @@ export class OverviewService {
       production: instances.map((i, n) =>
         toInstanceDto(
           i,
-          { name: rows[n].server_name, kind: rows[n].server_kind },
+          {
+            name: rows[n].server_name,
+            kind: rows[n].server_kind,
+            facts: rows[n].server_facts,
+          },
           rows[n].tls,
           usage.get(i.id),
         ),
