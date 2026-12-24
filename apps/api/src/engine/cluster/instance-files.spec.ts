@@ -1,6 +1,7 @@
 import { ObjectSerializer } from '@kubernetes/client-node/dist/serializer.js';
 import type { KubernetesObject } from '@kubernetes/client-node';
 import type { ClusterConfig } from '../../config/config.js';
+import { type ClusterConnection, LOG_LIMIT } from './cluster-client.js';
 import { confSecrets } from './cluster-instances.js';
 import { nginxSite, odooConf } from './instance-files.js';
 import {
@@ -357,5 +358,38 @@ describe('a container’s log, read again and again', () => {
       log.add(`2026-12-23T10:00:0${i}Z ${long}\n`, false);
     expect(lines).toHaveLength(6);
     expect(lines.at(-1)).toMatch(/prints too much/);
+  });
+
+  it('asks for a limited size each time, and still finds the result after a read that was cut', async () => {
+    const { lines, log } = read();
+    const asked: Record<string, unknown>[] = [];
+    // 12 MB of lines, then the result: a read gives the first 10 MB of what it is asked for.
+    const filler = `2026-12-23T10:00:00Z ${'x'.repeat(1000)}\n`.repeat(12_000);
+    const end = '2026-12-23T10:00:09Z ZILLSH-RESULT {"ok":1}\n';
+    const cluster = {
+      logs: (_pod: string, options: { lines?: number }) => {
+        asked.push(options);
+        return Promise.resolve(
+          options.lines ? end : (filler + end).slice(0, LOG_LIMIT),
+        );
+      },
+    } as unknown as ClusterConnection;
+    await log.read(cluster, 'pod', 'build', false);
+    expect(lines.at(-1)).toMatch(/prints too much/);
+    expect(log.result).toBeNull();
+    const printed = lines.length;
+    // From then on only its last lines are read, to its end.
+    await log.read(cluster, 'pod', 'build', true);
+    expect(asked.map((o) => o.lines)).toEqual([undefined, 20]);
+    expect(log.result).toBe('{"ok":1}');
+    expect(lines).toHaveLength(printed);
+
+    // Cut on the read that finds it ended: its last lines are read at once.
+    const late = read();
+    asked.length = 0;
+    await late.log.read(cluster, 'pod', 'build', true);
+    expect(asked.map((o) => o.lines)).toEqual([undefined, 20]);
+    expect(late.log.result).toBe('{"ok":1}');
+    expect(late.lines.at(-1)).toMatch(/prints too much/);
   });
 });
