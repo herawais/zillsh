@@ -141,7 +141,7 @@ export class MonitoringController {
          FROM metrics WHERE server_id = $1 AND instance_id = $2 AND at > now() - make_interval(secs => $3)
          WINDOW w AS (ORDER BY at))
        SELECT to_timestamp(floor(extract(epoch FROM at) / $4) * $4) AS t,
-              avg(memory_used) AS memory_used, avg(greatest(cpu, 0)) AS cpu
+              avg(memory_used) AS memory_used, avg(CASE WHEN cpu < 0 THEN 0 ELSE cpu END) AS cpu
        FROM r GROUP BY 1 ORDER BY 1`,
       [instance.server_id, instanceId, seconds, seconds / BUCKETS],
     );
