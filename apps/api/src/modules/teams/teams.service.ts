@@ -171,12 +171,18 @@ export class TeamsService {
       if (target.role === 'owner' && role !== 'owner')
         await this.keepAnOwner(manager, actor.teamId);
       await manager.update(Membership, target.id, { role });
+      // What the new role may not invite (createInvite) ends with the old one:
+      // an admin's invites of owners, and all of a developer's.
+      if (role !== 'owner')
+        await this.endInvites(manager, actor.teamId, userId, {
+          ...(role === 'admin' && { role: 'owner' }),
+        });
     });
   }
 
   async removeMember(actor: Membership, userId: string): Promise<void> {
     const leaving = userId === actor.userId;
-    await this.dataSource.transaction(async (manager) => {
+    const ended = await this.dataSource.transaction(async (manager) => {
       const target = await this.findMember(manager, actor.teamId, userId);
       if (!leaving && actor.role === 'developer')
         throw new ForbiddenException(
@@ -187,6 +193,8 @@ export class TeamsService {
       if (target.role === 'owner')
         await this.keepAnOwner(manager, actor.teamId);
       await manager.delete(Membership, target.id);
+      // Nobody joins on the word of someone who is no longer a member.
+      return this.endInvites(manager, actor.teamId, userId);
     });
     const { name } = await this.dataSource.manager.findOneByOrFail(User, {
       id: userId,
@@ -194,7 +202,11 @@ export class TeamsService {
     await this.activity.record({
       teamId: actor.teamId,
       kind: 'member.removed',
-      message: leaving ? `${name} left the team` : `${name} was removed`,
+      message:
+        (leaving ? `${name} left the team` : `${name} was removed`) +
+        (ended
+          ? `, and the ${ended} pending invite${ended === 1 ? '' : 's'} they made ended`
+          : ''),
       link: `/teams/${actor.teamId}/members`,
       actorId: actor.userId,
     });
@@ -362,6 +374,23 @@ export class TeamsService {
     const target = await manager.findOneBy(Membership, { teamId, userId });
     if (!target) throw new NotFoundException('Member not found');
     return target;
+  }
+
+  /** Deletes the pending invites a member made in the team; how many. An expired one was pending no longer. */
+  private async endInvites(
+    manager: EntityManager,
+    teamId: string,
+    createdBy: string,
+    only: { role?: Role } = {},
+  ): Promise<number> {
+    const { affected } = await manager.delete(Invite, {
+      teamId,
+      createdBy,
+      acceptedAt: IsNull(),
+      expiresAt: MoreThan(new Date()),
+      ...only,
+    });
+    return affected ?? 0;
   }
 
   /** Refuses a change that would leave the team without an owner. */

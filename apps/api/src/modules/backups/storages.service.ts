@@ -253,8 +253,9 @@ export class BackupStoragesService {
   /**
    * Changes a storage's name, retention, default or fields, the ones of its
    * own kind only. An S3 storage must still take a test write; a new SFTP
-   * host or port forgets the host key; a server folder's new folder, or one
-   * that failed to set up, is set up again.
+   * host or port forgets the host key, and takes a password only with the
+   * change (400); a server folder's new folder, or one that failed to set up,
+   * is set up again.
    */
   async change(
     teamId: string,
@@ -299,8 +300,14 @@ export class BackupStoragesService {
         if (
           (host !== undefined && host !== storage.host) ||
           (port !== undefined && port !== storage.port)
-        )
+        ) {
+          // Nor is its stored password sent there: only one entered for the new address.
+          if (storage.password && password === undefined)
+            throw new BadRequestException(
+              `sftp.password must be entered again to change the host or port: the stored one is for ${storage.host} port ${storage.port} only`,
+            );
           Object.assign(storage, { hostKey: null, status: 'untested' });
+        }
         storage.host = host ?? storage.host;
         storage.port = port ?? storage.port;
         storage.user = user ?? storage.user;

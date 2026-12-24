@@ -22,6 +22,9 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 - **Zillsh's own address** is refused as an instance's host name or domain.
 - **Changes come from the dashboard's own pages only,** and no other site can show the dashboard inside a frame. Webhooks and scripts are unaffected.
 - **Behind a proxy of your own,** pass the `Host` header on, as the installer's Nginx and Caddy do. If the proxy changes it, logins and changes work only at `ZILL_PUBLIC_URL`'s address.
+- **A member's pending invites end** when they leave or are removed, and Activity says how many. A member who becomes an admin keeps the invites an admin may make; one who becomes a developer keeps none.
+- **An SFTP storage asks for its password again** when its host or port changes.
+- **A run does the work Zillsh recorded for it:** the engine reads what a run is for from its own records when the run starts.
 
 ### Fixed
 

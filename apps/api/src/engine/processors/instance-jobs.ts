@@ -452,7 +452,8 @@ export class InstanceRemove {
       instance && (await db.findOneBy(Server, { id: instance.serverId }));
     if (!instance || !server) {
       // Its backup has nothing to copy: it fails, and no longer waits.
-      if (job.finalBackupId) await this.finalBackup(job.finalBackupId);
+      if (job.finalBackupId)
+        await this.finalBackup(job.finalBackupId, instanceId);
       await this.runs.finish(runId, { ok: !instance, unreachable: false }); // already gone: nothing to do
       return;
     }
@@ -479,7 +480,10 @@ export class InstanceRemove {
 
     // The final backup, on this job's turn on the server: nothing runs
     // between it and the removal.
-    if (job.finalBackupId && !(await this.finalBackup(job.finalBackupId))) {
+    if (
+      job.finalBackupId &&
+      !(await this.finalBackup(job.finalBackupId, instance.id))
+    ) {
       await note(
         `the final backup failed, so ${instance.name} was not removed. It stays as it was.`,
       );
@@ -555,10 +559,19 @@ export class InstanceRemove {
     );
   }
 
-  /** Runs the removal's final backup; whether it succeeded. */
-  private async finalBackup(backupId: string): Promise<boolean> {
+  /**
+   * Runs the removal's final backup; whether it succeeded. Only a backup of
+   * the instance being removed: its source's id stays once the instance is gone.
+   */
+  private async finalBackup(
+    backupId: string,
+    sourceInstanceId: string,
+  ): Promise<boolean> {
     const db = this.dataSource.manager;
-    const backup = await db.findOneBy(Backup, { id: backupId });
+    const backup = await db.findOneBy(Backup, {
+      id: backupId,
+      sourceInstanceId,
+    });
     if (!backup?.runId) return false;
     await this.backups.run({ backupId, runId: backup.runId });
     return (await db.findOneBy(Backup, { id: backupId }))?.status === 'success';

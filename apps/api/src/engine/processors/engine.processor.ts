@@ -59,10 +59,22 @@ import { InstanceConfigure } from './instance-configure.js';
 import { InstanceDomains } from './instance-domains.js';
 import { InstanceRemove, InstanceUpdate } from './instance-jobs.js';
 import { InstanceStopStart } from './instance-stop-start.js';
+import { jobOfRun } from './run-job.js';
 import { ServerBootstrap } from './server-bootstrap.js';
 import { ServerCreate } from './server-create.js';
 
 const RETRY_BUSY_MS = 5_000;
+/** The jobs that have no run: the schedules, and a notification's delivery. */
+const WITHOUT_RUN = new Set([
+  CERTIFICATES_PROBE,
+  BACKUP_SCHEDULE,
+  METRICS_COLLECT,
+  METRICS_PRUNE,
+  SIZES_COLLECT,
+  NOTIFICATION_DELIVER,
+]);
+const NOT_STARTED =
+  'Zillsh: this run did not start: what it was queued for is gone.\n';
 
 // One processor for the queue, dispatching by job name: BullMQ gives every
 // processor of a queue every job, so a second processor would steal jobs.
@@ -100,7 +112,11 @@ export class EngineProcessor extends WorkerHost {
   async process(job: Job, token?: string): Promise<void> {
     const runId = (job.data as { runId?: string }).runId;
     // Jobs without a run (metrics, notifications) touch no server's playbooks.
-    if (!runId) return this.dispatch(job);
+    if (!runId) {
+      if (WITHOUT_RUN.has(job.name)) return this.dispatch(job);
+      this.logger.error(`Job "${job.name}" (${job.id}) has no run, skipped`);
+      return;
+    }
     // One run at a time per server, or in the cluster per instance (decision
     // 0017, point 16): a busy one's job waits and retries, without failing
     // and without holding up others.
@@ -132,13 +148,41 @@ export class EngineProcessor extends WorkerHost {
     }
     for (const key of keys) this.busy.add(key);
     try {
-      await this.dispatch(job);
+      // The queue says when a run starts; Zillsh's records say what it does
+      // (run-job.ts). What else the job carries, its options, stays.
+      const own = await jobOfRun(this.dataSource, runId);
+      if (!own) {
+        // Still queued, it would wait for good, and count as running.
+        await this.dataSource.query(
+          `UPDATE runs SET status = 'failed', finished_at = now(), log = log || $2
+           WHERE id = $1 AND status = 'queued'`,
+          [runId, NOT_STARTED],
+        );
+        return;
+      }
+      const data = job.data as Record<string, unknown>;
+      if (
+        job.name !== own.name ||
+        Object.entries(own.data).some(([key, value]) => data[key] !== value)
+      )
+        this.logger.warn(
+          `Job ${job.id} (${job.name}) is not what run ${runId} was queued for: carried out as ${own.name}`,
+        );
+      await this.dispatch({
+        id: job.id,
+        attemptsMade: job.attemptsMade,
+        opts: job.opts,
+        name: own.name,
+        data: { ...data, ...own.data },
+      });
     } finally {
       for (const key of keys) this.busy.delete(key);
     }
   }
 
-  private dispatch(job: Job): Promise<void> {
+  private dispatch(
+    job: Pick<Job, 'id' | 'name' | 'data' | 'attemptsMade' | 'opts'>,
+  ): Promise<void> {
     switch (job.name) {
       case SERVER_BOOTSTRAP:
         return this.serverBootstrap.run(job.data as ServerBootstrapJob);

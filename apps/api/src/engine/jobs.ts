@@ -1,6 +1,8 @@
 // The engine's job names and payloads: a contract (engine writes it, api reads
 // it). The api enqueues these on the `engine` queue. Payloads carry ids, never
 // secrets: processors load what they need from the database when they run.
+// A job with a runId is carried out as the job its run's records name, with
+// their ids (processors/run-job.ts): a new kind of run needs its line there.
 
 /** Bootstrap a server with the server_bootstrap playbook. */
 export const SERVER_BOOTSTRAP = 'server.bootstrap';
