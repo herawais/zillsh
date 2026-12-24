@@ -320,14 +320,9 @@ export class InstanceUpdate {
     await this.runs.finish(runId, outcome);
 
     if (!outcome.ok) {
-      // A deploy doesn't roll back: links wait for the next run that succeeds.
       await this.dataSource.query(
-        `UPDATE instances SET status = $2, login_ready = $3 WHERE id = $1 AND status <> 'removing'`,
-        [
-          instance.id,
-          instance.currentUpdateId ? 'running' : 'failed',
-          loginReadyAfter('instance_deploy', outcome),
-        ],
+        `UPDATE instances SET status = $2 WHERE id = $1 AND status <> 'removing'`,
+        [instance.id, instance.currentUpdateId ? 'running' : 'failed'],
       );
       await changed();
       await this.alerts.runFailed(runId);
@@ -397,7 +392,7 @@ export class InstanceUpdate {
           instance.id,
           update.id,
           text(result.odoo_conf_managed),
-          loginReadyAfter('instance_deploy', outcome),
+          loginReadyAfter(outcome),
         ],
       );
       await recordCertificates(manager, instance.id, result.domains, {

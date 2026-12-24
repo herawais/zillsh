@@ -870,6 +870,42 @@ describe('instance update and remove jobs', () => {
       // It got as far as its Linux user and home: the removal takes them too.
       expect(await traceOf(broken.instance.id)).toMatch(/^user\nhome/);
 
+      // An upgrade that fails halfway leaves production as it was: its code,
+      // packages and database, and Odoo answering.
+      const home = `/opt/zill/instances/${instance.id}`;
+      const asInstance = (script: string) =>
+        onServer(
+          `sudo -n -u zill_${instance.id} sh -c 'cd ${home} && . ./instance.env && ${script}'`,
+        );
+      const installed = await asInstance(
+        `venv/bin/python "$ZILL_ODOO_SOURCE/odoo-bin" -c odoo.conf -i zill_sample --stop-after-init --no-http`,
+      );
+      expect(installed.exitCode, installed.stderr).toBe(0);
+      const breaking = fixture('break');
+      const upgrade = (
+        await request(ctx.http)
+          .post(team(`/instances/${instance.id}/updates`))
+          .set('Cookie', owner)
+          .send({ upgrade: ['zill_sample'] })
+          .expect(202)
+      ).body as { update: { id: string; runId: string } };
+      const undone = await finished(upgrade.update, 15, 'failed');
+      expect(undone.log).toContain(breaking);
+      expect(undone.log).toContain("zill_sample's upgrade fails on purpose");
+      expect(undone.log).toContain('and was undone');
+      expect((await viaNginx(instance.hostname)).status).toBe(200);
+      expect(await param(instance.id, 'zill.half_upgraded')).toBe('');
+      expect(await param(instance.id, 'zill.survivor')).toBe('yes');
+      const state = await asInstance(
+        `git -C repos/${shop.repository.id} rev-parse HEAD; venv/bin/python -m pip show tabulate | grep ^Version; ls -d venv.before data/filestore/*_before 2>/dev/null; true`,
+      );
+      expect(state.stdout.trim()).toBe(`${second}\nVersion: 0.9.0`);
+      expect(await instanceRow(instance.id)).toMatchObject({
+        status: 'running',
+        current_update_id: now.update.id,
+      });
+      expect(await loginReady(instance.id)).toBe(true);
+
       // Removal deletes the instances, and leaves nothing on the server.
       const removed = [instance.id, copied, broken.instance.id];
       for (const id of removed)

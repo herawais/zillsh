@@ -74,17 +74,12 @@ export async function odooDown(
  * login_ready after a run that writes odoo.conf, or null to leave it:
  * - **Success:** the result's `login_ready`, true when the run wrote the
  *   login lines and Odoo answered with them.
- * - **A failed deploy:** false. It doesn't roll back, so it may have written
- *   odoo.conf and Odoo not answered with it, or not have got that far:
- *   links wait for the next deploy or restart that succeeds.
- * - **A failed configure** (a settings change or a restart): unchanged. It
- *   stops before odoo.conf when pip fails, and otherwise puts the previous
- *   odoo.conf back when Odoo doesn't answer.
+ * - **Failure:** unchanged. A failed update, settings change or restart leaves
+ *   or puts back the previous odoo.conf.
  */
-export function loginReadyAfter(
-  playbook: 'instance_deploy' | 'instance_configure',
-  outcome: { ok: boolean; result?: Record<string, unknown> },
-): boolean | null {
-  if (outcome.ok) return outcome.result?.login_ready === true;
-  return playbook === 'instance_deploy' ? false : null;
+export function loginReadyAfter(outcome: {
+  ok: boolean;
+  result?: Record<string, unknown>;
+}): boolean | null {
+  return outcome.ok ? outcome.result?.login_ready === true : null;
 }

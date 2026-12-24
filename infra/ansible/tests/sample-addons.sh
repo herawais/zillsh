@@ -6,18 +6,19 @@
 #   sample-addons.sh publish               (re)create the repository with one commit
 #   sample-addons.sh authorize <key>       let this OpenSSH public key read it
 #   sample-addons.sh commit [<message>]    push a new commit to main
+#   sample-addons.sh break                 push a commit whose upgrade of zill_sample fails
 #   sample-addons.sh branch <name>         create or reset branch <name> at main's head
 #
-# publish and commit print the commit now at the head of main, branch the one at the
+# publish, commit and break print the commit now at the head of main, branch the one at the
 # head of <name>. publish leaves only main.
 #
 # Runs in the dev and e2e services: it needs sh, ssh, tar, base64 and sed, and reaches
 # the test server as ubuntu with the dev key. The server needs nothing beforehand.
 set -eu
 
-usage='usage: sample-addons.sh publish | authorize <public key> | commit [<message>] | branch <name>'
+usage='usage: sample-addons.sh publish | authorize <public key> | commit [<message>] | break | branch <name>'
 case ${1:-} in
-  publish) [ $# -eq 1 ] ;;
+  publish | break) [ $# -eq 1 ] ;;
   authorize | branch) [ $# -eq 2 ] ;;
   commit) [ $# -le 2 ] ;;
   *) false ;;
@@ -73,13 +74,25 @@ case $1 in
     grep -qxF "$line" /srv/git/.ssh/authorized_keys || printf '%s\n' "$line" >>/srv/git/.ssh/authorized_keys
     exit 0
     ;;
-  commit)
+  commit | break)
     [ -d "$repo" ] || { echo 'publish the repository first' >&2; exit 1; }
     work=$(as_git mktemp -d)
     as_git git clone -q "$repo" "$work"
     message=${2:-'Change the sample addons'}
+    if [ "$1" = break ]; then
+      message='Break the upgrade'
+      as_git sed -i 's/"version": "1.0"/"version": "1.1"/' "$work/zill_sample/__manifest__.py"
+      echo 'tabulate==0.8.10' | as_git tee "$work/requirements.txt" >/dev/null
+      as_git mkdir -p "$work/zill_sample/migrations/1.1"
+      as_git tee "$work/zill_sample/migrations/1.1/pre-break.py" >/dev/null <<'PYTHON'
+def migrate(cr, version):
+    cr.execute("INSERT INTO ir_config_parameter (key, value) VALUES ('zill.half_upgraded', 'yes')")
+    cr.commit()
+    raise Exception("zill_sample's upgrade fails on purpose")
+PYTHON
+    fi
     printf -- '- %s\n' "$message" | as_git tee -a "$work/CHANGES.md" >/dev/null
-    as_git git -C "$work" add CHANGES.md
+    as_git git -C "$work" add -A
     commit "$work" "$message"
     as_git git -C "$work" push -q origin main
     rm -rf "$work"

@@ -10,6 +10,10 @@ odoo_instance_source: "/opt/zill/src/{{ zill_odoo_version }}/odoo"
 # unpacked beside it, before a deploy from a backup puts it in place.
 odoo_instance_neutralized_database: "{{ odoo_instance_database }}"
 
+odoo_instance_previous_venv: venv.before
+odoo_instance_previous_database: "{{ odoo_instance_database }}_before"
+odoo_instance_room_factor: 1.2
+
 # The Python of the instance's Odoo version, from odoo_deps (the playbook loads its defaults).
 odoo_instance_python: "{{ odoo_deps_python_versions[zill_odoo_version] }}"
 

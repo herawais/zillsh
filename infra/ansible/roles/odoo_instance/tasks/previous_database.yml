@@ -1,0 +1,42 @@
+# Keeps a copy of the instance's database and filestore beside them while modules are
+# upgraded, for rollback.yml. The instance is stopped.
+
+- name: Copy the instance's database (takes a while for a large one)
+  become: true
+  become_user: postgres
+  ansible.builtin.command:
+    argv:
+      - psql
+      - -v
+      - ON_ERROR_STOP=1
+      - -c
+      - >-
+        SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity
+        WHERE datname = '{{ odoo_instance_database }}' AND pid <> pg_backend_pid()
+      - -c
+      - >-
+        CREATE DATABASE {{ odoo_instance_previous_database }} OWNER {{ odoo_instance_database }}
+        TEMPLATE {{ odoo_instance_database }} STRATEGY FILE_COPY
+      - -c
+      - REVOKE ALL ON DATABASE {{ odoo_instance_previous_database }} FROM PUBLIC
+  changed_when: true
+
+- name: Keep the instance's files
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.command:
+    argv:
+      - sh
+      - -c
+      - cp --archive --link "$1" "$2" 2>/dev/null || { rm -rf "$2"; cp --archive "$1" "$2"; }
+      - sh
+      - "{{ odoo_instance_database }}"
+      - "{{ odoo_instance_previous_database }}"
+    chdir: "{{ odoo_instance_home }}/data/filestore"
+    removes: "{{ odoo_instance_home }}/data/filestore/{{ odoo_instance_database }}"
+  register: odoo_instance_files_copy
+
+- name: Note that the database is kept
+  ansible.builtin.set_fact:
+    odoo_instance_has_previous_database: true
+    odoo_instance_has_previous_files: "{{ odoo_instance_files_copy is changed }}"

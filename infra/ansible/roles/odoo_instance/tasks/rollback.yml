@@ -1,0 +1,140 @@
+# Undoes a failed update that keeps the database: the repositories, the Python
+# environment, odoo.conf and, when modules were being upgraded, the database and files go
+# back to what they were, and Odoo starts again if it was stopped. Then the run fails with
+# the reason the update failed.
+
+- name: Note why the update failed
+  ansible.builtin.set_fact:
+    odoo_instance_failed_step: "{{ ansible_failed_task.name }}"
+    odoo_instance_failed_lines: >-
+      {{ ['Its output is hidden, since it may hold a secret.'] if ansible_failed_task.no_log | default(false)
+         else (ansible_failed_result.stderr_lines | default([], true)
+               or [ansible_failed_result.msg | default('See the log.', true)] | flatten)[-40:] }}
+
+- name: Put the previous version back
+  block:
+    - name: Stop the instance
+      when: odoo_instance_went_down
+      ansible.builtin.systemd_service:
+        name: "{{ odoo_instance_unit }}"
+        state: stopped
+
+    - name: Put the repositories back at their previous commits
+      become: true
+      become_user: "{{ odoo_instance_user }}"
+      ansible.builtin.command:
+        argv:
+          - sh
+          - -ec
+          - |
+            git checkout --quiet --force --detach "$1"
+            git submodule sync --quiet --recursive
+            git submodule update --quiet --init --recursive --force
+          - sh
+          - "{{ odoo_instance_targets[item.id].current }}"
+        chdir: "{{ odoo_instance_home }}/repos/{{ item.id }}"
+      environment:
+        GIT_TERMINAL_PROMPT: "0"
+        GIT_SSH_COMMAND: >-
+          {{ odoo_instance_git_ssh }}{{ (' -o IdentitiesOnly=yes -i ' ~ odoo_instance_home ~ '/.ssh/repo_' ~ item.id)
+                                        if item.keyed else '' }}
+      when: odoo_instance_targets[item.id].current | length > 0
+      loop: "{{ odoo_instance_repositories }}"
+      loop_control:
+        label: "{{ item.id }}: {{ odoo_instance_targets[item.id].current }}"
+      changed_when: true
+
+    - name: Delete the failed update's Python environment
+      when: odoo_instance_has_previous_venv
+      ansible.builtin.file:
+        path: "{{ odoo_instance_home }}/venv"
+        state: absent
+
+    - name: Put the previous Python environment back
+      when: odoo_instance_has_previous_venv
+      become: true
+      become_user: "{{ odoo_instance_user }}"
+      ansible.builtin.command:
+        argv: [mv, --no-target-directory, "{{ odoo_instance_previous_venv }}", venv]
+        chdir: "{{ odoo_instance_home }}"
+      changed_when: true
+
+    - name: Put the instance's previous Python requirements back
+      when: odoo_instance_previous_requirements.content is defined
+      ansible.builtin.copy:
+        content: "{{ odoo_instance_previous_requirements.content | b64decode }}"
+        dest: "{{ odoo_instance_home }}/extra-requirements.txt"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Put the previous Odoo configuration back
+      when: odoo_instance_last_conf.content is defined
+      ansible.builtin.copy:
+        content: "{{ odoo_instance_last_conf.content | b64decode }}"
+        dest: "{{ odoo_instance_home }}/odoo.conf"
+        owner: "{{ odoo_instance_user }}"
+        group: "{{ odoo_instance_user }}"
+        mode: "0600"
+      no_log: true
+
+    - name: Put the database back as it was before the upgrade
+      when: odoo_instance_has_previous_database
+      become: true
+      become_user: postgres
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -v
+          - ON_ERROR_STOP=1
+          - -c
+          - DROP DATABASE IF EXISTS {{ odoo_instance_database }} WITH (FORCE)
+          - -c
+          - ALTER DATABASE {{ odoo_instance_previous_database }} RENAME TO {{ odoo_instance_database }}
+      changed_when: true
+
+    - name: Delete the failed upgrade's files
+      when: odoo_instance_has_previous_database and odoo_instance_has_previous_files
+      ansible.builtin.file:
+        path: "{{ odoo_instance_home }}/data/filestore/{{ odoo_instance_database }}"
+        state: absent
+
+    - name: Put the files back as they were before the upgrade
+      when: odoo_instance_has_previous_database and odoo_instance_has_previous_files
+      become: true
+      become_user: "{{ odoo_instance_user }}"
+      ansible.builtin.command:
+        argv: [mv, --no-target-directory, "{{ odoo_instance_previous_database }}", "{{ odoo_instance_database }}"]
+        chdir: "{{ odoo_instance_home }}/data/filestore"
+      changed_when: true
+
+    - name: Start the previous version
+      when: odoo_instance_went_down
+      ansible.builtin.include_tasks: start.yml
+      vars:
+        odoo_instance_prefork: >-
+          {{ (odoo_instance_last_conf.content | default('') | b64decode | regex_findall('(?m)^workers = (\S+)$')
+              | first | default('0') | int) > 0 }}
+  rescue:
+    - name: Report that the update could not be undone
+      ansible.builtin.fail:
+        msg: >-
+          {{ ['The update failed at "' ~ odoo_instance_failed_step ~ '", and putting the previous version back failed at "'
+              ~ ansible_failed_task.name ~ '". The instance may be down. Why the update failed:'] + odoo_instance_failed_lines }}
+
+- name: Remove the checkouts this update started
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.file:
+    path: "{{ odoo_instance_home }}/repos/{{ item.item.id }}"
+    state: absent
+  loop: "{{ odoo_instance_checkouts.results | rejectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.item.id }}"
+
+- name: Report why the update failed
+  ansible.builtin.fail:
+    msg: >-
+      {{ ['The update failed at "' ~ odoo_instance_failed_step ~ '" and was undone: the instance runs its previous version'
+          ~ (', with its database as it was before the upgrade' if odoo_instance_has_previous_database else '')
+          ~ '. Why it failed:'] + odoo_instance_failed_lines }}

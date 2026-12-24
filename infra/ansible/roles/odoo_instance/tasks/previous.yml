@@ -1,0 +1,38 @@
+# Keeps what an update that keeps the database is about to change, for rollback.yml: the
+# Python environment and the instance's requirements. odoo.conf is kept in memory by
+# apply.yml, the commits by repositories.yml, and the database only when modules are
+# upgraded, by previous_database.yml.
+
+- name: Note that nothing was changed yet
+  ansible.builtin.set_fact:
+    odoo_instance_went_down: false
+    odoo_instance_has_previous_venv: false
+    odoo_instance_has_previous_database: false
+
+- name: Delete what an interrupted update left behind
+  ansible.builtin.import_tasks: previous_absent.yml
+
+- name: Read the instance's current Python requirements
+  ansible.builtin.slurp:
+    src: "{{ odoo_instance_home }}/extra-requirements.txt"
+  register: odoo_instance_previous_requirements
+  failed_when: false
+
+- name: Keep the current Python environment
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.command:
+    argv:
+      - sh
+      - -c
+      - cp --archive --link "$1" "$2" 2>/dev/null || { rm -rf "$2"; cp --archive "$1" "$2"; }
+      - sh
+      - venv
+      - "{{ odoo_instance_previous_venv }}"
+    chdir: "{{ odoo_instance_home }}"
+    removes: "{{ odoo_instance_home }}/venv"
+  register: odoo_instance_venv_copy
+
+- name: Note that the Python environment is kept
+  ansible.builtin.set_fact:
+    odoo_instance_has_previous_venv: "{{ odoo_instance_venv_copy is changed }}"

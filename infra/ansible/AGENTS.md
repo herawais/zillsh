@@ -56,7 +56,9 @@ infra/ansible/
 │  │                     in login_token.py)
 │  ├─ mailcatcher/       Mailpit on 127.0.0.1, tagging mail with the SMTP user
 │  ├─ odoo_source/       the shared Odoo source of a version, cloned by its first deploy
-│  ├─ odoo_instance/     one instance: deploy (tasks/main.yml, its repositories in tasks/repositories.yml), configure
+│  ├─ odoo_instance/     one instance: deploy (tasks/main.yml, its repositories in tasks/repositories.yml, the rest in
+│  │                     tasks/apply.yml; an update keeps the previous version with tasks/previous.yml and
+│  │                     tasks/previous_database.yml, and goes back to it with tasks/rollback.yml), configure
 │  │                     (tasks/configure.yml), domains (tasks/domains.yml, shared with the deploy, certificates through
 │  │                     Cloudflare's DNS in tasks/cloudflare.yml; tasks/domains_run.yml),
 │  │                     stop and start (tasks/stop_run.yml, tasks/start_run.yml, the site in tasks/site.yml, the page in
@@ -100,6 +102,7 @@ Timings on the test server (arm64, home network): a fresh bootstrap takes about 
 | `sample-addons.sh publish` | Creates the `git` user if needed and recreates the repository with only `main` and one commit, always the same: `c523b2815122a0d4a111e7fd033b1a567903192c`, "Add the sample module" | The commit at the head of `main` |
 | `sample-addons.sh authorize '<public key>'` | Lets that OpenSSH public key (a project's deploy key) fetch the repository, every branch. Keys stay authorized across `publish` | Nothing |
 | `sample-addons.sh commit ['<message>']` | Pushes a new commit to `main` (a line added to `CHANGES.md`; the modules do not change) | The new commit |
+| `sample-addons.sh break` | Pushes a commit to `main` whose upgrade of `zill_sample` fails, after its migration script has committed `zill.half_upgraded` to the database. It also changes the version of `tabulate`, so a test can see the update undone. `publish` starts over | The new commit |
 | `sample-addons.sh branch <name>` | Creates branch `<name>`, or resets it, at the head of `main`. For a staging branch in the same project as production: `branch staging` | The commit at the head of `<name>` |
 
 The script runs in the `dev` and the `e2e` service alike: it needs only `sh`, `ssh`, `tar`, `base64` and `sed`, and reaches the test server as `ubuntu` with the dev key (`ZILL_TESTSERVER_KEY`, `/keys/known_hosts`). It exits non-zero on failure. The test server needs nothing beforehand, not even a bootstrap.

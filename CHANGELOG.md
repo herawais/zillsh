@@ -10,6 +10,7 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 - **Odoo instances in the cluster, a preview (M31):** a Zillsh installed with its Helm chart can run Odoo instances in its own cluster, beside servers. Off by default. Once you have prepared CloudNativePG, Postgres, a shared volume class and an Ingress controller, add "This cluster" under Servers: a check names anything missing. Its instances can be created, updated, configured, restarted, stopped, started and removed, on one domain over HTTP. Backups, HTTPS, logs, the shell, metrics and login links come in later releases, and an instance there that isn't Production can't send mail. See [the guide](docs/kubernetes.md#odoo-in-the-cluster-preview).
 - **An image for Odoo,** `herawais/zillsh-odoo`, which those instances run on.
+- **A failed update is undone:** when a package doesn't install, a module's upgrade fails or Odoo doesn't start, the instance goes back to its previous code, Python packages and `odoo.conf`, and to its database and files from before the upgrade. The update still shows as failed, with the reason. Upgrading modules now needs free disk for a second copy of the database, and stops before changing anything without it. On servers; not yet in the cluster.
 
 ### Fixed
 

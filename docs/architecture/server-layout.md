@@ -87,6 +87,7 @@ The API gives each instance an **id**: 8 lowercase letters and digits, for examp
 | Odoo config | `/opt/zill/instances/<id>/odoo.conf`, mode 0600 |
 | Build constraints | `/opt/zill/instances/<id>/build-constraints.txt`, owned by root: build dependencies pip must use for the instance's Odoo version when it builds a package that has no wheel |
 | The instance's Python requirements | `/opt/zill/instances/<id>/extra-requirements.txt`, owned by root, mode 0644: the instance's own requirements text, comments included, as the last update or `instance_configure` installed it. The next run uninstalls the packages it no longer lists. Empty when there are none |
+| The previous version, during an update | `/opt/zill/instances/<id>/venv.before/` and, while modules are upgraded, the database `zill_<id>_before` and the folder `data/filestore/zill_<id>_before/`. Put back if the update fails, deleted once Odoo answers ([A failed update is undone](playbook-contract.md#a-failed-update-is-undone)) |
 | Unit environment | `/opt/zill/instances/<id>/instance.env`, owned by root: `ZILL_ODOO_SOURCE`, the instance's shared Odoo source, for example `/opt/zill/src/17.0/odoo` |
 | systemd unit | `zill-odoo@<id>.service`, from the one template unit. Enabled while the instance runs, disabled while it is [stopped](#a-stopped-instance) |
 | Postgres role | `zill_<id>` |

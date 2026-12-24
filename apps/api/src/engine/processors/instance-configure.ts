@@ -115,7 +115,7 @@ export class InstanceConfigure {
         typeof managed === 'string' ? managed : null,
         null,
         claimed,
-        loginReadyAfter('instance_configure', outcome),
+        loginReadyAfter(outcome),
       );
       return;
     }
@@ -180,7 +180,7 @@ export class InstanceConfigure {
       typeof managed === 'string' ? managed : null,
       outcome.ok,
       claimed,
-      loginReadyAfter('instance_configure', outcome),
+      loginReadyAfter(outcome),
     );
   }
 

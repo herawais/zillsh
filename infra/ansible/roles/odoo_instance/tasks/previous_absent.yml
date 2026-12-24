@@ -1,0 +1,18 @@
+# Deletes what an update kept of the previous version: once Odoo answers, and before the
+# next update, for one that was interrupted.
+
+- name: Drop the kept copy of the database
+  become: true
+  become_user: postgres
+  ansible.builtin.command:
+    argv: [psql, -v, ON_ERROR_STOP=1, -c, "DROP DATABASE IF EXISTS {{ odoo_instance_previous_database }} WITH (FORCE)"]
+  register: odoo_instance_previous_drop
+  changed_when: "'does not exist' not in odoo_instance_previous_drop.stderr"
+
+- name: Delete the kept Python environment and files
+  ansible.builtin.file:
+    path: "{{ odoo_instance_home }}/{{ item }}"
+    state: absent
+  loop:
+    - "{{ odoo_instance_previous_venv }}"
+    - data/filestore/{{ odoo_instance_previous_database }}

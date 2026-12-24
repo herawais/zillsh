@@ -74,23 +74,16 @@ describe('what a run leaves of login_ready', () => {
     ok: true,
     result: { login_ready: loginReady },
   });
-  const failed = { ok: false };
 
   it("takes a successful deploy's or configure's result, true only when it says true", () => {
-    for (const playbook of ['instance_deploy', 'instance_configure'] as const) {
-      expect(loginReadyAfter(playbook, ok(true))).toBe(true);
-      expect(loginReadyAfter(playbook, ok(false))).toBe(false);
-      expect(loginReadyAfter(playbook, ok())).toBe(false);
-      expect(loginReadyAfter(playbook, ok('true'))).toBe(false);
-      expect(loginReadyAfter(playbook, { ok: true })).toBe(false);
-    }
+    expect(loginReadyAfter(ok(true))).toBe(true);
+    expect(loginReadyAfter(ok(false))).toBe(false);
+    expect(loginReadyAfter(ok())).toBe(false);
+    expect(loginReadyAfter(ok('true'))).toBe(false);
+    expect(loginReadyAfter({ ok: true })).toBe(false);
   });
 
-  it('is false after a failed deploy, which may have written odoo.conf without Odoo answering', () => {
-    expect(loginReadyAfter('instance_deploy', failed)).toBe(false);
-  });
-
-  it('is left after a failed configure, which put the previous odoo.conf back', () => {
-    expect(loginReadyAfter('instance_configure', failed)).toBeNull();
+  it('is left after a failure, which leaves or puts back the previous odoo.conf', () => {
+    expect(loginReadyAfter({ ok: false })).toBeNull();
   });
 });
