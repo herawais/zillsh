@@ -22,7 +22,7 @@ services:
         ZILL_COMMIT: ${ZILL_COMMIT:-}
     environment:
       DATABASE_URL: postgres://zill:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required, see .env.example}@postgres:5432/zill
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required, see .env.example}@redis:6379
       ZILL_SECRET_KEY: ${ZILL_SECRET_KEY:?ZILL_SECRET_KEY is required, see .env.example}
       ZILL_PUBLIC_URL: ${ZILL_PUBLIC_URL:?ZILL_PUBLIC_URL is required, see .env.example}
       # How Zillsh is installed, for the About page: a native install's unit says native.
@@ -117,7 +117,22 @@ services:
   redis:
     image: redis:8.12.1-alpine
     # Queued jobs survive restarts, and Redis never drops a job to free memory.
-    command: [redis-server, --appendonly, "yes", --maxmemory-policy, noeviction]
+    # It publishes no port, and asks for a password all the same, as it does
+    # without Docker and in the chart. The password goes in on stdin: an argument
+    # would show in the server's process list. The image drops root itself only
+    # when its command is redis-server, hence `user`.
+    user: redis
+    command:
+      - sh
+      - -c
+      - |
+        umask 077
+        exec redis-server - --appendonly yes --maxmemory-policy noeviction <<EOF
+        requirepass $$REDISCLI_AUTH
+        EOF
+    environment:
+      # redis-cli's own variable, for the health check.
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD is required, see .env.example}
     restart: unless-stopped
     volumes:
       - redis:/data

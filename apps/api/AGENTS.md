@@ -21,6 +21,7 @@ Read the root [AGENTS.md](../../AGENTS.md) first.
   - End-to-end tests boot the API with `createTestApp()` from `test/app.ts`. Call `resetDatabase()` first when the test needs a fresh install, and use `sessionCookie()` to log in.
   - `ZILL_ENGINE_WORKERS=false` in tests: app instances started by tests process no jobs.
   - Every route needs a session unless marked `@Public()`. Request bodies must be JSON.
+  - A change (any method but `GET`, `HEAD` and `OPTIONS`) that a browser says comes from another site gets 403, `@Public()` routes included: `Sec-Fetch-Site` must be `same-origin`, `none` or absent. Only the dashboard's own pages change anything; a client that is no browser sends no such header.
 - **Commands:** see below. Everything runs in compose.
 
 - **Modules:** ES modules. Relative imports end in `.js`, even from `.ts` files: `import { x } from './x.js'`.

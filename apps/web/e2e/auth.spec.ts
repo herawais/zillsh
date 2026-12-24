@@ -17,6 +17,14 @@ test.describe("without a session", () => {
     expect(response.headers().location).toBe("/login?next=%2F");
   });
 
+  test("no page may be shown inside another site's frame", async ({ request }) => {
+    for (const path of ["/login", "/", "/api/health"]) {
+      const headers = (await request.get(path, { maxRedirects: 0 })).headers();
+      expect(headers["content-security-policy"], path).toContain("frame-ancestors 'none'");
+      expect(headers["x-frame-options"], path).toBe("DENY");
+    }
+  });
+
   test("a session cookie the API does not know leads to /login", async ({ page, baseURL }) => {
     await page.context().addCookies([{ name: "zill_session", value: "unknown", url: baseURL }]);
     await page.goto("/");

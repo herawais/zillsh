@@ -33,8 +33,11 @@ export class ThisClusterController {
   @Get()
   @ApiOkResponse({ type: ThisClusterDto })
   @ApiNotFoundResponse({ description: 'Not in your team' })
-  status(@CurrentMembership() me: Membership): Promise<ThisClusterDto> {
-    return this.thisCluster.status(me.teamId);
+  status(
+    @CurrentMembership() me: Membership,
+    @CurrentUser() user: User,
+  ): Promise<ThisClusterDto> {
+    return this.thisCluster.status(me.teamId, user.id);
   }
 
   @Post()

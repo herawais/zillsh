@@ -310,6 +310,32 @@ describe('domains', () => {
     expect(res.body.message).toBe(
       'Another instance already answers at www.acme.test',
     );
+    // Zillsh's own address is no instance's, as a domain or as a new instance's.
+    const own =
+      "zillsh.acme.test is Zillsh's own address: no instance can answer there";
+    vi.stubEnv('ZILL_PUBLIC_URL', 'https://Zillsh.acme.test:8443');
+    try {
+      res = await add({ name: 'ZILLSH.acme.test' }).expect(409);
+      expect(res.body.message).toBe(own);
+      res = await request(ctx.http)
+        .post(`/teams/${teamId}/instances`)
+        .set('Cookie', owner)
+        .send({
+          name: 'third',
+          serverId,
+          odooVersion: '17.0',
+          domain: 'zillsh.acme.test',
+        })
+        .expect(409);
+      expect(res.body.message).toBe(own);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(
+      await ctx.dataSource.query(
+        `SELECT 1 FROM instance_domains WHERE name = 'zillsh.acme.test'`,
+      ),
+    ).toHaveLength(0);
     for (const name of ['*.acme.test', 'acme', 'a..b.test', '-a.test', ''])
       await add({ name }).expect(400);
     await add({ name: 'x.test', extra: 1 }).expect(400);

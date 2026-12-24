@@ -44,6 +44,16 @@ export function domainProblem(domain: string): string | null {
   return null;
 }
 
+/**
+ * Zillsh's own host name, ZILL_PUBLIC_URL's, is no instance's: that address
+ * is the dashboard's alone. `name` is lower-case.
+ */
+export function ownHostProblem(name: string, publicUrl: string): string | null {
+  return new URL(publicUrl).hostname.toLowerCase() === name
+    ? `${name} is Zillsh's own address: no instance can answer there`
+    : null;
+}
+
 /** The host name of an instance without a domain of its own. */
 export const defaultHostname = (name: string, baseDomain: string) =>
   `${name}.${baseDomain}`;

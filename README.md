@@ -271,6 +271,7 @@ On a single VPS, Zillsh can manage the machine it runs on. In the dashboard, **A
 
 - **What the installer does:** it asks Zillsh's API for a new SSH key, which the API stores only encrypted, along with this server's own host key (`/etc/ssh/ssh_host_ed25519_key.pub`), which it trusts. The installer adds the public key to root's `authorized_keys` with `from="<subnet>"`, so it works only from Zillsh's Docker network. That subnet is pinned in `compose.prod.yml` as `172.30.86.0/24`; set `ZILL_SUBNET` in `.env` if it clashes with a network the server reaches, then run the installer again. Without Docker, the key has `from="127.0.0.1,::1"`, and Zillsh connects to 127.0.0.1. Each run replaces the key, and `--no-this-server` removes it.
 - **One team at a time** manages this server. Others see it's taken. Deleting the server frees it.
+- **Only the account that set Zillsh up adds it,** to a team it is an owner or admin of. No other account is offered it, whatever its role.
 - **Not with Caddy:** Caddy holds ports 80 and 443, which the Odoo sites' Nginx needs. Run the installer again with `--proxy nginx --this-server` to switch.
 - **Root must be able to log in with a key.** If `sshd -T` shows `permitrootlogin no`, the installer leaves the option off and says why. Zillsh never changes a server's SSH settings.
 - **The trade-off:** an Odoo instance that escapes its Linux user here could reach Zillsh and the SSH keys of your other servers. For production with several servers, run Zillsh on a machine of its own.
@@ -284,7 +285,7 @@ On a single VPS, Zillsh can manage the machine it runs on. In the dashboard, **A
 ```sh
 git clone https://github.com/herawais/zillsh.git && cd zillsh
 cp .env.example .env
-# In .env, set POSTGRES_PASSWORD (openssl rand -hex 32), ZILL_SECRET_KEY (openssl rand -base64 32)
+# In .env, set POSTGRES_PASSWORD and REDIS_PASSWORD (openssl rand -hex 32 each), ZILL_SECRET_KEY (openssl rand -base64 32)
 # and ZILL_PUBLIC_URL, the address people and git providers use to reach Zillsh
 # ZILL_COMMIT: the commit the About page shows; it may be left out
 ZILL_COMMIT=$(git rev-parse --short HEAD) docker compose -f compose.prod.yml up -d --build --wait
@@ -297,7 +298,7 @@ The dashboard listens on `http://127.0.0.1:3000` and also serves the API under `
 
 - **Back up `ZILL_SECRET_KEY`.** It encrypts the SSH keys Zillsh stores for your servers. Without it, Zillsh cannot reach them.
 - **HTTPS:** the port serves plain HTTP on localhost only. Put your own reverse proxy with TLS in front of it, or use the installer's Nginx or Caddy. Sign-in cookies are marked secure when `ZILL_PUBLIC_URL` starts with `https://`. `ZILL_WEB_BIND` in `.env` changes the address the port listens on.
-- **Upgrades:** check out the new release's tag (`git fetch --tags && git checkout vX.Y.Z`) and run the same `up` command. Database migrations run when the API starts. The dashboard's updater needs the installer.
+- **Upgrades:** check out the new release's tag (`git fetch --tags && git checkout vX.Y.Z`) and run the same `up` command. Database migrations run when the API starts. The dashboard's updater needs the installer. A `.env` from before `REDIS_PASSWORD` needs that line first (`openssl rand -hex 32`); the installer adds it by itself.
 - **A release's prebuilt images:** on its tag, set `ZILL_IMAGE_TAG=X.Y.Z` in `.env` and leave out `--build`: Compose downloads `herawais/zillsh-api` and `herawais/zillsh-web` from Docker Hub, and builds only if that fails. Without it, the images are built here, tagged `local`.
 - **Data:** Zillsh's database and queue live in the Docker volumes `zill-prod_postgres` and `zill-prod_redis`. Back them up.
 - **Stop:** `docker compose -f compose.prod.yml down`. Your data stays in the volumes.

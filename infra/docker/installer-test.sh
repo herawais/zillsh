@@ -212,14 +212,22 @@ secrets_absent() { # LOG: neither generated secret appears in it
   local value
   while IFS= read -r value; do
     [[ -n $value ]] && grep -qF -- "$value" "$1" && return 1
-  done < <(inside "sed -n 's/^\(POSTGRES_PASSWORD\|ZILL_SECRET_KEY\)=//p' /opt/zillsh/.env")
+  done < <(inside "sed -n 's/^\(POSTGRES_PASSWORD\|REDIS_PASSWORD\|ZILL_SECRET_KEY\)=//p' /opt/zillsh/.env")
   return 0
+}
+
+redis_wants_password() { # with Docker: nothing without it, and the health check's own works
+  inside 'cd /opt/zillsh &&
+    docker compose -f compose.prod.yml exec -T redis sh -c "unset REDISCLI_AUTH; redis-cli ping" 2>&1 | grep -q NOAUTH &&
+    [ "$(docker compose -f compose.prod.yml exec -T redis redis-cli ping)" = PONG ] &&
+    ! docker compose -f compose.prod.yml exec -T redis sh -c "tr \"\\0\" \" \" </proc/1/cmdline" | grep -qE "[0-9a-f]{64}"'
 }
 
 env_is_generated() {
   inside 'f=/opt/zillsh/.env
     [ "$(stat -c %U:%G:%a $f)" = root:root:600 ] &&
     grep -qE "^POSTGRES_PASSWORD=[0-9a-f]{64}$" $f &&
+    grep -qE "^REDIS_PASSWORD=[0-9a-f]{64}$" $f &&
     grep -qE "^ZILL_SECRET_KEY=[A-Za-z0-9+/]{43}=$" $f &&
     grep -qE "^ZILL_PUBLIC_URL=https?://" $f'
 }
@@ -234,6 +242,7 @@ check_default_install() {
   check "prints http://$addr:3000/setup?token=…" test "${link%%\?*}" = "http://$addr:3000/setup"
   check ".env is root's, mode 0600, with the generated values" env_is_generated
   check 'no generated value appears in the output' secrets_absent "$log"
+  check 'Redis asks for its password, which is no argument of its process' redis_wants_password
   expect 'the link answers 200' 200 "$(inside_env "URL=$link" -- 'curl -s -o /dev/null -w "%{http_code}" "$URL"')"
   expect 'POST /api/setup with its token: 201' 201 "$(setup "http://$addr:3000" "$token")"
   expect 'a second one: 409' 409 "$(setup "http://$addr:3000" "$token" other@example.test)"
@@ -289,7 +298,7 @@ nothing_installed() {
 }
 
 case4() { # a second run after the account exists
-  local log=$results/case4.log addr before
+  local log=$results/case4.log addr before rest
   fresh warm
   run_installer "$log" --yes
   addr=$(address)
@@ -301,6 +310,17 @@ case4() { # a second run after the account exists
   check 'it prints the address' grep -q "Zillsh is running at http://$addr:3000" "$log.again"
   check 'it prints no link' bash -c "! grep -q 'setup?token=' '$log.again'"
   check '.env is byte-for-byte unchanged' test "$(inside 'sha256sum /opt/zillsh/.env')" = "$before"
+  expect 'the account still signs in' 200 "$(login "http://$addr:3000")"
+  # A .env from before Redis had a password: the next run, an update's too, adds one.
+  rest=$(inside 'grep -v "^REDIS_PASSWORD=" /opt/zillsh/.env | sha256sum')
+  inside 'sed -i "/^REDIS_PASSWORD=/d" /opt/zillsh/.env'
+  : >"$log.older"
+  run_installer "$log.older" --yes
+  check 'a run without REDIS_PASSWORD in .env exits 0' test "$status" = 0
+  check '.env has a generated one again' env_is_generated
+  check 'every other line of .env is as it was' test "$(inside 'grep -v "^REDIS_PASSWORD=" /opt/zillsh/.env | sha256sum')" = "$rest"
+  check 'Redis asks for the new one' redis_wants_password
+  check 'it does not appear in the output' secrets_absent "$log.older"
   expect 'the account still signs in' 200 "$(login "http://$addr:3000")"
   tidy
 }
@@ -384,9 +404,9 @@ case9() { # static checks
   check 'shellcheck passes on install.sh, scripts/release.sh and this script' \
     docker compose -f compose.dev.yml run --rm --no-deps dev shellcheck install.sh scripts/release.sh infra/docker/installer-test.sh
   check 'compose.prod.yml is valid without the caddy profile' \
-    env POSTGRES_PASSWORD=x ZILL_SECRET_KEY=x ZILL_PUBLIC_URL=http://x docker compose -f compose.prod.yml config -q
+    env POSTGRES_PASSWORD=x REDIS_PASSWORD=x ZILL_SECRET_KEY=x ZILL_PUBLIC_URL=http://x docker compose -f compose.prod.yml config -q
   check 'compose.prod.yml is valid with the caddy profile' \
-    env POSTGRES_PASSWORD=x ZILL_SECRET_KEY=x ZILL_PUBLIC_URL=http://x ZILL_DOMAIN=zill.test \
+    env POSTGRES_PASSWORD=x REDIS_PASSWORD=x ZILL_SECRET_KEY=x ZILL_PUBLIC_URL=http://x ZILL_DOMAIN=zill.test \
     docker compose -f compose.prod.yml --profile caddy config -q
   expect "compose.prod.yml's images: docker.io/herawais's, tagged ZILL_IMAGE_TAG" \
     'docker.io/herawais/zillsh-api:0.11.0 docker.io/herawais/zillsh-web:0.11.0' "$(prod_images 0.11.0)"
@@ -394,7 +414,7 @@ case9() { # static checks
     docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12
 }
 prod_images() { # TAG: the API's and the dashboard's images in compose.prod.yml
-  env POSTGRES_PASSWORD=x ZILL_SECRET_KEY=x ZILL_PUBLIC_URL=http://x ZILL_IMAGE_TAG="$1" \
+  env POSTGRES_PASSWORD=x REDIS_PASSWORD=x ZILL_SECRET_KEY=x ZILL_PUBLIC_URL=http://x ZILL_IMAGE_TAG="$1" \
     docker compose -f compose.prod.yml config --images api web | grep -E '/zillsh-(api|web):' | sort | paste -sd ' ' -
 }
 

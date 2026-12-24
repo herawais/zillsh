@@ -2298,7 +2298,7 @@ export interface components {
             error: string | null;
         };
         ThisServerDto: {
-            /** @description True when the installer prepared the machine Zillsh runs on (install.sh --this-server) and this team doesn't manage it yet. Always false on Kubernetes */
+            /** @description True when the installer prepared the machine Zillsh runs on (install.sh --this-server), this team doesn't manage it yet, and you are the first account, the one that set Zillsh up: only that account adds it. Always false on Kubernetes */
             available: boolean;
             /** @description Present, and true, when another team manages it already */
             taken?: boolean;
@@ -2307,7 +2307,7 @@ export interface components {
             name: string;
         };
         ThisClusterDto: {
-            /** @description True when Zillsh is set up to run Odoo in the cluster it runs in (the chart's instances.enabled) and this team hasn't added it yet */
+            /** @description True when Zillsh is set up to run Odoo in the cluster it runs in (the chart's instances.enabled), this team hasn't added it yet, and you are the first account, the one that set Zillsh up: only that account adds it */
             available: boolean;
             /** @description Present, and true, when another team has added it already */
             taken?: boolean;

@@ -79,8 +79,18 @@ export function LoginForm() {
   );
 }
 
-// The page to return to, from ?next=. Only a path on this dashboard, never another site.
+// The page to return to, from ?next=. Only a path on this dashboard, never another site:
+// decided on the address as the browser itself parses it, not on its text.
 function nextPath() {
+  const { origin } = window.location;
   const next = new URLSearchParams(window.location.search).get("next") ?? "/";
-  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
+  if (!next.startsWith("/")) return "/";
+  try {
+    const url = new URL(next, origin);
+    const path = url.pathname + url.search + url.hash;
+    // The path is parsed once more when it is opened: that reading must be this dashboard's too.
+    return url.origin === origin && new URL(path, origin).origin === origin ? path : "/";
+  } catch {
+    return "/";
+  }
 }

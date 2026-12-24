@@ -2,6 +2,7 @@ import {
   type CanActivate,
   createParamDecorator,
   type ExecutionContext,
+  ForbiddenException,
   Injectable,
   SetMetadata,
   UnauthorizedException,
@@ -49,14 +50,33 @@ export class AuthGuard implements CanActivate {
   }
 }
 
+/** Methods that change nothing: a page of another site may send them. */
+const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 /**
- * Requests with a body must be JSON. With SameSite=Lax cookies, this stops
- * other sites from posting forms on a logged-in user's behalf.
+ * Keeps other sites from acting on a logged-in user's behalf.
+ *
+ * Only the dashboard's own pages may change anything. A browser says where a
+ * request comes from (Sec-Fetch-Site), and no page can change that. It adds
+ * to the cookie's SameSite, which speaks of sites where this speaks of
+ * origins. Clients that are no browser, such as a git host's webhook, send no
+ * such header and pass.
+ *
+ * Requests with a body must also be JSON, which no form can send: for
+ * browsers too old to say where a request comes from.
  */
 @Injectable()
 export class JsonOnlyGuard implements CanActivate {
   canActivate(ctx: ExecutionContext): boolean {
     const req = ctx.switchToHttp().getRequest<Request>();
+    const site = req.headers['sec-fetch-site'];
+    if (
+      !READS.has(req.method) &&
+      site !== undefined &&
+      site !== 'same-origin' &&
+      site !== 'none'
+    )
+      throw new ForbiddenException('This request came from another site');
     const hasBody =
       Number(req.headers['content-length'] ?? 0) > 0 ||
       req.headers['transfer-encoding'] !== undefined;

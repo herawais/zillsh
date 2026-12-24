@@ -326,7 +326,7 @@ export class ServersQuery extends PageQuery {
 export class ThisServerDto {
   @ApiProperty({
     description:
-      "True when the installer prepared the machine Zillsh runs on (install.sh --this-server) and this team doesn't manage it yet. Always false on Kubernetes",
+      "True when the installer prepared the machine Zillsh runs on (install.sh --this-server), this team doesn't manage it yet, and you are the first account, the one that set Zillsh up: only that account adds it. Always false on Kubernetes",
   })
   available: boolean;
 
@@ -340,7 +340,7 @@ export class ThisServerDto {
 export class ThisClusterDto {
   @ApiProperty({
     description:
-      "True when Zillsh is set up to run Odoo in the cluster it runs in (the chart's instances.enabled) and this team hasn't added it yet",
+      "True when Zillsh is set up to run Odoo in the cluster it runs in (the chart's instances.enabled), this team hasn't added it yet, and you are the first account, the one that set Zillsh up: only that account adds it",
   })
   available: boolean;
 

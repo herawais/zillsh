@@ -45,12 +45,14 @@
           - "{{ odoo_instance_home }}/data/filestore/{{ odoo_instance_database }}"
       changed_when: true
 
+    # Links are never followed: only what is inside this folder changes owner.
     - name: Give the copied files to the instance's user
       ansible.builtin.file:
         path: "{{ odoo_instance_home }}/data/filestore/{{ odoo_instance_database }}"
         owner: "{{ odoo_instance_user }}"
         group: "{{ odoo_instance_user }}"
         recurse: true
+        follow: false
 
 - name: Neutralize the copy
   ansible.builtin.import_tasks: neutralize.yml

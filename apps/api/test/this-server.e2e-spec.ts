@@ -264,6 +264,23 @@ describe('this server', () => {
     );
     expect((await status(other)).body).toEqual({ available: true });
     expect((await status(ops)).body).toEqual({ available: true });
+    // Only the first account adds the machine Zillsh runs on, and no other
+    // is offered it.
+    const own = (
+      await request(ctx.http)
+        .post('/teams')
+        .set('Cookie', outsider)
+        .send({ name: 'Mine' })
+    ).body.id as string;
+    expect((await status(own, outsider)).body).toEqual({ available: false });
+    const refused = await add(own, outsider);
+    expect(refused.status).toBe(403);
+    expect(refused.body.message).toBe(
+      'Only the account that set Zillsh up can add the server Zillsh runs on',
+    );
+    expect(
+      await ctx.dataSource.query('SELECT 1 FROM servers WHERE this_server'),
+    ).toHaveLength(0);
     const res = await add(other, owner, 'Shared host');
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ status: 'bootstrapping' });

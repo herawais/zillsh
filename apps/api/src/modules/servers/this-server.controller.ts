@@ -33,8 +33,11 @@ export class ThisServerController {
   @Get()
   @ApiOkResponse({ type: ThisServerDto })
   @ApiNotFoundResponse({ description: 'Not in your team' })
-  status(@CurrentMembership() me: Membership): Promise<ThisServerDto> {
-    return this.thisServer.status(me.teamId);
+  status(
+    @CurrentMembership() me: Membership,
+    @CurrentUser() user: User,
+  ): Promise<ThisServerDto> {
+    return this.thisServer.status(me.teamId, user.id);
   }
 
   @Post()

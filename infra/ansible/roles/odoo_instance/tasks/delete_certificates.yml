@@ -1,12 +1,14 @@
 # Deletes the certificates of domains the instance no longer has, for domains.yml and
 # remove.yml: odoo_instance_certificates_to_delete, a list of domain names. A domain
-# another Zillsh site on the server names has moved to that instance, so its
-# certificate stays. A certbot failure never fails the run: the caller keeps the
-# domains in odoo_instance_certificates_kept and tries again next time.
-- name: Look for other Zillsh sites that serve the removed domains
+# another site on the server names keeps its certificate: it has moved to another
+# instance, or it is a site of the server's own, such as Zillsh's dashboard, whose
+# certificate was never this instance's to delete. A certbot failure never fails the
+# run: the caller keeps the domains in odoo_instance_certificates_kept and tries again
+# next time.
+- name: Look for other sites that serve the removed domains
   ansible.builtin.find:
     paths: /etc/nginx/sites-available
-    patterns: "zill-*.conf"
+    patterns: "*"
     excludes: "{{ odoo_instance_vhost }}"
     contains: '\s*server_name {{ item | regex_escape }};'
   loop: "{{ odoo_instance_certificates_to_delete }}"

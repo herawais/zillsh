@@ -10,6 +10,17 @@ const nextConfig: NextConfig = {
   // No development badge in a corner of every page (the owner's call, T-078). Compile
   // and runtime errors still show theirs.
   devIndicators: false,
+  // No other site shows the dashboard inside a frame. Both headers: old browsers
+  // know only the second.
+  headers: async () => [
+    {
+      source: "/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        { key: "X-Frame-Options", value: "DENY" },
+      ],
+    },
+  ],
   // Members and the team's settings became tabs of the team record (T-043); an
   // instance's Updates tab became its History (T-122), while an update's own page,
   // …/updates/<id>, keeps its address.

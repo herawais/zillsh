@@ -9,6 +9,7 @@ import type {
 import {
   type ClusterConnection,
   ClusterError,
+  LOG_LIMIT,
   type Plain,
 } from './cluster-client.js';
 
@@ -220,6 +221,9 @@ const RESULT = 'ZILLSH-RESULT ';
 const REASON = 'Zillsh: ';
 /** An instance's code can print without end: past this, a container's lines are left out of the run's log. */
 const MAX_LOG = 5 * 1024 * 1024;
+const TOO_MUCH = '[WARNING]: This step prints too much: the rest is left out';
+/** A script's result and its reason are among its last lines (runtime-image.md). */
+const LAST_LINES = 20;
 
 /** One container's output, read again and again as it grows: each line once. */
 export class ContainerLog {
@@ -244,14 +248,28 @@ export class ContainerLog {
     ended: boolean,
   ): Promise<void> {
     const now = Date.now();
+    // Once it has printed too much, only its last lines matter.
+    const last = this.size > MAX_LOG;
     const text = await cluster.logs(pod, {
       container,
       timestamps: true,
-      ...(this.readAt !== null && {
-        sinceSeconds: Math.ceil((now - this.readAt) / 1000) + 5,
-      }),
+      ...(last
+        ? { lines: LAST_LINES }
+        : this.readAt !== null && {
+            sinceSeconds: Math.ceil((now - this.readAt) / 1000) + 5,
+          }),
     });
-    if (this.add(text, ended)) this.readAt = now;
+    // A read that reached its limit stops anywhere, in the middle of what is
+    // new: its whole lines are taken, and the rest counts as too much.
+    const cut = Buffer.byteLength(text) > LOG_LIMIT - 4096;
+    const whole = cut ? text.slice(0, text.lastIndexOf('\n') + 1) : text;
+    if (this.add(whole, ended)) this.readAt = now;
+    if (!cut || last) return;
+    if (this.size <= MAX_LOG) {
+      this.size = MAX_LOG + 1;
+      this.line(TOO_MUCH);
+    }
+    if (ended) await this.read(cluster, pod, container, ended);
   }
 
   /** Takes lines `<time> <text>`; false when the last one isn't whole yet. */
@@ -280,11 +298,7 @@ export class ContainerLog {
     if (line.startsWith(REASON)) this.reason = line.slice(REASON.length);
     if (this.size > MAX_LOG) return;
     this.size += line.length;
-    this.line(
-      this.size > MAX_LOG
-        ? '[WARNING]: This step prints too much: the rest is left out'
-        : line,
-    );
+    this.line(this.size > MAX_LOG ? TOO_MUCH : line);
   }
 }
 

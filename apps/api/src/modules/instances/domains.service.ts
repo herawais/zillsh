@@ -34,7 +34,7 @@ import type {
   NewDomainDto,
 } from './dto.js';
 import { Domain, Instance } from './entities.js';
-import { domainProblem } from './rules.js';
+import { domainProblem, ownHostProblem } from './rules.js';
 import { lockReadyServer } from './server-ready.js';
 import { UpdatesService } from './updates.service.js';
 import { instanceLink, toDomainDto } from './views.js';
@@ -102,6 +102,8 @@ export class DomainsService {
       throw new BadRequestException(
         'name must be a host name, such as www.shop.example.com, without wildcards',
       );
+    const own = ownHostProblem(name, loadConfig().publicUrl);
+    if (own) throw new ConflictException(own);
     let id = '';
     const { runId } = await this.apply(
       teamId,

@@ -246,8 +246,10 @@ export async function checkCluster(
           namespace.metadata?.labels?.['pod-security.kubernetes.io/enforce'] !==
           'restricted'
         )
-          step.warn(
-            `The namespace ${config.namespace} lacks the label pod-security.kubernetes.io/enforce=restricted, with which Kubernetes itself refuses a pod that could gain rights`,
+          // Zillsh's own pods meet the standard. The label is what keeps a
+          // pod that doesn't out of the namespace, whoever creates it.
+          step.fail(
+            `The namespace ${config.namespace} lacks the label pod-security.kubernetes.io/enforce=restricted, with which Kubernetes itself refuses a pod that could gain rights. Add it: kubectl label namespace ${config.namespace} pod-security.kubernetes.io/enforce=restricted`,
           );
       },
     ],

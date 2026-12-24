@@ -124,7 +124,7 @@ A redirect to the main domain keeps the path and goes to `https://<main domain>`
 
 **Login links:** while the instance's `odoo.conf` has the login lines, each server block also has `location = /zillsh/login` with `access_log off`, doing what `/` does in that block, and no error log where it proxies to Odoo, so no link's token reaches Nginx's logs. While stopped, its page comes from a named location that logs nothing either, since Nginx logs a request where it ends.
 
-**Certificates,** with the team's Let's Encrypt setting, are one per domain, so a domain whose DNS doesn't point here yet never blocks the others. A deploy or a domains run asks for each missing one, serving the domain over HTTP first for the challenge. A certificate that fails never fails the run: the domain stays on HTTP until a later run gets it. When a domain leaves the list, its certificate is deleted once the site no longer names it, unless another Zillsh site on the server names that domain: it moved to that instance, which keeps the certificate.
+**Certificates,** with the team's Let's Encrypt setting, are one per domain, so a domain whose DNS doesn't point here yet never blocks the others. A deploy or a domains run asks for each missing one, serving the domain over HTTP first for the challenge. A certificate that fails never fails the run: the domain stays on HTTP until a later run gets it. When a domain leaves the list, its certificate is deleted once the site no longer names it, unless another site on the server names that domain: it moved to that instance, or it is a site of the server's own, such as Zillsh's dashboard, and the certificate stays.
 
 ### A stopped instance
 
@@ -227,7 +227,7 @@ Match User zillsh-backup
 
 ## Removing an instance
 
-Stop and disable the unit and remove its drop-ins, remove the vhost and the certificates of its domains (the host name's, and those in `domains.txt` that no other Zillsh site names), drop the database and role, stop the user's remaining processes, delete the Linux user, its group and its home. Nothing of the instance is left on the server except its lines in the journal, and what the removal was asked to keep.
+Stop and disable the unit and remove its drop-ins, remove the vhost and the certificates of its domains (the host name's, and those in `domains.txt` that no other site names), drop the database and role, stop the user's remaining processes, delete the Linux user, its group and its home. Nothing of the instance is left on the server except its lines in the journal, and what the removal was asked to keep.
 
 A removal can keep two parts, each under a name no other removal and no instance can take. `<yyyymmdd>` is the removal's date in UTC, and when the name is taken, `-2`, `-3` and so on follow it:
 

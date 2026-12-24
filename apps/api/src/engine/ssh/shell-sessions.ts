@@ -101,6 +101,9 @@ export class ShellSessions {
     child.stderr?.on('data', onData);
     child.on('close', () => void this.finish(session));
     child.on('error', () => void this.finish(session));
+    // Input still on its way to an ssh that has ended fails here (EPIPE). The
+    // shell's end is the child's `close`: this error only needs a listener.
+    child.stdin?.on('error', () => undefined);
     this.sessions.set(id, session);
     return id;
   }

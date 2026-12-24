@@ -19,6 +19,8 @@ import type { ClusterConfig } from '../../config/config.js';
 // own message alone: the client's holds the whole answer and its headers.
 
 const REQUEST_TIMEOUT_MS = 30_000;
+/** The most one read of a container's output returns, in bytes. */
+export const LOG_LIMIT = 10 * 1024 * 1024;
 
 /** Any object, with the parts Zillsh reads of kinds the client has no type for. */
 export interface ClusterObject extends KubernetesObject {
@@ -230,7 +232,8 @@ export class ClusterConnection {
   /**
    * What a container printed. `lines`: its last ones. `sinceSeconds`: only
    * what is that new. `timestamps`: each line starts with its time.
-   * `previous`: of the container before its last restart.
+   * `previous`: of the container before its last restart. Never more than
+   * LOG_LIMIT bytes, from the start of what was asked for.
    */
   logs(
     pod: string,
@@ -250,6 +253,7 @@ export class ClusterConnection {
         name: pod,
         namespace: this.config.namespace,
         tailLines: lines,
+        limitBytes: LOG_LIMIT,
         ...options,
       }),
     ).then((text) => text ?? '');
