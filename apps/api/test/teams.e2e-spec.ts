@@ -377,4 +377,91 @@ describe('teams, roles and invites', () => {
     expect(await rows()).toEqual(kept);
     expect(await teamNames()).toEqual([...before, 'Acme', 'Plain'].sort());
   });
+
+  it('ends the pending invites a member made when they are removed, or their new role may not make them', async () => {
+    const newTeam = async (name: string, cookie: string) =>
+      (
+        await request(ctx.http)
+          .post('/teams')
+          .set('Cookie', cookie)
+          .send({ name })
+          .expect(201)
+      ).body.id as string;
+    const team = await newTeam('Team C', owner);
+    const second = await join(
+      await invite(team, 'owner'),
+      'Second',
+      'second@example.test',
+    );
+    const third = await join(
+      await invite(team, 'admin'),
+      'Third',
+      'third@example.test',
+    );
+    const [secondId, thirdId] = await Promise.all([meId(second), meId(third)]);
+    const works = async (token: string) =>
+      (await request(ctx.http).get(`/invites/${token}`)).status === 200;
+    const role = (userId: string, to: string) =>
+      request(ctx.http)
+        .patch(`/teams/${team}/members/${userId}`)
+        .set('Cookie', owner)
+        .send({ role: to })
+        .expect(204);
+
+    // An owner who becomes an admin keeps the invites an admin may make.
+    const asOwner = await invite(team, 'owner', second);
+    const asAdmin = await invite(team, 'admin', second);
+    const asDeveloper = await invite(team, 'developer', second);
+    const anothers = await invite(team, 'owner');
+    await role(secondId, 'admin');
+    expect(
+      await Promise.all([asOwner, asAdmin, asDeveloper, anothers].map(works)),
+    ).toEqual([false, true, true, true]);
+    // A developer invites no one.
+    await role(secondId, 'developer');
+    expect(
+      await Promise.all([asAdmin, asDeveloper, anothers].map(works)),
+    ).toEqual([false, false, true]);
+    // A promotion ends none.
+    await role(thirdId, 'owner');
+
+    // A removed member's end, in this team only, and Activity says so.
+    const thirds = [
+      await invite(team, 'owner', third),
+      await invite(team, 'developer', third),
+    ];
+    const elsewhere = await invite(
+      await newTeam('Team D', third),
+      'admin',
+      third,
+    );
+    // One of theirs that expired was pending no longer: it isn't counted.
+    const expired = await invite(team, 'developer', third);
+    await ctx.dataSource.query(
+      `UPDATE invites SET expires_at = now() - interval '1 minute' WHERE token_hash = $1`,
+      [createHash('sha256').update(expired).digest('hex')],
+    );
+    await request(ctx.http)
+      .delete(`/teams/${team}/members/${thirdId}`)
+      .set('Cookie', owner)
+      .expect(204);
+    expect(
+      await Promise.all([...thirds, elsewhere, anothers].map(works)),
+    ).toEqual([false, false, true, true]);
+    const activity = await request(ctx.http)
+      .get(`/teams/${team}/activity`)
+      .set('Cookie', owner)
+      .expect(200);
+    expect(activity.body[0].message).toBe(
+      'Third was removed, and the 2 pending invites they made ended',
+    );
+    // The pending list shows what is left: the owner's own.
+    const pending = await request(ctx.http)
+      .get(`/teams/${team}/invites`)
+      .set('Cookie', owner)
+      .expect(200);
+    expect(pending.body.map((i: { role: string }) => i.role)).toEqual([
+      'owner',
+    ]);
+  });
 });

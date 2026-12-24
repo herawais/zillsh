@@ -13,7 +13,7 @@ These are the words Zillsh uses. Use them exactly, in code, API paths, UI text a
 | **Session** | One logged-in browser: a random token in the `zill_session` cookie, valid 30 days |
 | **Setup token** | The one-time token in the link the installer prints, which creates the first account. Valid 24 hours; a new one voids the old one ([decision 0002](../decisions/0002-installer-and-setup-token.md)) |
 | **Membership** | A user's role in one team: `owner`, `admin` or `developer` |
-| **Invite** | A single-use link that adds one person to a team with one role, valid 7 days |
+| **Invite** | A single-use link that adds one person to a team with one role, valid 7 days. It ends sooner when the member who made it leaves or is removed, or gets a role that may not make it |
 | **Server** | A machine Zillsh manages over SSH: **added** by its address, or **created** at a provider (M23) |
 | **Provider** | Hetzner Cloud or DigitalOcean, where Zillsh creates a server's machine with the team's token (M23, [decision 0012](../decisions/0012-owner-batch-2026-12-14.md)) |
 | **Machine** | The virtual server a provider runs for a created server: Hetzner's server, DigitalOcean's Droplet. Has its own **firewall**, letting in only SSH (22), HTTP (80) and HTTPS (443) |
