@@ -195,7 +195,7 @@ test("Stop asks first: shop is Stopped, with a band, what is refused says why, i
   page,
 }) => {
   test.setTimeout(10 * 60_000);
-  const { path, id } = shop();
+  const { path } = shop();
   const { url } = await shopNow(page);
   await page.goto(path);
   await page.getByRole("button", { name: "More actions" }).click();
@@ -275,7 +275,7 @@ test("a removal with its boxes: shop's defaults, then scratch backed up and remo
   page,
 }) => {
   test.setTimeout(30 * 60_000);
-  const { path, id } = shop();
+  const { path } = shop();
   const team = teamOf(path);
   const now = await shopNow(page);
   await ensureStorage(page, team);
