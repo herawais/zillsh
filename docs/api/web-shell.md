@@ -21,7 +21,7 @@ The browser's `EventSource` sends cookies on the same origin, so `new EventSourc
 
 The instance's Odoo service journal (`zill-odoo@<id>`), read with `journalctl` over SSH. Every role may read it.
 
-`GET /log` returns `{ "lines": [...], "cursor": "s=…" | null }`, oldest line first, as `journalctl -o short-iso` prints them; a multi-line entry keeps its indented lines after it. Poll it to follow the log (open decision 22). Its parameters, each optional (T-089):
+`GET /log` returns `{ "lines": [...], "cursor": "s=…" | null, "pods": null }`, oldest line first, as `journalctl -o short-iso` prints them; a multi-line entry keeps its indented lines after it. Poll it to follow the log (open decision 22). Its parameters, each optional (T-089):
 
 | Parameter | What |
 |---|---|
@@ -34,6 +34,25 @@ The instance's Odoo service journal (`zill-odoo@<id>`), read with `journalctl` o
 - **503:** the server could not be reached.
 
 `GET /log/download?range=1h|24h|7d` streams the log of the last hour, day or week as a file: `text/plain; charset=utf-8`, `Content-Disposition: attachment; filename="<instance name>-<range>.log"`, oldest line first (`journalctl --since=-1h`, and so on). It stops at 50 MB, oldest lines first, and then ends with the line "-- Zillsh: the download stopped at 50 MB. … --"; a server that stops sending ends it with "-- Zillsh: the download stopped: the server stopped sending the log --". A missing or other `range` is 400; 404 and 409 come before any byte, as JSON.
+
+## In the cluster
+
+An instance in the cluster (T-140) has the same endpoints, answers, roles and limits. What differs:
+
+**Log**, from the instance's Odoo pods:
+
+- **`pods`** names the pods it was read from. A pod's log goes with the pod: a restart, an update or a Stop starts it anew. An empty list means that no pod is there, so no log either. On a server it is null.
+- **`lines`** have the same form, with the pod's name in place of the host. A container that restarted in its pod also gives the log it ended with; the one before that is gone. Kubernetes keeps about 10 MB of each.
+- **`cursor`** is `t=<time>`, only good for the cluster; a journal's cursor there, or this one on a server, is a 400. Pages go by time, across pods: no line is twice, none is missing. Lines of one very time stay together, so a page can hold a few more than asked. One with very long lines holds fewer, and still has a cursor.
+- **`grep`** is plain text, not a regular expression, so no pattern is refused. It ignores case when it is all lowercase, as on a server.
+- **503:** Kubernetes didn't answer, or a node didn't give a log. The message has the reason.
+- **The download** ends early with "-- Zillsh: the download stopped: the cluster stopped sending the log --". It is empty for a stopped instance.
+
+**Shell**, in one of the instance's Odoo pods:
+
+- It runs as Odoo's own user, `odoo` (1000), with the pod's rights: it can write to the instance's data and `/tmp`, not to the release. `psql` opens the instance's database.
+- It ends with its pod, so with a restart, an update or a Stop, and like any other after 15 minutes without input, after 2 hours, or when the API stops. What it started ends with it.
+- 409 without a `code` when no pod of the instance is running, and 503 when Kubernetes didn't answer or refused.
 
 ## Caught mail
 

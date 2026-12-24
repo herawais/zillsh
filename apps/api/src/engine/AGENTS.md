@@ -48,11 +48,14 @@ src/engine/
 │  ├─ instance-objects.ts  everything an instance is in the cluster, as Kubernetes objects
 │  ├─ cluster-instances.ts  carries out an instance's runs there, and puts interrupted ones right
 │  ├─ certificates.ts    what cert-manager says of the domains' certificates
+│  ├─ instance-pods.ts   InstancePods: an instance's log, a shell and commands in its Odoo pods
+│  ├─ pod-log.ts         a container's output as lines, pages and a search
 │  ├─ rights.ts          the chart's Role, as the engine needs it
 │  └─ checks.ts          the checks of "This cluster"
 ├─ metrics/
 │  ├─ metric.entity.ts      the engine's own data: one reading per server or instance per minute
 │  ├─ parse.ts              the one read-only command, and its parser
+│  ├─ pod-metrics.ts        the same readings from metrics.k8s.io, for the cluster
 │  └─ metrics-collector.ts  collects every minute, prunes after 7 days (job schedulers)
 ├─ processors/
 │  ├─ engine-workers.module.ts  loaded only when ZILL_ENGINE_WORKERS is not false
@@ -74,7 +77,7 @@ Tests live next to the code as `*.spec.ts`, including tests that run real playbo
 
 **Creating a server at a provider** (`server-create-cloud.spec.ts`) also needs `dc up -d --wait cloudserver`, the machine the fake Hetzner and DigitalOcean APIs create; without it that file is skipped. One machine exists at a time, and what a bootstrap installed stays in the container: for a fresh one, `dc up -d --wait --force-recreate cloudserver`.
 
-**The cluster** (`cluster-check.spec.ts`, `cluster-instance.spec.ts`, an instance's whole life there, `cluster-domains.spec.ts`, its domains and certificates, and `cluster-backups.spec.ts`, its backups, restores and copies) needs `dc up -d --wait cluster testserver s3`; without the cluster those files are skipped.
+**The cluster** (`cluster-check.spec.ts`, `cluster-instance.spec.ts`, an instance's whole life there, `cluster-domains.spec.ts`, its domains and certificates, `cluster-backups.spec.ts`, its backups, restores and copies, and `cluster-tools.spec.ts`, its log, shell, metrics and sizes) needs `dc up -d --wait cluster testserver s3`; without the cluster those files are skipped.
 
 ## Using Kubernetes
 
@@ -91,7 +94,9 @@ Inject `AnsibleRunner` and call `run({ target, playbook, vars, onLine, timeoutMs
 Besides playbooks, `EngineModule` exports two ways to reach a server (contracts for the api):
 
 - **`SshExec.run(target, ['journalctl', '-u', 'zill-odoo@<id>', ...])`** runs one command as the management user and returns `{ exitCode, stdout, stderr }`. Each argument is quoted for the remote shell; build commands from constants and checked values only.
-- **`ShellSessions`** opens `sudo -iu zill_<id>` in a pseudo-terminal for the web shell: `open()`, `read(offset)` or `subscribe()`, `write()`, `close()`. Sessions belong to the user who opened them, end after 15 minutes idle or 2 hours, at most 20 at once, and all close when the API stops.
+- **`ShellSessions`** opens `sudo -iu zill_<id>` in a pseudo-terminal for the web shell: `open()`, `read(offset)` or `subscribe()`, `write()`, `close()`. Sessions belong to the user who opened them, end after 15 minutes idle or 2 hours, at most 20 at once, and all close when the API stops. `start()` makes a session of any other terminal: the api gives it `InstancePods.shell` in the cluster, so both have the same limits and owner check.
+
+**`InstancePods`** is the same for an instance in the cluster (contract for the api): `log()`, `download()`, `shell()` and `run(instance, ['psql', …])`, one fixed command in a running Odoo pod with its database's settings. It throws `NoPod` when none runs, and `ClusterError` when Kubernetes doesn't answer. Closing the connection of an exec does not end its command.
 
 ## Configuration
 
