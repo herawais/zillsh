@@ -41,8 +41,6 @@ See into an instance in the cluster as into one on a server ([decision 0017](../
 
 ## Notes
 
-## Notes
-
 Done on 2026-12-24.
 
 ### Results

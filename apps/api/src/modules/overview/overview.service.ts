@@ -309,7 +309,7 @@ export class OverviewService {
       server_id: string;
       server_name: string;
       server_kind: ServerKind;
-      server_facts: Server["facts"];
+      server_facts: Server['facts'];
       odoo_version: OdooVersion;
       domain: string | null;
       hostname: string;
