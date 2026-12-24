@@ -171,7 +171,10 @@ status_of() { tail -n 1 <<<"$1"; }
 field() { sed -n "s/^[^{]*{.*\"$2\":\"\([^\"]*\)\".*/\1/p" <<<"$1" | head -n 1; } # TEXT NAME: the last such field
 login() {
   local body="{\"email\":\"ada@example.test\",\"password\":\"$password\"}"
-  status_of "$(request "$1" POST /api/auth/login "$body")"
+  body=$(request "$1" POST /api/auth/login "$body")
+  # Who refused, and why: the Ingress controller, the dashboard or the API.
+  [[ $(status_of "$body") == 200 ]] || printf '        the answer: %s\n' "$body" >&2
+  status_of "$body"
 }
 
 # first_account NAMESPACE BASE: from the link the API's pod prints.
