@@ -1,11 +1,12 @@
 // Interactive shells on instances, for the web shell: `ssh -tt` to the
 // server, then a login shell as the instance's own user through sudo, never
-// as root. Output is kept (the last 1 MB) so a reader can catch up from an
-// offset; input is written as it arrives.
-import { type ChildProcess, spawn as nodeSpawn } from 'node:child_process';
+// as root. In the cluster, a shell in one of its pods (InstancePods.shell).
+// Output is kept (the last 1 MB) so a reader can catch up from an offset;
+// input is written as it arrives.
+import { spawn as nodeSpawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { Target } from '../ansible/ansible-runner.js';
-import { type SshFiles, shellQuote, sshFiles } from './ssh-files.js';
+import { shellQuote, sshFiles } from './ssh-files.js';
 
 const INSTANCE_ID = /^[a-z0-9]{8}$/;
 const KEEP_BYTES = 1024 * 1024;
@@ -31,10 +32,27 @@ type Listener = {
   onClose: () => void;
 };
 
+/** What a session is around: ssh to a server, or a command in a pod. */
+export interface Terminal {
+  write(data: Buffer): void;
+  /** Ends the shell; `onEnd` follows. */
+  end(): Promise<void>;
+}
+
+export interface TerminalEvents {
+  onData: (chunk: Buffer) => void;
+  /** The shell has ended. May be called again. */
+  onEnd: () => void;
+}
+
+export interface ShellSize {
+  cols: number;
+  rows: number;
+}
+
 interface Session {
   ownerId: string;
-  child: ChildProcess;
-  files: SshFiles;
+  terminal: Terminal;
   chunks: Buffer[];
   /** The offset of chunks[0] in everything the session has written. */
   start: number;
@@ -52,6 +70,9 @@ export class ShellSessions {
   private readonly sessions = new Map<string, Session>();
   private readonly options: ShellOptions;
   private readonly timer: NodeJS.Timeout;
+  /** Being opened: they count among those that are open. */
+  private opening = 0;
+  private stopped = false;
 
   constructor(
     options: Partial<ShellOptions> = {},
@@ -66,27 +87,46 @@ export class ShellSessions {
     target: Target,
     instanceId: string,
     ownerId: string,
-    size = { cols: 120, rows: 32 },
+    size: ShellSize = { cols: 120, rows: 32 },
   ): Promise<string> {
     if (!INSTANCE_ID.test(instanceId))
       throw new ShellSessionError('Invalid instance id');
-    const cols = Math.min(Math.max(Math.trunc(size.cols), 20), 400);
-    const rows = Math.min(Math.max(Math.trunc(size.rows), 5), 200);
-    if (this.openCount() >= this.options.maxSessions)
-      throw new ShellSessionError('Too many shells are open; close one first');
-
-    const files = await sshFiles(target, ['-tt']);
-    const remote = `stty cols ${cols} rows ${rows}; exec sudo -iu ${shellQuote(`zill_${instanceId}`)}`;
-    const child = this.spawn('ssh', [...files.args, remote], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: { PATH: process.env.PATH, HOME: process.env.HOME },
+    return this.start(ownerId, size, async ({ cols, rows }, on) => {
+      const files = await sshFiles(target, ['-tt']);
+      const remote = `stty cols ${cols} rows ${rows}; exec sudo -iu ${shellQuote(`zill_${instanceId}`)}`;
+      const child = this.spawn('ssh', [...files.args, remote], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: { PATH: process.env.PATH, HOME: process.env.HOME },
+      });
+      const ended = () => {
+        on.onEnd();
+        void files.cleanup();
+      };
+      child.stdout?.on('data', on.onData);
+      child.stderr?.on('data', on.onData);
+      child.on('close', ended);
+      child.on('error', ended);
+      // Input still on its way to an ssh that has ended fails here (EPIPE). The
+      // shell's end is the child's `close`: this error only needs a listener.
+      child.stdin?.on('error', () => undefined);
+      return {
+        write: (data) => void child.stdin?.write(data),
+        end: () => Promise.resolve(void child.kill('SIGTERM')),
+      };
     });
-    const id = randomUUID();
+  }
+
+  /** A session around the terminal that `connect` opens, at the size it is given. */
+  async start(
+    ownerId: string,
+    size: ShellSize,
+    connect: (size: ShellSize, on: TerminalEvents) => Promise<Terminal>,
+  ): Promise<string> {
+    if (this.openCount() + this.opening >= this.options.maxSessions)
+      throw new ShellSessionError('Too many shells are open; close one first');
     const now = Date.now();
-    const session: Session = {
+    const session: Omit<Session, 'terminal'> = {
       ownerId,
-      child,
-      files,
       chunks: [],
       start: 0,
       end: 0,
@@ -96,16 +136,26 @@ export class ShellSessions {
       closedAt: 0,
       listeners: new Set(),
     };
-    const onData = (chunk: Buffer) => this.append(session, chunk);
-    child.stdout?.on('data', onData);
-    child.stderr?.on('data', onData);
-    child.on('close', () => void this.finish(session));
-    child.on('error', () => void this.finish(session));
-    // Input still on its way to an ssh that has ended fails here (EPIPE). The
-    // shell's end is the child's `close`: this error only needs a listener.
-    child.stdin?.on('error', () => undefined);
-    this.sessions.set(id, session);
-    return id;
+    this.opening++;
+    try {
+      const terminal = await connect(
+        {
+          cols: Math.min(Math.max(Math.trunc(size.cols), 20), 400),
+          rows: Math.min(Math.max(Math.trunc(size.rows), 5), 200),
+        },
+        {
+          onData: (chunk) => this.append(session, chunk),
+          onEnd: () => this.finish(session),
+        },
+      );
+      const id = randomUUID();
+      this.sessions.set(id, Object.assign(session, { terminal }));
+      // The API stopped meanwhile: no shell outlives it.
+      if (this.stopped) await terminal.end();
+      return id;
+    } finally {
+      this.opening--;
+    }
   }
 
   /** Output from `offset` (or the oldest kept byte), and where to read next. */
@@ -146,22 +196,31 @@ export class ShellSessions {
     const s = this.get(id, ownerId);
     if (s.closed) throw new ShellSessionError('This shell has ended');
     s.lastInput = Date.now();
-    s.child.stdin?.write(data);
+    s.terminal.write(data);
   }
 
   close(id: string, ownerId: string): void {
     const s = this.get(id, ownerId);
-    s.child.kill('SIGTERM');
+    void s.terminal.end();
   }
 
   closeAll(): void {
-    clearInterval(this.timer);
-    for (const s of this.sessions.values()) s.child.kill('SIGTERM');
+    void this.endAll();
   }
 
   /** Nest calls this when the API stops: no shell outlives it. */
-  onModuleDestroy(): void {
-    this.closeAll();
+  onModuleDestroy(): Promise<void> {
+    return this.endAll();
+  }
+
+  private async endAll(): Promise<void> {
+    this.stopped = true;
+    clearInterval(this.timer);
+    await Promise.all(
+      [...this.sessions.values()]
+        .filter((s) => !s.closed)
+        .map((s) => s.terminal.end()),
+    );
   }
 
   private get(id: string, ownerId: string): Session {
@@ -172,7 +231,7 @@ export class ShellSessions {
     return s;
   }
 
-  private append(s: Session, chunk: Buffer) {
+  private append(s: Omit<Session, 'terminal'>, chunk: Buffer) {
     s.chunks.push(chunk);
     s.end += chunk.length;
     while (s.end - s.start > KEEP_BYTES && s.chunks.length > 1)
@@ -180,13 +239,12 @@ export class ShellSessions {
     for (const l of s.listeners) l.onData(chunk, s.end);
   }
 
-  private async finish(s: Session) {
+  private finish(s: Omit<Session, 'terminal'>) {
     if (s.closed) return;
     s.closed = true;
     s.closedAt = Date.now();
     for (const l of s.listeners) l.onClose();
     s.listeners.clear();
-    await s.files.cleanup();
   }
 
   private expire() {
@@ -201,7 +259,7 @@ export class ShellSessions {
         now - s.lastInput > this.options.idleMs ||
         now - s.openedAt > this.options.maxMs
       )
-        s.child.kill('SIGTERM');
+        void s.terminal.end();
     }
   }
 

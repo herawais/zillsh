@@ -1,6 +1,11 @@
+import { get as httpGet, type IncomingMessage } from 'node:http';
+import { get as httpsGet, type RequestOptions } from 'node:https';
+import { type Readable, Writable } from 'node:stream';
+import { text } from 'node:stream/consumers';
 import {
   CoreV1Api,
   type CoreV1Event,
+  Exec,
   KubeConfig,
   type KubernetesObject,
   KubernetesObjectApi,
@@ -13,6 +18,7 @@ import {
   VersionApi,
 } from '@kubernetes/client-node';
 import type { ClusterConfig } from '../../config/config.js';
+import type { ExecResult } from '../ssh/ssh-exec.js';
 
 // The only code that calls Kubernetes (decision 0017, point 15), with the
 // official client. Nothing here is logged, and an error keeps Kubernetes's
@@ -21,6 +27,8 @@ import type { ClusterConfig } from '../../config/config.js';
 const REQUEST_TIMEOUT_MS = 30_000;
 /** The most one read of a container's output returns, in bytes. */
 export const LOG_LIMIT = 10 * 1024 * 1024;
+/** The most a command in a pod may print, in bytes: past it, the rest is left out. */
+const MAX_OUTPUT = 8 * 1024 * 1024;
 
 /** Any object, with the parts Zillsh reads of kinds the client has no type for. */
 export interface ClusterObject extends KubernetesObject {
@@ -101,7 +109,7 @@ export class ClusterConnection {
 
   constructor(
     readonly config: ClusterConfig,
-    kube: KubeConfig,
+    private readonly kube: KubeConfig,
   ) {
     this.objects = kube.makeApiClient(Objects);
     this.core = kube.makeApiClient(CoreV1Api);
@@ -257,6 +265,169 @@ export class ClusterConnection {
         ...options,
       }),
     ).then((text) => text ?? '');
+  }
+
+  /**
+   * What a container printed, each line with its time, oldest first, as it
+   * comes: for logs of any length. `lines`, `sinceSeconds` and `previous` as
+   * for `logs`. Aborting `signal` ends it at any time.
+   */
+  async logStream(
+    pod: string,
+    {
+      container,
+      lines,
+      sinceSeconds,
+      previous = false,
+    }: {
+      container: string;
+      lines?: number;
+      sinceSeconds?: number;
+      previous?: boolean;
+    },
+    signal: AbortSignal,
+  ): Promise<Readable> {
+    const url = new URL(
+      `${this.kube.getCurrentCluster()?.server}/api/v1/namespaces/${this.config.namespace}/pods/${encodeURIComponent(pod)}/log`,
+    );
+    url.search = new URLSearchParams({
+      container,
+      timestamps: 'true',
+      previous: String(previous),
+      ...(lines && { tailLines: String(lines) }),
+      ...(sinceSeconds && { sinceSeconds: String(sinceSeconds) }),
+    }).toString();
+    return this.call(async () => {
+      const options: RequestOptions = {};
+      await this.kube.applyToHTTPSOptions(options);
+      const answer = await new Promise<IncomingMessage>((resolve, reject) => {
+        const get = url.protocol === 'http:' ? httpGet : httpsGet;
+        // The listeners stay: an abort after the answer began is an error too.
+        get(url, { ...options, signal }, (response) =>
+          resolve(response.on('error', () => undefined)),
+        ).on('error', reject);
+      });
+      if (answer.statusCode === 200) return answer;
+      throw Object.assign(new Error('refused'), {
+        code: answer.statusCode,
+        body: await text(answer),
+      });
+    });
+  }
+
+  /**
+   * Starts a command in a container. Its output goes to `stdout` and
+   * `stderr`; with `stdin` it gets a terminal. `onEnd` is called once, with
+   * its exit code: null when the connection was lost, or it couldn't start,
+   * and then with the reason. Closing the connection doesn't end the command.
+   */
+  async exec(
+    pod: string,
+    container: string,
+    command: string[],
+    {
+      stdout,
+      stderr = null,
+      stdin = null,
+      onEnd,
+    }: {
+      stdout: Writable;
+      stderr?: Writable | null;
+      stdin?: Readable | null;
+      onEnd: (exitCode: number | null, reason: string) => void;
+    },
+  ): Promise<{ close: () => void }> {
+    let status: V1Status | undefined;
+    const opening = new Exec(this.kube)
+      .exec(
+        this.config.namespace,
+        pod,
+        container,
+        command,
+        stdout,
+        stderr,
+        stdin,
+        stdin !== null,
+        (ended) => (status = ended),
+      )
+      // A refused WebSocket is an event that holds the request, token included.
+      .catch((event: { message?: string }) => {
+        const code = /Unexpected server response: (\d+)/.exec(
+          event.message ?? '',
+        );
+        throw code
+          ? Object.assign(new Error('refused'), { code: Number(code[1]) })
+          : new Error(event.message);
+      });
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new DOMException('timeout', 'TimeoutError'));
+        opening.then(
+          (socket) => socket.close(),
+          () => undefined,
+        );
+      }, REQUEST_TIMEOUT_MS);
+    });
+    const socket = await this.call(() => Promise.race([opening, late])).finally(
+      () => clearTimeout(timer),
+    );
+    socket.on('close', () => {
+      const cause = status?.details?.causes?.find(
+        ({ reason }) => reason === 'ExitCode',
+      );
+      onEnd(
+        status?.status === 'Success' ? 0 : cause ? Number(cause.message) : null,
+        status?.message ?? 'the connection was lost',
+      );
+    });
+    return { close: () => socket.close() };
+  }
+
+  /** Runs a command in a container to its end, as SshExec.run does on a server. */
+  async run(
+    pod: string,
+    container: string,
+    command: string[],
+    { timeoutMs = 30_000 } = {},
+  ): Promise<ExecResult> {
+    let size = 0;
+    const collector = () => {
+      const chunks: Buffer[] = [];
+      const stream = new Writable({
+        write(chunk: Buffer, _encoding, done) {
+          size += chunk.length;
+          if (size <= MAX_OUTPUT) chunks.push(chunk);
+          done();
+        },
+      }).on('error', () => undefined);
+      return { stream, text: () => Buffer.concat(chunks).toString('utf8') };
+    };
+    const out = collector();
+    const err = collector();
+    let ended!: (end: { exitCode: number | null; reason: string }) => void;
+    const end = new Promise<{ exitCode: number | null; reason: string }>(
+      (resolve) => (ended = resolve),
+    );
+    const { close } = await this.exec(pod, container, command, {
+      stdout: out.stream,
+      stderr: err.stream,
+      onEnd: (exitCode, reason) => ended({ exitCode, reason }),
+    });
+    const timer = setTimeout(() => {
+      ended({
+        exitCode: null,
+        reason: `it didn't end within ${timeoutMs / 1000} seconds`,
+      });
+      close();
+    }, timeoutMs);
+    const { exitCode, reason } = await end;
+    clearTimeout(timer);
+    return {
+      exitCode,
+      stdout: out.text(),
+      stderr: err.text() || (exitCode === null ? reason : ''),
+    };
   }
 
   /** The events about one object, oldest first. */
