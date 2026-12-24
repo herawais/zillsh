@@ -49,6 +49,7 @@ src/engine/
 │  ├─ cluster-instances.ts  carries out an instance's runs there, and puts interrupted ones right
 │  ├─ certificates.ts    what cert-manager says of the domains' certificates
 │  ├─ instance-pods.ts   InstancePods: an instance's log, a shell and commands in its Odoo pods
+│  ├─ mail-catcher.ts    MailCatcher: reads the cluster's caught mail, in Mailpit's pod
 │  ├─ pod-log.ts         a container's output as lines, pages and a search
 │  ├─ rights.ts          the chart's Role, as the engine needs it
 │  └─ checks.ts          the checks of "This cluster"
@@ -77,7 +78,7 @@ Tests live next to the code as `*.spec.ts`, including tests that run real playbo
 
 **Creating a server at a provider** (`server-create-cloud.spec.ts`) also needs `dc up -d --wait cloudserver`, the machine the fake Hetzner and DigitalOcean APIs create; without it that file is skipped. One machine exists at a time, and what a bootstrap installed stays in the container: for a fresh one, `dc up -d --wait --force-recreate cloudserver`.
 
-**The cluster** (`cluster-check.spec.ts`, `cluster-instance.spec.ts`, an instance's whole life there, `cluster-domains.spec.ts`, its domains and certificates, `cluster-backups.spec.ts`, its backups, restores and copies, and `cluster-tools.spec.ts`, its log, shell, metrics and sizes) needs `dc up -d --wait cluster testserver s3`; without the cluster those files are skipped.
+**The cluster** (`cluster-check.spec.ts`, `cluster-instance.spec.ts`, an instance's whole life there, `cluster-domains.spec.ts`, its domains and certificates, `cluster-backups.spec.ts`, its backups, restores and copies, `cluster-tools.spec.ts`, its log, shell, metrics and sizes, and `cluster-mail-login.spec.ts`, its caught mail and login links) needs `dc up -d --wait cluster testserver s3`; without the cluster those files are skipped.
 
 ## Using Kubernetes
 
@@ -97,6 +98,8 @@ Besides playbooks, `EngineModule` exports two ways to reach a server (contracts 
 - **`ShellSessions`** opens `sudo -iu zill_<id>` in a pseudo-terminal for the web shell: `open()`, `read(offset)` or `subscribe()`, `write()`, `close()`. Sessions belong to the user who opened them, end after 15 minutes idle or 2 hours, at most 20 at once, and all close when the API stops. `start()` makes a session of any other terminal: the api gives it `InstancePods.shell` in the cluster, so both have the same limits and owner check.
 
 **`InstancePods`** is the same for an instance in the cluster (contract for the api): `log()`, `download()`, `shell()` and `run(instance, ['psql', …])`, one fixed command in a running Odoo pod with its database's settings. It throws `NoPod` when none runs, and `ClusterError` when Kubernetes doesn't answer. Closing the connection of an exec does not end its command.
+
+**`MailCatcher`** is for the mail caught in the cluster (contract for the api): `get(url)`, what Mailpit's API answers, or null for its 404. Every instance's messages are there: the api checks the tag, as on a server. It throws `ClusterError` when no catcher runs or it doesn't answer.
 
 ## Configuration
 

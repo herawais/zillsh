@@ -228,12 +228,10 @@ describe.runIf(reachable)('an instance in the cluster', () => {
     if (!ok) throw new Error(printed);
     return printed;
   };
-  const python = async (id: string, script: string, guarded = true) => {
+  const python = async (id: string, script: string) => {
     const [pod] = await pods(id, 'odoo');
     return inPod(pod.metadata!.name!, 'odoo', [
       '/release/venv/bin/python',
-      // -I takes no PYTHONPATH: without what keeps mail in.
-      ...(guarded ? [] : ['-I']),
       '-c',
       script,
     ]);
@@ -532,18 +530,15 @@ describe.runIf(reachable)('an instance in the cluster', () => {
         .flat()
         .find((a) => a && a.family === 'IPv4' && !a.internal)!.address;
       // The test's own mail server can be reached from a pod: 2526 is no mail port.
-      expect((await python(id, connect(here, 2526), false)).printed).toBe(
-        'connected',
-      );
+      expect((await python(id, connect(here, 2526))).printed).toBe('connected');
       for (const port of [25, 465, 587, 2525])
-        expect((await python(id, connect(here, port), false)).ok).toBe(false);
+        expect((await python(id, connect(here, port))).ok).toBe(false);
       connections.length = 0;
-      const refused = await sendMail(id, here, 2526);
-      expect(refused.printed).toContain('not marked Production');
+      const refused = await sendMail(id, here, 25);
       expect(refused.printed).not.toMatch(/^SENT$/m);
       expect(connections).toEqual([]);
       // The same, in production, reaches it.
-      expect((await python(other, connect(here, 25), false)).printed).toBe(
+      expect((await python(other, connect(here, 25))).printed).toBe(
         'connected',
       );
       await sendMail(other, here, 25);

@@ -21,6 +21,7 @@ import {
   appliedVersions,
   runTexts,
 } from '../../modules/instances/settings-store.js';
+import { LoginKeys } from '../../modules/login-links/login-keys.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { issuesCertificates } from '../../modules/servers/not-a-cluster.js';
 import { loadEngineConfig } from '../engine.config.js';
@@ -36,7 +37,12 @@ import {
   pendingReasons,
   tlsSecretsOf,
 } from './certificates.js';
-import { type OdooConf, odooConf, roleName } from './instance-files.js';
+import {
+  type Mail,
+  type OdooConf,
+  odooConf,
+  roleName,
+} from './instance-files.js';
 import {
   databaseRef,
   EXPORTS,
@@ -45,6 +51,7 @@ import {
   isDatabaseOf,
   KINDS,
   labelsOf,
+  mailOf,
   newDatabaseName,
   partOf,
   type PodsOf,
@@ -52,6 +59,8 @@ import {
   RUN,
   tlsNameOf,
 } from './instance-objects.js';
+import { InstancePods } from './instance-pods.js';
+import { CATCHER } from './mail-catcher.js';
 import {
   CheckFailed,
   checkImage,
@@ -100,6 +109,7 @@ interface Vars {
   zill_admin_password: string;
   zill_upgrade: 'none' | 'all' | string[];
   zill_mail_catcher: boolean;
+  zill_login_public_key: string;
   zill_odoo_conf: string;
   zill_requirements: string;
   /** With `copy`: the instance it copies. */
@@ -285,6 +295,13 @@ export class ClusterInstances implements OnModuleDestroy {
     const cluster = this.client.connect();
     const run = new InstanceRun(
       cluster,
+      new InstancePods(this.client),
+      // Before the chart of M33 there is none, and mail stays blocked.
+      (await cluster.get({
+        apiVersion: 'v1',
+        kind: 'Service',
+        name: CATCHER.name,
+      })) !== null,
       this.dataSource,
       this.secrets,
       this.engine,
@@ -535,6 +552,9 @@ class InstanceRun {
 
   constructor(
     private readonly cluster: ClusterConnection,
+    private readonly pods: InstancePods,
+    /** The cluster has the mail catcher. */
+    private readonly catcher: boolean,
     private readonly dataSource: DataSource,
     private readonly secrets: SecretBox,
     private readonly engine: ReturnType<typeof loadEngineConfig>,
@@ -606,7 +626,7 @@ class InstanceRun {
     }
     await this.applyConf(desired);
     const upgrade = vars.zill_upgrade ?? 'none';
-    const neutralize = filled && !desired.production;
+    const neutralize = filled && desired.mail !== 'sent';
     let result: Record<string, unknown> = {};
     if (create || neutralize || upgrade !== 'none')
       result = await this.fillDatabase(desired, {
@@ -617,7 +637,7 @@ class InstanceRun {
             demo: vars.zill_demo,
           },
         }),
-        ...(neutralize && { neutralize }),
+        ...(neutralize && neutralized(desired)),
         upgrade,
       });
 
@@ -626,7 +646,7 @@ class InstanceRun {
       this.step('Start Odoo');
       await this.odooAnswers(await this.startOdoo(desired));
     }
-    await this.tidy();
+    await this.tidy(desired);
     const domains = await this.serve(desired, { wait: 'new' });
     const asked = Array.isArray(upgrade) ? upgrade : [];
     return {
@@ -689,11 +709,14 @@ class InstanceRun {
       await this.unpack(database, previous);
       const desired = await this.recorded(database);
       await this.applyConf(desired);
-      if (!desired.production)
-        await this.fillDatabase(desired, { neutralize: true, upgrade: 'none' });
+      if (desired.mail !== 'sent')
+        await this.fillDatabase(desired, {
+          ...neutralized(desired),
+          upgrade: 'none',
+        });
       if (instance.status !== 'stopped') {
         await this.switchTo(desired, instance.cluster!);
-        await this.tidy();
+        await this.tidy(desired);
         return {};
       }
       await this.record(instance.cluster!, desired);
@@ -734,7 +757,7 @@ class InstanceRun {
     } catch (error) {
       this.print(`${(error as Error).message}`);
       this.step('Put the previous settings back');
-      const previous = await this.recorded();
+      const previous = await this.recorded(undefined, before && mailOf(before));
       // The same objects as the run that made them: its pod, still there, stays.
       const objects = this.objectsOf(beforeRun ?? randomUUID());
       const back = await (async () => {
@@ -756,7 +779,7 @@ class InstanceRun {
       );
     }
     if (state !== current) await this.record(state);
-    await this.tidy();
+    await this.tidy(desired);
     const domains = await this.serve(desired);
     return this.reported(desired, domains);
   }
@@ -789,7 +812,7 @@ class InstanceRun {
     await this.serve(desired);
     this.step('Wait until Odoo answers');
     await this.odooAnswers(generation);
-    await this.tidy();
+    await this.tidy(desired);
     return {};
   }
 
@@ -862,12 +885,15 @@ class InstanceRun {
     const live = await this.cluster.get<V1Deployment>(this.refs.odoo);
     const untouched =
       live?.spec?.replicas === (stopped ? 0 : 1) &&
-      live.spec.template.metadata?.labels?.[RUN] !== interrupted;
+      live.spec.template.metadata?.labels?.[RUN] !== interrupted &&
+      // Production was switched off, and its pod still sends.
+      (desired.mail === 'sent' || mailOf(live) !== 'sent');
     let started = {
       generation: live?.metadata?.generation ?? 0,
       run: live?.spec?.template.metadata?.labels?.[RUN] ?? '',
     };
-    if (!untouched) {
+    if (untouched) await this.holdMail();
+    else {
       await this.applyConf(desired);
       started = await this.startOdoo(desired, this.objects, stopped ? 0 : 1);
     }
@@ -1149,6 +1175,7 @@ class InstanceRun {
       return await fill(database);
     } catch (error) {
       await (async () => {
+        await this.holdMail();
         if ((await this.databases()).includes(database))
           await this.drop([database]);
         await this.forget();
@@ -1211,13 +1238,42 @@ class InstanceRun {
       );
   }
 
-  /** Once Odoo has answered on the data its record names: what else it has goes. Never fails the run. */
-  private async tidy() {
+  /**
+   * Once Odoo has answered with `on`: what it now does is recorded, whatever
+   * run this is, and what else the instance has goes.
+   */
+  private async tidy(on: Desired) {
+    await this.dataSource.query(
+      'UPDATE instances SET managed_conf = $2, login_ready = true WHERE id = $1',
+      [this.id, on.conf.managed],
+    );
     await this.forget();
+    if (on.mail !== 'blocked') await this.cluster.delete(this.refs.mailGuard);
+    if (on.mail === 'caught') await this.catchMail();
     const others = await this.others();
     if (others.length)
       await this.drop(others).catch((error: Error) =>
         this.keepsFor(error, others),
+      );
+  }
+
+  /**
+   * Data neutralized before there was a catcher still name the mail server at
+   * `invalid` that Odoo's neutralize adds, and Odoo would use it. As the
+   * image's `database` does with `mail_catcher`. Never fails the run: mail
+   * then stays in, and the next run tries again.
+   */
+  private async catchMail() {
+    const { exitCode, stderr } = await this.pods
+      .run(this.instance, [
+        'psql',
+        '-Xqc',
+        "DELETE FROM ir_mail_server WHERE name = 'neutralization - disable emails' AND smtp_host = 'invalid'",
+      ])
+      .catch((error: Error) => ({ exitCode: null, stderr: error.message }));
+    if (exitCode !== 0)
+      this.line(
+        `[WARNING]: the mail server that neutralizing adds may still be in the database, and then no mail is caught (${tail(stderr)}). The next restart tries again`,
       );
   }
 
@@ -1314,6 +1370,7 @@ class InstanceRun {
     input: {
       create?: object;
       neutralize?: boolean;
+      mail_catcher?: boolean;
       upgrade: Vars['zill_upgrade'];
     },
   ) {
@@ -1329,34 +1386,52 @@ class InstanceRun {
   private desired(
     vars: Pick<
       Vars,
-      'zill_hostname' | 'zill_domains' | 'zill_mail_catcher' | 'zill_odoo_conf'
+      | 'zill_hostname'
+      | 'zill_domains'
+      | 'zill_mail_catcher'
+      | 'zill_odoo_conf'
+      | 'zill_login_public_key'
     >,
     state: ClusterState,
     database = databaseOf(this.instance),
+    was?: Mail | null,
   ): Desired {
     // They go into Nginx's configuration. Checked when they were added, too.
     for (const { name } of vars.zill_domains)
       if (domainProblem(name))
         throw new CheckFailed(`${JSON.stringify(name)} is not a domain`);
-    const production = !vars.zill_mail_catcher;
+    const mail = !vars.zill_mail_catcher
+      ? 'sent'
+      : this.catcher && was !== 'blocked'
+        ? 'caught'
+        : 'blocked';
     return {
       id: this.id,
       database,
       hostname: vars.zill_hostname,
       domains: vars.zill_domains,
-      production,
+      mail,
       release: { name: state.release, arch: state.arch },
       conf: odooConf(this.id, {
+        odooVersion: this.instance.odooVersion,
         databaseHost: `${this.cluster.config.postgres}-rw`,
         database,
-        production,
+        mail,
+        loginKey: vars.zill_login_public_key,
         own: vars.zill_odoo_conf,
       }),
     };
   }
 
-  /** The instance as Zillsh records it: its release, its data, its applied settings, its main domain. */
-  private async recorded(database?: string): Promise<Desired> {
+  /**
+   * The instance as Zillsh records it: its release, its data, its applied
+   * settings, its main domain. `was`: what became of its mail before, when it
+   * goes back to that. Blocked stays so, and the pod with it.
+   */
+  private async recorded(
+    database?: string,
+    was?: Mail | null,
+  ): Promise<Desired> {
     const db = this.dataSource.manager;
     const { instance } = this;
     if (!instance.cluster)
@@ -1375,9 +1450,14 @@ class InstanceRun {
         ...domainsVars(instance.hostname, await domainsOf(db, this.id)),
         zill_mail_catcher: mailCatcher,
         zill_odoo_conf: texts.zill_odoo_conf,
+        zill_login_public_key: await new LoginKeys(
+          this.dataSource,
+          this.secrets,
+        ).publicKey(),
       },
       instance.cluster,
       database,
+      was,
     );
   }
 
@@ -1400,15 +1480,29 @@ class InstanceRun {
     this.instance.cluster = state;
   }
 
-  /** odoo.conf, and what keeps an instance off production from sending mail: both before any pod that needs them. */
+  /** What keeps an instance off production from sending mail, and odoo.conf: both before any pod that needs them. */
   private async applyConf(desired: Desired, objects = this.objects) {
-    await this.cluster.apply(objects.odooConf(desired.conf));
-    if (desired.production) await this.cluster.delete(this.refs.mail);
-    else {
-      await this.cluster.apply(objects.noMail());
+    if (desired.mail === 'sent') await this.cluster.delete(this.refs.mail);
+    else await this.cluster.apply(objects.noMail());
+    if (desired.mail === 'blocked') {
       await this.cluster.apply(objects.mailGuard());
+      if (!this.catcher)
+        this.print(
+          `[WARNING]: this cluster has no mail catcher, so ${this.instance.name} can't send any mail. Upgrade Zillsh's Helm chart, then restart the instance`,
+        );
     }
+    await this.cluster.apply(objects.odooConf(desired.conf));
     await this.hidePassword();
+  }
+
+  /**
+   * After a run that changed nothing: a pod whose mail stays in is behind the
+   * network rule again, which a run that switches Production on takes away.
+   */
+  private async holdMail() {
+    const live = await this.cluster.get<V1Deployment>(this.refs.odoo);
+    if (live && mailOf(live) !== 'sent')
+      await this.cluster.apply(this.objects.noMail());
   }
 
   /** Odoo could print its database's password: its log goes to the run's. */
@@ -1748,11 +1842,18 @@ class InstanceRun {
   private reported(desired: Desired, domains: DomainResult[]) {
     return {
       odoo_conf_managed: desired.conf.managed,
-      login_ready: false, // M33
+      // The run wrote the login lines, and Odoo answered with them.
+      login_ready: true,
       domains,
     };
   }
 }
+
+/** What the image's `database` is told of data that aren't production's. */
+const neutralized = ({ mail }: Desired) => ({
+  neutralize: true,
+  ...(mail === 'caught' && { mail_catcher: true }),
+});
 
 /** The main domain's, over HTTPS once it has its certificate. */
 const urlOf = ({ hostname }: Desired, domains: DomainResult[]) =>
