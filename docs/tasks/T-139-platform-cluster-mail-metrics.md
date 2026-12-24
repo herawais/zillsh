@@ -85,3 +85,7 @@ Also checked:
 - **The full `chart-test.sh` hasn't run with Mailpit yet: T-142 is the first to do so.** It now copies Mailpit from Docker Hub to its registry, with its digest; that copy was tried alone and works.
 - Mailpit pulled by its digest into a cluster, on amd64, or on a network other than k3s's; an eviction at 1 GB.
 - `rights.spec.ts`: neither the Role nor `rights.ts` changed.
+
+### Found, not changed
+
+- **Starting `testserver` seems to turn off amd64 emulation for all of Docker.** Within seconds of `odoo-test.sh` starting it, an unrelated amd64 container on the same arm64 Mac could run no new program (`exec format error`), and the list of emulators, `/proc/sys/fs/binfmt_misc`, was empty. The likely cause is systemd's `systemd-binfmt.service` in that privileged container, which doesn't mask it; this was not proven. If so, masking it in `testserver.Dockerfile`, whose image `cloudserver` uses too, would be a small platform task.
