@@ -61,6 +61,7 @@ src/engine/
 ├─ processors/
 │  ├─ engine-workers.module.ts  loaded only when ZILL_ENGINE_WORKERS is not false
 │  ├─ engine.processor.ts       the queue's one processor; dispatches by job name
+│  ├─ run-job.ts                the job a run is for, as Zillsh's records name it; a new kind of run needs its line
 │  ├─ server-create.ts          the server.create job: a machine at a provider, then server.bootstrap
 │  ├─ cloud-config.ts           the user data of that machine: root's key and its host key
 │  ├─ server-bootstrap.ts       the server.bootstrap job
