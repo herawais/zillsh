@@ -1328,10 +1328,17 @@ install_rclone() {
 }
 
 install_redis() {
+  local key=/etc/apt/keyrings/redis.asc
   # Redis revoked its signing key on 2026-12-16 and signs with a new one. An
-  # earlier run's source is added again, with the key Redis serves now.
-  if grep -qs -- 'signed-by=/etc/apt/keyrings/redis.asc' /etc/apt/sources.list.d/redis.list; then
-    rm -f /etc/apt/sources.list.d/redis.list /etc/apt/keyrings/redis.asc
+  # earlier run's key is replaced once the new one is here; its source stays.
+  if [[ -f $key ]]; then
+    if curl -fsSL https://packages.redis.io/keys/deb -o "$key.new" 2>>"$LOG"; then
+      chmod a+r "$key.new"
+      mv "$key.new" "$key"
+    else
+      rm -f "$key.new"
+      warn "Could not download Redis' signing key, so the one in $key stays. The details are in $LOG."
+    fi
   fi
   apt_repository redis https://packages.redis.io/keys/deb https://packages.redis.io/deb "$VERSION_CODENAME"
   install_file /etc/apt/preferences.d/zillsh-redis 0644 root:root <<'EOF'
