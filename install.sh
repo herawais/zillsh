@@ -1030,6 +1030,7 @@ write_env() {
     say '# Zillsh settings, written by install.sh. Readable by root only.'
     say '# Back up ZILL_SECRET_KEY: without it, the secrets Zillsh stores cannot be read.'
     printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 32)"
+    printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -hex 32)"
     printf 'ZILL_SECRET_KEY=%s\n' "$(openssl rand -base64 32)"
     printf 'ZILL_PUBLIC_URL=%s\n' "$public_url"
     say "# The installer's answers, reused when it runs again."
@@ -1745,6 +1746,12 @@ main() {
   if [[ $mode == native ]]; then install_native; else install_docker; fi
   fetch_code
   if [[ $mode == native ]]; then install_pnpm; fi
+  # An install older than Redis' password gets one, before any compose command:
+  # the compose.prod.yml just fetched requires it. The queue's data stays;
+  # Redis and the API start again with it below.
+  if ! $first && [[ $mode == docker && -z $(env_get REDIS_PASSWORD) ]]; then
+    env_set REDIS_PASSWORD "$(openssl rand -hex 32)"
+  fi
 
   if $first; then
     public_url=$(settings_url)
