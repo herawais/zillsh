@@ -303,6 +303,64 @@ describe('backup storages', () => {
       .expect(404);
   });
 
+  it('asks for an SFTP password again before it goes to another host or port', async () => {
+    const vault = (
+      await add({
+        name: 'Vault',
+        kind: 'sftp',
+        sftp: { ...sftp, password: SFTP_PASSWORD },
+      }).expect(201)
+    ).body.id as string;
+    const stored = async () =>
+      (
+        await sql(
+          'SELECT host, port, password FROM backup_storages WHERE id = $1',
+          [vault],
+        )
+      )[0];
+    const before = await stored();
+
+    // The name, the user, the folder, and the same host and port sent back: nothing is asked.
+    await change(vault, {
+      name: 'Vault 2',
+      sftp: { ...sftp, user: 'u2', path: 'elsewhere' },
+    }).expect(200);
+    expect(await stored()).toEqual(before);
+
+    // Another host or port: refused, in words the form shows under Password, and nothing changes.
+    for (const moved of [
+      { host: 'other.storage.invalid' },
+      { port: 2222 },
+      { host: 'other.storage.invalid', port: 2222, user: 'u3' },
+    ])
+      expect(
+        (await change(vault, { sftp: moved }).expect(400)).body.message,
+      ).toBe(
+        'sftp.password must be entered again to change the host or port: the stored one is for u1.storage.invalid port 23 only',
+      );
+    expect(await stored()).toEqual(before);
+
+    // With a password it moves, and the new one is stored.
+    await change(vault, {
+      sftp: { host: 'other.storage.invalid', password: 'another password' },
+    }).expect(200);
+    const moved = await stored();
+    expect(moved.host).toBe('other.storage.invalid');
+    expect(moved.password).not.toBe(before.password);
+    // Back to the key, it moves too; and a key's storage moves freely.
+    expect(
+      (
+        await change(vault, { sftp: { port: 2222, password: null } }).expect(
+          200,
+        )
+      ).body.sftp,
+    ).toMatchObject({ port: 2222, auth: 'key' });
+    await change(vault, { sftp: { host: 'third.storage.invalid' } }).expect(
+      200,
+    );
+    await remove(vault).expect(200);
+  });
+
   it("checks a storage's fields against its kind", async () => {
     await add({ name: 'X', kind: 'sftp', s3 }).expect(400);
     await add({ name: 'X', kind: 'sftp' }).expect(400);
