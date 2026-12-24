@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
+  collectSizes,
   createInstance,
   instanceCurl,
   instanceStatus,
@@ -28,24 +28,6 @@ async function shopNow(page: Page) {
   const answer = await page.request.get(`/api/teams/${teamOf(path)}/instances/${id}`);
   expect(answer.ok()).toBe(true);
   return (await answer.json()) as { url: string; production: boolean; serverName: string };
-}
-
-/**
- * Reads every instance's sizes now, as the daily job does: its job on the
- * engine's queue, with the API's own BullMQ. The job also runs when the API
- * starts, before any instance exists, and then once a day.
- */
-async function collectSizes() {
-  type Queue = { add(name: string, data: object, options: object): Promise<unknown>; close(): Promise<void> };
-  const { Queue } = createRequire("/workspace/apps/api/package.json")("bullmq") as {
-    Queue: new (name: string, options: object) => Queue;
-  };
-  const queue = new Queue("engine", { connection: { host: "redis", port: 6379 } });
-  try {
-    await queue.add("sizes.collect", {}, { removeOnComplete: true, removeOnFail: true });
-  } finally {
-    await queue.close();
-  }
 }
 
 /**
@@ -79,16 +61,7 @@ const statusOf = (url: string, path: string) => instanceCurl(url, path, ["-o", "
 test("the Database tab: the sizes Zillsh read, a chart of each, and how to connect", async ({ page }) => {
   test.setTimeout(5 * 60_000);
   const { path, id } = shop();
-  const database = `/api/teams/${teamOf(path)}/instances/${id}/database`;
-  await test.step("read the sizes now, as the daily job does", async () => {
-    await collectSizes();
-    await expect
-      .poll(async () => ((await (await page.request.get(database)).json()) as { sizes: unknown[] }).sizes.length, {
-        timeout: 3 * 60_000,
-        intervals: [2_000],
-      })
-      .toBeGreaterThan(0);
-  });
+  await test.step("read the sizes now, as the daily job does", () => collectSizes(page, path));
 
   await page.goto(path);
   await instanceTab(page, "Database").click();
@@ -222,7 +195,7 @@ test("Stop asks first: shop is Stopped, with a band, what is refused says why, i
   page,
 }) => {
   test.setTimeout(10 * 60_000);
-  const { path } = shop();
+  const { path, id } = shop();
   const { url } = await shopNow(page);
   await page.goto(path);
   await page.getByRole("button", { name: "More actions" }).click();
@@ -302,7 +275,7 @@ test("a removal with its boxes: shop's defaults, then scratch backed up and remo
   page,
 }) => {
   test.setTimeout(30 * 60_000);
-  const { path } = shop();
+  const { path, id } = shop();
   const team = teamOf(path);
   const now = await shopNow(page);
   await ensureStorage(page, team);

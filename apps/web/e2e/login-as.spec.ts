@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { newDeveloper, sharedInstance } from "./helpers";
+import { newDeveloper, sessionOf, sharedInstance } from "./helpers";
 import { firstRowLink, teamPath } from "./pages";
 import { admin } from "./test-user";
 
@@ -15,19 +15,6 @@ test.describe.configure({ mode: "serial" });
 const shop = () => sharedInstance("shop");
 const teamId = () => shop().path.split("/")[2];
 const actions = (page: Page) => page.locator("[data-page-actions]").filter({ visible: true });
-
-/** Who Odoo says the tab's session is, from Odoo itself. */
-function sessionOf(odoo: Page) {
-  return odoo.evaluate(async () => {
-    const answer = await fetch("/web/session/get_session_info", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", method: "call", params: {} }),
-    });
-    const { result } = (await answer.json()) as { result: { uid: number; username: string } };
-    return { uid: result.uid, username: result.username };
-  });
-}
 
 /** shop's dialog, opened from its page header once the users are read. */
 async function openDialog(page: Page) {

@@ -2,6 +2,7 @@ import { lookup } from "node:dns/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   backUpNow,
+  collectSizes,
   createInstance,
   instanceCurl,
   instanceStatus,
@@ -9,13 +10,15 @@ import {
   jsonRpc,
   newInstanceHydrated,
   newTeam,
+  sessionOf,
 } from "./helpers";
 import { teamPathOf } from "./test-user";
 
-// Runs in the "cluster" project, after "cloud" and before "layout" (T-134, T-138): Odoo in the
+// Runs in the "cluster" project, after "cloud" and before "layout" (T-134, T-138, T-142): Odoo in the
 // cluster Zillsh runs in (decision 0017), on the `cluster` service, never the test server. In a
 // team of its own, "Orchard", it adds the cluster, follows its check to Ready, creates an
-// instance there, opens it over HTTPS through the cluster's Ingress, adds domains whose
+// instance there, opens it over HTTPS through the cluster's Ingress, reads and searches its log,
+// types in its shell, sees its metrics, reads a caught message, logs in to its Odoo, adds domains whose
 // certificates come, are refused and stay pending, backs it up, restores it, starts a second
 // instance from that backup, stops, starts and removes them, then removes the cluster, so it can
 // run again and another team could have the cluster. Only two instances are created, as each
@@ -128,6 +131,7 @@ test("the cluster is added, and an instance in it created, given domains, backed
     for (const fact of ["Kubernetes", "CloudNativePG", "PostgreSQL"]) {
       await expect(page.locator("dt", { hasText: new RegExp(`^${fact}$`) }).locator("+ dd")).toHaveText(/\d/);
     }
+    await expect(page.locator("dt", { hasText: /^File locks$/ }).locator("+ dd")).toHaveText(/^Work between pods/);
     await expect(header.getByRole("button", { name: "Check again" })).toBeEnabled();
     await expect(page.getByRole("region", { name: "Connection" })).toHaveCount(0);
     await nothingMissing(page);
@@ -159,6 +163,10 @@ test("the cluster is added, and an instance in it created, given domains, backed
       "Overview",
       "Repositories",
       "History",
+      "Logs",
+      "Mail",
+      "Shell",
+      "Metrics",
       "Backups",
       "Domains",
       "Database",
@@ -174,13 +182,91 @@ test("the cluster is added, and an instance in it created, given domains, backed
     await shoot(page, "instance");
   });
 
-  await test.step("a tab it doesn't have yet says so at its address; Database and Settings show what it has", async () => {
-    await page.goto(`${instance.path}/logs`);
-    await expect(page.getByText(`Instances in ${cluster} don't have this yet.`).filter({ visible: true })).toBeVisible();
+  await test.step("Logs: its pod's lines, new ones as they come, and a search that is plain text", async () => {
+    await instanceTab(page, "Logs").click();
+    await expect(page.getByText(/^From the pods running now: .* The search takes plain text\.$/).filter({ visible: true })).toBeVisible();
+    const log = page.getByRole("log", { name: "Odoo log" });
+    await expect(log).toContainText("HTTP service (werkzeug) running on");
+    const marker = `zill-e2e-${Date.now()}`;
+    expect(statusOf(`/web/login?${marker}`)).toBe("200");
+    await expect(log).toContainText(marker);
+    await shoot(page, "instance-logs");
+    // As a regular expression this would match every request's line too.
+    await page.getByRole("searchbox", { name: "Search the log" }).fill("(werkzeug)");
+    await expect(log).not.toContainText(marker);
+    await expect(log).toContainText("HTTP service (werkzeug) running on");
+    const lines = await log.locator("[data-line]").allTextContents();
+    expect(lines.filter((line) => !line.includes("(werkzeug)"))).toEqual([]);
+  });
+
+  await test.step("Shell: a command runs as Odoo's own user", async () => {
+    await instanceTab(page, "Shell").click();
+    const shell = page.getByRole("region", { name: "Shell" });
+    await expect(shell).toContainText("$");
+    await shell.click();
+    await page.keyboard.type('echo "I am $(id -un)"');
+    await page.keyboard.press("Enter");
+    await expect(shell).toContainText("I am odoo");
+    await shoot(page, "instance-shell");
+  });
+
+  await test.step("Metrics: memory and CPU in cores; the Overview has RAM, and no share of CPU; the Database tab has the sizes", async () => {
+    await instanceTab(page, "Metrics").click();
+    // A reading a minute, from a metrics-server that takes its own time to see a new pod.
+    await expect(page.getByRole("figure", { name: "Memory" })).toContainText(/Now \d+ MB/, { timeout: 4 * 60_000 });
+    await expect(page.getByRole("figure", { name: "CPU" })).toContainText(/Now \d+\.\d\d cores/, { timeout: 4 * 60_000 });
+    await shoot(page, "instance-metrics");
+    await page.goto(instance.path);
+    await expect(page.getByRole("meter", { name: "RAM" })).toHaveAttribute("aria-valuetext", / of /);
+    await expect(page.getByRole("meter", { name: "CPU" })).toHaveCount(0);
+    await shoot(page, "instance-resources", page.getByRole("meter", { name: "RAM" }));
+    await collectSizes(page, instance.path);
     await instanceTab(page, "Database").click();
+    const size = page.getByRole("region", { name: "Size", exact: true });
+    await expect(size).toContainText(/Database[\d.]+ MB/);
+    await expect(size).toContainText(/Filestore[\d.]+ (B|KB|MB)/);
     await expect(page.getByRole("textbox", { name: "Connect with kubectl" })).toHaveValue(/^kubectl /);
-    await expect(page.getByRole("region", { name: "Size", exact: true })).toHaveCount(0);
     await shoot(page, "instance-database");
+  });
+
+  await test.step("Mail: a message Odoo sends is caught, listed and read", async () => {
+    const odoo = await odooIn(page, instance.path, instance.adminPassword);
+    const subject = `Caught ${Date.now()}`;
+    const model = odoo("ir.model", "search", [[["model", "=", "res.partner"]]]) as number[];
+    const code = [
+      "server = env['ir.mail_server']",
+      `message = server.build_email('odoo@example.test', ['someone@example.test'], '${subject}', '<p>Hello from <b>orchard</b></p>', subtype='html')`,
+      "server.send_email(message)",
+    ].join("\n");
+    const action = odoo("ir.actions.server", "create", [{ name: subject, model_id: model[0], state: "code", code }]);
+    odoo("ir.actions.server", "run", [[action as number]]);
+    await instanceTab(page, "Mail").click();
+    const message = page.getByRole("row").filter({ hasText: "someone@example.test" }).getByRole("button", { name: subject });
+    await expect(async () => {
+      await page.getByRole("button", { name: "Refresh" }).click();
+      await expect(message).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 60_000 });
+    await shoot(page, "instance-mail");
+    await message.click();
+    await expect(page.getByRole("heading", { level: 3, name: subject })).toBeVisible();
+    const frame = page.locator("iframe[title^='Message:']");
+    await expect(frame).toHaveAttribute("sandbox", "");
+    await expect(frame.contentFrame().getByText("Hello from orchard")).toBeVisible();
+    await shoot(page, "instance-mail-message", frame);
+  });
+
+  await test.step("Log in as…: a new tab lands in its Odoo, logged in as the user picked", async () => {
+    await header.getByRole("button", { name: "Log in as…" }).click();
+    const dialog = page.getByRole("dialog", { name: `Log in to ${name} as…` });
+    await expect(dialog.getByRole("option").first()).toContainText("admin");
+    await shoot(page, "instance-login-as");
+    const opened = page.waitForEvent("popup");
+    await dialog.getByRole("button", { name: "Log in", exact: true }).click();
+    const odoo = await opened;
+    await expect(dialog).toBeHidden();
+    await odoo.waitForURL(/^https:\/\/orchard\.zill\.test\/web(?:[/?#]|$)/, { timeout: 60_000 });
+    expect(await sessionOf(odoo)).toEqual({ uid: 2, username: "admin" });
+    await odoo.close();
   });
 
   await test.step("Domains: cert-manager gets one its certificate; a refused one says why, and one not in DNS waits", async () => {
@@ -315,7 +401,7 @@ test("the cluster is added, and an instance in it created, given domains, backed
     await page.getByRole("menuitem", { name: "Copy database from…" }).click();
     const dialog = page.getByRole("dialog", { name: `Copy a database into ${second}` });
     await expect(dialog.getByRole("combobox", { name: "Copy from" })).toContainText(name);
-    await expect(dialog).toContainText("Odoo neutralizes the copy, and it can't send any mail.");
+    await expect(dialog).toContainText("Odoo neutralizes the copy, and its mail is caught.");
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
   });
@@ -346,9 +432,9 @@ test("the cluster is added, and an instance in it created, given domains, backed
     expect(backups.map((backup) => backup.name)).toEqual([second, name]); // newest first
   });
 
-  await test.step("Settings has the backup storage, and says what Production changes there", async () => {
+  await test.step("Settings has the backup storage and Production", async () => {
     await page.goto(`${instance.path}/settings`);
-    await expect(page.getByText("Off: it can't send any mail.").filter({ visible: true })).toBeVisible();
+    await expect(page.getByText(/^On: mail is sent, a backup runs daily/).filter({ visible: true })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Backup storage" })).toContainText("Default (Backups)");
     await shoot(page, "instance-settings", page.getByRole("switch", { name: "Production" }));
   });
@@ -359,6 +445,9 @@ test("the cluster is added, and an instance in it created, given domains, backed
     await page.getByRole("alertdialog", { name: `Stop ${name}?` }).getByRole("button", { name: "Stop", exact: true }).click();
     await instanceStatus(page, "Stopped", 5);
     await expect.poll(() => statusOf("/web/login"), { timeout: 60_000, intervals: [2_000] }).toBe("503");
+    await instanceTab(page, "Logs").click();
+    await expect(page.getByRole("log", { name: "Odoo log" })).toContainText("No pod of this instance is running");
+    await shoot(page, "instance-logs-stopped");
     await page.getByRole("region", { name: `${name} is stopped` }).getByRole("button", { name: "Start", exact: true }).click();
     await instanceStatus(page, "Running", 5);
     await expect.poll(() => statusOf("/web/login"), { timeout: 2 * 60_000, intervals: [2_000] }).toBe("200");

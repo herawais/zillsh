@@ -155,11 +155,17 @@ export default defineConfig({
     },
     // After "cloud": in a team of its own, adds the cluster Zillsh runs in, creates an instance
     // there, opens, stops, starts and removes it, then removes the cluster (e2e/cluster.spec.ts).
-    // It runs on the cluster service, never on the test server, and skips without it.
+    // It runs on the cluster service, never on the test server, and skips without it. Its
+    // instance's host name leads to the cluster's Ingress, for Log in as…'s new tab.
     {
       name: "cluster",
       testMatch: /cluster\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      use: {
+        ...devices["Desktop Chrome"],
+        storageState: adminState,
+        ignoreHTTPSErrors: true,
+        launchOptions: { args: ["--host-resolver-rules=MAP orchard.zill.test cluster"] },
+      },
       dependencies: ["cloud"],
     },
     // Last of all: walks every page, on the servers, instance, its history, backups,
