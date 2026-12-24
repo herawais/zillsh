@@ -142,7 +142,7 @@ kubectl create namespace zillsh-instances
 kubectl label namespace zillsh-instances pod-security.kubernetes.io/enforce=restricted
 ```
 
-With that label, Kubernetes itself refuses a pod that could be root or gain rights.
+With that label, Kubernetes itself refuses a pod that could be root or gain rights. Zillsh's check of the cluster fails without it.
 
 **Put nothing else in this namespace.** Zillsh's API can read every Secret in it, those of Postgres among them, and can open a shell in every pod, Postgres's too. It has no rights in any other namespace, its own included, and none on the cluster as a whole.
 
