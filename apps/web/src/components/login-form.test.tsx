@@ -34,8 +34,20 @@ test("disables the button while logging in, then returns to the page asked for",
   await waitFor(() => expect(replace).toHaveBeenCalledWith("/servers?x=1"));
 });
 
-test("never returns to another site", async () => {
-  window.history.replaceState(null, "", "/login?next=%2F%2Fevil.example");
+// Spellings that a browser reads differently from a check of the text.
+test.each([
+  "//evil.example",
+  "/\t/evil.example",
+  "/\n/evil.example",
+  "/\\evil.example",
+  "\t//evil.example",
+  "https://evil.example/",
+  "//[",
+  "/.//evil.example",
+  "/a/..//evil.example",
+  "/.\\/evil.example",
+])("never returns to another site: %j", async (next) => {
+  window.history.replaceState(null, "", `/login?next=${encodeURIComponent(next)}`);
   post.mockResolvedValue({ response: { ok: true, status: 200 } });
 
   logIn();
