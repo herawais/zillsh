@@ -58,6 +58,31 @@ export function filestoreSizeCommand(instanceId: string): string[] {
   ];
 }
 
+/** The same two in one of the instance's pods, whose environment names the database (InstancePods.run). */
+export const podSizeCommands = (database: string) => ({
+  database: [
+    'psql',
+    '-X',
+    '-q',
+    '-t',
+    '-A',
+    '-w',
+    '-c',
+    'SELECT pg_database_size(current_database())',
+  ],
+  filestore: [
+    'ionice',
+    '-c',
+    '3',
+    'nice',
+    '-n',
+    '19',
+    'du',
+    '-sb',
+    `/data/filestore/${database}`,
+  ],
+});
+
 /** psql's one number, or `du -sb`'s first field; null when it is not one. */
 export function parseBytes(stdout: string): number | null {
   const match = /^\s*(\d+)(?:\s|$)/.exec(stdout);
