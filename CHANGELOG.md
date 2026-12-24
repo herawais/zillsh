@@ -13,6 +13,7 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ### Fixed
 
+- **Installing without Docker** works again: Redis revoked the key that signed its packages on 2026-12-16, and the installer now takes the new one. Running the installer again replaces the revoked key on a server that has it.
 - **Log in as…** waits up to 10 seconds when another request holds its lock.
 - **On Kubernetes,** a page asked for right after `helm upgrade` no longer gets a 502 or 504 from the dashboard's old pod.
 
