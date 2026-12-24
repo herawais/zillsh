@@ -59,7 +59,7 @@ export function toInstanceDto(
     | 'hostname'
     | 'createdAt'
   >,
-  server: Pick<Server, 'name' | 'kind'>,
+  server: Pick<Server, 'name' | 'kind' | 'facts'>,
   tls: Team['tls'],
   usage: Usage | undefined,
 ): Fields<InstanceDto> {
@@ -86,6 +86,7 @@ export function toInstanceDto(
     lastBackup: usage?.lastBackup ?? null,
     firstRepository: usage?.firstRepository ?? null,
     supports: supportsOf(server.kind),
+    metricsAvailable: server.facts?.metrics !== false,
     createdAt: instance.createdAt,
   };
 }

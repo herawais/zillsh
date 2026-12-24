@@ -102,6 +102,22 @@ An instance's domains ([decision 0009](../decisions/0009-domains.md)) are all in
 - **Expiry** is what the `Certificate` says, read daily. `certificate_expiring` is raised as on a server.
 - **If the operator takes the issuer's annotation away,** the next run puts the instance's domains back on HTTP. cert-manager then keeps the certificates it made, a removed domain's too, until the instance is removed or an issuer is named again.
 
+## Seeing into it
+
+Logs, the web shell, metrics and sizes (T-140) come from Odoo's pods, those with `zillsh/part=odoo`, with the chart's Role and nothing installed in them:
+
+| What | How |
+|---|---|
+| **Log** | `pods/log` of the container `odoo` in each pod, with times, and `previous` once it has restarted. Kubernetes can only give the newest lines, so an older page is read from the newest line back. Lines from several pods are put in order by time. A pod on its way out whose log can't be read is left out; any other that can't is an error |
+| **Web shell** | `pods/exec` of a login `bash` in a running pod, a ready one if there is one. Kubernetes leaves a command running when its connection closes, so the shell has a name of its own, `zillsh-<uuid>`, and Zillsh hangs it up by that name |
+| **CPU and memory** | `metrics.k8s.io`, each minute, one request for all instances. metrics-server gives a rate; Zillsh stores it as the running total a server gives, so the charts are the same. A reading it already has is skipped |
+| **Sizes** | Once a day, `psql` and `du` by `pods/exec`, `du` at the lowest priority, one instance after the other. The database is the one the record names |
+
+- **Without metrics-server** there are no readings, `servers.facts.metrics` is false, and the API's log says so once.
+- **The cluster itself** is asked for its version each minute. Two minutes in a row without an answer make it `unreachable`.
+- **The password** stays in the pod's own `PGPASSWORD`: no command has it as an argument.
+- **If Zillsh is killed,** a shell stays in its pod until the pod goes. Stopping Zillsh in order ends them all.
+
 ## No mail off production
 
 A server hands such an instance's mail to its mail catcher. The cluster gets one with M33; until then **an instance that isn't Production can't send mail at all**:

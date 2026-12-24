@@ -15,6 +15,12 @@ export const LINES_MAX = 2000;
 /** The download's ranges, as journalctl's `--since`. */
 export const LOG_RANGES = { '1h': '-1h', '24h': '-24h', '7d': '-7d' } as const;
 export type LogRange = keyof typeof LOG_RANGES;
+/** The same in seconds, for Kubernetes. */
+export const RANGE_SECONDS: Record<LogRange, number> = {
+  '1h': 3600,
+  '24h': 24 * 3600,
+  '7d': 7 * 24 * 3600,
+};
 /** A download stops after 50 MB, with a last line saying so. */
 export const DOWNLOAD_MAX_BYTES = 50 * 1024 * 1024;
 
@@ -133,5 +139,5 @@ export function logFailure(result: {
 }
 
 /** The last line of a download cut at DOWNLOAD_MAX_BYTES. */
-export const cutLine = (range: LogRange) =>
-  `\n-- Zillsh: the download stopped at ${DOWNLOAD_MAX_BYTES / 1024 / 1024} MB. The log of the last ${range} is longer: download a shorter range for the newest lines, or read it over SSH. --\n`;
+export const cutLine = (range: LogRange, how = 'over SSH') =>
+  `\n-- Zillsh: the download stopped at ${DOWNLOAD_MAX_BYTES / 1024 / 1024} MB. The log of the last ${range} is longer: download a shorter range for the newest lines, or read it ${how}. --\n`;

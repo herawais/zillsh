@@ -11,20 +11,23 @@ import {
 import type { Response } from 'express';
 import { DataSource } from 'typeorm';
 import type { Target } from '../../engine/ansible/ansible-runner.js';
+import { ClusterError } from '../../engine/cluster/cluster-client.js';
+import { InstancePods, NoPod } from '../../engine/cluster/instance-pods.js';
+import { POD_CURSOR } from '../../engine/cluster/pod-log.js';
 import { serverTarget } from '../../engine/ssh/server-target.js';
 import {
   ShellSessionError,
   ShellSessions,
 } from '../../engine/ssh/shell-sessions.js';
 import { SshExec } from '../../engine/ssh/ssh-exec.js';
-import { Instance, type InstanceStatus } from '../instances/entities.js';
+import { Instance } from '../instances/entities.js';
 import { allowed } from '../instances/permissions.js';
 import { refuseWhileStopped } from '../instances/stopped.js';
 import { SecretBox } from '../secrets/secret-box.js';
-import { Server } from '../servers/entities.js';
 import { refuseCluster } from '../servers/not-a-cluster.js';
 import type { Role } from '../teams/roles.js';
 import {
+  CURSOR,
   cutLine,
   DOWNLOAD_MAX_BYTES,
   downloadCommand,
@@ -33,6 +36,7 @@ import {
   logCommand,
   logFailure,
   parseLog,
+  RANGE_SECONDS,
 } from './journal.js';
 
 const INSTANCE_ID = /^[a-z0-9]{8}$/;
@@ -40,16 +44,23 @@ const MESSAGE_ID = /^[A-Za-z0-9]{8,64}$/;
 const MAILPIT = 'http://127.0.0.1:8025/api/v1';
 
 interface Located {
-  target: Target;
-  production: boolean;
-  status: InstanceStatus;
-  name: string;
-  tag: string;
+  instance: Instance;
+  /** Its server, over SSH; null in the cluster. */
+  target: Target | null;
 }
 
 type Address = { Name?: string; Address?: string };
 const address = (a?: Address) =>
   a?.Name ? `${a.Name} <${a.Address ?? ''}>` : (a?.Address ?? '');
+
+/** Kubernetes that doesn't answer, or refuses, is a 503 with its reason. */
+const unavailable =
+  (what: string) =>
+  (error: unknown): never => {
+    if (error instanceof ClusterError)
+      throw new ServiceUnavailableException(`${what}: ${error.message}`);
+    throw error;
+  };
 
 @Injectable()
 export class DevtoolsService {
@@ -58,21 +69,36 @@ export class DevtoolsService {
     private readonly secrets: SecretBox,
     private readonly ssh: SshExec,
     private readonly shells: ShellSessions,
+    private readonly pods: InstancePods,
   ) {}
 
   /**
    * A page of the instance's log, oldest line first, with the oldest line's
    * cursor for the page before it (T-089): the newest 200 lines, or with
    * `before` the 2000 before that cursor; `lines` sets either. With `grep`,
-   * only matching lines, searched on the server.
+   * only matching lines, searched on the server. In the cluster, from its
+   * pods, whose names are in the answer.
    */
   async log(
     teamId: string,
     instanceId: string,
     query: { lines?: number; before?: string; grep?: string },
-  ): Promise<{ lines: string[]; cursor: string | null }> {
+  ): Promise<{
+    lines: string[];
+    cursor: string | null;
+    pods?: string[];
+  }> {
     const { target } = await this.locate(teamId, instanceId);
     const lines = query.lines ?? (query.before ? LINES_MAX : 200);
+    const { before } = query;
+    if (before !== undefined && !(target ? CURSOR : POD_CURSOR).test(before))
+      throw new BadRequestException(
+        "before is not a cursor of this instance's log",
+      );
+    if (!target)
+      return this.pods
+        .log(instanceId, { ...query, lines })
+        .catch(unavailable('Could not read the log from the cluster'));
     const result = await this.ssh.run(
       target,
       logCommand(instanceId, { ...query, lines }),
@@ -99,28 +125,40 @@ export class DevtoolsService {
     range: LogRange,
     out: Response,
   ): Promise<void> {
-    const { target, name } = await this.locate(teamId, instanceId);
+    const { target, instance } = await this.locate(teamId, instanceId);
     out.writeHead(200, {
       'Content-Type': 'text/plain; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${name}-${range}.log"`,
+      'Content-Disposition': `attachment; filename="${instance.name}-${range}.log"`,
       'Cache-Control': 'no-store',
       'X-Accel-Buffering': 'no',
     });
     let result: { exitCode: number | null; cut: boolean };
     try {
-      result = await this.ssh.stream(
-        target,
-        downloadCommand(instanceId, range),
-        out,
-        { maxBytes: DOWNLOAD_MAX_BYTES },
-      );
+      const limit = { maxBytes: DOWNLOAD_MAX_BYTES };
+      result = target
+        ? await this.ssh.stream(
+            target,
+            downloadCommand(instanceId, range),
+            out,
+            limit,
+          )
+        : {
+            exitCode: 0,
+            ...(await this.pods.download(
+              instanceId,
+              RANGE_SECONDS[range],
+              out,
+              limit,
+            )),
+          };
     } catch {
       result = { exitCode: null, cut: false };
     }
-    if (result.cut) out.write(cutLine(range));
+    if (result.cut)
+      out.write(cutLine(range, target ? undefined : 'with kubectl logs'));
     else if (result.exitCode !== 0)
       out.write(
-        '\n-- Zillsh: the download stopped: the server stopped sending the log --\n',
+        `\n-- Zillsh: the download stopped: the ${target ? 'server' : 'cluster'} stopped sending the log --\n`,
       );
     out.end();
   }
@@ -183,35 +221,36 @@ export class DevtoolsService {
     role: Role,
     size?: { cols?: number; rows?: number },
   ) {
-    const { target, production, status } = await this.locate(
-      teamId,
-      instanceId,
-    );
-    if (!allowed(role, 'shell', { production }))
+    const { target, instance } = await this.locate(teamId, instanceId);
+    if (!allowed(role, 'shell', instance))
       throw new ForbiddenException(
         'Developers cannot open a shell on production',
       );
-    refuseWhileStopped({ status });
+    refuseWhileStopped(instance);
     try {
-      const sessionId = await this.shells.open(target, instanceId, owner, {
-        cols: size?.cols ?? 120,
-        rows: size?.rows ?? 32,
-      });
+      const wanted = { cols: size?.cols ?? 120, rows: size?.rows ?? 32 };
+      const sessionId = target
+        ? await this.shells.open(target, instanceId, owner, wanted)
+        : await this.shells.start(owner, wanted, (checked, on) =>
+            this.pods.shell(instance, checked, on),
+          );
       return { sessionId };
     } catch (error) {
       if (error instanceof ShellSessionError)
         throw new HttpException(error.message, HttpStatus.TOO_MANY_REQUESTS);
-      throw error;
+      if (error instanceof NoPod) throw new ConflictException(error.message);
+      return unavailable('Could not open a shell in the cluster')(error);
     }
   }
 
   private async mailable(teamId: string, instanceId: string) {
-    const located = await this.locate(teamId, instanceId);
-    if (located.production)
+    const { target, instance } = await this.locate(teamId, instanceId);
+    refuseCluster(instance.server, 'Caught messages');
+    if (!target || instance.production)
       throw new NotFoundException(
         'Production sends real mail: nothing is caught',
       );
-    return located;
+    return { target, tag: `zill_${instance.id}` };
   }
 
   private async mailpit(target: Target, path: string): Promise<unknown> {
@@ -236,30 +275,23 @@ export class DevtoolsService {
     }
   }
 
-  /** The instance in this team, its server, and whether it is production. */
+  /** The instance in this team, with its server, and how to reach that. */
   private async locate(teamId: string, instanceId: string): Promise<Located> {
     const instance = INSTANCE_ID.test(instanceId)
       ? await this.dataSource.manager.findOne(Instance, {
           where: { id: instanceId, teamId },
+          relations: { server: true },
         })
       : null;
     if (!instance) throw new NotFoundException('Instance not found');
-    const server = await this.dataSource.manager.findOneByOrFail(Server, {
-      id: instance.serverId,
-    });
-    refuseCluster(server, 'The shell, logs and database tools');
+    const { server } = instance;
+    if (server.kind === 'cluster') return { instance, target: null };
     // A server whose host key nobody confirmed yet cannot be reached safely: say so,
     // instead of letting serverTarget's error become a 500.
     if (!server.hostKey)
       throw new ConflictException(
         "This instance's server has no trusted host key yet",
       );
-    return {
-      target: serverTarget(server, this.secrets),
-      production: instance.production,
-      status: instance.status,
-      name: instance.name,
-      tag: `zill_${instance.id}`,
-    };
+    return { instance, target: serverTarget(server, this.secrets) };
   }
 }
