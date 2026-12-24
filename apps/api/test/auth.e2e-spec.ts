@@ -166,6 +166,68 @@ describe('accounts and sessions', () => {
       .expect(204);
   });
 
+  it("takes a change with an Origin only from the host it was sent to, or ZILL_PUBLIC_URL's", async () => {
+    const creds = { email: owner.email, password: owner.password };
+    const logIn = () => request(ctx.http).post('/auth/login').send(creds);
+    const cookie = sessionCookie(await logIn());
+    const logOut = () =>
+      request(ctx.http).post('/auth/logout').set('Cookie', cookie);
+
+    // The dashboard says which host the browser asked for. A page of another
+    // host, and one that doesn't say where it is, change nothing.
+    for (const origin of [
+      'http://shop.example.test',
+      'https://dash.example.test.evil.test',
+      'null',
+    ]) {
+      const res = await logOut()
+        .set('X-Forwarded-Host', 'dash.example.test')
+        .set('Origin', origin)
+        .expect(403);
+      expect(res.body.message).toContain('came from another site');
+    }
+    // Called directly, the host is the API's own.
+    await logOut()
+      .set('Host', 'api.example.test:3001')
+      .set('Origin', 'http://dash.example.test')
+      .expect(403);
+    // Nothing happened: the session is still good, and reads pass from anywhere.
+    await request(ctx.http)
+      .get('/auth/me')
+      .set('Cookie', cookie)
+      .set('Origin', 'http://shop.example.test')
+      .expect(200);
+
+    // The dashboard's own pages: by name or by IP address, on any port, and
+    // with a proxy in front that ends TLS.
+    for (const [host, origin] of [
+      ['dash.example.test', 'https://dash.example.test'],
+      ['dash.example.test', 'http://dash.example.test:8443'],
+      ['203.0.113.5:3000', 'http://203.0.113.5:3000'],
+      ['[2001:db8::5]:3000', 'http://[2001:db8::5]:3000'],
+    ])
+      await logIn()
+        .set('X-Forwarded-Host', host)
+        .set('Origin', origin)
+        .expect(200);
+    // Behind a proxy that changes Host, ZILL_PUBLIC_URL's host is the dashboard's.
+    vi.stubEnv('ZILL_PUBLIC_URL', 'https://zillsh.acme.test');
+    try {
+      await logIn()
+        .set('X-Forwarded-Host', '127.0.0.1:3000')
+        .set('Origin', 'https://zillsh.acme.test')
+        .expect(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    // Called directly, from a page of the API's own host; and with no Origin.
+    await logIn()
+      .set('Host', 'api.example.test:3001')
+      .set('Origin', 'http://api.example.test:3001')
+      .expect(200);
+    await logOut().expect(204);
+  });
+
   it('throttles an email after 10 failed logins in 15 minutes', async () => {
     const attempt = () =>
       request(ctx.http)
