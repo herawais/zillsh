@@ -139,6 +139,12 @@ T-128 came first and its results changed the design; the owner said to go on on 
 | [T-141 Caught mail and login links of instances in the cluster](T-141-api-engine-cluster-mail-login.md) | api, engine | T-140 |
 | [T-142 The same in the dashboard, and M33's full test](T-142-web-cluster-devtools.md) | web | T-141 |
 
+## Hardening, first batch (the owner, 2026-12-23)
+
+| Task | Area | Depends on |
+|---|---|---|
+| [T-143 Hardening, first batch](T-143-hardening-batch-1.md) | ansible, api, engine, web, platform | T-137 |
+
 ## M15: a compact dashboard
 
 From the roadmap's "Next: M15". Decision: [0007](../decisions/0007-compact-dashboard.md). Design: [the M15 spec](../superpowers/specs/2026-12-11-compact-dashboard-design.md), the only design reference. M15 is done: T-076, T-077 and T-078 are on `main` (2026-12-11).
