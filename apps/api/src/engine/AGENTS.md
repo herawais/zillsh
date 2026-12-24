@@ -105,15 +105,15 @@ Besides playbooks, `EngineModule` exports two ways to reach a server (contracts 
 
 The engine reads its environment only in `engine.config.ts`:
 
-| Variable                | Meaning                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `REDIS_URL`             | BullMQ's Redis                                                                                                            |
-| `ZILL_ANSIBLE_DIR`      | The folder holding `ansible.cfg` and `playbooks/`: `infra/ansible` in the repo, wherever the image puts it in production  |
-| `ZILL_PLAYBOOK_TIMEOUT` | Seconds before a playbook run is killed. Default 3600: a first deploy on a busy server can build packages for 30 minutes |
-| `ZILL_ENGINE_WORKERS`   | `false` turns off job processing and the startup sweep in this process. Default `true`. The API's tests set it to `false` |
-| `ZILL_ODOO_SOURCE_URL`  | Optional, unset in production: where Odoo's code is cloned from in place of GitHub, passed as `zill_odoo_repo`. An `https://`, `http://` or `git://` URL without a user name, password, query or fragment |
-| `ZILL_RELEASE_MIRROR`   | Optional, unset in production: a base URL in place of `https://github.com` for the release files, passed as `zill_release_mirror`. An `https://` or `http://` URL, same rules; a final slash is dropped |
-| `ZILL_PACKAGE_INDEX_URL` | Optional, unset in production: a package index in place of PyPI for the builds of instances in the cluster, given to pip and uv. An `https://` or `http://` URL, same rules |
+| Variable                 | Meaning                                                                                                                                                                                                   |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `REDIS_URL`              | BullMQ's Redis                                                                                                                                                                                            |
+| `ZILL_ANSIBLE_DIR`       | The folder holding `ansible.cfg` and `playbooks/`: `infra/ansible` in the repo, wherever the image puts it in production                                                                                  |
+| `ZILL_PLAYBOOK_TIMEOUT`  | Seconds before a playbook run is killed. Default 3600: a first deploy on a busy server can build packages for 30 minutes                                                                                  |
+| `ZILL_ENGINE_WORKERS`    | `false` turns off job processing and the startup sweep in this process. Default `true`. The API's tests set it to `false`                                                                                 |
+| `ZILL_ODOO_SOURCE_URL`   | Optional, unset in production: where Odoo's code is cloned from in place of GitHub, passed as `zill_odoo_repo`. An `https://`, `http://` or `git://` URL without a user name, password, query or fragment |
+| `ZILL_RELEASE_MIRROR`    | Optional, unset in production: a base URL in place of `https://github.com` for the release files, passed as `zill_release_mirror`. An `https://` or `http://` URL, same rules; a final slash is dropped   |
+| `ZILL_PACKAGE_INDEX_URL` | Optional, unset in production: a package index in place of PyPI for the builds of instances in the cluster, given to pip and uv. An `https://` or `http://` URL, same rules                               |
 
 `compose.dev.yml` sets all three to its mirror service, for `api` and `dev`. Empty is unset.
 

@@ -23,13 +23,16 @@ import { ClusterClient } from '../cluster/cluster-client.js';
 import { mailOf, partOf, refs } from '../cluster/instance-objects.js';
 import { InstancePods } from '../cluster/instance-pods.js';
 import { CATCHER } from '../cluster/mail-catcher.js';
+import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { ENGINE_QUEUE } from '../engine.module.js';
+import { INSTANCE_CONFIGURE } from '../jobs.js';
 import { EngineWorkersModule } from './engine-workers.module.js';
+import { StaleRuns } from './stale-runs.js';
 
 // Caught mail and login links on the cluster service, with the chart's own
 // rights (T-141), of two instances. The first is made as before this task:
 //   docker compose -f compose.dev.yml up -d --wait cluster s3
-// Skipped without the cluster. About 12 minutes.
+// Skipped without the cluster. About 15 minutes.
 const MINUTE = 60_000;
 const password = 'a long enough password';
 vi.stubEnv('ZILL_CLUSTER_INGRESS_ANNOTATIONS', '{}');
@@ -114,7 +117,14 @@ describe.runIf(reachable)('mail and login links in the cluster', () => {
         .send(body)
         .expect(status)
     ).body;
-  const ended = async (runId: string) => {
+  const insertRun = async (playbook: string, status: string) =>
+    (
+      await db.query(
+        'INSERT INTO runs (server_id, playbook, status) VALUES ($1, $2, $3) RETURNING id',
+        [serverId, playbook, status],
+      )
+    )[0].id as string;
+  const ended = async (runId: string, status = 'success') => {
     const read = async () =>
       (
         await db.query('SELECT status, log FROM runs WHERE id = $1', [runId])
@@ -125,7 +135,7 @@ describe.runIf(reachable)('mail and login links in the cluster', () => {
       { timeout: 12 * MINUTE, interval: 500 },
     );
     const run = (await read()) as { status: string; log: string };
-    expect(run.status, run.log.slice(-3000)).toBe('success');
+    expect(run.status, run.log.slice(-3000)).toBe(status);
     return run.log;
   };
   const create = async (name: string) => {
@@ -162,6 +172,10 @@ describe.runIf(reachable)('mail and login links in the cluster', () => {
       });
   const mode = async (id: string) =>
     mailOf((await cluster().get<V1Deployment>(refs(id).odoo))!);
+  const podName = async (id: string) =>
+    (await cluster().pods(partOf(id, 'odoo'))).find(
+      ({ metadata }) => !metadata?.deletionTimestamp,
+    )?.metadata?.name;
   /** Whether a pod reaches this address, around anything Python may guard. */
   const reaches = async (id: string, host: string, port: number) =>
     (
@@ -354,6 +368,27 @@ describe.runIf(reachable)('mail and login links in the cluster', () => {
       expect(connections).toEqual([]);
       expect(await mails(shop.id)).toEqual([]);
 
+      // Settings that are undone leave the pod, and what keeps its mail in.
+      const pod = await podName(shop.id);
+      const bad = await insertRun('instance_configure', 'queued');
+      const [{ id: versionId }] = await db.query(
+        `INSERT INTO settings_versions (instance_id, kind, text, status, run_id)
+         VALUES ($1, 'odoo_conf', $2, 'pending', $3) RETURNING id`,
+        [shop.id, workers.get(SecretBox).encrypt('workers = abc\n'), bad],
+      );
+      await queue.add(
+        INSTANCE_CONFIGURE,
+        { versionId, runId: bad },
+        { jobId: bad },
+      );
+      expect(await ended(bad, 'failed')).toContain(
+        'The previous settings were restored',
+      );
+      expect(await podName(shop.id)).toBe(pod);
+      expect(await mode(shop.id)).toBe('blocked');
+      expect(await cluster().get(refs(shop.id).mailGuard)).not.toBeNull();
+      expect(await reaches(shop.id, here, 25)).toBe(false);
+
       await restart(shop.id);
       expect(await mode(shop.id)).toBe('caught');
       expect(await cluster().get(refs(shop.id).mailGuard)).toBeNull();
@@ -367,6 +402,55 @@ describe.runIf(reachable)('mail and login links in the cluster', () => {
       expect(JSON.stringify(body)).toContain('First caught body');
     },
     20 * MINUTE,
+  );
+
+  it(
+    'a switch of Production that was cut off leaves no pod that sends off production',
+    async () => {
+      const cutOff = async () => {
+        const run = await insertRun('instance_deploy', 'running');
+        await db.query(
+          `INSERT INTO updates (instance_id, run_id, trigger, upgrade, database, repositories)
+           VALUES ($1, $2, 'production', '"none"', 'keep', '[]')`,
+          [shop.id, run],
+        );
+        await workers.get(StaleRuns).onApplicationBootstrap();
+        await ended(run, 'failed');
+      };
+      const record = (production: boolean) =>
+        db.query('UPDATE instances SET production = $2 WHERE id = $1', [
+          shop.id,
+          production,
+        ]);
+      // On: the network rule is gone, and the pod whose mail is caught still runs.
+      const pod = await podName(shop.id);
+      await record(true);
+      await cluster().delete(refs(shop.id).mail);
+      await cutOff();
+      await vi.waitFor(
+        async () =>
+          expect(await cluster().get(refs(shop.id).mail)).not.toBeNull(),
+        { timeout: MINUTE, interval: 500 },
+      );
+      expect(await podName(shop.id)).toBe(pod);
+      expect(await mode(shop.id)).toBe('caught');
+
+      // Off: the record says so, and the pod still sends.
+      await restart(shop.id);
+      expect(await mode(shop.id)).toBe('sent');
+      await record(false);
+      await cutOff();
+      await vi.waitFor(
+        async () => {
+          expect(await mode(shop.id)).toBe('caught');
+          expect(await cluster().get(refs(shop.id).mail)).not.toBeNull();
+          expect((await page(shop.hostname, '/web/login')).status).toBe(200);
+          expect(await reaches(shop.id, here, 25)).toBe(false);
+        },
+        { timeout: 3 * MINUTE, interval: 2000 },
+      );
+    },
+    6 * MINUTE,
   );
 
   it(
@@ -444,7 +528,20 @@ describe.runIf(reachable)('mail and login links in the cluster', () => {
         instanceId: shop.id,
         confirm: shop.hostname,
       })) as { runId: string };
+      // What the Job that neutralizes is told.
+      const told = vi.waitFor(
+        async () => {
+          const inputs = (
+            await cluster().list('v1', 'ConfigMap', partOf(shop.id, 'job'))
+          ).map((object) => JSON.stringify(object));
+          expect(
+            inputs.some((input) => input.includes('\\"mail_catcher\\":true')),
+          ).toBe(true);
+        },
+        { timeout: 5 * MINUTE, interval: 200 },
+      );
       await ended(restore.runId);
+      await told;
       const now = await databaseName(shop.id);
       expect(now).not.toBe(before);
       expect(now).toMatch(/^zill_\w{8}_\w{8}$/);
