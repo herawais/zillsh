@@ -10,6 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { NO_METRICS } from "@/lib/cluster";
+import { formatCores } from "@/lib/format";
 
 type Point = components["schemas"]["PointDto"];
 type Range = "1h" | "24h" | "7d";
@@ -76,8 +77,8 @@ const instanceCharts: Chart[] = [
   {
     title: "CPU",
     value: (p) => p.cpu ?? null,
-    axis: (v) => v.toFixed(2),
-    full: (p) => (p.cpu == null ? "–" : `${p.cpu.toFixed(2)} cores`),
+    axis: formatCores,
+    full: (p) => (p.cpu == null ? "–" : `${formatCores(p.cpu)} cores`),
   },
 ];
 
@@ -139,7 +140,7 @@ export function InstanceCpu({ teamId, instanceId }: { teamId: string; instanceId
     };
   }, [teamId, instanceId]);
 
-  const cores = (value: number) => `${value.toFixed(2)} cores`;
+  const cores = (value: number) => `${formatCores(value)} cores`;
   const latest = points?.at(-1)?.cpu;
   const highest = points?.length ? Math.max(...points.map((point) => point.cpu!)) : undefined;
 

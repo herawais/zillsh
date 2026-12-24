@@ -214,7 +214,7 @@ test("the cluster is added, and an instance in it created, given domains, backed
     await instanceTab(page, "Metrics").click();
     // A reading a minute, from a metrics-server that takes its own time to see a new pod.
     await expect(page.getByRole("figure", { name: "Memory" })).toContainText(/Now \d+ MB/, { timeout: 4 * 60_000 });
-    await expect(page.getByRole("figure", { name: "CPU" })).toContainText(/Now \d+\.\d\d cores/, { timeout: 4 * 60_000 });
+    await expect(page.getByRole("figure", { name: "CPU" })).toContainText(/Now \d+(\.\d+)? cores/, { timeout: 4 * 60_000 });
     await shoot(page, "instance-metrics");
     await page.goto(instance.path);
     await expect(page.getByRole("meter", { name: "RAM" })).toHaveAttribute("aria-valuetext", / of /);

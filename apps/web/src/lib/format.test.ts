@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { duration, formatBytes, formatDay, formatMoment, timeAgo } from "./format";
+import { duration, formatBytes, formatCores, formatDay, formatMoment, timeAgo } from "./format";
 
 const now = Date.parse("2026-12-08T12:00:00Z");
 
@@ -33,4 +33,11 @@ test("formatMoment is in UTC and says so", () => {
 test("formatDay is the day in UTC", () => {
   expect(formatDay("2027-03-12T23:30:00Z")).toBe("Mar 12, 2027");
   expect(formatDay("2027-03-12T00:30:00+02:00")).toBe("Mar 11, 2027");
+});
+
+test("formatCores gives small values enough digits to tell them apart", () => {
+  expect([1.5, 0.3, 0.1].map(formatCores)).toEqual(["1.50", "0.30", "0.10"]);
+  expect([0.075, 0.012].map(formatCores)).toEqual(["0.075", "0.012"]);
+  // The axis of a chart up to 0.01 cores.
+  expect([0, 0.0025, 0.005, 0.0075, 0.01].map(formatCores)).toEqual(["0", "0.0025", "0.0050", "0.0075", "0.010"]);
 });
