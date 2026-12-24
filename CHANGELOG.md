@@ -6,6 +6,8 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+## [0.16.2] - 2026-12-24
+
 ### Fixed
 
 - **Installing without Docker** works again. Redis's signing key was compromised and revoked on 2026-12-16, which stopped the installer; it now takes the new key. **If you installed without Docker, run the installer again:** it replaces the old key on your server.
