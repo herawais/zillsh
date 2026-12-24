@@ -372,8 +372,9 @@ services:
   # set up by infra/docker/cluster/start.sh as docs/kubernetes.md asks an operator to:
   # CloudNativePG, the guide's Postgres with one pod, a class for shared volumes, an
   # Ingress controller (k3s's Traefik, on ports 80 and 443), cert-manager with a
-  # certificate authority of its own (cluster/acme.yaml), the runtime image built from
-  # this checkout, and the chart's own rights, in a kubeconfig that dev and api mount.
+  # certificate authority of its own (cluster/acme.yaml), k3s's metrics-server, the
+  # runtime image built from this checkout, the chart's Mailpit, and the chart's own
+  # rights, in a kubeconfig that dev and api mount.
   # Started only by name: dc up -d --wait cluster. No host port. Its state is in
   # volumes: `down` keeps it, `down -v` deletes it. Never in production.
   cluster:
@@ -437,6 +438,7 @@ services:
       - ./infra/docker/cluster/images.sh:/images.sh:ro
       - ./infra/docker/cluster/acme.yaml:/acme.yaml:ro
       - ./infra/docker/k3s-images.txt:/k3s-images.txt:ro
+      - ./infra/helm/zillsh/values.yaml:/values.yaml:ro
       - ./infra/helm/instances-postgres.yaml:/instances-postgres.yaml:ro
     depends_on:
       cluster-runtime: { condition: service_completed_successfully }

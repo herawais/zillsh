@@ -39,6 +39,7 @@ def script():
     given = read_json(INPUT + "/database.json")
     create, upgrade = given.get("create"), given.get("upgrade", "none")
     neutralize = yes_or_no(given, "neutralize", False)
+    mail_catcher = yes_or_no(given, "mail_catcher", False)
     if create and neutralize:
         raise BadInput("create and neutralize")
     if isinstance(upgrade, list):
@@ -64,7 +65,7 @@ def script():
             stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
         )
         if done.returncode:
-            raise Failed("Could not read the database %s: %s" % (name, one_line(done.stderr)))
+            raise Failed("Could not query the database %s: %s" % (name, one_line(done.stderr)))
         return done.stdout.split()
 
     if create:
@@ -97,6 +98,11 @@ def script():
     if neutralize:
         step("Neutralize the database with Odoo's own neutralize")
         run([VENV_PYTHON, ODOO_BIN, "neutralize", "-c", conf, "--database=" + name, "--log-level=warn"], "Odoo could not neutralize the database")
+        # It adds an active mail server at the host "invalid", so that no mail leaves. With
+        # the mail catcher, mail may leave Odoo: it stops there.
+        if mail_catcher:
+            step("Send the database's mail to the mail catcher")
+            query("DELETE FROM ir_mail_server WHERE name = 'neutralization - disable emails' AND smtp_host = 'invalid'")
         # With the source's, whoever runs a copy could sign tokens the source accepts.
         step("Give the database its own secret and UUID")
         run([VENV_PYTHON, ODOO_BIN, "shell", *quiet, "--database=" + name], "Odoo could not give the database its own secret",

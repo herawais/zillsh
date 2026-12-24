@@ -63,12 +63,13 @@ RUN mkdir /tmp/uv /out \
 # follow a name's addresses, which 24.04's can't.
 FROM ubuntu:resolute-20261123 AS runtime
 # The first two groups are the servers' (infra/ansible/roles/odoo_deps/tasks/main.yml).
+# less is for people, in the web shell: psql and git page through it.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       build-essential libpq-dev libldap-dev libsasl2-dev libxml2-dev libxslt1-dev libjpeg-dev libtiff-dev \
       libopenjp2-7-dev zlib1g-dev libfreetype-dev liblcms2-dev libwebp-dev libharfbuzz-dev libfribidi-dev libxcb1-dev \
       git fonts-dejavu-core fonts-noto-cjk \
-      ca-certificates nginx openssh-client postgresql-client-18 tzdata zstd \
+      ca-certificates less nginx openssh-client postgresql-client-18 tzdata zstd \
  && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=bind,from=debs,target=/debs \
     apt-get update \

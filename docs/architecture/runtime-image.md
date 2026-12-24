@@ -104,13 +104,14 @@ pip's and uv's own variables work, such as `PIP_INDEX_URL` and `UV_DEFAULT_INDEX
 |---|---|---|
 | `create` | `{"language": "fr_FR", "country": "BE", "demo": false}` | Optional: fill the empty database, as `zill_database: create` does. `country` may be `""`. The admin password comes from its file, taken whole, a final line break included |
 | `neutralize` | `true` | Optional, `false`. For a database that `restore` or `copy` filled, of an instance that isn't production: Odoo's own `neutralize`, then a database secret and UUID of its own, as a server does. Not with `create` |
+| `mail_catcher` | `true` | Optional, `false`. With `neutralize`: the instance's mail goes to the [mail catcher](cluster-layout.md#the-mail-catcher), so the mail server Odoo's `neutralize` adds is deleted |
 | `upgrade` | `"none"`, `"all"` or `["sale_custom"]` | Optional, `none`: as `zill_upgrade` |
 
 Result: `database`, `created` or `kept`; `duplicates` and `skipped_upgrades`, as `instance_deploy` reports them.
 
 `create` refuses a database that has tables. After a failed one, drop the database, create it again, and run it again.
 
-`neutralize` runs before `upgrade`. It leaves the mail server Odoo adds, at the host `invalid`, so no mail leaves; a server deletes it, since its mail catcher takes the mail. The admin password stays the copied one, as on a server: only `create` sets it.
+`neutralize` runs before `upgrade`. Odoo's own adds an active mail server at the host `invalid`, so that no mail leaves. It stays, unless `mail_catcher` says that mail is caught; a server always deletes it. The admin password stays the copied one, as on a server: only `create` sets it.
 
 ## The backup storage
 
@@ -194,6 +195,16 @@ data_dir = /data
 ```
 
 The role needs CONNECT on the database `postgres` too, which Odoo opens at start and uses for live messages.
+
+### Commands in its container
+
+What Zillsh runs there with `pods/exec`, as user 1000 like Odoo: `bash`, the user's own shell, with `less`, `ps`, `git` and `stty`; `psql`, `pg_dump` and the rest of Postgres 18's client tools; `du`. There is no editor. `/release` is read-only; `/data` and `/tmp` aren't.
+
+`psql` needs `PGHOST`, `PGUSER` and `PGDATABASE`, or the same as arguments. `PGPASSWORD` is in the container's environment when the engine sets it there; otherwise only `odoo.conf` has the password. Odoo's own shell, with the file `run` wrote:
+
+```sh
+/release/venv/bin/python /release/odoo/odoo-bin shell -c /tmp/odoo.conf --no-http
+```
 
 ## nginx
 

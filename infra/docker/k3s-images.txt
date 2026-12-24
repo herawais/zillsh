@@ -4,4 +4,5 @@ rancher/local-path-provisioner:v0.0.38
 rancher/mirrored-coredns-coredns:1.15.0
 rancher/mirrored-library-busybox:1.38.0
 rancher/mirrored-library-traefik:3.8.1
+rancher/mirrored-metrics-server:v0.9.1
 rancher/mirrored-pause:3.10.2

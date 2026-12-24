@@ -120,6 +120,7 @@ watch_arguments() {
 step "The image, $image"
 docker build --quiet -f infra/docker/odoo.Dockerfile -t "$image" . >/dev/null
 docker image inspect "$image" --format '  {{.Architecture}}, {{.Size}} bytes'
+check 'it has what the web shell and the sizes need' docker run --rm --network none "$image" bash -c 'type less psql du stty >/dev/null'
 cleanup_before=$(docker volume ls -q --filter "name=^$name-")
 [[ -z $cleanup_before ]] || xargs docker volume rm >/dev/null <<<"$cleanup_before"
 
@@ -476,6 +477,11 @@ own="SELECT value FROM ir_config_parameter WHERE key IN ('database.secret', 'dat
 check '…with no scheduled action but its clean-up, and mail disabled' \
   [ "$(sql -d odoo_test_copy -c "SELECT (SELECT value FROM ir_config_parameter WHERE key = 'database.is_neutralized'), (SELECT count(*) FROM ir_cron WHERE active) <= 1, (SELECT string_agg(smtp_host, ',') FROM ir_mail_server WHERE active)")" = 'true|t|invalid' ]
 check '…with a secret and UUID of its own' [ -z "$(comm -12 <(sql -d odoo_test -c "$own" | sort) <(sql -d odoo_test_copy -c "$own" | sort))" ]
+write 17.0 input/database.json <<<'{"neutralize": true, "mail_catcher": true}'
+release_mode=:ro pod neutralize 17.0 --rm --mount "$(given 17.0 input)" --mount "type=volume,src=$name-input-17.0,dst=/run/zillsh/odoo,volume-subpath=odoo-copy,readonly" \
+  --mount "$data" "$image" /opt/zillsh/bin/database >"$out/caught" 2>&1 || cat "$out/caught"
+check 'told that mail is caught, it leaves no mail server' \
+  [ "$(tail -1 "$out/caught" | cut -c1-34) $(sql -d odoo_test_copy -c "SELECT count(*) FILTER (WHERE active), count(*) FILTER (WHERE smtp_host = 'invalid') FROM ir_mail_server")" = 'ZILLSH-RESULT {"database": "kept", 0|0' ]
 echo "  copied and neutralized in $((SECONDS - now))s"
 
 now=$SECONDS
