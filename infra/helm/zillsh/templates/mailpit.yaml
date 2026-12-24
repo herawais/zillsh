@@ -72,7 +72,7 @@ spec:
           readinessProbe:
             tcpSocket: { port: smtp }
             periodSeconds: 10
-          # One message of 50 MB, the largest it takes, needs about 400 MB.
+          # A message of 50 MB, the largest it takes, needed up to 360 MB.
           resources:
             requests: { cpu: 10m, memory: 32Mi }
             limits: { memory: 512Mi }
