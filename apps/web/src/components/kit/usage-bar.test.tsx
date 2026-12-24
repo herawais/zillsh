@@ -21,7 +21,7 @@ test("no reading yet: an empty bar and a dash", () => {
   render(<UsageBar label="CPU" percent={null} />);
   const meter = screen.getByRole("meter", { name: "CPU" });
   expect(meter.childElementCount).toBe(0);
-  expect(meter.getAttribute("aria-valuetext")).toBe("No reading yet");
+  expect(meter.getAttribute("aria-valuetext")).toBe("No reading");
   expect(screen.getByText("–")).toBeDefined();
 });
 

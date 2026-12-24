@@ -223,7 +223,7 @@ test("the volume's size is asked for on the cluster only, for a new database and
   fireEvent.change(server(), { target: { value: "k1" } });
   expect(volume()).toHaveProperty("value", "10");
   expect(volume()!.closest("[data-slot=field]")!.textContent).toContain("It can't be changed later.");
-  expect(screen.getByText(/a backup runs daily.*Off: it can't send any mail/)).toBeDefined();
+  expect(screen.getByText(/a backup runs daily.*Off: mail is caught/)).toBeDefined();
 
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "shop" } });
   fireEvent.change(volume()!, { target: { value: "25" } });
@@ -234,7 +234,7 @@ test("the volume's size is asked for on the cluster only, for a new database and
   await act(async () => fireEvent.click(screen.getByRole("radio", { name: /^A backup/ })));
   expect(server()).toHaveProperty("value", "k1");
   expect(volume()).toHaveProperty("value", "25");
-  expect(document.body.textContent).not.toMatch(/its mail is caught/);
+  expect(document.body.textContent).toMatch(/its mail is caught/);
   fireEvent.change(server(), { target: { value: "s1" } });
   expect(volume()).toBeNull();
   expect(screen.getByText(/A backup made in the cluster needs Postgres 18/)).toBeDefined();

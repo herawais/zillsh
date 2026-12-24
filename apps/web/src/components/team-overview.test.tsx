@@ -50,6 +50,7 @@ const instance = (fields: Partial<Instance> = {}): Instance => ({
   lastBackup: { at: minutesAgo(90), storage: "Backups" },
   firstRepository: null,
   supports: onServer,
+  metricsAvailable: true,
   createdAt: minutesAgo(6000),
   ...fields,
 });

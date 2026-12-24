@@ -64,7 +64,7 @@ test("before the first update there is no database to read", () => {
   expect(screen.getByRole("region", { name: "Size" }).textContent).toContain("No database yet");
 });
 
-test("in the cluster: no sizes, and the command is kubectl's", () => {
+test("in the cluster the command is kubectl's; without sizes there is no such panel", () => {
   const connectCommand = "kubectl -n odoo exec -it service/postgres-rw -- psql zill_k3x9m2pa";
   render(
     <InstanceDatabase database={{ ...database, sizes: [], host: "postgres-rw", connectCommand }} hasDatabase sizes={false} cluster shellHref={null} />,

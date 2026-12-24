@@ -492,14 +492,13 @@ function NewInstanceFields({
             <FieldContent>
               <FieldLabel htmlFor={`${id}-production`}>Production</FieldLabel>
               <FieldDescription id={`${id}-production-hint`}>
-                {inCluster
-                  ? "On: mail is sent, a backup runs daily and the stricter rules apply. Off: it can't send any mail and no backups are scheduled."
-                  : "On: mail is sent, a backup runs daily and the stricter rules apply. Off: mail is caught and no backups are scheduled."}
+                On: mail is sent, a backup runs daily and the stricter rules apply. Off: mail is caught and no backups are
+                scheduled.
               </FieldDescription>
               {fromBackup && (
                 <FieldDescription id={`${id}-production-backup`}>
-                  From a backup, off: Odoo neutralizes the copy, its scheduled actions and outgoing mail off
-                  {inCluster ? "" : ", and its mail is caught"}. On: its database stays as it was backed up, to move or recover production.
+                  From a backup, off: Odoo neutralizes the copy, its scheduled actions and outgoing mail off, and its mail is
+                  caught. On: its database stays as it was backed up, to move or recover production.
                 </FieldDescription>
               )}
               {fieldError("production")}

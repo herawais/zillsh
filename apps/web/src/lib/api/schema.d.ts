@@ -2157,6 +2157,11 @@ export interface components {
              * @example 1.31.0
              */
             cloudnativepgVersion?: string;
+            /**
+             * @description A cluster only: whether file locks work between pods on its storage, by its last check that passed. Its instances' login links are off when they failed, or when this is missing
+             * @enum {string}
+             */
+            fileLocks?: "ok" | "slow" | "failed";
         };
         RunSummaryDto: {
             /** Format: uuid */
@@ -2349,6 +2354,7 @@ export interface components {
             metrics: boolean;
             /** @description The daily sizes of its database and filestore */
             sizes: boolean;
+            /** @description Log in to its Odoo as one of its users. In the cluster only while the cluster's fileLocks is ok or slow */
             loginLinks: boolean;
         };
         InstanceDto: {
@@ -2397,8 +2403,10 @@ export interface components {
             lastBackup: components["schemas"]["LastBackupDto"] | null;
             /** @description Its first repository in addons path order, null when none */
             firstRepository: components["schemas"]["FirstRepositoryDto"] | null;
-            /** @description What works for this instance. What is false answers 409: in the cluster, more will come with later releases */
+            /** @description What works for this instance. What is false answers 409 */
             supports: components["schemas"]["InstanceSupportsDto"];
+            /** @description Whether its CPU and memory can be read now. False in a cluster that has no metrics-server, or whose does not answer: then they are missing, not zero. Sizes need none. Always true on a server */
+            metricsAvailable: boolean;
             /** Format: date-time */
             createdAt: string;
         };
@@ -2580,8 +2588,10 @@ export interface components {
             lastBackup: components["schemas"]["LastBackupDto"] | null;
             /** @description Its first repository in addons path order, null when none */
             firstRepository: components["schemas"]["FirstRepositoryDto"] | null;
-            /** @description What works for this instance. What is false answers 409: in the cluster, more will come with later releases */
+            /** @description What works for this instance. What is false answers 409 */
             supports: components["schemas"]["InstanceSupportsDto"];
+            /** @description Whether its CPU and memory can be read now. False in a cluster that has no metrics-server, or whose does not answer: then they are missing, not zero. Sizes need none. Always true on a server */
+            metricsAvailable: boolean;
             /** Format: date-time */
             createdAt: string;
             /** @description The size of its volume in the cluster, in GB; null on a server, whose disk it shares */
@@ -3298,10 +3308,12 @@ export interface components {
             expiresAt: string;
         };
         LogDto: {
-            /** @description Oldest first, as journalctl prints them (short-iso) */
+            /** @description Oldest first, as journalctl prints them (short-iso). In the cluster, the name of the pod is in place of the host */
             lines: string[];
-            /** @description The oldest line's journal cursor: send it as before for the lines before them. Null when nothing older is left (or, with grep, nothing older matches) */
+            /** @description The oldest line's cursor: send it as before for the lines before them. Null when nothing older is left (or, with grep, nothing older matches) */
             cursor: string | null;
+            /** @description In the cluster only, the pods the log was read from: that of a pod that was replaced or stopped is gone. Empty when there is none. */
+            pods?: string[];
         };
         MailSummaryDto: {
             id: string;
@@ -7655,7 +7667,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The database's active users, read now over SSH as the instance's own user, also while it is stopped. Owners and admins, production included */
+            /** @description The database's active users, read now as the instance's own user, on a server also while it is stopped. Owners and admins, production included */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7678,7 +7690,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description code removing: it is being removed. no_database: no update has created its database yet. Without a code: its server has no trusted host key yet */
+            /** @description code removing: it is being removed. no_database: no update has created its database yet. In the cluster also stopped: start it first, and busy: Odoo has no pod right now. Without a code: its server has no trusted host key yet, or login links are off in the cluster, and the message says why */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7687,7 +7699,7 @@ export interface operations {
                     "application/json": components["schemas"]["InstanceConflictDto"];
                 };
             };
-            /** @description The users couldn't be read: the server didn't answer within 15 seconds, couldn't be reached, or psql failed */
+            /** @description The users couldn't be read: the server or the cluster didn't answer within 15 seconds, couldn't be reached, or psql failed */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7742,7 +7754,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description code removing, no_database, stopped (start it first), busy (Odoo is down or restarting for a running update, restore, settings change, restart, Stop or Start), not_ready ("Available after the instance's next deploy or restart"). In that order, as the instance's loginLinks says. Without a code: its server has no trusted host key yet */
+            /** @description code removing, no_database, stopped (start it first), busy (Odoo is down or restarting for a running update, restore, settings change, restart, Stop or Start), not_ready ("Available after the instance's next deploy or restart"). In that order, as the instance's loginLinks says. Without a code: its server has no trusted host key yet, or login links are off in the cluster, and the message says why */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7751,7 +7763,7 @@ export interface operations {
                     "application/json": components["schemas"]["InstanceConflictDto"];
                 };
             };
-            /** @description The users couldn't be read: the server didn't answer within 15 seconds, couldn't be reached, or psql failed */
+            /** @description The users couldn't be read: the server or the cluster didn't answer within 15 seconds, couldn't be reached, or psql failed */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7767,7 +7779,7 @@ export interface operations {
                 lines?: number;
                 /** @description The lines before this cursor, a previous answer's cursor, URL-encoded */
                 before?: string;
-                /** @description Only lines matching it, searched on the server (journalctl --grep): a regular expression, case-insensitive when all lowercase. 400 when it is not a valid one */
+                /** @description Only lines matching it, searched on the server (journalctl --grep): a regular expression, case-insensitive when all lowercase. 400 when it is not a valid one. In the cluster, plain text instead, in any case when it is all lowercase, and never a 400 */
                 grep?: string;
             };
             header?: never;
@@ -7802,7 +7814,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The server could not be reached */
+            /** @description The server, or Kubernetes, could not be reached */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7876,7 +7888,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The server's mail catcher could not be reached */
+            /** @description The mail catcher of the server or the cluster could not be reached */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7913,7 +7925,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The server's mail catcher could not be reached */
+            /** @description The mail catcher of the server or the cluster could not be reached */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7960,7 +7972,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description code stopped: the instance is stopped, start it first. Without a code: its server has no trusted host key yet */
+            /** @description code stopped: the instance is stopped, start it first. Without a code: its server has no trusted host key yet, or in the cluster none of its pods is running */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7969,6 +7981,13 @@ export interface operations {
             };
             /** @description Too many shells are open */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Kubernetes could not be reached, or refused the shell */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

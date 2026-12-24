@@ -27,6 +27,7 @@ const instance: components["schemas"]["InstanceDto"] = {
   lastBackup: { at: hoursAgo(3), storage: "s3.eu-central-1.amazonaws.com" },
   firstRepository: { branch: "main", deployedAt: hoursAgo(48) },
   supports: onServer,
+  metricsAvailable: true,
   createdAt: hoursAgo(72),
 };
 
@@ -87,7 +88,7 @@ test("no reading yet: both bars are empty and read a dash", () => {
   for (const name of ["CPU", "RAM"]) {
     const meter = within(article).getByRole("meter", { name });
     expect(meter.childElementCount).toBe(0);
-    expect(meter.getAttribute("aria-valuetext")).toBe("No reading yet");
+    expect(meter.getAttribute("aria-valuetext")).toBe("No reading");
   }
   expect(within(article).getAllByText("–")).toHaveLength(2);
 });
@@ -113,10 +114,21 @@ test("a failed instance says Failed, in words", () => {
   expect(status.className).toContain("text-status-critical-text");
 });
 
-test("in the cluster: its last backup, but no readings or Mail, which it doesn't support yet", () => {
-  const article = card({ supports: inTheCluster, lastBackup: null, cpuPercent: null, memoryUsed: null });
-  expect(within(article).getAllByRole("term").map((term) => term.textContent)).toEqual(["Last backup"]);
+test("in the cluster: its RAM and Mail, and no share of CPU, which it never has", () => {
+  const article = card({ supports: inTheCluster, cpuPercent: null });
+  expect(within(article).getAllByRole("term").map((term) => term.textContent)).toEqual(["Last backup", "RAM"]);
+  expect(within(article).getByRole("link", { name: "Mail" })).toBeDefined();
+});
+
+test("in a cluster without metrics-server: CPU and RAM are unavailable, never an empty bar", () => {
+  const article = card({ supports: inTheCluster, metricsAvailable: false, cpuPercent: null, memoryUsed: null });
   expect(within(article).queryAllByRole("meter")).toEqual([]);
+  expect(valueOf(article, "CPU, RAM").textContent).toMatch(/^Unavailable: .*metrics-server/);
+});
+
+test("what it doesn't support is left out", () => {
+  const article = card({ supports: { ...inTheCluster, metrics: false, mail: false }, lastBackup: null });
+  expect(within(article).getAllByRole("term").map((term) => term.textContent)).toEqual(["Last backup"]);
   expect(within(article).queryByRole("link", { name: "Mail" })).toBeNull();
   expect(within(article).getByRole("link", { name: "Open Odoo" })).toBeDefined();
 });

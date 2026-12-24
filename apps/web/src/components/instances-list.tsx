@@ -3,7 +3,7 @@
 import { Boxes as BoxesIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { InstanceCard, lastBackupText, ramOf } from "@/components/instance-card";
+import { hasCpuShare, InstanceCard, lastBackupText, ramOf } from "@/components/instance-card";
 import { InstancesViewSwitch } from "@/components/instances-view-switch";
 import { CardGrid } from "@/components/kit/card-grid";
 import { DataList } from "@/components/kit/data-list";
@@ -19,8 +19,11 @@ import { timeAgo } from "@/lib/format";
 
 type Instance = components["schemas"]["InstanceDto"];
 
-/** In a column of what an instance doesn't support where it runs. */
+/** In a column of what an instance doesn't support, or can't have read, where it runs. */
 const none = <span className="text-muted-foreground">–</span>;
+
+/** Whether its CPU and memory can be read. */
+const readable = (instance: Instance) => instance.supports.metrics && instance.metricsAvailable;
 
 /** Readings arrive every minute and send no live event: the list asks again as often. */
 const READINGS_EVERY = 60_000;
@@ -104,11 +107,11 @@ export function InstancesList({
             {
               header: "CPU",
               cell: (instance) =>
-                instance.supports.metrics ? <UsageBar label="CPU" percent={instance.cpuPercent} compact /> : none,
+                readable(instance) && hasCpuShare(instance) ? <UsageBar label="CPU" percent={instance.cpuPercent} compact /> : none,
             },
             {
               header: "RAM",
-              cell: (instance) => (instance.supports.metrics ? <UsageBar label="RAM" {...ramOf(instance)} compact /> : none),
+              cell: (instance) => (readable(instance) ? <UsageBar label="RAM" {...ramOf(instance)} compact /> : none),
             },
           ]}
           rows={instances}

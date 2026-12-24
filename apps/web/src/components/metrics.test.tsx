@@ -64,6 +64,20 @@ test("an instance's memory and CPU, and a word when there are no readings yet", 
   });
 });
 
+test("without metrics-server: what is missing, never a zero or a wait; what was read before stays, as the last", async () => {
+  get.mockResolvedValue({ data: [] });
+  const { unmount } = render(<InstanceMetrics teamId="t1" instanceId="k3x9m2pa" available={false} />);
+  expect(screen.getByText(/^CPU and memory are unavailable: the cluster's metrics-server/)).toBeDefined();
+  await vi.waitFor(() => expect(document.querySelector("[data-slot=skeleton]")).toBeNull());
+  expect(screen.queryByText(/No readings/)).toBeNull();
+  expect(screen.queryByRole("figure")).toBeNull();
+  unmount();
+
+  get.mockResolvedValue({ data: [{ t: point.t, cpu: 0.3, memoryUsed: GB }] });
+  render(<InstanceMetrics teamId="t1" instanceId="k3x9m2pa" available={false} />);
+  expect((await screen.findByRole("figure", { name: "CPU" })).textContent).toContain("Last 0.30 cores");
+});
+
 test("the Overview's CPU line: the last hour, the latest reading, and a summary to read", async () => {
   get.mockResolvedValue({
     data: [

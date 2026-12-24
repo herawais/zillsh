@@ -4,6 +4,7 @@ import { PageContent } from "@/components/kit/page-content";
 import { SectionSkeleton } from "@/components/kit/page-skeleton";
 import { InstanceMetrics } from "@/components/metrics";
 import { Supported } from "@/components/supported";
+import { getInstance } from "@/lib/instance";
 
 export const metadata: Metadata = { title: "Instance metrics" };
 
@@ -21,9 +22,10 @@ export default function MetricsPage({ params }: Props) {
 
 async function Metrics({ params }: Props) {
   const { teamId, instanceId } = await params;
+  const { metricsAvailable } = await getInstance(teamId, instanceId);
   return (
     <PageContent>
-      <InstanceMetrics teamId={teamId} instanceId={instanceId} />
+      <InstanceMetrics teamId={teamId} instanceId={instanceId} available={metricsAvailable} />
     </PageContent>
   );
 }

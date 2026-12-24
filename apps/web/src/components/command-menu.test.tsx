@@ -53,6 +53,7 @@ const shop: components["schemas"]["InstanceDto"] = {
   lastBackup: null,
   firstRepository: null,
   supports: onServer,
+  metricsAvailable: true,
   createdAt: "2026-12-10T10:00:00Z",
 };
 const web1: components["schemas"]["ServerSummaryDto"] = {

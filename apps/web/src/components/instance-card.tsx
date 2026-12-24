@@ -6,6 +6,7 @@ import { StatusPill, statusWords } from "@/components/kit/status-pill";
 import { UsageBar } from "@/components/kit/usage-bar";
 import { buttonVariants } from "@/components/ui/button";
 import type { components } from "@/lib/api/schema";
+import { NO_METRICS } from "@/lib/cluster";
 import { formatBytes, timeAgo } from "@/lib/format";
 
 type Instance = components["schemas"]["InstanceDto"];
@@ -16,6 +17,13 @@ export function ramOf(instance: Pick<Instance, "memoryUsed" | "memoryLimit">) {
   if (used === null || limit <= 0) return { percent: null, detail: undefined };
   return { percent: (used / limit) * 100, detail: `${formatBytes(used)} of ${formatBytes(limit)}` };
 }
+
+/**
+ * Whether to show CPU as a share. An instance in the cluster never has one (its CPU is in
+ * cores, on its Metrics tab), so once its RAM is read without a share of CPU, there is none.
+ */
+export const hasCpuShare = (instance: Pick<Instance, "cpuPercent" | "memoryUsed">) =>
+  instance.cpuPercent !== null || instance.memoryUsed === null;
 
 /** "3 h ago, Backups" (the name of the storage that holds it, in Ink 2), or "Never", in amber on production, which is backed up daily. */
 export function lastBackupText(instance: Pick<Instance, "lastBackup" | "production">, now: number): ReactNode {
@@ -99,12 +107,24 @@ export function InstanceCard({ teamId, instance, now }: { teamId: string; instan
                 <dd className="truncate">{lastBackupText(instance, now)}</dd>
               </>
             )}
-            {metrics && (
+            {metrics && !instance.metricsAvailable && (
               <>
-                <dt className="text-muted-foreground">CPU</dt>
-                <dd>
-                  <UsageBar label="CPU" percent={instance.cpuPercent} />
+                <dt className="text-muted-foreground">CPU, RAM</dt>
+                <dd className="truncate text-muted-foreground" title={`Unavailable: ${NO_METRICS}`}>
+                  Unavailable: {NO_METRICS}
                 </dd>
+              </>
+            )}
+            {metrics && instance.metricsAvailable && (
+              <>
+                {hasCpuShare(instance) && (
+                  <>
+                    <dt className="text-muted-foreground">CPU</dt>
+                    <dd>
+                      <UsageBar label="CPU" percent={instance.cpuPercent} />
+                    </dd>
+                  </>
+                )}
                 <dt className="text-muted-foreground">RAM</dt>
                 <dd>
                   <UsageBar label="RAM" percent={ram.percent} detail={ram.detail} />

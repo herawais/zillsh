@@ -88,3 +88,8 @@ test("shows the API's error when the mail catcher cannot be reached", async () =
     "The server's mail catcher could not be reached",
   );
 });
+
+test("in the cluster it says what the shared mail catcher keeps", async () => {
+  render(<InstanceMail teamId="t1" instanceId="k3x9m2pa" cluster />);
+  expect(await screen.findByText(/newest 500 messages of all its instances/)).toBeDefined();
+});

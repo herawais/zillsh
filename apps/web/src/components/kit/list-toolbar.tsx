@@ -17,7 +17,8 @@ export function ListToolbar({
   count,
   end,
 }: {
-  search: { placeholder: string; value: string; onChange(value: string): void };
+  /** `describedBy`: the id of a hint on what the search takes. */
+  search: { placeholder: string; value: string; onChange(value: string): void; describedBy?: string };
   filters?: ReactNode;
   /** For example "3 servers". */
   count?: string;
@@ -48,6 +49,7 @@ export function ListToolbar({
           ref={input}
           type="search"
           aria-label={search.placeholder}
+          aria-describedby={search.describedBy}
           aria-keyshortcuts="/"
           placeholder={search.placeholder}
           value={search.value}

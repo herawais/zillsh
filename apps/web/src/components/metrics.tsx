@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { NO_METRICS } from "@/lib/cluster";
 
 type Point = components["schemas"]["PointDto"];
 type Range = "1h" | "24h" | "7d";
@@ -91,7 +92,16 @@ export function ServerMetrics({ teamId, serverId }: { teamId: string; serverId: 
   return <Metrics charts={serverCharts} load={load} />;
 }
 
-export function InstanceMetrics({ teamId, instanceId }: { teamId: string; instanceId: string }) {
+/** `available` is the instance's `metricsAvailable`: without it nothing new is read, and what is missing is said. */
+export function InstanceMetrics({
+  teamId,
+  instanceId,
+  available = true,
+}: {
+  teamId: string;
+  instanceId: string;
+  available?: boolean;
+}) {
   const load = useCallback(
     (range: Range) =>
       api.GET("/teams/{teamId}/instances/{instanceId}/metrics", {
@@ -99,7 +109,7 @@ export function InstanceMetrics({ teamId, instanceId }: { teamId: string; instan
       }),
     [teamId, instanceId],
   );
-  return <Metrics charts={instanceCharts} load={load} />;
+  return <Metrics charts={instanceCharts} load={load} available={available} />;
 }
 
 /**
@@ -201,9 +211,11 @@ export function InstanceCpu({ teamId, instanceId }: { teamId: string; instanceId
 function Metrics({
   charts,
   load,
+  available = true,
 }: {
   charts: Chart[];
   load: (range: Range) => Promise<{ data?: Point[] }>;
+  available?: boolean;
 }) {
   const [range, setRange] = useState<Range>("1h");
   const [loaded, setLoaded] = useState<{ range: Range; points: Point[] }>();
@@ -250,13 +262,18 @@ function Metrics({
         </>
       }
     >
-
+      {!available && (
+        <p>
+          CPU and memory are unavailable: {NO_METRICS}. Zillsh asks it again every minute. The Database tab&apos;s sizes
+          don&apos;t need it.
+        </p>
+      )}
       {!points ? (
         <Skeleton className="h-48" />
       ) : points.length === 0 ? (
-        <p className="text-muted-foreground">
-          No readings in this range yet. Zillsh reads them every minute.
-        </p>
+        available && (
+          <p className="text-muted-foreground">No readings in this range yet. Zillsh reads them every minute.</p>
+        )
       ) : (
         <div className={loaded?.range === range ? undefined : "opacity-50"}>
           {asTable ? (
@@ -264,7 +281,7 @@ function Metrics({
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
               {charts.map((chart) => (
-                <MetricChart key={chart.title} chart={chart} points={points} range={range} />
+                <MetricChart key={chart.title} chart={chart} points={points} range={range} now={available} />
               ))}
             </div>
           )}
@@ -284,7 +301,8 @@ function time(iso: string, range: Range) {
 const fullTime = (iso: string) =>
   new Date(iso).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
 
-function MetricChart({ chart, points, range }: { chart: Chart; points: Point[]; range: Range }) {
+/** `now`: whether readings still come, so the latest is the value now. */
+function MetricChart({ chart, points, range, now }: { chart: Chart; points: Point[]; range: Range; now: boolean }) {
   const titleId = useId();
   const rows = points.map((point) => ({ t: point.t, value: chart.value(point), point }));
   const latest = [...points].reverse().find((point) => chart.value(point) != null);
@@ -295,7 +313,7 @@ function MetricChart({ chart, points, range }: { chart: Chart; points: Point[]; 
         <h3 id={titleId} className="font-medium">
           {chart.title}
         </h3>
-        {latest && <span className="text-xs text-muted-foreground">Now {chart.full(latest)}</span>}
+        {latest && <span className="text-xs text-muted-foreground">{now ? "Now" : "Last"} {chart.full(latest)}</span>}
       </figcaption>
       <ChartContainer
         config={{ value: { label: chart.title, color: "var(--chart-1)" } }}

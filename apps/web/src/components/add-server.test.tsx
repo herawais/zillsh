@@ -77,6 +77,7 @@ test("this cluster, when the chart allowed it: a preview, never the default, add
   fireEvent.click(screen.getByRole("radio", { name: /This cluster/ }));
   expect(screen.getAllByRole("textbox").map((box) => box.getAttribute("name"))).toEqual(["name"]);
   expect(screen.queryByText(tradeOff)).toBeNull();
+  expect(screen.getByRole("alert").textContent).toMatch(/^A preview: each instance runs in one pod/);
   fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "k8s" } });
   fireEvent.click(screen.getByRole("button", { name: "Add cluster" }));
   expect(post).toHaveBeenCalledWith("/teams/{teamId}/this-cluster", { params: { path: { teamId: "t1" } }, body: { name: "k8s" } });
