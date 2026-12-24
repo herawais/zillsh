@@ -271,6 +271,7 @@ On a single VPS, Zillsh can manage the machine it runs on. In the dashboard, **A
 
 - **What the installer does:** it asks Zillsh's API for a new SSH key, which the API stores only encrypted, along with this server's own host key (`/etc/ssh/ssh_host_ed25519_key.pub`), which it trusts. The installer adds the public key to root's `authorized_keys` with `from="<subnet>"`, so it works only from Zillsh's Docker network. That subnet is pinned in `compose.prod.yml` as `172.30.86.0/24`; set `ZILL_SUBNET` in `.env` if it clashes with a network the server reaches, then run the installer again. Without Docker, the key has `from="127.0.0.1,::1"`, and Zillsh connects to 127.0.0.1. Each run replaces the key, and `--no-this-server` removes it.
 - **One team at a time** manages this server. Others see it's taken. Deleting the server frees it.
+- **Only the account that set Zillsh up adds it,** to a team it is an owner or admin of. No other account is offered it, whatever its role.
 - **Not with Caddy:** Caddy holds ports 80 and 443, which the Odoo sites' Nginx needs. Run the installer again with `--proxy nginx --this-server` to switch.
 - **Root must be able to log in with a key.** If `sshd -T` shows `permitrootlogin no`, the installer leaves the option off and says why. Zillsh never changes a server's SSH settings.
 - **The trade-off:** an Odoo instance that escapes its Linux user here could reach Zillsh and the SSH keys of your other servers. For production with several servers, run Zillsh on a machine of its own.

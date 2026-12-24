@@ -251,8 +251,8 @@ The Kubernetes cluster Zillsh runs in ([decision 0017](../decisions/0017-instanc
 
 | Path | What |
 |---|---|
-| `GET /this-cluster` | `{available, taken?}`, as `GET /this-server`. `{available: true}`: this team can add it. `{available: true, taken: true}`: another team has it. `{available: false}`: this team has it already, or Zillsh isn't set up for it (no `ZILL_CLUSTER_*` variables). It doesn't ask Kubernetes: a cluster that is down shows in the check's run |
-| `POST /this-cluster` | `{name}`, owners and admins: 201 with a server of `kind` `cluster`, `bootstrapping`, its `cluster_check` run queued as `latestRun`. 404 when Zillsh isn't set up for it, 409 when a team has it |
+| `GET /this-cluster` | `{available, taken?}`, as `GET /this-server`. `{available: true}`: this team can add it. `{available: true, taken: true}`: another team has it. `{available: false}`: this team has it already, Zillsh isn't set up for it (no `ZILL_CLUSTER_*` variables), or you aren't the first account, the one that set Zillsh up. It doesn't ask Kubernetes: a cluster that is down shows in the check's run |
+| `POST /this-cluster` | `{name}`, the first account only, as an owner or admin of the team: 201 with a server of `kind` `cluster`, `bootstrapping`, its `cluster_check` run queued as `latestRun`. 404 when Zillsh isn't set up for it, 403 for any other account, whatever its role, 409 when a team has it. `POST /this-server` has the same rule |
 | `POST /servers/:serverId/bootstrap` | For a cluster, checks it again: 202 with a new `cluster_check` run |
 
 - **The check** (job `cluster.check`, `{serverId, runId}`) makes the server `ready` or `failed`. Its log has a `TASK [...] ***` header per check, as a playbook's: Zillsh's rights, the namespace, the version of CloudNativePG, the Postgres cluster and its keepalives, connecting to it as an instance's role, a volume shared by two pods with its file locks, an address for an Ingress, and the runtime image. Under each are `ok:`, `skipping:` (a failure named elsewhere keeps it from telling), `[WARNING]:` or `fatal: [cluster]: FAILED! => {"msg": "..."}` lines.

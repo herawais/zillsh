@@ -30,6 +30,7 @@ import { DataSource, In, Repository } from 'typeorm';
 import { loadConfig } from '../../config/config.js';
 import { Membership } from '../teams/entities.js';
 import { MANAGERS } from '../teams/roles.js';
+import { isFirstAccount } from '../users/first-account.js';
 import { APP_DIR, readBuildInfo } from './about.service.js';
 import {
   UPDATER_STATES,
@@ -282,11 +283,8 @@ export class UpdateService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /** The first account: the oldest account still there, the one setup made. */
-  async isFirstAccount(userId: string): Promise<boolean> {
-    const [first]: { id: string }[] = await this.dataSource.query(
-      'SELECT id FROM users ORDER BY created_at, id LIMIT 1',
-    );
-    return first?.id === userId;
+  isFirstAccount(userId: string): Promise<boolean> {
+    return isFirstAccount(this.dataSource, userId);
   }
 
   /** Zillsh's running version, About's: build-info.json's, or package.json's. */

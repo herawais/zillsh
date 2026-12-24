@@ -1,11 +1,13 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { loadConfig } from '../../config/config.js';
+import { isFirstAccount } from '../users/first-account.js';
 import type { ServerDto, ThisServerDto } from './dto.js';
 import { Server, ThisServerKey } from './entities.js';
 import { ServersService } from './servers.service.js';
@@ -14,7 +16,11 @@ const TAKEN = 'Another team already manages this server';
 const ON_KUBERNETES =
   'Zillsh runs on Kubernetes: a pod has no server of its own to manage. Add a server you have instead.';
 
-/** Adding the machine Zillsh runs on, once the installer prepared it. */
+/**
+ * Adding the machine Zillsh runs on, once the installer prepared it. Zillsh
+ * holds root's key for it, so only the first account adds it, to a team it is
+ * an owner or admin of.
+ */
 @Injectable()
 export class ThisServerService {
   private readonly config = loadConfig();
@@ -30,9 +36,11 @@ export class ThisServerService {
     private readonly serversService: ServersService,
   ) {}
 
-  async status(teamId: string): Promise<ThisServerDto> {
+  async status(teamId: string, userId: string): Promise<ThisServerDto> {
     if (this.kubernetes) return { available: false };
     if (!(await this.keys.existsBy({ id: 1 }))) return { available: false };
+    if (!(await isFirstAccount(this.servers, userId)))
+      return { available: false };
     const managed = await this.servers.findOneBy({ thisServer: true });
     if (!managed) return { available: true };
     // Already among this team's servers: there is nothing to add.
@@ -47,6 +55,10 @@ export class ThisServerService {
     if (!key)
       throw new NotFoundException(
         "This server isn't prepared. Run Zillsh's installer again with --this-server.",
+      );
+    if (!(await isFirstAccount(this.servers, userId)))
+      throw new ForbiddenException(
+        'Only the account that set Zillsh up can add the server Zillsh runs on',
       );
     const managed = await this.servers.findOneBy({ thisServer: true });
     if (managed)

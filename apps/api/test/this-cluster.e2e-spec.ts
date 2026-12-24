@@ -100,6 +100,31 @@ describe('this cluster', () => {
     await post('/this-cluster', { name: 'K' }, developer).expect(403);
   });
 
+  it("is the first account's to add: a later one gets 403 in a team of its own, and is never offered it", async () => {
+    const own = (
+      await request(ctx.http)
+        .post('/teams')
+        .set('Cookie', outsider)
+        .send({ name: 'Mine' })
+    ).body.id as string;
+    const mine = await request(ctx.http)
+      .get(`/teams/${own}/this-cluster`)
+      .set('Cookie', outsider)
+      .expect(200);
+    expect(mine.body).toEqual({ available: false });
+    const refused = await request(ctx.http)
+      .post(`/teams/${own}/this-cluster`)
+      .set('Cookie', outsider)
+      .send({ name: 'K' })
+      .expect(403);
+    expect(refused.body.message).toBe(
+      'Only the account that set Zillsh up can add the cluster Zillsh runs in',
+    );
+    expect(await sql(`SELECT 1 FROM servers WHERE kind = 'cluster'`)).toEqual(
+      [],
+    );
+  });
+
   it('is added as a server without an address or a key, its check queued with ids only', async () => {
     const { body } = await post('/this-cluster', { name: ' Our cluster ' });
     expect(body).toMatchObject({

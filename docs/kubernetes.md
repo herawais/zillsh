@@ -238,7 +238,7 @@ The chart also starts one [Mailpit](https://mailpit.axllent.org) in the instance
 
 ### 7. Add the cluster
 
-In the dashboard, an owner or admin opens **Servers**, then **Add server**, picks **This cluster** and names it. One team at a time can use it.
+In the dashboard, the account that set Zillsh up opens **Servers**, then **Add server**, picks **This cluster** and names it. No other account is offered it, and one team at a time can use it.
 
 Zillsh then checks steps 1 to 6: its rights, CloudNativePG and Postgres, a volume two pods share, the Ingress, the network rules and Odoo's image. The cluster's page shows the check as it runs. If something is missing, it says what to put right, all of it at once; do so, then **Check again**. It is **Ready** when all of it passed, and New instance offers it beside your servers.
 
