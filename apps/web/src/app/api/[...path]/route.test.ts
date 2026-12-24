@@ -32,7 +32,11 @@ test("forwards Content-Type and Cookie, and passes every Set-Cookie back", async
   const response = await POST(
     new Request("http://dashboard.test/api/auth/login?next=%2F", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: "zill_session=old" },
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: "zill_session=old",
+        "Sec-Fetch-Site": "same-site",
+      },
       body: '{"email":"admin@example.com"}',
     }),
   );
@@ -41,6 +45,8 @@ test("forwards Content-Type and Cookie, and passes every Set-Cookie back", async
   expect(received.url).toBe("/auth/login?next=%2F");
   expect(received.headers["content-type"]).toBe("application/json");
   expect(received.headers.cookie).toBe("zill_session=old");
+  // The browser's word for where a request comes from: the API decides on it.
+  expect(received.headers["sec-fetch-site"]).toBe("same-site");
   expect(received.headers.host).toBe(apiHost);
   expect(received.body).toBe('{"email":"admin@example.com"}');
 

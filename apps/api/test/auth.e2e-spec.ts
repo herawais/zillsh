@@ -131,6 +131,41 @@ describe('accounts and sessions', () => {
     );
   });
 
+  it('takes changes from its own pages only: another site gets 403, a sibling host included', async () => {
+    const login = await request(ctx.http)
+      .post('/auth/login')
+      .send({ email: owner.email, password: owner.password });
+    const cookie = sessionCookie(login);
+    // A change that the browser says comes from another host.
+    for (const site of ['same-site', 'cross-site']) {
+      const res = await request(ctx.http)
+        .post('/auth/logout')
+        .set('Cookie', cookie)
+        .set('Sec-Fetch-Site', site)
+        .expect(403);
+      expect(res.body.message).toBe('This request came from another site');
+    }
+    // Nothing happened: the session is still good, and reads pass from anywhere.
+    await request(ctx.http)
+      .get('/auth/me')
+      .set('Cookie', cookie)
+      .set('Sec-Fetch-Site', 'cross-site')
+      .expect(200);
+    // The dashboard's own pages, an address typed by hand, and clients that
+    // are no browser (no such header) all pass.
+    for (const site of ['same-origin', 'none'])
+      await request(ctx.http)
+        .post('/auth/login')
+        .set('Sec-Fetch-Site', site)
+        .send({ email: owner.email, password: owner.password })
+        .expect(200);
+    await request(ctx.http)
+      .post('/auth/logout')
+      .set('Cookie', cookie)
+      .set('Sec-Fetch-Site', 'same-origin')
+      .expect(204);
+  });
+
   it('throttles an email after 10 failed logins in 15 minutes', async () => {
     const attempt = () =>
       request(ctx.http)

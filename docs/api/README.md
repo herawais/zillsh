@@ -13,6 +13,7 @@ Rules:
 - `openapi.json` is **generated, never edited by hand**. The api area regenerates and commits it in the same branch as any endpoint change.
 - The dashboard's client is generated from this file. The web area never writes API types by hand.
 - If the dashboard needs an endpoint or field that is not here, that is a task for the api area.
+- **Changes come from the dashboard's own pages.** A `POST`, `PATCH`, `PUT` or `DELETE` whose `Sec-Fetch-Site` header is neither `same-origin` nor `none` gets 403 ("This request came from another site") before anything else, whatever the route. A browser sets that header and no page can change it; a client that is no browser, such as a git host's webhook, sends none and passes. A body must be JSON, else 415.
 
 ## Paginated lists
 
