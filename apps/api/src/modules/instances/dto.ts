@@ -593,7 +593,11 @@ export class InstanceSupportsDto {
   @ApiProperty({ description: 'The daily sizes of its database and filestore' })
   sizes: boolean;
 
-  @ApiProperty() loginLinks: boolean;
+  @ApiProperty({
+    description:
+      "Log in to its Odoo as one of its users. In the cluster only while the cluster's fileLocks is ok or slow",
+  })
+  loginLinks: boolean;
 }
 
 /** What an instance's card shows. */
@@ -673,8 +677,7 @@ export class InstanceDto {
 
   @ApiProperty({
     type: InstanceSupportsDto,
-    description:
-      'What works for this instance. What is false answers 409: in the cluster, more will come with later releases',
+    description: 'What works for this instance. What is false answers 409',
   })
   supports: InstanceSupportsDto;
 

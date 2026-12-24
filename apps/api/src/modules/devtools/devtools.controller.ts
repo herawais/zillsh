@@ -263,7 +263,8 @@ export class DevtoolsController {
     description: 'Newest first, at most 100. 404 on production',
   })
   @ApiServiceUnavailableResponse({
-    description: "The server's mail catcher could not be reached",
+    description:
+      'The mail catcher of the server or the cluster could not be reached',
   })
   mails(
     @CurrentMembership() me: Membership,
@@ -275,7 +276,8 @@ export class DevtoolsController {
   @Get('mail/:messageId')
   @ApiOkResponse({ type: MailDto })
   @ApiServiceUnavailableResponse({
-    description: "The server's mail catcher could not be reached",
+    description:
+      'The mail catcher of the server or the cluster could not be reached',
   })
   mail(
     @CurrentMembership() me: Membership,
