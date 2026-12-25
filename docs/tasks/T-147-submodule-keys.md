@@ -1,0 +1,44 @@
+---
+id: T-147
+title: Private submodules
+area: ansible, engine, api, platform, web
+status: in-progress
+depends_on: [T-146]
+---
+
+# T-147: Private submodules
+
+## Goal
+
+[Decision 0018](../decisions/0018-submodule-keys.md): an instance's repositories can have private submodules, on servers and in the cluster. One branch for every area, at the owner's word. Nothing is merged, pushed or released from it.
+
+## Context
+
+- [Decision 0018](../decisions/0018-submodule-keys.md), and each area's `AGENTS.md`.
+- Servers: `infra/ansible/roles/odoo_instance/tasks/repositories.yml` and `main.yml`, `playbooks/instance_deploy.yml`, [playbook-contract.md](../architecture/playbook-contract.md), [server-layout.md](../architecture/server-layout.md).
+- Cluster: `infra/docker/odoo/bin/fetch`, [runtime-image.md](../architecture/runtime-image.md), `apps/api/src/engine/cluster/cluster-instances.ts`.
+- API: `apps/api/src/modules/instances/` (`entities.ts`, `repositories.service.ts`, `instances.service.ts`), a backup's record in `modules/backups/`, `apps/api/src/engine/processors/instance-jobs.ts`.
+- Dashboard: the team's Settings, `attach-repository-dialog.tsx` and the instance's repositories.
+
+## Deliverables
+
+1. **The wrapper,** one file that servers and the runtime image share, as `odoo_zip.py` is. It gets what git gives ssh, and chooses the key as decision 0018 says. Compared: user, host without case, port (22 when absent), and path without a leading slash, a trailing slash or a final `.git`. It never prints a key. Tell git it is OpenSSH (`GIT_SSH_VARIANT=ssh`), or git tests an unknown wrapper first.
+2. **ansible:** each of `zill_repositories` takes an optional `submodule_keys`, a list of `url` and `deploy_key`, `no_log`. Without it, everything is as before. The key files are removed when the run ends, whether it succeeds or fails, and a run first removes what a killed one left. The steps that put checkouts back after a failure use the keys too. The contract says all this.
+3. **The runtime image's `fetch`:** the same, from the mounted keys folder, never from `fetch.json`.
+4. **api:** a migration; the team's keys: list, add (an SSH URL, checked as a repository's is; one per URL as the wrapper compares them), delete; a repository's chosen keys, set when attaching and changed later. Scoped to the team, owners and admins only. Deleting a key in use answers 409 and names the instances, unless confirmed. Activity records adding and deleting. A backup's record keeps the choice, never a key. `openapi.json` and the domain model follow.
+5. **engine:** a run gets only the keys its repositories chose, on servers and in the cluster.
+6. **web:** "Submodule keys" in the team's settings: add by URL, copy the public key, with the steps for GitHub, delete with a confirmation. On a repository, attached or being attached, the choice of keys, shown only when the team has some, with a way to add one. In the terms and components the dashboard has.
+7. **Docs:** the roadmap's "Per-submodule deploy keys" and decision 0004's line on it corrected to point to decision 0018; the README's features; CHANGELOG Unreleased, crediting @onurugur's proposal, issue 5.
+
+## Acceptance criteria
+
+1. **The wrapper's unit test:** `git@host:path` and `ssh://` with and without a port, with and without `.git`, another user, host case, two paths that start the same, no match, and a path with a quote or a space.
+2. **A real deploy on the test server** of a parent with two private submodules, one of them nested in the other, and one relative URL (`../shared.git`), where each key reads one repository only: it fails without the keys, naming the submodule's URL, and leaves the instance as it was; it succeeds with them, at the pinned commits; no key file is left after either, and no key is in the run's log.
+3. **The same in the cluster,** through the engine, without the failure's details on files.
+4. **A key the repository didn't choose never reaches the run:** a submodule that needs it fails.
+5. **The API's tests:** the team's scope, the roles, one per URL, 409 in use, the private key never returned, and an instance from a backup keeps the choice.
+6. **A browser test** adds a key, chooses it on a repository and deletes it; screenshots in light and dark, and at phone width.
+7. `ansible-lint`, both apps' lint, `tsc` and prettier, both apps' whole unit suites, the deploy and cluster specs that attach repositories, and `odoo-test.sh` pass.
+
+## Notes
+
