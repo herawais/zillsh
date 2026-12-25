@@ -168,12 +168,12 @@ test("a disabled action says why after its label, as its button does; the reason
   expect(started[0].entries.map((entry) => entry.label)).toEqual(["Start"]);
 });
 
-test("Go to: the team's pages with their G shortcuts, Integrations, New instance and Add server for owners and admins only", () => {
+test("Go to: the team's pages with their G shortcuts, Integrations, Submodule keys, New instance and Add server for owners and admins only", () => {
   const labels = (role: MenuTeam["role"]) => goToEntries("t1", role).map((entry) => entry.label);
   const before = ["Overview", "Instances", "Servers", "Activity", "Settings", "Members", "Backup storages"];
   const after = ["Notifications", "About"];
-  expect(labels("owner")).toEqual([...before, "Integrations", ...after, "New instance", "Add server"]);
-  expect(labels("admin")).toEqual([...before, "Integrations", ...after, "New instance", "Add server"]);
+  expect(labels("owner")).toEqual([...before, "Integrations", "Submodule keys", ...after, "New instance", "Add server"]);
+  expect(labels("admin")).toEqual([...before, "Integrations", "Submodule keys", ...after, "New instance", "Add server"]);
   expect(labels("developer")).toEqual([...before, ...after]);
   expect(goToEntries("t1", "owner").map((entry) => [entry.href, entry.keys?.join(" ")])).toEqual([
     ["/teams/t1", "G O"],
@@ -184,6 +184,7 @@ test("Go to: the team's pages with their G shortcuts, Integrations, New instance
     ["/teams/t1/settings/members", undefined],
     ["/teams/t1/settings/backup-storage", undefined],
     ["/teams/t1/settings/integrations", undefined],
+    ["/teams/t1/settings/submodule-keys", undefined],
     ["/teams/t1/settings/notifications", undefined],
     ["/teams/t1/about", undefined],
     ["/teams/t1/instances/new", undefined],

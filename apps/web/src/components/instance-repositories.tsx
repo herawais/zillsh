@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/kit/confirm-dialog";
 import { RepositoryKindPill } from "@/components/kit/instance-pills";
 import { ListHeading } from "@/components/kit/list-heading";
 import { SortableList } from "@/components/kit/sortable-list";
+import { AddSubmoduleKeyDialog, SubmoduleKeyChoice, type SubmoduleKey } from "@/components/submodule-keys";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -54,6 +55,7 @@ export function InstanceRepositories({
   instance,
   repositories,
   duplicates,
+  submoduleKeys,
   canManage,
   now,
 }: {
@@ -62,6 +64,8 @@ export function InstanceRepositories({
   repositories: Repository[];
   /** What the last update found in more than one repository. */
   duplicates: Duplicate[];
+  /** The team's, for its owners and admins to choose from; empty for developers. */
+  submoduleKeys: SubmoduleKey[];
   canManage: boolean;
   /** The request's time, for "2 h ago". */
   now: number;
@@ -202,6 +206,7 @@ export function InstanceRepositories({
             teamId={teamId}
             instance={instance}
             hasEnterprise={repositories.some((repository) => repository.kind === "enterprise")}
+            submoduleKeys={submoduleKeys}
             open={attaching}
             onOpenChange={setAttaching}
           />
@@ -227,9 +232,17 @@ export function InstanceRepositories({
             teamId={teamId}
             instance={instance}
             repository={editing}
+            submoduleKeys={submoduleKeys}
             onClose={() => setEditing(null)}
-            onSaved={(update) =>
-              changed(update ? "Saved. An update brings the new branch in." : "Saved.", update)
+            onSaved={(update, keysChanged) =>
+              changed(
+                update
+                  ? "Saved. An update brings the new branch in."
+                  : keysChanged
+                    ? "Saved. The next update uses the submodule keys chosen."
+                    : "Saved.",
+                update,
+              )
             }
           />
           <Dialog open={showing !== null} onOpenChange={(open) => !open && setShowing(null)}>
@@ -277,7 +290,7 @@ export function InstanceRepositories({
 
 /**
  * A repository's branch (locked for Enterprise, which follows the version) and
- * Update on push. The branch is a list of the repository's branches once Zillsh
+ * Update on push, and while the team has submodule keys, which it uses. The branch is a list of the repository's branches once Zillsh
  * reads them (over HTTPS, or SSH with its deploy key), or a text field when it
  * can't, under why.
  */
@@ -285,20 +298,30 @@ function EditRepositoryDialog({
   teamId,
   instance,
   repository,
+  submoduleKeys,
   onClose,
   onSaved,
 }: {
   teamId: string;
   instance: Instance;
   repository: Repository | null;
+  submoduleKeys: SubmoduleKey[];
   onClose(): void;
-  onSaved(update: Update | null): void;
+  onSaved(update: Update | null, keysChanged: boolean): void;
 }) {
   return (
     <Dialog open={repository !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg" showCloseButton={false}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg" showCloseButton={false}>
         {repository && (
-          <EditForm key={repository.id} teamId={teamId} instance={instance} repository={repository} onClose={onClose} onSaved={onSaved} />
+          <EditForm
+            key={repository.id}
+            teamId={teamId}
+            instance={instance}
+            repository={repository}
+            submoduleKeys={submoduleKeys}
+            onClose={onClose}
+            onSaved={onSaved}
+          />
         )}
       </DialogContent>
     </Dialog>
@@ -309,23 +332,28 @@ function EditForm({
   teamId,
   instance,
   repository,
+  submoduleKeys,
   onClose,
   onSaved,
 }: {
   teamId: string;
   instance: Instance;
   repository: Repository;
+  submoduleKeys: SubmoduleKey[];
   onClose(): void;
-  onSaved(update: Update | null): void;
+  onSaved(update: Update | null, keysChanged: boolean): void;
 }) {
   const hydrated = useHydrated();
   const id = useId();
   const enterprise = repository.kind === "enterprise";
   const [branch, setBranch] = useState(repository.branch);
   const [updateOnPush, setUpdateOnPush] = useState(repository.updateOnPush);
+  const [keyIds, setKeyIds] = useState(repository.submoduleKeyIds);
+  const [addingKey, setAddingKey] = useState(false);
   const [errors, setErrors] = useState<ReturnType<typeof fieldErrors<"branch" | "updateOnPush">>>();
   const [pending, startTransition] = useTransition();
   const branchChanged = !enterprise && branch.trim() !== repository.branch;
+  const keysChanged = [...keyIds].sort().join() !== [...repository.submoduleKeyIds].sort().join();
   // Before its first deploy, a new branch queues nothing (as attaching doesn't).
   const deployed = repository.deployedCommit !== null;
   const branches = useBranchListing();
@@ -349,7 +377,11 @@ function EditForm({
           "/teams/{teamId}/instances/{instanceId}/repositories/{repositoryId}",
           {
             params: { path: { teamId, instanceId: instance.id, repositoryId: repository.id } },
-            body: { ...(branchChanged ? { branch: branch.trim() } : {}), updateOnPush },
+            body: {
+              ...(branchChanged ? { branch: branch.trim() } : {}),
+              updateOnPush,
+              ...(keysChanged ? { submoduleKeyIds: keyIds } : {}),
+            },
           },
         );
         if (!response.ok || !data) {
@@ -357,7 +389,7 @@ function EditForm({
           return;
         }
         onClose();
-        onSaved(data.update);
+        onSaved(data.update, keysChanged);
       } catch {
         setErrors({ byField: {}, form: ["The dashboard cannot be reached. Try again."] });
       }
@@ -365,54 +397,68 @@ function EditForm({
   }
 
   return (
-    <form method="post" onSubmit={onSubmit} className="grid gap-4">
-      <DialogHeader>
-        <DialogTitle>Edit {repository.name}</DialogTitle>
-        <DialogDescription className="font-mono text-xs">{repository.url}</DialogDescription>
-      </DialogHeader>
-      <BranchField
-        id={`${id}-branch`}
-        listing={branches.listing}
-        value={branch}
-        readOnly={enterprise}
-        onChange={setBranch}
-        onTypeInstead={branches.typeInstead}
-        error={errors?.byField.branch?.join(" ")}
-        help={
-          enterprise
-            ? `Locked to the instance's Odoo version, ${instance.odooVersion}.`
-            : deployed
-              ? "Changing it queues an update to the new branch's latest commit, which restarts Odoo."
-              : "Nothing is deployed yet: changing it queues nothing."
-        }
-      />
-      <Field orientation="horizontal">
-        <Switch
-          id={`${id}-push`}
-          checked={updateOnPush}
-          onCheckedChange={setUpdateOnPush}
-          aria-describedby={`${id}-push-hint`}
+    <>
+      <form method="post" onSubmit={onSubmit} className="grid gap-4">
+        <DialogHeader>
+          <DialogTitle>Edit {repository.name}</DialogTitle>
+          <DialogDescription className="font-mono text-xs">{repository.url}</DialogDescription>
+        </DialogHeader>
+        <BranchField
+          id={`${id}-branch`}
+          listing={branches.listing}
+          value={branch}
+          readOnly={enterprise}
+          onChange={setBranch}
+          onTypeInstead={branches.typeInstead}
+          error={errors?.byField.branch?.join(" ")}
+          help={
+            enterprise
+              ? `Locked to the instance's Odoo version, ${instance.odooVersion}.`
+              : deployed
+                ? "Changing it queues an update to the new branch's latest commit, which restarts Odoo."
+                : "Nothing is deployed yet: changing it queues nothing."
+          }
         />
-        <FieldContent>
-          <FieldLabel htmlFor={`${id}-push`}>Update on push</FieldLabel>
-          <FieldDescription id={`${id}-push-hint`}>
-            A push to the branch updates the instance, through the webhook on the git host.
-          </FieldDescription>
-        </FieldContent>
-      </Field>
-      {errors && (errors.form.length > 0 || errors.byField.updateOnPush) && (
-        <Alert variant="destructive">
-          <AlertDescription>{[...errors.form, ...(errors.byField.updateOnPush ?? [])].join(" ")}</AlertDescription>
-        </Alert>
-      )}
-      <DialogFooter>
-        <DialogClose render={<Button type="button" variant="outline" />} disabled={pending}>
-          Cancel
-        </DialogClose>
-        <Button type="submit" disabled={!hydrated || pending}>
-          {pending ? "Saving…" : branchChanged && deployed ? "Save and update" : "Save"}
-        </Button>
-      </DialogFooter>
-    </form>
+        <Field orientation="horizontal">
+          <Switch
+            id={`${id}-push`}
+            checked={updateOnPush}
+            onCheckedChange={setUpdateOnPush}
+            aria-describedby={`${id}-push-hint`}
+          />
+          <FieldContent>
+            <FieldLabel htmlFor={`${id}-push`}>Update on push</FieldLabel>
+            <FieldDescription id={`${id}-push-hint`}>
+              A push to the branch updates the instance, through the webhook on the git host.
+            </FieldDescription>
+          </FieldContent>
+        </Field>
+        <SubmoduleKeyChoice
+          submoduleKeys={submoduleKeys}
+          value={keyIds}
+          onChange={setKeyIds}
+          onAdd={() => setAddingKey(true)}
+        />
+        {errors && (errors.form.length > 0 || errors.byField.updateOnPush) && (
+          <Alert variant="destructive">
+            <AlertDescription>{[...errors.form, ...(errors.byField.updateOnPush ?? [])].join(" ")}</AlertDescription>
+          </Alert>
+        )}
+        <DialogFooter>
+          <DialogClose render={<Button type="button" variant="outline" />} disabled={pending}>
+            Cancel
+          </DialogClose>
+          <Button type="submit" disabled={!hydrated || pending}>
+            {pending ? "Saving…" : branchChanged && deployed ? "Save and update" : "Save"}
+          </Button>
+        </DialogFooter>
+      </form>
+      <AddSubmoduleKeyDialog
+        teamId={teamId}
+        open={addingKey}
+        onOpenChange={setAddingKey}
+        onAdded={(key) => setKeyIds((ids) => [...ids, key.id])}
+      />
+    </>
   );
 }

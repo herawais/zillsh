@@ -38,6 +38,7 @@ const repository = (id: string, name: string, fields: Partial<Repository> = {}):
   deployedAt: "2026-12-10T10:00:00Z",
   target: null,
   requirements: null,
+  submoduleKeyIds: [],
   createdAt: "2026-12-10T09:00:00Z",
   ...fields,
 });
@@ -49,9 +50,21 @@ const rows = [
 ];
 const shop = { id: "k3x9m2pa", name: "shop", production: false, odooVersion: "17.0" };
 
-function renderTab(canManage: boolean, duplicates: components["schemas"]["DuplicateDto"][] = []) {
+function renderTab(
+  canManage: boolean,
+  duplicates: components["schemas"]["DuplicateDto"][] = [],
+  submoduleKeys: components["schemas"]["SubmoduleKeyDto"][] = [],
+) {
   render(
-    <InstanceRepositories teamId="t1" instance={shop} repositories={rows} duplicates={duplicates} canManage={canManage} now={now} />,
+    <InstanceRepositories
+      teamId="t1"
+      instance={shop}
+      repositories={rows}
+      duplicates={duplicates}
+      submoduleKeys={submoduleKeys}
+      canManage={canManage}
+      now={now}
+    />,
   );
 }
 
@@ -244,4 +257,32 @@ test("Detach asks first and says the modules stay installed", async () => {
     params: { path: { teamId: "t1", instanceId: "k3x9m2pa", repositoryId: "r2" } },
   });
   expect(screen.getByRole("status").textContent).toContain("acme/theme is detached.");
+});
+
+test("Edit changes which submodule keys a repository uses, sent only when the choice changed", async () => {
+  get.mockResolvedValue({ data: { branches: ["main"], defaultBranch: "main" }, response: { ok: true, status: 200 } });
+  patch.mockResolvedValue({ data: { repository: rows[0], update: null }, response: { ok: true, status: 200 } });
+  renderTab(true, [], [
+    {
+      id: "k1",
+      url: "git@github.com:acme/shared.git",
+      name: "acme/shared",
+      publicKey: "ssh-ed25519 AAAA k1",
+      instances: [],
+      createdAt: "2026-12-10T10:00:00Z",
+    },
+  ]);
+  const edit = async () => {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Actions for acme/addons" })));
+    await act(async () => fireEvent.click(screen.getByRole("menuitem", { name: "Edit…" })));
+    return screen.getByRole("dialog", { name: "Edit acme/addons" });
+  };
+  await act(async () => fireEvent.click(within(await edit()).getByRole("button", { name: "Save" })));
+  expect(patch.mock.calls[0][1].body).toEqual({ updateOnPush: true });
+
+  const dialog = await edit();
+  await act(async () => fireEvent.click(within(dialog).getByRole("checkbox", { name: "acme/shared" })));
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Save" })));
+  expect(patch.mock.calls[1][1].body).toEqual({ updateOnPush: true, submoduleKeyIds: ["k1"] });
+  expect(screen.getByRole("status").textContent).toContain("The next update uses the submodule keys chosen.");
 });
