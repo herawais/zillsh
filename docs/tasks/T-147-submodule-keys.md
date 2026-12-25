@@ -73,3 +73,5 @@ depends_on: [T-146]
   - One in `backup-jobs.spec.ts` is unsteady on `main` too: T-146's message lists the missing files with Ansible's `difference`, whose order changes from run to run ("filestore.tar.gz or database.dump"), and the test wants one order. Not changed here.
   - One in `instance-tools.spec.ts` followed from it: the instance that failure left behind answers for the same host name.
   - Three in `cluster-check.spec.ts` want a cluster without instances, and `cluster-backups` and `cluster-instance` leave one each. They passed once those were removed.
+
+**The coordinator's review, 2026-12-25:** the order of a backup's missing files (T-146's `find.yml`) is fixed on this branch: `backup-jobs.spec.ts`, 4 passed. The whole browser suite passed on a fresh stack, without the cluster's spec, whose service wasn't started, and the screenshots.
