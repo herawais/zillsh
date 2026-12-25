@@ -10,7 +10,7 @@
   changed_when: false
   failed_when: false
 
-# Exit status 3: nothing is stored under the key.
+# Exit status 3: nothing is stored under the key. rclone then prints a list cut short.
 - name: Report a storage that cannot be read
   ansible.builtin.fail:
     msg: >-
@@ -31,7 +31,7 @@
     quiet: true
   vars:
     backup_missing: >-
-      {{ backup_files | difference((backup_listing.stdout | default('[]', true) | from_json) | map(attribute='Name')) }}
+      {{ backup_files | difference(((backup_listing.rc == 0) | ternary(backup_listing.stdout, '[]') | from_json) | map(attribute='Name')) }}
 
 # A backup restores onto the same Postgres or a newer one only: pg_restore cannot
 # read a newer pg_dump's archive, nor an older server take a newer one's SQL. So a

@@ -787,6 +787,39 @@ describe('backup and restore jobs', () => {
         expect((await settled(gone, 5)).status).toBe('success');
       }
 
+      // T-146: damage in the folder. An archive cut short makes no zip, and a
+      // backup whose folder is gone says so; neither changes the instance.
+      await onServer(
+        `sudo -n cp -a ${inside} ${inside}.whole && sudo -n truncate -s -8 ${inside}/filestore.tar.gz`,
+      );
+      const { runId: cutRun } = (
+        await request(ctx.http)
+          .post(team(`/backups/${inFolder.id}/export`))
+          .set('Cookie', owner)
+          .expect(202)
+      ).body as { runId: string };
+      const cut = await settled(cutRun, 15);
+      expect(cut.status).toBe('failed');
+      expect(cut.log).toContain('could not read filestore.tar.gz');
+      expect(await onServer(`sudo -n ls ${inside}`)).toBe(
+        'database.dump\nfilestore.tar.gz',
+      );
+      await onServer(`sudo -n rm -r ${inside}`);
+      const { runId: goneRun } = (
+        await request(ctx.http)
+          .post(team(`/backups/${inFolder.id}/restore`))
+          .set('Cookie', owner)
+          .send({ instanceId: id, confirm: hostname })
+          .expect(202)
+      ).body as { runId: string };
+      const notThere = await settled(goneRun, 10);
+      expect(notThere.status).toBe('failed');
+      expect(notThere.log).toContain(
+        'has no database.dump or filestore.tar.gz',
+      );
+      expect((await viaNginx(hostname)).status).toBe(200);
+      await onServer(`sudo -n mv ${inside}.whole ${inside}`);
+
       // Pruning in the folder: the policy's scheduled backups stay, in the
       // folder too, and the others go, over SFTP from Zillsh.
       const kept = `${teamId}/${id}`;

@@ -74,6 +74,7 @@ infra/ansible/
    ├─ fixtures/sample_addons/   the test repository: one module, zill_sample
    ├─ sample-addons.sh          publishes it on the test server
    ├─ fake-certbot.sh           a fake certbot for the test server, whose names Let's Encrypt can't check
+   ├─ test_odoo_zip.py          the unit test of odoo_zip.py: an archive cut short anywhere fails
    └─ test_zillsh_login.py      the unit test of zillsh_login's token checks, with a test vector T-107 shares
 ```
 
@@ -165,6 +166,7 @@ The test server is a container only because developers run nothing natively. Rea
 dc up -d --wait testserver                                            # start, or reset after dc down
 dc run --rm dev ansible-lint infra/ansible                            # lint
 dc run --rm --no-deps dev python3 infra/ansible/tests/test_zillsh_login.py   # zillsh_login's unit test
+dc run --rm --no-deps dev python3 infra/ansible/tests/test_odoo_zip.py       # odoo_zip.py's unit test
 dc run --rm dev infra/ansible/run-on-testserver.sh server_bootstrap   # run a playbook, print result.json
 dc run --rm dev infra/ansible/run-on-testserver.sh server_bootstrap -v --check   # extra options go to ansible-playbook
 dc run --rm -T dev infra/ansible/run-on-testserver.sh instance_deploy - <vars.json   # the playbook's variables from standard input

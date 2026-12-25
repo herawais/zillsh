@@ -504,7 +504,11 @@ says 'delete-filestores' '0:ZILLSH-RESULT {}' \
   "$(stage deleted delete-filestores s3 '{"databases": ["odoo_test_full", "odoo_test_key", "odoo_test_gone"]}' --mount "$data")"
 check '…those, and no other' \
   [ "$(docker run --rm -v "$name-volume-17.0:/volume:ro" "$image" sh -c 'ls -d /volume/data/filestore/odoo_test*' | sed 's|.*/||' | paste -sd ' ' -)" = 'odoo_test odoo_test_copy odoo_test_kept odoo_test_only odoo_test_scratch' ]
-check "…and the instance's own files are as they were" [ "$(files odoo_test)" = "$expected" ]
+# But checklist/: Odoo's own clean-up, which may run meanwhile, empties it.
+own_files() { grep -v ' \./checklist/' <<<"$1"; }
+left=$(files odoo_test)
+check "…and the instance's own files are as they were" [ "$(own_files "$left")" = "$(own_files "$expected")" ]
+diff <(own_files "$expected") <(own_files "$left") || true # which file, when the check fails
 echo "  exported and deleted in $((SECONDS - now))s"
 
 now=$SECONDS

@@ -6,6 +6,11 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+### Fixed
+
+- **Download as an Odoo zip** fails with the reason when the backup's filestore archive was cut short or damaged in its storage. One cut between two files gave a zip without the rest, and no warning.
+- **Restoring a backup whose folder is gone** from a server folder or SFTP storage says which files are missing, instead of an error about JSON.
+
 ## [0.17.0] - 2026-12-25
 
 ### Added
