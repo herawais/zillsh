@@ -46,6 +46,7 @@ export function recordedRepositories(
         kind: r.kind,
         branch: d.branch,
         commit: COMMIT.test(d.commit) ? d.commit : (r.deployedCommit ?? ''),
+        submoduleKeyIds: r.submoduleKeyIds,
       },
     ];
   });

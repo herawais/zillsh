@@ -274,6 +274,18 @@ export class Repository {
   @Column({ name: 'update_on_push' })
   updateOnPush: boolean;
 
+  /**
+   * The team's submodule keys it chose (decision 0018): its runs get these
+   * and no other. No foreign key: deleting a key takes it from here.
+   */
+  @Column({
+    name: 'submodule_key_ids',
+    type: 'uuid',
+    array: true,
+    default: () => "'{}'",
+  })
+  submoduleKeyIds: string[];
+
   /** What the last update that included it deployed. */
   @Column({
     name: 'deployed_commit',

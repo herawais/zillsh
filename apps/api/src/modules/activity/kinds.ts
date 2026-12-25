@@ -22,6 +22,8 @@ export const ACTIVITY_KINDS = [
   'instance.removal_failed',
   'repository.attached',
   'repository.detached',
+  'submodule_key.added',
+  'submodule_key.deleted',
   'settings.queued',
   'settings.applied',
   'settings.failed',

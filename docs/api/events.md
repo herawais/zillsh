@@ -72,6 +72,7 @@ Every frame that changes the browser's position carries an `id:`, so `EventSourc
 | `instance.removal_queued` | api | instance, server |
 | `instance.removed`, `instance.removal_failed` | engine. `instance.removed` names what the removal kept and deleted: "shop removed; database kept as zill_k3x9m2pa_removed_20261213, owned by postgres; filestore kept in /opt/zill/removed/k3x9m2pa-20261213/filestore, owned by root; its 3 backup(s) deleted". A final backup that failed: `instance.removal_failed` "Removal of shop stopped: its final backup failed. It stays as it was" | instance, server |
 | `repository.attached`, `repository.detached` | api (actor) | instance, server |
+| `submodule_key.added`, `submodule_key.deleted` | api (actor) | none |
 | `settings.queued` | api: an owner or admin saved a new version of `odoo.conf` or `requirements.txt` (actor). The message names the file: "Change to odoo.conf of shop queued" | instance, server |
 | `settings.applied`, `settings.failed` | engine: the version's `instance_configure` run (the actor who saved it) | instance, server |
 | `domains.queued` | api: an owner or admin added, changed or removed a domain, asked to renew its certificate, or applied the domains again (actor). The message names the change: "Domain www.acme.test added to shop", "Main domain of shop now www.acme.test", "Certificate renewal of www.acme.test queued for shop", "Domains run of shop queued"; before the instance has a database it ends ": the update that creates its database applies it" | instance, server |

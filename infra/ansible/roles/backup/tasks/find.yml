@@ -31,7 +31,7 @@
     quiet: true
   vars:
     backup_missing: >-
-      {{ backup_files | difference(((backup_listing.rc == 0) | ternary(backup_listing.stdout, '[]') | from_json) | map(attribute='Name')) }}
+      {{ backup_files | reject('in', ((backup_listing.rc == 0) | ternary(backup_listing.stdout, '[]') | from_json) | map(attribute='Name') | list) | list }}
 
 # A backup restores onto the same Postgres or a newer one only: pg_restore cannot
 # read a newer pg_dump's archive, nor an older server take a newer one's SQL. So a

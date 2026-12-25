@@ -24,6 +24,10 @@ import {
 import { LoginKeys } from '../../modules/login-links/login-keys.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { issuesCertificates } from '../../modules/servers/not-a-cluster.js';
+import {
+  chosenKeys,
+  type SubmoduleKeyVars,
+} from '../../modules/submodule-keys/chosen-keys.js';
 import { loadEngineConfig } from '../engine.config.js';
 import {
   ClusterClient,
@@ -101,6 +105,7 @@ interface Vars {
   zill_odoo_version: string;
   zill_repositories: (ClusterState['repositories'][number] & {
     deploy_key: string;
+    submodule_keys: SubmoduleKeyVars;
   })[];
   zill_database: 'create' | 'keep' | 'copy' | 'restore';
   zill_language: string;
@@ -998,9 +1003,13 @@ class InstanceRun {
     const name = this.runId.slice(0, 8);
     const current = this.instance.cluster;
     const keys = Object.fromEntries(
-      repositories.flatMap(({ id, deploy_key }) =>
-        deploy_key ? [[id, deploy_key]] : [],
-      ),
+      repositories.flatMap(({ id, deploy_key, submodule_keys }) => [
+        ...(deploy_key ? [[id, deploy_key]] : []),
+        // runtime-image.md, fetch.
+        ...(submodule_keys.length
+          ? [[`${id}.submodules`, JSON.stringify(submodule_keys)]]
+          : []),
+      ]),
     );
     const requirements = this.vars.zill_requirements;
     const mirror = this.engine.packageIndexUrl;
@@ -1068,13 +1077,19 @@ class InstanceRun {
     };
   }
 
-  /** The repositories of the running release, with the deploy keys they have today. */
+  /** The repositories of the running release, with the deploy keys and submodule keys they have today. */
   private async withKeys(
     repositories: ClusterState['repositories'],
   ): Promise<Vars['zill_repositories']> {
     const rows = await this.dataSource.manager.findBy(Repository, {
       instanceId: this.id,
     });
+    const submoduleKeys = await chosenKeys(
+      this.dataSource.manager,
+      this.secrets,
+      this.instance.teamId,
+      rows,
+    );
     return repositories.map((repository) => {
       const row = rows.find(({ id }) => id === repository.id);
       if (!row && !isHttpsUrl(repository.url))
@@ -1085,8 +1100,11 @@ class InstanceRun {
         row && !isHttpsUrl(row.url)
           ? this.secrets.decrypt(row.deployPrivateKey)
           : '';
-      this.hidden.push(...keyLines(key));
-      return { ...repository, deploy_key: key };
+      const submodule_keys = submoduleKeys.get(repository.id) ?? [];
+      this.hidden.push(
+        ...repositoryKeyLines({ deploy_key: key, submodule_keys }),
+      );
+      return { ...repository, deploy_key: key, submodule_keys };
     });
   }
 
@@ -1896,6 +1914,14 @@ const failedWith = (error: Error, what: 'settings' | 'data', then: string) => {
 const keyLines = (key: string) =>
   key.split('\n').filter((line) => line && !line.startsWith('-----'));
 
+const repositoryKeyLines = ({
+  deploy_key,
+  submodule_keys,
+}: Pick<Vars['zill_repositories'][number], 'deploy_key' | 'submodule_keys'>) =>
+  [deploy_key, ...submodule_keys.map((key) => key.deploy_key)].flatMap(
+    keyLines,
+  );
+
 /** The values of odoo.conf's own lines that look like secrets. */
 export const confSecrets = (text: string) =>
   linesOf(text).flatMap((line) => {
@@ -1912,9 +1938,7 @@ const secretsIn = (vars: Partial<Vars>) => [
   ...(vars.zill_sftp_password ? [vars.zill_sftp_password] : []),
   ...keyLines(vars.zill_sftp_key ?? ''),
   ...confSecrets(vars.zill_odoo_conf ?? ''),
-  ...(vars.zill_repositories ?? []).flatMap(({ deploy_key }) =>
-    keyLines(deploy_key),
-  ),
+  ...(vars.zill_repositories ?? []).flatMap(repositoryKeyLines),
 ];
 
 const why = (pod: V1Pod | undefined) => {

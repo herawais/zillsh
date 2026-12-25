@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, expect, test, vi } from "vitest";
 import type { components } from "@/lib/api/schema";
 import { AttachRepositoryDialog, ENTERPRISE_URL } from "./attach-repository-dialog";
+import type { SubmoduleKey } from "./submodule-keys";
 
 const { get, post, patch, push, refresh } = vi.hoisted(() => ({
   get: vi.fn(),
@@ -37,14 +38,15 @@ const attached = (fields: Partial<components["schemas"]["AttachedRepositoryDto"]
   deployedAt: null,
   target: null,
   requirements: null,
+  submoduleKeyIds: [],
   createdAt: "2026-12-10T10:00:00Z",
   ...fields,
 });
 
-function renderDialog(instance = shop, hasEnterprise = false) {
+function renderDialog(instance = shop, hasEnterprise = false, submoduleKeys: SubmoduleKey[] = []) {
   const onOpenChange = vi.fn();
   render(
-    <AttachRepositoryDialog teamId="t1" instance={instance} hasEnterprise={hasEnterprise} open onOpenChange={onOpenChange} />,
+    <AttachRepositoryDialog teamId="t1" instance={instance} hasEnterprise={hasEnterprise} submoduleKeys={submoduleKeys} open onOpenChange={onOpenChange} />,
   );
   return { dialog: screen.getByRole("dialog", { name: "Attach a repository" }), onOpenChange };
 }
@@ -300,4 +302,52 @@ test("SSH: without the attached branch in the repository, the default is picked;
   expect(within(second).getByText("branch must be a branch name")).toBeDefined();
   expect(onOpenChange).not.toHaveBeenCalledWith(false);
   expect(post).toHaveBeenCalledTimes(1);
+});
+
+const sharedKey: SubmoduleKey = {
+  id: "k1",
+  url: "git@github.com:acme/shared.git",
+  name: "acme/shared",
+  publicKey: "ssh-ed25519 AAAA k1",
+  instances: [],
+  createdAt: "2026-12-10T10:00:00Z",
+};
+
+test("submodule keys show only while the team has some, none chosen, and the chosen ones are sent", async () => {
+  expect(within(renderDialog().dialog).queryByRole("group", { name: "Submodule keys" })).toBeNull();
+  cleanup();
+  const { dialog } = renderDialog(shop, false, [sharedKey]);
+  const box = within(dialog).getByRole("checkbox", { name: "acme/shared" });
+  expect(box.getAttribute("aria-checked")).toBe("false");
+  await act(async () => fireEvent.click(box));
+  fireEvent.change(field(dialog, "URL"), { target: { value: "git@github.com:acme/addons.git" } });
+  post.mockResolvedValueOnce({ data: attached({ submoduleKeyIds: ["k1"] }), response: { ok: true, status: 201 } });
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Attach" })));
+  expect(post.mock.calls[0][1].body).toEqual({
+    kind: "addons",
+    url: "git@github.com:acme/addons.git",
+    branch: "main",
+    updateOnPush: true,
+    submoduleKeyIds: ["k1"],
+  });
+});
+
+test("a key added from the form is chosen there, and the form keeps what was typed", async () => {
+  const { dialog } = renderDialog(shop, false, [sharedKey]);
+  fireEvent.change(field(dialog, "URL"), { target: { value: "git@github.com:acme/addons.git" } });
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Add submodule key" })));
+  const add = screen.getByRole("dialog", { name: "Add a submodule key" });
+  fireEvent.change(field(add, "Submodule URL"), { target: { value: "git@github.com:acme/two.git" } });
+  post.mockResolvedValueOnce({ data: { ...sharedKey, id: "k2", name: "acme/two" }, response: { ok: true, status: 201 } });
+  await act(async () => fireEvent.click(within(add).getByRole("button", { name: "Add key" })));
+  // Only the key: its form doesn't submit the one behind it.
+  expect(post.mock.calls.map(([path]) => path)).toEqual(["/teams/{teamId}/submodule-keys"]);
+  const shown = screen.getByRole("dialog", { name: "Give Zillsh access to acme/two" });
+  await act(async () => fireEvent.click(within(shown).getByRole("button", { name: "Close" })));
+
+  post.mockResolvedValueOnce({ data: attached({}), response: { ok: true, status: 201 } });
+  await act(async () =>
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Attach a repository" })).getByRole("button", { name: "Attach" })),
+  );
+  expect(post.mock.calls[1][1].body).toMatchObject({ url: "git@github.com:acme/addons.git", submoduleKeyIds: ["k2"] });
 });

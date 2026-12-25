@@ -99,6 +99,11 @@ export function canManageIntegrations(me: Role): boolean {
   return me !== "developer";
 }
 
+/** Whether `me` may see, add and delete the team's submodule keys (decision 0018), and choose a repository's. */
+export function canManageSubmoduleKeys(me: Role): boolean {
+  return me !== "developer";
+}
+
 /** "an admin", "a developer": for sentences like "You are invited as an admin". */
 export function withArticle(role: Role): string {
   return `${role === "owner" || role === "admin" ? "an" : "a"} ${role}`;

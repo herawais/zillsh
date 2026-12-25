@@ -469,6 +469,7 @@ describe('an S3 backup storage and backups', () => {
             kind: 'addons',
             branch: 'main',
             commit,
+            submoduleKeyIds: [],
           },
         ],
         // Still encrypted, as the instance's own.

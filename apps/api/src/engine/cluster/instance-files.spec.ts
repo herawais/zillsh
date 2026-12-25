@@ -280,7 +280,10 @@ describe('an instance’s objects', () => {
   it('shows the deploy keys to the fetch step alone, and to no pod’s spec', () => {
     const { job, reads } = objects.build(
       { fetch: {}, build: {} },
-      { r4n8q2xd: 'THE-KEY' },
+      {
+        r4n8q2xd: 'THE-KEY',
+        'r4n8q2xd.submodules': '[{"deploy_key":"THE-KEY"}]',
+      },
       {},
       60,
     );

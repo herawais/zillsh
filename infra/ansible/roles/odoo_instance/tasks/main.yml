@@ -126,8 +126,17 @@
     label: "{{ item.path }}"
 
 # Fetches every repository first: one that cannot be read stops the deploy here.
-- name: Bring the repositories to their commits
-  ansible.builtin.import_tasks: repositories.yml
+- name: Fetch and check out the repositories
+  block:
+    - name: Bring the repositories to their commits
+      ansible.builtin.import_tasks: repositories.yml
+  always:
+    - name: Remove the submodule keys
+      become: true
+      become_user: "{{ odoo_instance_user }}"
+      ansible.builtin.file:
+        path: "{{ odoo_instance_submodule_keys_dir }}"
+        state: absent
 
 # Prints nothing when the venv is missing, broken or has no pip.
 - name: Check the instance's Python version

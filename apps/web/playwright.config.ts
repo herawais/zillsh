@@ -18,7 +18,7 @@ export default defineConfig({
     {
       name: "chromium",
       testIgnore:
-        /(instances|monitoring|devtools|instance|production|backups|storages|settings|domains|integrations|instance-tools|login-as|overview|layout|about|screenshots|command-menu|cloud-servers|cluster)\.spec\.ts/,
+        /(instances|monitoring|devtools|instance|production|backups|storages|settings|domains|integrations|instance-tools|login-as|overview|layout|about|screenshots|command-menu|submodule-keys|cloud-servers|cluster)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["setup"],
     },
@@ -36,6 +36,14 @@ export default defineConfig({
     {
       name: "command-menu",
       testMatch: /command-menu\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], storageState: adminState },
+      dependencies: ["instances"],
+    },
+    // The team's submodule keys (e2e/submodule-keys.spec.ts): after "instances", on shop's
+    // repository. It deploys nothing, and deletes the keys it adds.
+    {
+      name: "submodule-keys",
+      testMatch: /submodule-keys\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: adminState },
       dependencies: ["instances"],
     },

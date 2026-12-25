@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { BranchField, pickBranch, useBranchListing } from "@/components/branch-field";
 import { CopyField } from "@/components/copy-field";
+import { AddSubmoduleKeyDialog, SubmoduleKeyChoice, type SubmoduleKey } from "@/components/submodule-keys";
 import { useUpdateNow } from "@/components/update-now";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -86,11 +87,15 @@ type FieldName = (typeof FIELDS)[number];
  * branch picked there is saved before Deploy it (or Later), which queues
  * nothing before the first deploy. Typing a name works whenever the list can't
  * load, under its message.
+ *
+ * While the team has submodule keys, the first view also asks which the
+ * repository uses: none by default (decision 0018).
  */
 export function AttachRepositoryDialog({
   teamId,
   instance,
   hasEnterprise,
+  submoduleKeys,
   open,
   onOpenChange,
 }: {
@@ -98,6 +103,8 @@ export function AttachRepositoryDialog({
   instance: Instance;
   /** An instance has one Enterprise repository at most. */
   hasEnterprise: boolean;
+  /** The team's, to choose from. */
+  submoduleKeys: SubmoduleKey[];
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
@@ -115,7 +122,7 @@ export function AttachRepositoryDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-        <DialogContent className="sm:max-w-lg" showCloseButton={false}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg" showCloseButton={false}>
           {attached ? (
             <AccessStep
               key={attached.id}
@@ -129,7 +136,13 @@ export function AttachRepositoryDialog({
           ) : (
             // Mounted only while open: every opening starts from a blank form.
             open && (
-              <AttachForm teamId={teamId} instance={instance} hasEnterprise={hasEnterprise} onAttached={setAttached} />
+              <AttachForm
+                teamId={teamId}
+                instance={instance}
+                hasEnterprise={hasEnterprise}
+                submoduleKeys={submoduleKeys}
+                onAttached={setAttached}
+              />
             )
           )}
         </DialogContent>
@@ -273,11 +286,13 @@ function AttachForm({
   teamId,
   instance,
   hasEnterprise,
+  submoduleKeys,
   onAttached,
 }: {
   teamId: string;
   instance: Instance;
   hasEnterprise: boolean;
+  submoduleKeys: SubmoduleKey[];
   onAttached(repository: Repository): void;
 }) {
   const router = useRouter();
@@ -291,6 +306,8 @@ function AttachForm({
   const branches = useBranchListing();
   // Production defaults to Update on push off; so does Odoo's repository, whose webhooks only Odoo sets.
   const [updateOnPush, setUpdateOnPush] = useState(!instance.production);
+  const [keyIds, setKeyIds] = useState<string[]>([]);
+  const [addingKey, setAddingKey] = useState(false);
   const [errors, setErrors] = useState<ReturnType<typeof fieldErrors<FieldName>>>();
   const [pending, startTransition] = useTransition();
   const enterprise = kind === "enterprise";
@@ -327,7 +344,13 @@ function AttachForm({
       try {
         const { data, error, response } = await api.POST("/teams/{teamId}/instances/{instanceId}/repositories", {
           params: { path: { teamId, instanceId: instance.id } },
-          body: { kind, url: url.trim(), branch: enterprise ? instance.odooVersion : branch.trim(), updateOnPush },
+          body: {
+            kind,
+            url: url.trim(),
+            branch: enterprise ? instance.odooVersion : branch.trim(),
+            updateOnPush,
+            ...(keyIds.length > 0 ? { submoduleKeyIds: keyIds } : {}),
+          },
         });
         if (!response.ok || !data) {
           setErrors(fieldErrors(error, FIELDS));
@@ -360,94 +383,108 @@ function AttachForm({
   );
 
   return (
-    <form method="post" onSubmit={onSubmit} className="grid gap-4">
-      <DialogHeader>
-        <DialogTitle>Attach a repository</DialogTitle>
-        <DialogDescription>
-          Zillsh clones it with a deploy key of its own. Attaching changes nothing on the server until it is deployed.
-        </DialogDescription>
-      </DialogHeader>
-      <RadioGroup aria-label="Kind" value={kind} onValueChange={(value) => chooseKind(value as Kind)}>
-        {kindOption("addons", "Addons", "A repository of your own modules.")}
-        {kindOption(
-          "enterprise",
-          "Odoo Enterprise",
-          hasEnterprise
-            ? "Already attached: an instance has one."
-            : `Odoo's Enterprise modules at ${instance.odooVersion}. The instance becomes Enterprise.`,
-          hasEnterprise,
-        )}
-      </RadioGroup>
-      <Field data-invalid={invalid("url")}>
-        <FieldLabel htmlFor={`${id}-url`}>URL</FieldLabel>
-        <Input
-          id={`${id}-url`}
-          required
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="git@github.com:acme/addons.git"
-          className="font-mono"
-          value={url}
-          onChange={(event) => {
-            setUrl(event.target.value);
-            branches.clear();
-          }}
-          onBlur={listBranches}
-          aria-invalid={invalid("url")}
-          aria-describedby={describedBy("url", `${id}-url-hint`)}
-        />
-        <FieldDescription id={`${id}-url-hint`}>
-          SSH, to use the deploy key; HTTPS works for public repositories.
-        </FieldDescription>
-        {fieldError("url")}
-      </Field>
-      <BranchField
-        id={`${id}-branch`}
-        listing={branches.listing}
-        value={enterprise ? instance.odooVersion : branch}
-        readOnly={enterprise}
-        onChange={(next) => {
-          branchTyped.current = true;
-          setBranch(next);
-        }}
-        onTypeInstead={branches.typeInstead}
-        error={errors?.byField.branch?.join(" ")}
-        hint={
-          enterprise
-            ? "Locked to the instance's Odoo version."
-            : url.trim() && !isHttps(url)
-              ? "Zillsh lists the branches of an SSH repository once its deploy key is added, after Attach."
-              : undefined
-        }
-      />
-      <Field orientation="horizontal" data-invalid={invalid("updateOnPush")}>
-        <Switch
-          id={`${id}-push`}
-          checked={updateOnPush}
-          onCheckedChange={setUpdateOnPush}
-          aria-describedby={describedBy("updateOnPush", `${id}-push-hint`)}
-        />
-        <FieldContent>
-          <FieldLabel htmlFor={`${id}-push`}>Update on push</FieldLabel>
-          <FieldDescription id={`${id}-push-hint`}>
-            A push to the branch updates the instance, through a webhook you add on the git host.
+    <>
+      <form method="post" onSubmit={onSubmit} className="grid gap-4">
+        <DialogHeader>
+          <DialogTitle>Attach a repository</DialogTitle>
+          <DialogDescription>
+            Zillsh clones it with a deploy key of its own. Attaching changes nothing on the server until it is deployed.
+          </DialogDescription>
+        </DialogHeader>
+        <RadioGroup aria-label="Kind" value={kind} onValueChange={(value) => chooseKind(value as Kind)}>
+          {kindOption("addons", "Addons", "A repository of your own modules.")}
+          {kindOption(
+            "enterprise",
+            "Odoo Enterprise",
+            hasEnterprise
+              ? "Already attached: an instance has one."
+              : `Odoo's Enterprise modules at ${instance.odooVersion}. The instance becomes Enterprise.`,
+            hasEnterprise,
+          )}
+        </RadioGroup>
+        <Field data-invalid={invalid("url")}>
+          <FieldLabel htmlFor={`${id}-url`}>URL</FieldLabel>
+          <Input
+            id={`${id}-url`}
+            required
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="git@github.com:acme/addons.git"
+            className="font-mono"
+            value={url}
+            onChange={(event) => {
+              setUrl(event.target.value);
+              branches.clear();
+            }}
+            onBlur={listBranches}
+            aria-invalid={invalid("url")}
+            aria-describedby={describedBy("url", `${id}-url-hint`)}
+          />
+          <FieldDescription id={`${id}-url-hint`}>
+            SSH, to use the deploy key; HTTPS works for public repositories.
           </FieldDescription>
-          {fieldError("updateOnPush")}
-        </FieldContent>
-      </Field>
-      {errors && errors.form.length > 0 && (
-        <Alert variant="destructive">
-          <AlertDescription>{errors.form.join(" ")}</AlertDescription>
-        </Alert>
-      )}
-      <DialogFooter>
-        <DialogClose render={<Button type="button" variant="outline" />} disabled={pending}>
-          Cancel
-        </DialogClose>
-        <Button type="submit" disabled={!hydrated || pending}>
-          {pending ? "Attaching…" : "Attach"}
-        </Button>
-      </DialogFooter>
-    </form>
+          {fieldError("url")}
+        </Field>
+        <BranchField
+          id={`${id}-branch`}
+          listing={branches.listing}
+          value={enterprise ? instance.odooVersion : branch}
+          readOnly={enterprise}
+          onChange={(next) => {
+            branchTyped.current = true;
+            setBranch(next);
+          }}
+          onTypeInstead={branches.typeInstead}
+          error={errors?.byField.branch?.join(" ")}
+          hint={
+            enterprise
+              ? "Locked to the instance's Odoo version."
+              : url.trim() && !isHttps(url)
+                ? "Zillsh lists the branches of an SSH repository once its deploy key is added, after Attach."
+                : undefined
+          }
+        />
+        <Field orientation="horizontal" data-invalid={invalid("updateOnPush")}>
+          <Switch
+            id={`${id}-push`}
+            checked={updateOnPush}
+            onCheckedChange={setUpdateOnPush}
+            aria-describedby={describedBy("updateOnPush", `${id}-push-hint`)}
+          />
+          <FieldContent>
+            <FieldLabel htmlFor={`${id}-push`}>Update on push</FieldLabel>
+            <FieldDescription id={`${id}-push-hint`}>
+              A push to the branch updates the instance, through a webhook you add on the git host.
+            </FieldDescription>
+            {fieldError("updateOnPush")}
+          </FieldContent>
+        </Field>
+        <SubmoduleKeyChoice
+          submoduleKeys={submoduleKeys}
+          value={keyIds}
+          onChange={setKeyIds}
+          onAdd={() => setAddingKey(true)}
+        />
+        {errors && errors.form.length > 0 && (
+          <Alert variant="destructive">
+            <AlertDescription>{errors.form.join(" ")}</AlertDescription>
+          </Alert>
+        )}
+        <DialogFooter>
+          <DialogClose render={<Button type="button" variant="outline" />} disabled={pending}>
+            Cancel
+          </DialogClose>
+          <Button type="submit" disabled={!hydrated || pending}>
+            {pending ? "Attaching…" : "Attach"}
+          </Button>
+        </DialogFooter>
+      </form>
+      <AddSubmoduleKeyDialog
+        teamId={teamId}
+        open={addingKey}
+        onOpenChange={setAddingKey}
+        onAdded={(key) => setKeyIds((ids) => [...ids, key.id])}
+      />
+    </>
   );
 }

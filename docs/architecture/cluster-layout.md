@@ -56,7 +56,7 @@ kubectl -n zillsh-instances get all,ingress,pvc,secret,configmap,networkpolicy,d
 - **Settings that Odoo doesn't start with** are undone. The pod with the previous ones never stopped.
 - **A creation that failed** starts again with a new database.
 - **Odoo's own commit** is the first build's. Updates change the repositories, never Odoo, as on a server.
-- **Deploy keys** are in a Secret that only the build's `fetch` step mounts. That step runs none of the instance's code.
+- **Deploy keys,** and the submodule keys the repositories chose, are in a Secret that only the build's `fetch` step mounts. That step runs none of the instance's code.
 - **What a Job prints** is data from the instance: commits and modules are read from `fetch` alone. Known secrets are hidden in the run's log, and past 5 MB a step's output is left out.
 - **When Zillsh restarts during a run,** the run fails. Zillsh deletes its Jobs and what they read, and brings Odoo back as it is recorded: its release, its applied settings, running or stopped. If Zillsh doesn't come back, a Job ends after `ZILL_PLAYBOOK_TIMEOUT` and Kubernetes deletes it, and its Secret, 10 minutes later.
 

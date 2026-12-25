@@ -220,6 +220,9 @@ export class InstancesController {
 
   @Post(':instanceId/repositories')
   @TeamRoles(...rolesFor('change'))
+  @ApiNotFoundResponse({
+    description: 'The instance, or a submodule key, is not in your team',
+  })
   @ApiCreatedResponse({
     type: AttachedRepositoryDto,
     description:
@@ -307,6 +310,10 @@ export class InstancesController {
   @Patch(':instanceId/repositories/:repositoryId')
   @TeamRoles(...rolesFor('change'))
   @ApiOkResponse({ type: RepositoryChangeDto })
+  @ApiNotFoundResponse({
+    description:
+      'The instance, the repository, or a submodule key, is not in your team',
+  })
   @ApiBadRequestResponse({
     description:
       'A bad branch, or any branch change of the Enterprise repository',

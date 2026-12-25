@@ -8,6 +8,7 @@ import {
   CornerDownRight,
   HardDrive,
   Info,
+  KeyRound,
   LayoutDashboard,
   Plug,
   Plus,
@@ -38,7 +39,7 @@ import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { CLUSTER_PLACE } from "@/lib/cluster";
 import { PROVIDER_NAMES } from "@/lib/providers";
-import { canManageInstances, canManageIntegrations, canManageServers, type Role } from "@/lib/roles";
+import { canManageInstances, canManageIntegrations, canManageServers, canManageSubmoduleKeys, type Role } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 type Instance = components["schemas"]["InstanceDto"];
@@ -124,6 +125,7 @@ export function goToEntries(teamId: string, role: Role | undefined): Entry[] {
     settings("backup-storage", "Backup storages", HardDrive),
     // Its tab is for owners and admins only, as the API's integrations are (T-104).
     role !== undefined && canManageIntegrations(role) && settings("integrations", "Integrations", Plug),
+    role !== undefined && canManageSubmoduleKeys(role) && settings("submodule-keys", "Submodule keys", KeyRound),
     settings("notifications", "Notifications", Bell),
     { id: "go:about", label: "About", icon: Info, href: `${base}/about` },
     role !== undefined &&

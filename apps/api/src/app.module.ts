@@ -17,6 +17,7 @@ import { LoginLinksModule } from './modules/login-links/login-links.module.js';
 import { MonitoringModule } from './modules/monitoring/monitoring.module.js';
 import { OverviewModule } from './modules/overview/overview.module.js';
 import { ServersModule } from './modules/servers/servers.module.js';
+import { SubmoduleKeysModule } from './modules/submodule-keys/submodule-keys.module.js';
 import { TeamsModule } from './modules/teams/teams.module.js';
 
 @Module({
@@ -31,6 +32,7 @@ import { TeamsModule } from './modules/teams/teams.module.js';
     ServersModule,
     InstancesModule,
     IntegrationsModule,
+    SubmoduleKeysModule,
     LoginLinksModule,
     BackupsModule,
     MonitoringModule,

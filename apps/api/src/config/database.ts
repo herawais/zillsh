@@ -29,6 +29,7 @@ import { BackupsLikeOdoo1797879184704 } from '../migrations/1797879184704-Backup
 import { Clusters1798003200000 } from '../migrations/1798003200000-Clusters.js';
 import { ClusterInstances1798020000000 } from '../migrations/1798020000000-ClusterInstances.js';
 import { DatabaseNames1798100000000 } from '../migrations/1798100000000-DatabaseNames.js';
+import { SubmoduleKeys1798188898981 } from '../migrations/1798188898981-SubmoduleKeys.js';
 import { Metric } from '../engine/metrics/metric.entity.js';
 import { Activity } from '../modules/activity/activity.entity.js';
 import { Session } from '../modules/auth/session.entity.js';
@@ -41,6 +42,7 @@ import {
 } from '../modules/monitoring/entities.js';
 import { Backup, BackupStorage, Restore } from '../modules/backups/entities.js';
 import { TeamIntegration } from '../modules/integrations/entities.js';
+import { SubmoduleKey } from '../modules/submodule-keys/entities.js';
 import { LoginKey } from '../modules/login-links/login-key.entity.js';
 import {
   Domain,
@@ -84,6 +86,7 @@ const entities = [
   SetupToken,
   ThisServerKey,
   LoginKey,
+  SubmoduleKey,
 ];
 const migrations = [
   Accounts1796674874242,
@@ -116,6 +119,7 @@ const migrations = [
   Clusters1798003200000,
   ClusterInstances1798020000000,
   DatabaseNames1798100000000,
+  SubmoduleKeys1798188898981,
 ];
 
 // Shared by the app (app.module.ts) and the TypeORM CLI (data-source.ts).

@@ -7,7 +7,17 @@
 # the stored keys and checkouts stay, and checkouts this run started are removed.
 # Then each repository is checked out, with its submodules; if that fails, the
 # checkouts go back to their previous commits. Git always runs as the instance user,
-# with the repository's own key.
+# with the repository's own key; for a submodule whose key the repository chose
+# (submodule_keys), files/submodule_ssh.py gives ssh that key instead. main.yml removes
+# those keys however this ends.
+
+# A run that was killed may have left them.
+- name: Remove the submodule keys an interrupted run left
+  become: true
+  become_user: "{{ odoo_instance_user }}"
+  ansible.builtin.file:
+    path: "{{ odoo_instance_submodule_keys_dir }}"
+    state: absent
 
 - name: Look for the repositories' checkouts
   ansible.builtin.stat:
@@ -46,7 +56,8 @@
           url=$1 branch=$2 commit=$3 dir=$4
           if [ -d "$dir/.git" ]; then
             current=$(git -C "$dir" rev-parse --quiet --verify 'HEAD^{commit}') || current=
-            git -C "$dir" fetch --quiet --no-tags --force "$url" "+refs/heads/$branch:refs/remotes/origin/$branch" || exit 1
+            # Submodules come with the checkout, from the URLs and with the keys of today.
+            git -C "$dir" fetch --quiet --no-tags --force --no-recurse-submodules "$url" "+refs/heads/$branch:refs/remotes/origin/$branch" || exit 1
           else
             current=
             git clone --quiet --no-checkout --single-branch --branch "$branch" "$url" "$dir" || exit 1
@@ -75,6 +86,29 @@
         quiet: true
       vars:
         odoo_instance_unread: "{{ odoo_instance_fetched.results | rejectattr('rc', 'eq', 0) | list }}"
+
+    - name: Prepare the folders of the submodule keys
+      ansible.builtin.file:
+        path: "{{ odoo_instance_submodule_keys_dir }}/{{ item }}"
+        state: directory
+        mode: "0700"
+      loop: "{{ [''] + odoo_instance_repositories | selectattr('submodule_keys') | map(attribute='id') | list }}"
+      when: odoo_instance_repositories | selectattr('submodule_keys') | list | length > 0
+
+    - name: Prepare the submodule keys
+      ansible.builtin.copy:
+        content: "{{ item.content }}"
+        dest: "{{ odoo_instance_submodule_keys_dir }}/{{ item.name }}"
+        mode: "0600"
+      loop: "{{ zill_repositories | odoo_instance_submodule_files }}"
+      no_log: true
+
+    - name: Prepare the choice between the submodule keys
+      ansible.builtin.copy:
+        src: submodule_ssh.py
+        dest: "{{ odoo_instance_submodule_keys_dir }}/submodule_ssh.py"
+        mode: "0600"
+      when: odoo_instance_repositories | selectattr('submodule_keys') | list | length > 0
   rescue:
     - name: Remove the checkouts this run started
       ansible.builtin.file:
@@ -109,6 +143,16 @@
 - name: Check out every repository
   become: true
   become_user: "{{ odoo_instance_user }}"
+  vars:
+    odoo_instance_own_key: "{{ odoo_instance_home ~ '/.ssh/repo_' ~ item.id if item.keyed else '' }}"
+    odoo_instance_checkout_env:
+      GIT_TERMINAL_PROMPT: "0"
+      GIT_SSH_VARIANT: ssh # git doesn't know submodule_ssh.py
+      GIT_SSH_COMMAND: >-
+        {{ 'python3 -I ' ~ odoo_instance_submodule_keys_dir ~ '/submodule_ssh.py ' ~ odoo_instance_submodule_keys_dir ~ '/' ~ item.id
+             ~ ' ' ~ (odoo_instance_own_key or "''") ~ ' ' ~ odoo_instance_git_ssh
+           if item.submodule_keys
+           else odoo_instance_git_ssh ~ (' -o IdentitiesOnly=yes -i ' ~ odoo_instance_own_key if odoo_instance_own_key else '') }}
   block:
     - name: Store the repositories' deploy keys
       ansible.builtin.command:
@@ -124,11 +168,7 @@
       ansible.builtin.command:
         argv: [sh, -ec, "{{ odoo_instance_checkout }}", sh, "{{ item.url }}", "{{ odoo_instance_targets[item.id].commit }}"]
         chdir: "{{ odoo_instance_home }}/repos/{{ item.id }}"
-      environment:
-        GIT_TERMINAL_PROMPT: "0"
-        GIT_SSH_COMMAND: >-
-          {{ odoo_instance_git_ssh }}{{ (' -o IdentitiesOnly=yes -i ' ~ odoo_instance_home ~ '/.ssh/repo_' ~ item.id)
-                                        if item.keyed else '' }}
+      environment: "{{ odoo_instance_checkout_env }}"
       vars:
         odoo_instance_checkout: |
           git config remote.origin.url "$1"
@@ -149,6 +189,7 @@
           - sh
           - "{{ odoo_instance_targets[item.id].current }}"
         chdir: "{{ odoo_instance_home }}/repos/{{ item.id }}"
+      environment: "{{ odoo_instance_checkout_env }}"
       when: odoo_instance_targets[item.id].current | length > 0
       loop: "{{ odoo_instance_repositories }}"
       loop_control:

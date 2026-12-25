@@ -11,6 +11,7 @@ import { loadConfig } from '../../config/config.js';
 import { SshTools } from '../../engine/ssh/ssh-tools.js';
 import { ActivityService } from '../activity/activity.service.js';
 import { SecretBox } from '../secrets/secret-box.js';
+import { teamKeyIds } from '../submodule-keys/chosen-keys.js';
 import type { Role } from '../teams/roles.js';
 import { MANAGERS } from '../teams/roles.js';
 import type {
@@ -170,6 +171,11 @@ export class RepositoriesService {
             deployPrivateKey: this.secrets.encrypt(deployKey.privateKey),
             webhookSecret: this.secrets.encrypt(webhookSecret),
             updateOnPush: input.updateOnPush ?? !instance.production,
+            submoduleKeyIds: await this.choice(
+              manager,
+              teamId,
+              input.submoduleKeyIds ?? [],
+            ),
           }),
         );
         return { repository, instance };
@@ -203,9 +209,9 @@ export class RepositoriesService {
   }
 
   /**
-   * The branch (not the Enterprise one's) and Update on push. A new branch
-   * queues an update once the repository was deployed; before, it queues
-   * nothing, as attaching doesn't.
+   * The branch (not the Enterprise one's), Update on push and the submodule
+   * keys. A new branch queues an update once the repository was deployed;
+   * before, it queues nothing, as attaching doesn't. Nor do the others.
    */
   async change(
     teamId: string,
@@ -240,6 +246,12 @@ export class RepositoriesService {
         }
         if (input.updateOnPush !== undefined)
           repository.updateOnPush = input.updateOnPush;
+        if (input.submoduleKeyIds !== undefined)
+          repository.submoduleKeyIds = await this.choice(
+            manager,
+            teamId,
+            input.submoduleKeyIds,
+          );
         await manager.save(repository);
         return { repository, instance, inserted };
       });
@@ -377,6 +389,14 @@ export class RepositoriesService {
       : null;
     if (!repository) throw new NotFoundException('Repository not found');
     return repository;
+  }
+
+  /** The submodule keys it is to use, each one of the team's. */
+  private async choice(manager: EntityManager, teamId: string, ids: string[]) {
+    const known = await teamKeyIds(manager, teamId, ids);
+    if (known.length < new Set(ids).size)
+      throw new NotFoundException('Submodule key not found');
+    return known;
   }
 
   private checkBranch(

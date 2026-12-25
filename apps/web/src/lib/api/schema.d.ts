@@ -1156,6 +1156,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/submodule-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmoduleKeysController_list"];
+        put?: never;
+        post: operations["SubmoduleKeysController_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/submodule-keys/{keyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["SubmoduleKeysController_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/instances/{instanceId}/odoo-users": {
         parameters: {
             query?: never;
@@ -1670,7 +1702,7 @@ export interface components {
              */
             id: string;
             /** @enum {string} */
-            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.logged_in" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.create_queued" | "server.create_failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+            kind: "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.logged_in" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "submodule_key.added" | "submodule_key.deleted" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.create_queued" | "server.create_failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             /** @description Short, built from names every member sees */
             message: string;
             /** @description A dashboard path */
@@ -2764,6 +2796,8 @@ export interface components {
             /** @description The webhook's secret: for owners and admins, null for developers */
             webhookSecret: string | null;
             updateOnPush: boolean;
+            /** @description The team's submodule keys it uses */
+            submoduleKeyIds: string[];
             /** @description What the last update that included it deployed; null before */
             deployedCommit: string | null;
             deployedMessage: string | null;
@@ -2798,6 +2832,8 @@ export interface components {
             branch?: string;
             /** @description Default on, or off when the instance is production */
             updateOnPush?: boolean;
+            /** @description The team's submodule keys it uses for its private submodules (decision 0018). Default none. 404 for one the team does not have */
+            submoduleKeyIds?: string[];
         };
         AttachedRepositoryDto: {
             /** @example r4n8q2xd */
@@ -2820,6 +2856,8 @@ export interface components {
             /** @description The webhook's secret */
             webhookSecret: string | null;
             updateOnPush: boolean;
+            /** @description The team's submodule keys it uses */
+            submoduleKeyIds: string[];
             /** @description What the last update that included it deployed; null before */
             deployedCommit: string | null;
             deployedMessage: string | null;
@@ -2871,6 +2909,8 @@ export interface components {
             /** @description Not for enterprise. Once the repository was deployed, queues an update that brings it to the new branch's head. Before, it queues nothing, as attaching doesn't */
             branch?: string;
             updateOnPush?: boolean;
+            /** @description All of the team's submodule keys it uses from now on, in place of those it chose before. 404 for one the team does not have. Queues nothing: the next update uses them */
+            submoduleKeyIds?: string[];
         };
         RepositoryChangeDto: {
             repository: components["schemas"]["RepositoryDto"];
@@ -3270,6 +3310,51 @@ export interface components {
              * @description The update the push queued or joined; null when ignored
              */
             updateId: string | null;
+        };
+        SubmoduleKeyInstanceDto: {
+            /** @example k3x9m2pa */
+            id: string;
+            /** @example shop */
+            name: string;
+        };
+        SubmoduleKeyDto: {
+            /** Format: uuid */
+            id: string;
+            /** @example git@github.com:acme/shared.git */
+            url: string;
+            /** @example acme/shared */
+            name: string;
+            /** @description Add it to that repository as a read-only deploy key */
+            publicKey: string;
+            /** @description The instances with a repository that chose it, by name */
+            instances: components["schemas"]["SubmoduleKeyInstanceDto"][];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        NewSubmoduleKeyDto: {
+            /**
+             * @description The submodule's repository, over SSH. Any way to write its address counts as the same repository: with or without .git, scp-like or ssh://
+             * @example git@github.com:acme/shared.git
+             */
+            url: string;
+        };
+        DeleteSubmoduleKeyDto: {
+            /**
+             * @description Delete it although repositories chose it: they no longer do, and their next update fails if it still needs the submodule. Without it, 409 in_use
+             * @default false
+             */
+            confirm: boolean;
+        };
+        SubmoduleKeyConflictDto: {
+            /** @example 409 */
+            statusCode: number;
+            /** @example Conflict */
+            error: string;
+            /** @example Repositories of shop, staging use this key */
+            message: string;
+            /** @enum {string} */
+            code: "in_use";
+            instances: components["schemas"]["SubmoduleKeyInstanceDto"][];
         };
         OdooUserDto: {
             /**
@@ -4499,7 +4584,7 @@ export interface operations {
                 /** @description Only rows older than this id, to load more. offset is ignored with it */
                 before?: string;
                 /** @description One kind (`update.failed`) or a group, the part before the dot (`update`) */
-                kind?: "update" | "instance" | "repository" | "settings" | "domains" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.logged_in" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.create_queued" | "server.create_failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
+                kind?: "update" | "instance" | "repository" | "submodule_key" | "settings" | "domains" | "backup" | "restore" | "server" | "alert" | "member" | "update.queued" | "update.started" | "update.succeeded" | "update.failed" | "update.skipped" | "instance.created" | "instance.production_changed" | "instance.restarted" | "instance.restart_failed" | "instance.stopped" | "instance.stop_failed" | "instance.started" | "instance.start_failed" | "instance.logged_in" | "instance.removal_queued" | "instance.removed" | "instance.removal_failed" | "repository.attached" | "repository.detached" | "submodule_key.added" | "submodule_key.deleted" | "settings.queued" | "settings.applied" | "settings.failed" | "domains.queued" | "domains.applied" | "domains.failed" | "backup.queued" | "backup.succeeded" | "backup.failed" | "restore.queued" | "restore.succeeded" | "restore.failed" | "server.edited" | "server.create_queued" | "server.create_failed" | "server.bootstrap_queued" | "server.bootstrap_succeeded" | "server.bootstrap_failed" | "server.unreachable" | "server.recovered" | "alert.raised" | "alert.resolved" | "member.joined" | "member.removed";
             };
             header?: never;
             path: {
@@ -6573,7 +6658,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not in your team */
+            /** @description The instance, or a submodule key, is not in your team */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6804,7 +6889,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not in your team */
+            /** @description The instance, the repository, or a submodule key, is not in your team */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7652,6 +7737,144 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    SubmoduleKeysController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By address */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmoduleKeyDto"][];
+                };
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmoduleKeysController_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSubmoduleKeyDto"];
+            };
+        };
+        responses: {
+            /** @description A new key for that repository. No repository uses it until it chooses it */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmoduleKeyDto"];
+                };
+            };
+            /** @description url is not an SSH repository URL */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The team has a key for that repository, however its URL is written */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmoduleKeysController_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                keyId: string;
+                teamId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DeleteSubmoduleKeyDto"];
+            };
+        };
+        responses: {
+            /** @description Deleted. Nothing is queued */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Developers */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not in your team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description code in_use: repositories chose it, and confirm is not true. instances names theirs */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmoduleKeyConflictDto"];
+                };
             };
         };
     };

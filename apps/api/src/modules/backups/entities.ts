@@ -178,6 +178,8 @@ export interface BackupRepository {
   branch: string;
   /** The full commit last deployed; '' when none was reported. */
   commit: string;
+  /** The submodule keys it chose, by id, never a key. Absent from backups before decision 0018. */
+  submoduleKeyIds?: string[];
 }
 
 /** A copy of an instance's database, and its filestore unless database only, in one of its team's storages. */

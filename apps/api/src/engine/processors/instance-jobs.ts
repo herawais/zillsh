@@ -38,6 +38,7 @@ import { loginReadyAfter } from '../../modules/login-links/rules.js';
 import { AlertsService } from '../../modules/monitoring/alerts.service.js';
 import { SecretBox } from '../../modules/secrets/secret-box.js';
 import { Server } from '../../modules/servers/entities.js';
+import { chosenKeys } from '../../modules/submodule-keys/chosen-keys.js';
 import { Team } from '../../modules/teams/entities.js';
 import type { InstanceRemoveJob, InstanceUpdateJob } from '../jobs.js';
 import { clusterFolderHint, InstanceBackup } from './backup-jobs.js';
@@ -254,6 +255,12 @@ export class InstanceUpdate {
                 log,
               );
         challenges = proof.challenges;
+        const submoduleKeys = await chosenKeys(
+          db,
+          this.secrets,
+          team.id,
+          plan.map(({ repository }) => repository),
+        );
         return {
           zill_instance_id: instance.id,
           zill_odoo_version: instance.odooVersion,
@@ -269,6 +276,8 @@ export class InstanceUpdate {
               ? ''
               : this.secrets.decrypt(repository.deployPrivateKey),
             kind: repository.kind,
+            // Those it chose, and no other of the team's (decision 0018).
+            submodule_keys: submoduleKeys.get(repository.id) ?? [],
           })),
           // Every domain: without zill_domains a deploy deletes the others' certificates.
           ...domainsVars(instance.hostname, domains, challenges),
