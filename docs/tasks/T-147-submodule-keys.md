@@ -42,3 +42,22 @@ depends_on: [T-146]
 
 ## Notes
 
+
+**Decisions taken, each the careful default:**
+
+- **The keys are on a server only during the checkout,** in `.ssh/submodules/` of the instance's home, not for the whole run. The next deploy first removes what a killed run left there.
+- **The parent's own fetch no longer recurses into submodules.** Otherwise git fetches changed submodules from the URLs of the previous checkout, before the keys are there. Submodules come with the checkout only.
+- **Putting the checkouts back** after a failure now has the repositories' own keys too. Before, it had no key at all.
+- **A choice is a list of the keys' ids,** on the repository and in a backup's record. A key deleted and added again for the same URL has to be chosen again. A backup recorded before this has no choice, so its new instance has none.
+- **Choosing or deleting a key queues no update:** the next one uses the choice.
+- **Developers can't list the keys** (403), but a repository's `submoduleKeyIds` are in its answer for every role, as ids only.
+- **Another team's key, or one that is gone, is 404** when chosen, and nothing changes. A repository chooses 100 keys at most.
+- **HTTPS and Enterprise repositories** may choose keys too: a public repository can have a private submodule.
+- **The first key is added in Settings:** a repository shows the choice only while the team has a key, as the task asks.
+
+**Known limits, as before this task:**
+
+- On a server, a nested submodule whose URL changes keeps the old URL in a checkout that has it already, since git syncs before it updates.
+- A failed checkout may leave the folder of a new submodule, which no module path uses.
+
+**Found on the way:** `migration:generate` also proposes a default for `team_integrations.zones`, which this task does not touch. It is left out here.

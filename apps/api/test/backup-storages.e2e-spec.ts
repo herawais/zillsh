@@ -148,8 +148,8 @@ describe('backup storages', () => {
   });
 
   it('migrates the one storage a team had: "Backups", its default, holding its backups, followed by every instance', async () => {
-    // T-104's Integrations, T-107's LoginLinks, T-110's CloudProviders, T-121's Restores, T-124's BackupsLikeOdoo, T-132's Clusters, T-133's ClusterInstances and T-137's DatabaseNames come after it: undone and run again too.
-    expect(ctx.dataSource.migrations.slice(-9).map((m) => m.name)).toEqual([
+    // T-104's Integrations, T-107's LoginLinks, T-110's CloudProviders, T-121's Restores, T-124's BackupsLikeOdoo, T-132's Clusters, T-133's ClusterInstances, T-137's DatabaseNames and T-147's SubmoduleKeys come after it: undone and run again too.
+    expect(ctx.dataSource.migrations.slice(-10).map((m) => m.name)).toEqual([
       'BackupStorages1797252602580',
       'Integrations1797519737908',
       'LoginLinks1797529920237',
@@ -159,8 +159,9 @@ describe('backup storages', () => {
       'Clusters1798003200000',
       'ClusterInstances1798020000000',
       'DatabaseNames1798100000000',
+      'SubmoduleKeys1798188898981',
     ]);
-    for (let i = 0; i < 9; i++) await ctx.dataSource.undoLastMigration();
+    for (let i = 0; i < 10; i++) await ctx.dataSource.undoLastMigration();
     // The team's storage and a backup, as T-030 stored them.
     const secret = ctx.app.get(SecretBox).encrypt(s3.secretKey);
     await sql(
