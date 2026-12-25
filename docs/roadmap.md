@@ -213,12 +213,7 @@ The owner rejected [decision 0003](decisions/0003-versions-and-updates.md)'s ima
   - Upgrades follow the same path.
   - Areas: platform (the installer's native path and its test).
 
-- **Per-submodule deploy keys** (owner's call; **covered by M12:** every attached repository has its own key, so a private repository is attached itself instead of through a submodule). Several repositories feed one instance through git submodules, the odoo.sh layout Zillsh already supports: submodules are cloned and their module folders join the addons path. What's missing is access to private submodules:
-  - GitHub refuses the same deploy key on more than one repository, so the project's single key can't read them.
-  - A "Submodules" section in the project's Settings will list each private submodule URL with a deploy key Zillsh generates for it, whose public part the owner adds to that repository.
-  - The deploy then fetches each submodule with its own key.
-  - Areas: api (keys, stored encrypted), ansible (a key per submodule URL when fetching), web (the settings section).
-  - Not planned: attaching several independent repositories to one project.
+- **Per-submodule deploy keys** (T-147, [decision 0018](decisions/0018-submodule-keys.md)). GitHub refuses one deploy key on two repositories, so a repository's own key can't read its private submodules. The team keeps a key per submodule repository, in its Settings, and each attached repository chooses which it uses. A deploy then fetches every submodule with its own key, on servers and in the cluster. Not included: private submodules over HTTPS, finding a repository's submodules automatically, and an update on a push to a submodule.
 
 - **Odoo configuration per instance** (owner's request, decided 2026-12-09: the form and free key/value pairs, per instance, applied on save). It's a page in the instance's Settings tab for editing its `odoo.conf`.
   - **Proposed shape:**

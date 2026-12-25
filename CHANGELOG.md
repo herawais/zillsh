@@ -6,6 +6,10 @@ A release is a git tag `vX.Y.Z` on `main`, cut with `scripts/release.sh`: see "R
 
 ## [Unreleased]
 
+### Added
+
+- **Private Git submodules,** on servers and in the cluster. Under Settings → Submodule keys, an owner or admin adds a key for each private submodule and puts its public part on the submodule's repository. Each attached repository then chooses which of the team's keys its deploys may use: none until you choose. A submodule deploys at the commit its parent pins. Proposed by @onurugur in [issue 5](https://github.com/herawais/zillsh/issues/5).
+
 ## [0.17.1] - 2026-12-25
 
 ### Fixed

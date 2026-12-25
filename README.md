@@ -81,6 +81,7 @@ Zillsh started as my own tooling for deploying and managing Odoo instances acros
 
 - Attach as many git repositories as an instance needs. Drag them into order: that order is the addons path. Zillsh warns when a module is in more than one.
 - Private repositories over SSH, each with a deploy key of its own; public ones over HTTPS.
+- Private Git submodules, nested ones too, each read with a key of its own.
 - Enterprise attaches like any repository, with your own access to `odoo/enterprise`, and its branch follows the instance's version.
 - **Update on push** with a GitHub webhook, or **Update now**. You choose the module upgrades: none, a list, or all.
 - **History** lists an instance's updates, backups and restores together, each with its log, and an update with its commits.

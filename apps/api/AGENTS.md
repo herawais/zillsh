@@ -41,7 +41,8 @@ apps/api/
 │  ├─ config/            config.ts (environment), database.ts (TypeORM options)
 │  ├─ modules/           one folder per feature: health, then auth, teams, servers,
 │  │                     instances (with repositories, updates and webhooks),
-│  │                     integrations, backups, monitoring, activity, overview
+│  │                     submodule-keys, integrations, backups, monitoring,
+│  │                     activity, overview
 │  ├─ migrations/
 │  └─ engine/            the engine area, see its own AGENTS.md
 └─ test/                 end-to-end tests of the API (*.e2e-spec.ts)
