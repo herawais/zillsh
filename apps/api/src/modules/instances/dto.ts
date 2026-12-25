@@ -1,3 +1,4 @@
+import { applyDecorators } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
@@ -238,6 +239,21 @@ export class InstancesQuery extends PageQuery {
   status?: InstanceStatus;
 }
 
+/** A repository's choice of submodule keys, when attaching it and later. */
+const SubmoduleKeyIds = (description: string) =>
+  applyDecorators(
+    ApiPropertyOptional({
+      type: [String],
+      format: 'uuid',
+      maxItems: 100,
+      description,
+    }),
+    IsOptional(),
+    IsArray(),
+    ArrayMaxSize(100),
+    IsUUID(undefined, { each: true }),
+  );
+
 export class AttachRepositoryDto {
   @ApiProperty({
     example: 'git@github.com:acme/addons.git',
@@ -274,6 +290,11 @@ export class AttachRepositoryDto {
   @IsOptional()
   @IsBoolean()
   updateOnPush?: boolean;
+
+  @SubmoduleKeyIds(
+    "The team's submodule keys it uses for its private submodules (decision 0018). Default none. 404 for one the team does not have",
+  )
+  submoduleKeyIds?: string[];
 }
 
 export class ChangeRepositoryDto {
@@ -290,6 +311,11 @@ export class ChangeRepositoryDto {
   @IsOptional()
   @IsBoolean()
   updateOnPush?: boolean;
+
+  @SubmoduleKeyIds(
+    "All of the team's submodule keys it uses from now on, in place of those it chose before. 404 for one the team does not have. Queues nothing: the next update uses them",
+  )
+  submoduleKeyIds?: string[];
 }
 
 export class RepositoryOrderDto {
@@ -843,6 +869,13 @@ export class RepositoryDto {
   webhookSecret: string | null;
 
   @ApiProperty() updateOnPush: boolean;
+
+  @ApiProperty({
+    type: [String],
+    format: 'uuid',
+    description: "The team's submodule keys it uses",
+  })
+  submoduleKeyIds: string[];
 
   @ApiProperty({
     type: String,

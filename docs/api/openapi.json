@@ -1327,6 +1327,7 @@
                 "update",
                 "instance",
                 "repository",
+                "submodule_key",
                 "settings",
                 "domains",
                 "backup",
@@ -1353,6 +1354,8 @@
                 "instance.removal_failed",
                 "repository.attached",
                 "repository.detached",
+                "submodule_key.added",
+                "submodule_key.deleted",
                 "settings.queued",
                 "settings.applied",
                 "settings.failed",
@@ -4268,7 +4271,7 @@
             "description": "Developers"
           },
           "404": {
-            "description": "Not in your team"
+            "description": "The instance, or a submodule key, is not in your team"
           },
           "409": {
             "description": "A second Enterprise repository, or the instance is being removed"
@@ -4529,7 +4532,7 @@
             "description": "Developers"
           },
           "404": {
-            "description": "Not in your team"
+            "description": "The instance, the repository, or a submodule key, is not in your team"
           }
         },
         "security": [
@@ -5951,6 +5954,170 @@
         },
         "tags": [
           "instances"
+        ]
+      }
+    },
+    "/teams/{teamId}/submodule-keys": {
+      "get": {
+        "operationId": "SubmoduleKeysController_list",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "By address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SubmoduleKeyDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "submodule keys"
+        ]
+      },
+      "post": {
+        "operationId": "SubmoduleKeysController_add",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSubmoduleKeyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "A new key for that repository. No repository uses it until it chooses it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmoduleKeyDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "url is not an SSH repository URL"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "The team has a key for that repository, however its URL is written"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "submodule keys"
+        ]
+      }
+    },
+    "/teams/{teamId}/submodule-keys/{keyId}": {
+      "delete": {
+        "operationId": "SubmoduleKeysController_delete",
+        "parameters": [
+          {
+            "name": "keyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteSubmoduleKeyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Deleted. Nothing is queued"
+          },
+          "403": {
+            "description": "Developers"
+          },
+          "404": {
+            "description": "Not in your team"
+          },
+          "409": {
+            "description": "code in_use: repositories chose it, and confirm is not true. instances names theirs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmoduleKeyConflictDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "submodule keys"
         ]
       }
     },
@@ -7581,6 +7748,8 @@
               "instance.removal_failed",
               "repository.attached",
               "repository.detached",
+              "submodule_key.added",
+              "submodule_key.deleted",
               "settings.queued",
               "settings.applied",
               "settings.failed",
@@ -10225,6 +10394,14 @@
           "updateOnPush": {
             "type": "boolean"
           },
+          "submoduleKeyIds": {
+            "description": "The team's submodule keys it uses",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "deployedCommit": {
             "type": "string",
             "nullable": true,
@@ -10267,6 +10444,7 @@
           "webhookUrl",
           "webhookSecret",
           "updateOnPush",
+          "submoduleKeyIds",
           "deployedCommit",
           "deployedMessage",
           "deployedAt",
@@ -10300,6 +10478,15 @@
           "updateOnPush": {
             "type": "boolean",
             "description": "Default on, or off when the instance is production"
+          },
+          "submoduleKeyIds": {
+            "maxItems": 100,
+            "description": "The team's submodule keys it uses for its private submodules (decision 0018). Default none. 404 for one the team does not have",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
@@ -10356,6 +10543,14 @@
           "updateOnPush": {
             "type": "boolean"
           },
+          "submoduleKeyIds": {
+            "description": "The team's submodule keys it uses",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "deployedCommit": {
             "type": "string",
             "nullable": true,
@@ -10398,6 +10593,7 @@
           "webhookUrl",
           "webhookSecret",
           "updateOnPush",
+          "submoduleKeyIds",
           "deployedCommit",
           "deployedMessage",
           "deployedAt",
@@ -10490,6 +10686,15 @@
           },
           "updateOnPush": {
             "type": "boolean"
+          },
+          "submoduleKeyIds": {
+            "maxItems": 100,
+            "description": "All of the team's submodule keys it uses from now on, in place of those it chose before. 404 for one the team does not have. Queues nothing: the next update uses them",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -11480,6 +11685,122 @@
         },
         "required": [
           "updateId"
+        ]
+      },
+      "SubmoduleKeyInstanceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "k3x9m2pa"
+          },
+          "name": {
+            "type": "string",
+            "example": "shop"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "SubmoduleKeyDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "example": "git@github.com:acme/shared.git"
+          },
+          "name": {
+            "type": "string",
+            "example": "acme/shared"
+          },
+          "publicKey": {
+            "type": "string",
+            "description": "Add it to that repository as a read-only deploy key"
+          },
+          "instances": {
+            "description": "The instances with a repository that chose it, by name",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmoduleKeyInstanceDto"
+            }
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "name",
+          "publicKey",
+          "instances",
+          "createdAt"
+        ]
+      },
+      "NewSubmoduleKeyDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "example": "git@github.com:acme/shared.git",
+            "description": "The submodule's repository, over SSH. Any way to write its address counts as the same repository: with or without .git, scp-like or ssh://"
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "DeleteSubmoduleKeyDto": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "default": false,
+            "description": "Delete it although repositories chose it: they no longer do, and their next update fails if it still needs the submodule. Without it, 409 in_use"
+          }
+        }
+      },
+      "SubmoduleKeyConflictDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 409
+          },
+          "error": {
+            "type": "string",
+            "example": "Conflict"
+          },
+          "message": {
+            "type": "string",
+            "example": "Repositories of shop, staging use this key"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "in_use"
+            ]
+          },
+          "instances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmoduleKeyInstanceDto"
+            }
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message",
+          "code",
+          "instances"
         ]
       },
       "OdooUserDto": {

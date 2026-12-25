@@ -24,6 +24,7 @@ import { loginRefusal, odooDown } from '../login-links/rules.js';
 import { SecretBox } from '../secrets/secret-box.js';
 import { Run, Server } from '../servers/entities.js';
 import { noLoginLinks, supportsOf } from '../servers/not-a-cluster.js';
+import { teamKeyIds } from '../submodule-keys/chosen-keys.js';
 import { Team } from '../teams/entities.js';
 import type { Role } from '../teams/roles.js';
 import type {
@@ -356,6 +357,12 @@ export class InstancesService {
           this.secrets.encrypt((key as KeyPair).privateKey),
         webhookSecret: this.secrets.encrypt(randomBytes(32).toString('hex')),
         updateOnPush: !instance.production,
+        // Those the team still has (decision 0018, point 8).
+        submoduleKeyIds: await teamKeyIds(
+          manager,
+          instance.teamId,
+          recorded.submoduleKeyIds ?? [],
+        ),
         target: recorded.commit || null,
       });
     }

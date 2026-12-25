@@ -130,6 +130,7 @@ export function toRepositoryDto(
     webhookUrl,
     webhookSecret,
     updateOnPush: repository.updateOnPush,
+    submoduleKeyIds: repository.submoduleKeyIds,
     deployedCommit: repository.deployedCommit,
     deployedMessage: repository.deployedMessage,
     deployedAt: repository.deployedAt,
