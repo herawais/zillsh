@@ -2,7 +2,7 @@
 id: T-146
 title: Backups that are gone or cut short
 area: ansible
-status: in-progress
+status: done
 depends_on: [T-145]
 ---
 
@@ -32,3 +32,7 @@ The owner, 2026-12-25: fix the two backup bugs T-135 noted, and release them as 
 
 ## Notes
 
+- **`find.yml`:** with exit status 3 (no such folder) rclone prints a list cut short, so its output is read only on success.
+- **`odoo_zip.py`:** Python's `gzip` reads the archive instead of `tarfile`'s own `r|gz`, to its end, so its length and checksum are checked. On the old code, the unit test's damaged archive gave a zip.
+- **`backup-jobs.spec.ts`** cuts the folder's archive (the export fails, no zip is left), then takes the backup's folder away (the restore names the missing files, the instance answers), and puts it back. 4 tests passed, 1096 s, Ubuntu 24.04.
+- **`odoo-test.sh`** failed twice on "the instance's own files are as they were", with every other check passed. Odoo's daily clean-up had emptied `checklist/` in the filestore while the test ran; no other file differed. The export has no access to that volume. The check now leaves `checklist/` out, and prints which file differs: all passed on the third run.
