@@ -344,7 +344,7 @@ export function SubmoduleKeyChoice({
       <FieldDescription id={`${id}-hint`}>
         For its private submodules. Its deploys can read the repositories chosen here.
       </FieldDescription>
-      <div className="grid max-h-36 gap-2 overflow-y-auto">
+      <div className="grid gap-2">
         {submoduleKeys.map((key) => (
           <Field key={key.id} orientation="horizontal">
             <Checkbox

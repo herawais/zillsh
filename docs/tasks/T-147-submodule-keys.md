@@ -2,7 +2,7 @@
 id: T-147
 title: Private submodules
 area: ansible, engine, api, platform, web
-status: in-progress
+status: done
 depends_on: [T-146]
 ---
 
@@ -61,3 +61,15 @@ depends_on: [T-146]
 - A failed checkout may leave the folder of a new submodule, which no module path uses.
 
 **Found on the way:** `migration:generate` also proposes a default for `team_integrations.zones`, which this task does not touch. It is left out here.
+
+**Results (2026-12-25):**
+
+- 1: `infra/ansible/tests/test_submodule_ssh.py`, 6 tests passed, on real git with a stand-in for ssh.
+- 2, 3 and 4: `apps/api/src/engine/processors/submodule-keys.spec.ts`, on the test server (7.4 min) and in the cluster (17.3 min), both passed. No key chosen fails on `middle`, one chosen fails on `shared`, both chosen deploy the pinned commits, and pins that move are followed.
+- 5: `apps/api/test/submodule-keys.e2e-spec.ts` passed.
+- 6: `apps/web/e2e/submodule-keys.spec.ts` passed, with what it depends on (32 tests). Run alone again after two fixes: a clipped list of keys, and a check of the page's width that didn't wait for a resize. The whole browser suite, the layout walk included, was not run.
+- 7: lint, `tsc`, prettier (the api has it, the web app doesn't) and `ansible-lint` are clean. The web's unit suite passed: 595 tests. `odoo-test.sh` passed. The api's whole suite, without the spec of 2 to 4: 780 of 788 passed at first, and the 8 others when run again:
+  - Three counted the migrations, and now count this task's.
+  - One in `backup-jobs.spec.ts` is unsteady on `main` too: T-146's message lists the missing files with Ansible's `difference`, whose order changes from run to run ("filestore.tar.gz or database.dump"), and the test wants one order. Not changed here.
+  - One in `instance-tools.spec.ts` followed from it: the instance that failure left behind answers for the same host name.
+  - Three in `cluster-check.spec.ts` want a cluster without instances, and `cluster-backups` and `cluster-instance` leave one each. They passed once those were removed.

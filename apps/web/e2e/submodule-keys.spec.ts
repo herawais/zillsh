@@ -10,16 +10,17 @@ const screenshots = process.env.ZILL_E2E_SCREENSHOTS;
 async function shoot(page: Page, shot: string) {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    // Nothing is wider than the page, and a dialog fits it.
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    const dialog = page.locator("[role=dialog]:visible, [role=alertdialog]:visible").last();
-    if (await dialog.count()) {
+    // Nothing is wider than the page, and a dialog fits it, once the page has followed the resize.
+    await expect(async () => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      const dialog = page.locator("[role=dialog]:visible, [role=alertdialog]:visible").last();
+      if ((await dialog.count()) === 0) return;
       const box = (await dialog.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(width);
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(844);
-    }
+    }).toPass({ timeout: 5000 });
     if (!screenshots) continue;
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
