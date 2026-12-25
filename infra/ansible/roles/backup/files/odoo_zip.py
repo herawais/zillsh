@@ -22,6 +22,7 @@ On any failure it deletes the incomplete zip and ends with status 1, the reason 
 last line.
 """
 
+import gzip
 import json
 import os
 import posixpath
@@ -172,14 +173,16 @@ def add_filestore(zipped, backup):
     source = start(["rclone", "cat", backup + "/filestore.tar.gz"], stdout=subprocess.PIPE)
     try:
         copy_files(zipped, source.stdout)
-    except (tarfile.TarError, EOFError, zlib.error) as error:
+    except (tarfile.TarError, EOFError, gzip.BadGzipFile, zlib.error) as error:
         raise Failed(f"could not read filestore.tar.gz: {error}") from error
     if source.wait() != 0:
         raise Failed("rclone could not read filestore.tar.gz")
 
 
 def copy_files(zipped, stream):
-    with tarfile.open(fileobj=stream, mode="r|gz") as tar:
+    # gzip checks the archive's length and checksum at its end: tarfile's own "r|gz" takes one
+    # cut short between two files for a whole one.
+    with gzip.GzipFile(fileobj=stream) as unzipped, tarfile.open(fileobj=unzipped, mode="r|") as tar:
         for entry in tar:
             name = posixpath.normpath(entry.name)
             if not entry.isfile() or name.startswith(("/", "../")) or name in (".", ".."):
@@ -188,6 +191,8 @@ def copy_files(zipped, stream):
             info.file_size = entry.size
             with tar.extractfile(entry) as data, zipped.open(info, "w") as out:
                 shutil.copyfileobj(data, out, CHUNK)
+        while unzipped.read(CHUNK):
+            pass
 
 
 def main():
@@ -231,4 +236,5 @@ def main():
         sys.exit(f"Could not build odoo.zip: {reason}")
 
 
-main()
+if __name__ == "__main__":
+    main()
