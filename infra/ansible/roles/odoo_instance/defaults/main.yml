@@ -77,6 +77,10 @@ odoo_instance_repositories_in_path: >-
 # decision 21). A repository with a deploy key adds that key, and only that one.
 odoo_instance_git_ssh: ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new
 
+# The submodule keys the repositories chose (decision 0018), a folder for each
+# repository that did, only while their checkouts are made: files/submodule_ssh.py.
+odoo_instance_submodule_keys_dir: "{{ odoo_instance_home }}/.ssh/submodules"
+
 # The instance's settings, from instance_deploy or instance_configure, checked by
 # check_settings.yml: its own odoo.conf lines and its Python requirements, as text.
 odoo_instance_conf_lines: "{{ zill_odoo_conf | odoo_instance_lines }}"

@@ -15,6 +15,7 @@ Values arrive tagged !unsafe (the engine tags the whole vars.json mapping), so
 Ansible never renders them; these filters only read them.
 """
 
+import json
 import re
 from collections.abc import Mapping, Sequence
 
@@ -122,9 +123,26 @@ def _capped(name, problems):
     return problems[:MAX_MESSAGES] + ["%s: %d more problem%s" % (name, more, "" if more == 1 else "s")]
 
 
+def _submodule_keys_valid(keys):
+    return (
+        isinstance(keys, Sequence)
+        and not isinstance(keys, (str, bytes))
+        and all(
+            isinstance(key, Mapping)
+            and isinstance(key.get("url"), str)
+            and isinstance(key.get("deploy_key"), str)
+            and key["deploy_key"].strip() != ""
+            and GIT_URL.fullmatch(key["url"]) is not None
+            and not key["url"].startswith("https://")
+            for key in keys
+        )
+    )
+
+
 def repository_problems(repositories):
     """zill_repositories: an ordered list, which may be empty, of
-    {id, url, branch, commit, deploy_key, kind}, at most one of kind enterprise."""
+    {id, url, branch, commit, deploy_key, kind}, at most one of kind enterprise,
+    each with an optional list submodule_keys of {url, deploy_key}."""
     name = "zill_repositories"
     if not isinstance(repositories, Sequence) or isinstance(repositories, (str, bytes)):
         return [name + " must be a list of repositories"]
@@ -151,6 +169,10 @@ def repository_problems(repositories):
             problems.append(where + ": branch must be a branch name")
         if not COMMIT.fullmatch(repository["commit"]):
             problems.append(where + ": commit must be empty or a commit SHA of 7 to 40 lowercase hex digits")
+        if not _submodule_keys_valid(repository.get("submodule_keys", [])):
+            problems.append(
+                where + ": submodule_keys must be a list of objects of text fields url, an SSH git URL, and deploy_key"
+            )
         if repository["kind"] not in KINDS:
             problems.append(where + ": kind must be addons or enterprise")
         elif repository["kind"] == "enterprise":
@@ -163,14 +185,28 @@ def repository_problems(repositories):
 def public_repositories(repositories):
     """The repositories without their deploy keys, safe to loop over and show:
     keyed says whether the repository has a key Zillsh stores and uses, which is
-    never the case for an HTTPS URL."""
+    never the case for an HTTPS URL; submodule_keys whether it chose any."""
     return [
         dict(
             {field: repository[field] for field in REPOSITORY_FIELDS if field != "deploy_key"},
             keyed=repository["deploy_key"] != "" and not repository["url"].startswith("https://"),
+            submodule_keys=len(repository.get("submodule_keys", [])) > 0,
         )
         for repository in repositories
     ]
+
+
+def submodule_files(repositories):
+    """What submodule_ssh.py reads, as {name, content}, in a folder per repository
+    that chose submodule keys. Secret: only for a loop with no_log."""
+    files = []
+    for repository in repositories:
+        keys = repository.get("submodule_keys", [])
+        if keys:
+            files.append({"name": repository["id"] + "/urls.json", "content": json.dumps([key["url"] for key in keys])})
+        for number, key in enumerate(keys):
+            files.append({"name": "%s/%d" % (repository["id"], number), "content": key["deploy_key"].strip() + "\n"})
+    return files
 
 
 def odoo_conf_problems(text, mail_catcher=False):
@@ -393,6 +429,7 @@ class FilterModule:
             "odoo_instance_lines": lines,
             "odoo_instance_repository_problems": repository_problems,
             "odoo_instance_public_repositories": public_repositories,
+            "odoo_instance_submodule_files": submodule_files,
             "odoo_instance_conf_problems": odoo_conf_problems,
             "odoo_instance_requirements_problems": requirements_problems,
             "odoo_instance_requirement_lines": requirement_lines,

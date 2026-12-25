@@ -20,7 +20,7 @@ The image holds the tools and Zillsh's scripts, and no Odoo source. An instance'
 | `/data` | The volume's folder `data`: Odoo's filestore and sessions. Read-only in `backup` | `database`, `run`, `backup`, `restore`, `copy`, `delete-filestores` |
 | `/source` | The folder `data` of the volume of the instance to copy, read-only | `copy` |
 | `/run/zillsh/input` | A ConfigMap with `<script>.json` for each script that runs, such as `fetch.json` | all but `unpack`, `run`, `nginx`, `check-storage` |
-| `/run/zillsh/keys` | A Secret: one entry per repository with a deploy key, named by the repository's id | `fetch` only |
+| `/run/zillsh/keys` | A Secret: one entry per repository with a deploy key, named by the repository's id; and `<id>.submodules` for one that chose [submodule keys](#fetch) | `fetch` only |
 | `/run/zillsh/storage` | A Secret with `storage.json`: the [backup storage](#the-backup-storage) and its credentials | `backup`, `restore`, `export` only |
 | `/run/zillsh/odoo` | A Secret with `odoo.conf` | `database`, `run` |
 | `/run/zillsh/admin` | A Secret with `password`, the new database's admin password | `database`, to create |
@@ -57,7 +57,7 @@ No script prints a secret or passes one as an argument.
 | `odoo_version` | `"17.0"` | One of the supported versions |
 | `odoo_commit` | `""` or a full SHA | Optional. Empty: the branch's newest commit. To build again with the same Odoo, pass the last result's |
 | `odoo_repo` | `"git://mirror/odoo.git"` | Optional, for development: in place of `https://github.com/odoo/odoo.git` |
-| `repositories` | | As `zill_repositories` of [`instance_deploy`](playbook-contract.md#instance_deploy), in the same order, without `deploy_key`: `id`, `url`, `branch`, `commit`, `kind` |
+| `repositories` | | As `zill_repositories` of [`instance_deploy`](playbook-contract.md#instance_deploy), in the same order, without `deploy_key` and `submodule_keys`: `id`, `url`, `branch`, `commit`, `kind` |
 | `known_hosts` | | Optional: the last result's `known_hosts`. A git host's key is accepted on first contact and checked from then on, if the engine keeps this |
 
 Result:
@@ -69,6 +69,8 @@ Result:
 | `duplicates` | As `instance_deploy` reports them |
 | `addons_paths` | The folders of the addons path, as pods have them. For display: the scripts set it themselves |
 | `known_hosts` | To keep for the next run |
+
+**Submodule keys** ([decision 0018](../decisions/0018-submodule-keys.md)): the entry `<repository id>.submodules` of the keys is a JSON list of `{"url": …, "deploy_key": …}`, as `submodule_keys` of [`instance_deploy`](playbook-contract.md#instance_deploy), and works the same: git gets such a key for exactly that repository while it checks out this one's submodules, by the servers' own `submodule_ssh.py`. The keys are never in `fetch.json`.
 
 Messages: `Could not read repository <url>: <git's error>` for each one, `Repository <url> has no commit <commit>`, `Could not check out repository <url>: …`, `Could not fetch Odoo <version> from <url>: …`.
 

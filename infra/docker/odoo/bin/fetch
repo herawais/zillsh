@@ -14,6 +14,7 @@ from common import INPUT, RELEASE, RELEASE_FILE, Failed, check, main, one_line, 
 
 KEYS = "/run/zillsh/keys"
 ODOO = RELEASE + "/odoo"
+SUBMODULE_SSH = "/opt/zillsh/lib/submodule_ssh.py"
 
 
 def requirements(checkout):
@@ -44,20 +45,37 @@ def fetch(folder):
     with open(known_hosts, "w", encoding="utf-8") as file:
         file.write(given.get("known_hosts") or "")
 
+    # Copies only this user may read, or ssh refuses them: each repository's own key,
+    # and in a folder for submodule_ssh.py the submodule keys it chose (decision 0018).
+    def private(path, text):
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600), "w", encoding="utf-8") as file:
+            file.write(text)
+
+    for repository in repositories:
+        mounted = "%s/%s" % (KEYS, repository["id"])
+        copy = "%s/%s" % (folder, repository["id"])
+        if os.path.exists(mounted):
+            with open(mounted, encoding="utf-8") as file:
+                private(copy, file.read().strip() + "\n")
+        if os.path.exists(mounted + ".submodules"):
+            keys = read_json(mounted + ".submodules")
+            os.mkdir(copy + ".submodules", 0o700)
+            private(copy + ".submodules/urls.json", json.dumps([key["url"] for key in keys]))
+            for number, key in enumerate(keys):
+                private("%s.submodules/%d" % (copy, number), key["deploy_key"].strip() + "\n")
+
     def git(repository, *args, cwd=None):
-        """git with the repository's own key, and only that one."""
+        """git with the repository's own key and the submodule keys it chose, and only those."""
         ssh = "ssh -F none -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=" + known_hosts
-        if repository and os.path.exists("%s/%s" % (KEYS, repository["id"])):
-            key = "%s/%s" % (folder, repository["id"])
-            if not os.path.exists(key):
-                with open("%s/%s" % (KEYS, repository["id"]), encoding="utf-8") as file:
-                    text = file.read().strip() + "\n"
-                with open(os.open(key, os.O_WRONLY | os.O_CREAT, 0o600), "w", encoding="utf-8") as file:
-                    file.write(text)
-            ssh += " -o IdentitiesOnly=yes -i " + key
+        key = "%s/%s" % (folder, repository["id"]) if repository else ""
+        own = key if os.path.exists(key) else ""
+        if os.path.exists(key + ".submodules"):
+            ssh = "/usr/local/bin/python3.12 -I %s %s.submodules %s %s" % (SUBMODULE_SSH, key, own or "''", ssh)
+        elif own:
+            ssh += " -o IdentitiesOnly=yes -i " + own
         return subprocess.run(
             ["git", *args], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": ssh},
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_VARIANT": "ssh", "GIT_SSH_COMMAND": ssh},
         )
 
     # All of them first, so that one run names every repository that can't be read.
@@ -132,7 +150,7 @@ def fetch(folder):
 
 
 def script():
-    # The keys' copies, which only their owner may read or ssh refuses them, go with it.
+    # The keys' copies go with it.
     with tempfile.TemporaryDirectory(dir="/tmp") as folder:
         return fetch(folder)
 

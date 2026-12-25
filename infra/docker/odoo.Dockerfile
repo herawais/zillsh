@@ -83,7 +83,7 @@ COPY --from=python /out/ /usr/local/bin/
 COPY --from=python /opt/zillsh/python /opt/zillsh/python
 # From the Ansible roles, so servers and clusters run the same files.
 COPY --chmod=u=rwX,go=rX infra/ansible/roles/odoo_deps/files/zillsh_login/*.py /opt/zillsh/addons/zillsh_login/
-COPY --chmod=u=rwX,go=rX infra/ansible/roles/odoo_instance/files/find_modules.py /opt/zillsh/lib/
+COPY --chmod=u=rwX,go=rX infra/ansible/roles/odoo_instance/files/find_modules.py infra/ansible/roles/odoo_instance/files/submodule_ssh.py /opt/zillsh/lib/
 COPY --chmod=u=rwX,go=rX infra/ansible/roles/backup/files/dump_versions.py infra/ansible/roles/backup/files/odoo_zip.py /opt/zillsh/lib/
 COPY --chmod=u=rwX,go=rX infra/ansible/roles/odoo_instance/files/zillsh-stopped.html /opt/zillsh/www/
 COPY --chmod=u=rwX,go=rX infra/docker/odoo/nginx.conf /etc/nginx/nginx.conf

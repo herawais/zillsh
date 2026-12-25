@@ -63,7 +63,8 @@ infra/ansible/
 │  │                     files/zillsh-stopped.html) and remove (tasks/remove.yml); the database a copy
 │  │                     (tasks/copy.yml) or a backup (tasks/from_backup.yml) gives, neutralized by tasks/neutralize.yml;
 │  │                     the checks of the engine's lists and texts, and each domain's result, in
-│  │                     filter_plugins/odoo_instance.py
+│  │                     filter_plugins/odoo_instance.py; the ssh that gives a private submodule its key in
+│  │                     files/submodule_ssh.py, which the runtime image has too
 │  └─ backup/            rclone (tasks/main.yml); back up and restore an instance (tasks/backup.yml, tasks/restore.yml:
 │                        the backup found and checked in tasks/find.yml, unpacked in tasks/unpack.yml, dropped in
 │                        tasks/unpacked_absent.yml), to S3 or SFTP (the storage's checks in tasks/check_storage.yml, its
@@ -74,6 +75,8 @@ infra/ansible/
    ├─ fixtures/sample_addons/   the test repository: one module, zill_sample
    ├─ sample-addons.sh          publishes it on the test server
    ├─ fake-certbot.sh           a fake certbot for the test server, whose names Let's Encrypt can't check
+   ├─ private-submodules.sh     publishes a repository with private submodules on the test server
+   ├─ test_submodule_ssh.py     the unit test of submodule_ssh.py: which key git's ssh gets
    ├─ test_odoo_zip.py          the unit test of odoo_zip.py: an archive cut short anywhere fails
    └─ test_zillsh_login.py      the unit test of zillsh_login's token checks, with a test vector T-107 shares
 ```
@@ -119,6 +122,14 @@ execFileSync('../../infra/ansible/tests/sample-addons.sh', ['commit', 'Second bu
 ```
 
 The deployed instance answers through the test server's Nginx under its host name, for example `curl -H 'Host: main-sample-addons.zill.test' http://testserver/web/login` from the `e2e` service.
+
+`tests/private-submodules.sh` publishes a repository with private submodules (decision 0018), beside it: `parent`, whose submodule `middle` has the submodule `shared` by the relative URL `../shared.git`. Each is `git@testserver:/srv/git/private/<name>.git`, branch `main`, with one module of its name, `zill_<name>`.
+
+| Call | Does | Prints |
+|---|---|---|
+| `private-submodules.sh publish` | Recreates the three, `parent` still without its submodule, and forgets their keys | The commit at the head of `parent` |
+| `private-submodules.sh link` | Pushes a commit to `shared`, to `middle` and to `parent`, each pinning the one before; the first call adds the submodules. Then one more to `shared` and to `middle`, which nothing pins | The commits of `parent`, `middle` and `shared` that `parent` leads to, a line each |
+| `private-submodules.sh authorize <name> '<public key>'` | Lets that key fetch that one repository and no other, as GitHub's deploy keys do | Nothing |
 
 **Caught mail** is in the bootstrapped test server's Mailpit, reachable only from the server itself (over SSH, or `dc exec testserver`). Mail an instance sends carries the tag `zill_<id>`; a test can place tagged mail without an instance:
 
@@ -167,6 +178,7 @@ dc up -d --wait testserver                                            # start, o
 dc run --rm dev ansible-lint infra/ansible                            # lint
 dc run --rm --no-deps dev python3 infra/ansible/tests/test_zillsh_login.py   # zillsh_login's unit test
 dc run --rm --no-deps dev python3 infra/ansible/tests/test_odoo_zip.py       # odoo_zip.py's unit test
+dc run --rm --no-deps dev python3 infra/ansible/tests/test_submodule_ssh.py  # submodule_ssh.py's unit test
 dc run --rm dev infra/ansible/run-on-testserver.sh server_bootstrap   # run a playbook, print result.json
 dc run --rm dev infra/ansible/run-on-testserver.sh server_bootstrap -v --check   # extra options go to ansible-playbook
 dc run --rm -T dev infra/ansible/run-on-testserver.sh instance_deploy - <vars.json   # the playbook's variables from standard input
